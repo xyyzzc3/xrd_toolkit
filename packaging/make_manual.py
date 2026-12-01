@@ -31,14 +31,14 @@ TEMPLATE = """<!DOCTYPE html>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>XRD Toolkit 使用说明</title>
 <style>
-  body {{ max-width: 820px; margin: 2.2rem auto; padding: 0 1.1rem;
+  body {{ max-width: 760px; margin: 2.2rem auto; padding: 0 1.1rem;
          font-family: -apple-system, "PingFang SC", "Microsoft YaHei",
                       "Segoe UI", sans-serif; line-height: 1.75;
          color: #1c2733; }}
   h1 {{ font-size: 1.7rem; border-bottom: 2px solid #e3e8ee;
         padding-bottom: .5rem; }}
   h2 {{ font-size: 1.25rem; margin-top: 2.2rem; color: #11324f; }}
-  img {{ display: block; max-width: 100%; margin: .9rem auto;
+  img {{ display: block; max-width: 100%; height: auto; margin: .9rem auto;
         border: 1px solid #dde3ea; border-radius: 6px; }}
   p > em:only-child {{ display: block; margin: -.4rem 0 1.1rem;
         text-align: center; color: #5b6b7b; font-size: .92em; }}
@@ -90,7 +90,7 @@ def main() -> int:
     text = SRC.read_text(encoding="utf-8")
     n_src = len(re.findall(r"!\[[^\]]*\]\(", text))
     body = markdown.markdown(
-        text, extensions=["tables", "fenced_code", "toc", "md_in_html"],
+        text, extensions=["tables", "fenced_code", "toc", "md_in_html", "attr_list"],
         extension_configs={"toc": {"toc_depth": "2"}})
     body = inline_images(body, SRC.parent)
     n_hit = body.count("data:image/png")
