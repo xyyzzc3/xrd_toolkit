@@ -38,7 +38,19 @@ TEMPLATE = """<!DOCTYPE html>
   h1 {{ font-size: 1.7rem; border-bottom: 2px solid #e3e8ee;
         padding-bottom: .5rem; }}
   h2 {{ font-size: 1.25rem; margin-top: 2.2rem; color: #11324f; }}
-  img {{ max-width: 100%; border: 1px solid #dde3ea; border-radius: 6px; }}
+  img {{ display: block; max-width: 100%; margin: .9rem auto;
+        border: 1px solid #dde3ea; border-radius: 6px; }}
+  p > em:only-child {{ display: block; margin: -.4rem 0 1.1rem;
+        text-align: center; color: #5b6b7b; font-size: .92em; }}
+  .toc {{ background: #f7f9fb; border: 1px solid #dde3ea;
+         border-radius: 6px; padding: .6rem 1rem; margin: 1.2rem 0; }}
+  .toc > ul {{ margin: .3rem 0; padding-left: 1.1rem; }}
+  .toc a {{ color: #1d5496; text-decoration: none; }}
+  .toc a:hover {{ text-decoration: underline; }}
+  details {{ background: #f7f9fb; border: 1px solid #dde3ea;
+            border-radius: 6px; padding: .45rem .9rem; margin: 1rem 0; }}
+  summary {{ cursor: pointer; color: #1d5496; font-weight: 600; }}
+  details[open] summary {{ margin-bottom: .35rem; }}
   code, pre {{ font-family: Menlo, Consolas, monospace; font-size: .92em; }}
   code {{ background: #f2f5f8; padding: .1em .35em; border-radius: 4px; }}
   table {{ border-collapse: collapse; width: 100%; }}
@@ -77,7 +89,9 @@ def inline_images(html: str, base: Path) -> str:
 def main() -> int:
     text = SRC.read_text(encoding="utf-8")
     n_src = len(re.findall(r"!\[[^\]]*\]\(", text))
-    body = markdown.markdown(text, extensions=["tables", "fenced_code"])
+    body = markdown.markdown(
+        text, extensions=["tables", "fenced_code", "toc", "md_in_html"],
+        extension_configs={"toc": {"toc_depth": "2"}})
     body = inline_images(body, SRC.parent)
     n_hit = body.count("data:image/png")
     if n_src != n_hit:            # 自包含是硬要求，数量对不上就当场报错

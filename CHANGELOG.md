@@ -3,7 +3,7 @@
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 的结构。
 版本号 = `src/xrd_toolkit/__init__.py` 的 `__version__`（唯一出处）。
 
-## [Unreleased] — 未发布
+## [0.2.2] — 2026-12-01
 
 ### 1D 面板描边与参数坞配色（2026-12-01）
 

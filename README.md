@@ -173,14 +173,15 @@ docs/              manual, long-form notes, Chinese README
 
 ## Status
 
-**v0.2.1** (2026-11-19) is the latest release. The generic in-situ page,
-saveable schemes, background/instrument options, compact result tables,
-initial-cell editing and scheme-driven report figures landed in this release.
-Next: configurable in-situ cell-axis and peak-window views, deeper structural
-options for in-situ batches, and ML-assisted phase/peak classification
-(deliberately last). Experimental validation is covered by the synchrotron
-LaB₆ + LMFP work; laboratory-source and Si-standard data remain a separate
-dataset task.
+**v0.2.2** (2026-12-01) is the latest release. This version brings a
+unified light GUI theme (welcome card, clear region dividers, matching
+sidebars and workbenches), a targeted in-situ dual-start guard shared by
+both engines, an 81-frame release reference gate, and a visual polish pass
+over the 1D panels and parameter docks. Next: configurable in-situ
+cell-axis and peak-window views, deeper structural options for in-situ
+batches, and ML-assisted phase/peak classification (deliberately last).
+Experimental validation is covered by the synchrotron LaB₆ + LMFP work;
+laboratory-source and Si-standard data remain a separate dataset task.
 
 ## Data, privacy & compliance
 
