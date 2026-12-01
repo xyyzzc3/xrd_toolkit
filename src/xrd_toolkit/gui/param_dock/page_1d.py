@@ -16,7 +16,7 @@ from xrd_toolkit.gui.panel_widgets import _WrappedLabel
 from xrd_toolkit.gui.param_dock.widgets import (
     _toggle_section, add_caption, add_collapsible_hint, add_float,
     add_range, add_section_toggle)
-from xrd_toolkit.gui.theme import HINT_CSS
+from xrd_toolkit.gui.theme import BORDER, CARD_BG, HINT_CSS, SECTION_TEXT
 from xrd_toolkit.gui.peak_view import (
     TABLE_COLUMNS, copy_peak_table, install_peak_view, zoom_to_peak)
 from xrd_toolkit.gui.plot_views import (
@@ -213,8 +213,8 @@ def build_1d_page(window, form_1d, btns_1d):
     # 卡片式分组：浅底 + 细边 + 圆角；不再用横线（用户 2026-11-03：
     # “双横线分割改好看一点”）。横线只留给 add_caption 的小节标题。
     peak_box.setStyleSheet(
-        "QFrame#peak_section { background: #fbfcfd;"
-        " border: 1px solid #e3e8ee; border-radius: 6px; }")
+        f"QFrame#peak_section {{ background: {CARD_BG};"
+        f" border: 1px solid {BORDER}; border-radius: 6px; }}")
     peak_lay = QVBoxLayout(peak_box)
     peak_lay.setContentsMargins(8, 8, 8, 8)
     peak_lay.setSpacing(6)
@@ -275,7 +275,8 @@ def build_1d_page(window, form_1d, btns_1d):
 
     # ── 峰形拟合（2026-10-30）：峰表给峰位，这里逐个拟合 ─────────
     fit_title = QLabel("峰形拟合（峰高 / 半高宽）")
-    fit_title.setStyleSheet("color: #33475b; font-weight: 600;")
+    fit_title.setStyleSheet(
+        f"color: {SECTION_TEXT}; font-weight: 600;")
     shape_combo = QComboBox()
     for text, key in (("伪 Voigt", "pseudovoigt"),
                       ("高斯", "gaussian"),
@@ -388,13 +389,14 @@ def build_1d_page(window, form_1d, btns_1d):
     wh_card = QFrame()
     wh_card.setObjectName("wh_section")
     wh_card.setStyleSheet(
-        "QFrame#wh_section { background: #f7f9fb;"
-        " border: 1px solid #e3e8ee; border-radius: 6px; }")
+        f"QFrame#wh_section {{ background: {CARD_BG};"
+        f" border: 1px solid {BORDER}; border-radius: 6px; }}")
     wh_lay = QVBoxLayout(wh_card)
     wh_lay.setContentsMargins(8, 8, 8, 8)
     wh_lay.setSpacing(5)
     wh_title = QLabel("Williamson–Hall")
-    wh_title.setStyleSheet("color: #33475b; font-weight: 600;")
+    wh_title.setStyleSheet(
+        f"color: {SECTION_TEXT}; font-weight: 600;")
     wh_instr = QDoubleSpinBox()
     wh_instr.setRange(0.0, 1.0)
     wh_instr.setDecimals(3)

@@ -58,7 +58,7 @@ from xrd_toolkit.gui.figure_layout import compact_margins
 from xrd_toolkit.gui.image_utils import downsample_max
 from xrd_toolkit.gui.panel_state import _collect_geometry, _log
 from xrd_toolkit.gui.tasks import BackgroundTask
-from xrd_toolkit.gui.theme import HINT_CSS, section_header, set_role
+from xrd_toolkit.gui.theme import HINT_CSS, TEXT, section_header, set_role
 from xrd_toolkit.paths import OUTPUTS_DIR
 from xrd_toolkit.services.data_loader import load_diffraction_image
 from xrd_toolkit.services.hot_pixels import mask_hot_pixels, mask_suspicion
@@ -82,10 +82,12 @@ SRC_RADIAL = 1
 MIN_VIEW_SPAN = 8.0             # 最多放大到 8×8 图像像素
 MAX_DS = 8                      # 显示降采样上限
 
-# 掩膜画布白边（像素）：预览的 ylabel 实测贴到画布左缘（x=0），留 50；
-# 底边 44 给 xlabel/刻度（实测 xlabel 底距 7 px）；hspace 随画布算。
-# 见 figure_layout.compact_margins / 2026-11-16 用户"图再大一点"。
-_MASK_MARGINS = {"left_px": 50, "right_px": 6, "bottom_px": 44,
+# 掩膜画布白边（像素）：预览的 ylabel 曾经贴到画布左缘（x=0），原先留
+# 50；2026-12-01 用户："counts 这几个字被挤走了"——左边距加到 72，标签
+# 同时放大到 9pt，不再贴边。底边 44 给 xlabel/刻度（实测 xlabel 底距
+# 7 px）；hspace 随画布算。见 figure_layout.compact_margins /
+# 2026-11-16 用户"图再大一点"。
+_MASK_MARGINS = {"left_px": 72, "right_px": 6, "bottom_px": 44,
                  "top_px": 8, "hspace": 0.08}
 
 # 来源值 → RGBA 的查表（0 = 没遮，全透明）；降采样后一次 gather 上色
@@ -280,8 +282,8 @@ class MaskWorkbench(QWidget):
         compact_margins(self.fig, **_MASK_MARGINS)
         self.ax_img.set_axis_off()
         self.ax_prev.set_xlabel("2θ (°)", fontsize=8)
-        self.ax_prev.set_ylabel("counts", fontsize=8)
-        self.ax_prev.tick_params(labelsize=7)
+        self.ax_prev.set_ylabel("counts", fontsize=9, color=TEXT)
+        self.ax_prev.tick_params(labelsize=8)
         self.ax_prev.grid(alpha=0.25, linestyle=":")
         self.canvas = FigureCanvasQTAgg(self.fig)
         self.canvas.setFocusPolicy(Qt.StrongFocus)
@@ -1223,8 +1225,8 @@ class MaskWorkbench(QWidget):
         self._sync_overlay()
         self.ax_prev.clear()
         self.ax_prev.set_xlabel("2θ (°)", fontsize=8)
-        self.ax_prev.set_ylabel("counts", fontsize=8)
-        self.ax_prev.tick_params(labelsize=7)
+        self.ax_prev.set_ylabel("counts", fontsize=9, color=TEXT)
+        self.ax_prev.tick_params(labelsize=8)
         self.ax_prev.grid(alpha=0.25, linestyle=":")
         self.ax_prev.text(
             0.5, 0.5, "1D preview appears after loading an image; "
@@ -2263,8 +2265,8 @@ class MaskWorkbench(QWidget):
                     transform=ax.transAxes, ha="center", va="center",
                     fontsize=9, color="#888888")
         ax.set_xlabel("2θ (°)", fontsize=8)
-        ax.set_ylabel("counts", fontsize=8)
-        ax.tick_params(labelsize=7)
+        ax.set_ylabel("counts", fontsize=9, color=TEXT)
+        ax.tick_params(labelsize=8)
         ax.grid(alpha=0.25, linestyle=":")
         if t1 is not None:
             ax.legend(fontsize=8, loc="best")

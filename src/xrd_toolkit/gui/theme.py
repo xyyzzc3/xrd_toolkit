@@ -22,6 +22,7 @@ from PySide6.QtWidgets import (
 BG = "#f4f6f9"            # 窗口底色
 SURFACE = "#ffffff"       # 内容/输入底色
 SURFACE_ALT = "#eef2f7"   # 表头、交替行、MDI 工作区
+CARD_BG = "#f7f9fb"       # 参数坞卡片底（峰表 / W-H 共用，2026-12-01）
 BORDER = "#c3cfdc"        # 普通分隔（表头列线、小节线、标签页边）
 BORDER_STRONG = "#b3c1d0"  # 区域分界（工作台框、splitter、面板标题栏）
 TEXT = "#1c2733"

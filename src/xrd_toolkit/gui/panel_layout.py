@@ -10,7 +10,7 @@ from PySide6.QtWidgets import (
     QMdiSubWindow, QPushButton, QVBoxLayout, QWidget)
 
 from xrd_toolkit.gui.panel_state import _content, _log
-from xrd_toolkit.gui.theme import MDI_BG
+from xrd_toolkit.gui.theme import BG, BORDER_STRONG, MDI_BG
 from xrd_toolkit.gui.panel_container import (
     _FloatedWindow, _PlotSubWindow, _apply_panel_chrome, _close_all_panels,
     _copy_panel_attrs)
@@ -122,6 +122,13 @@ def _build_center(window: QMainWindow) -> None:
         "QLabel[coord_placeholder=\"true\"] { color: #888888; }")
 
     strip = QWidget()
+    strip.setObjectName("bottom_strip")
+    # 横带与日志坞之间补一条划分线（2026-12-01 用户：这一栏没有线）。
+    # MDI 那一侧已经有 QMdiArea 的边框，所以只画底边，避免双线。
+    strip.setAttribute(Qt.WA_StyledBackground, True)
+    strip.setStyleSheet(
+        f"QWidget#bottom_strip {{ background: {BG};"
+        f" border-bottom: 1px solid {BORDER_STRONG}; }}")
     srow = QHBoxLayout(strip)
     srow.setContentsMargins(4, 2, 4, 2)
     srow.setSpacing(4)

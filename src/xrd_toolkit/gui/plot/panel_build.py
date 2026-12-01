@@ -32,7 +32,7 @@ from xrd_toolkit.gui.panels import (_apply_area_zoom, _apply_panel_chrome,
                                     _toggle_pop_out)
 from xrd_toolkit.gui.plot_export import _ask_save_options, _resolution_note
 from xrd_toolkit.gui.theme import (
-    ACCENT_SOFT, BORDER_STRONG, SURFACE_ALT, TEXT)
+    ACCENT_SOFT, BORDER_STRONG, SURFACE, SURFACE_ALT, TEXT)
 # 画布辅助与交互层（2026-10-21 从本文件原样搬出；再导出，plot_views 与
 # 测试照旧经 gui_plot_panels 取用）
 from xrd_toolkit.gui.plot.canvas import (
@@ -480,8 +480,16 @@ def _build_canvas_panel(window: QMainWindow, key: str, ax_attr: str,
     # _build_slim_bar）。把画布原有属性挂到容器上（坐标轴 / figure
     # / draw），其余代码仍按 _content(dock) 直取，不必改调用点
     widget = QWidget()
+    # 外描边（2026-12-01 用户："1D 子窗口太淡，加个外描边"）：整块内容
+    # 画 1px 主题分界线。布局留 1px 内边距把线让出来——QSS border 画在
+    # 部件矩形里，子控件默认会盖住它（离屏取样验证过）。
+    widget.setObjectName("plotContent")
+    widget.setAttribute(Qt.WA_StyledBackground, True)
+    widget.setStyleSheet(
+        f"QWidget#plotContent {{ background: {SURFACE};"
+        f" border: 1px solid {BORDER_STRONG}; }}")
     box = QVBoxLayout(widget)
-    box.setContentsMargins(0, 0, 0, 0)
+    box.setContentsMargins(1, 1, 1, 1)
     box.setSpacing(0)
     setattr(widget, ax_attr, ax)
     widget.figure = fig
