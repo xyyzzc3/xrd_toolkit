@@ -82,12 +82,13 @@ SRC_RADIAL = 1
 MIN_VIEW_SPAN = 8.0             # 最多放大到 8×8 图像像素
 MAX_DS = 8                      # 显示降采样上限
 
-# 掩膜画布白边（像素）：预览的 ylabel 曾经贴到画布左缘（x=0），原先留
-# 50；2026-12-01 用户："counts 这几个字被挤走了"——左边距加到 72，标签
-# 同时放大到 9pt，不再贴边。底边 44 给 xlabel/刻度（实测 xlabel 底距
-# 7 px）；hspace 随画布算。见 figure_layout.compact_margins /
-# 2026-11-16 用户"图再大一点"。
-_MASK_MARGINS = {"left_px": 72, "right_px": 6, "bottom_px": 44,
+# 掩膜画布白边（100 dpi 设计像素；compact_margins 会按 figure dpi 等比
+# 放大，Retina 上是 2×）。预览的 ylabel 曾经贴到画布左缘（x=0），原先
+# 留 50；2026-12-01 用户："counts / 2θ 看不完全"——根因是 Retina 上
+# 边距按设备像素算被减半（已在 compact_margins 修），这里再把左边距
+# 加到 72、标签放大到 9pt、底边 44→50，给轴标签留足空间；hspace 随
+# 画布算。见 figure_layout.compact_margins / 2026-11-16 用户"图再大一点"。
+_MASK_MARGINS = {"left_px": 72, "right_px": 6, "bottom_px": 50,
                  "top_px": 8, "hspace": 0.08}
 
 # 来源值 → RGBA 的查表（0 = 没遮，全透明）；降采样后一次 gather 上色

@@ -12,8 +12,8 @@ from xrd_toolkit.gui.figure_layout import compact_margins  # noqa: E402
 
 
 class TestCompactMargins(unittest.TestCase):
-    def _fig(self, w=8.0, h=6.0):
-        fig = Figure(figsize=(w, h), dpi=100)
+    def _fig(self, w=8.0, h=6.0, dpi=100):
+        fig = Figure(figsize=(w, h), dpi=dpi)
         FigureCanvasAgg(fig)
         ax = fig.add_subplot(111)
         fig.canvas.draw()
@@ -43,6 +43,28 @@ class TestCompactMargins(unittest.TestCase):
         self.assertGreaterEqual(fig.subplotpars.left, 0.05)
         self.assertGreaterEqual(fig.subplotpars.bottom, 0.04)
         self.assertLessEqual(fig.subplotpars.right, 0.99)
+
+    def test_margins_scale_with_figure_dpi(self):
+        """Retina：dpi 翻倍时边距在设备像素上翻倍，比例不变。
+
+        2026-12-01 掩膜 1D 的 counts/2θ 在 Retina 上被裁——像素参数
+        被当成了设备像素，物理尺寸只有设计值的一半。
+        """
+        fig100, _ = self._fig()
+        fig200, _ = self._fig(dpi=200)
+        compact_margins(fig100, left_px=60, bottom_px=44)
+        compact_margins(fig200, left_px=60, bottom_px=44)
+        self.assertAlmostEqual(fig100.subplotpars.left,
+                               fig200.subplotpars.left, places=6)
+        self.assertAlmostEqual(fig100.subplotpars.bottom,
+                               fig200.subplotpars.bottom, places=6)
+        # 8×6 in：100 dpi = 800×600，200 dpi = 1600×1200
+        self.assertAlmostEqual(fig200.subplotpars.left * 1600.0,
+                               2 * (fig100.subplotpars.left * 800.0),
+                               places=6)
+        self.assertAlmostEqual(fig200.subplotpars.bottom * 1200.0,
+                               2 * (fig100.subplotpars.bottom * 600.0),
+                               places=6)
 
 
 if __name__ == "__main__":
