@@ -61,28 +61,6 @@ def figure(name: str, src: str, *, crop=None, width=None,
 
 
 def main() -> int:
-    # 主窗口地图：六个区域（圆圈压在区域角上，不挡控件文字）
-    figure("manual_map.png", "gui_main.png", width=1600, radius=16,
-           number_size=19, marks=(
-               ("1", (8, 120), (8, 52, 218, 128)),        # 文件栏
-               ("2", (172, 36), (172, 4, 262, 42)),       # 工具栏
-               ("3", (306, 780), (306, 44, 1272, 800)),   # 绘图区
-               ("4", (1288, 780), (1288, 44, 1592, 800)),  # 参数坞
-               ("5", (306, 950), (306, 850, 1272, 970)),  # 日志
-               ("6", (306, 838), (306, 812, 1272, 846)),  # 底栏
-           ))
-    # 上手第一步：打开 + 勾选 + [1D]
-    figure("manual_quick_open.png", "gui_main.png",
-           crop=(0, 0, 700, 240), marks=(
-               ("1", (8, 96), (8, 52, 218, 96)),
-               ("2", (8, 166), (8, 126, 218, 166)),
-               ("3", (174, 42), (174, 4, 262, 42)),
-           ))
-    # 导出按钮
-    figure("manual_export_dock.png", "gui_main.png",
-           crop=(0, 40, 620, 132), marks=(
-               ("1", (445, 56), (445, 56, 535, 82)),
-           ))
     # 校准：自动按钮 + 环位偏差 + 结论
     figure("manual_calib_table.png", "gui_calib.png", width=700,
            crop=(1165, 380, 1500, 890), marks=(
@@ -95,8 +73,6 @@ def main() -> int:
            crop=(1200, 240, 1600, 1000))
     figure("manual_mask_preview.png", "gui_mask.png",
            crop=(300, 730, 1200, 985))
-    figure("manual_1d_params.png", "gui_main.png", width=620,
-           crop=(1288, 40, 1600, 815))
     figure("manual_insitu_phases.png", "gui_insitu.png", width=1100,
            crop=(300, 15, 1590, 335))
     figure("manual_refine_steps.png", "gui_refine.png", width=600,
