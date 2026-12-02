@@ -874,6 +874,15 @@ class PhaseWorkbench(QWidget):
         self.near = list(near)
         self.obs_t = np.asarray(obs_t, dtype=float)
         self._zero_used = float(zero)
+        # 同构/固溶体提示：峰位分非常接近时，单靠峰位分不开
+        # （Al/Ag、LiFePO4/LMFP 等）；在备注里明确要求用化学/晶胞
+        # 进一步区分，不改变排序。必须在填表之前写，否则表格拿不到。
+        if rows:
+            top_score = float(rows[0].score) or 1.0
+            for row in rows[1:]:
+                if row.score >= 0.95 * top_score:
+                    extra = "峰位与第一名接近，需化学/晶胞区分"
+                    row.note = (row.note + "；" + extra) if row.note else extra
         self.table.blockSignals(True)
         self.table.setRowCount(len(rows))
         for i, row in enumerate(rows):
