@@ -522,12 +522,14 @@ class RefineWorkbench(QWidget):
         # 的就是它自己那一份，不重算、不受当前设置影响。
         self._product_sources = {}
         for source in gui_sources.all_sources(self.main):
-            if source.kind not in (gui_sources.ONED, gui_sources.BG):
+            if source.kind not in (gui_sources.ONED, gui_sources.BG,
+                                   gui_sources.CURVE):
                 continue
             key = f"product:{gui_sources.source_id(source)}"
             self._product_sources[key] = source
-            kind_text = ("1D 产物" if source.kind == gui_sources.ONED
-                         else "处理产物")
+            kind_text = {gui_sources.ONED: "1D 产物",
+                         gui_sources.BG: "处理产物",
+                         gui_sources.CURVE: "外部 1D"}[source.kind]
             self.curve_combo.addItem(
                 f"{gui_sources.panel_display(source)}（{kind_text}）", key)
         self.curve_combo.blockSignals(False)

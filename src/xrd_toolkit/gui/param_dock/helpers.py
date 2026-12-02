@@ -11,7 +11,7 @@ from PySide6.QtWidgets import (
     QLabel, QMainWindow, QMessageBox, QPushButton, QWidget)
 
 from xrd_toolkit.config import entry_display
-from xrd_toolkit.gui.file_dock import FILE_FILTER
+from xrd_toolkit.gui.files.model import IMAGE_FILTER
 from xrd_toolkit.gui.panel_state import (
     _bg_geom_sig, _collect_geometry, _log, _note_user_edit, _pending_names,
     _proc_settings)
@@ -295,7 +295,7 @@ def _on_choose_blank(window: QMainWindow) -> None:
     积分 ≡ 先积分再扣"的线性前提不成立。
     """
     path_str, _ = QFileDialog.getOpenFileName(
-        window, "选择空扫图（没有样品的空白测量）", "", FILE_FILTER)
+        window, "选择空扫图（没有样品的空白测量）", "", IMAGE_FILTER)
     if not path_str:
         return
     geom = _collect_geometry(window)

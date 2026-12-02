@@ -109,6 +109,13 @@ def _entry_menu_actions(menu: QMenu, window: QMainWindow, item) -> dict:
         menu.addSeparator()
         actions[menu.addAction(f"从文件栏移除{tag}"
                                f"（硬盘上的文件不动）")] = "remove_raw"
+    elif src.kind == gui_sources.CURVE:
+        # 外部 1D 文本：是原始数据（有源文件），不是缓存产物——不能"删产物"
+        actions[menu.addAction(f"打开 1D 图（{src.display}）")] = "open_item"
+        menu.addSeparator()
+        actions[menu.addAction(f"从文件栏移除（{src.display}；"
+                               f"硬盘上的文件不动）")] = "remove_raw"
+        actions[menu.addAction("导出这一条（txt / chi）")] = "export_item"
     else:
         actions[menu.addAction(f"打开 1D 图（{src.display}）")] = "open_item"
         menu.addSeparator()

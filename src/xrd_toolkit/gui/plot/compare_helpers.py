@@ -216,7 +216,9 @@ def _sources_mix(files) -> str:
     for s in files:
         kinds[s.kind] = kinds.get(s.kind, 0) + 1
     return " ｜ ".join(f"{text} {kinds[kind]}" for kind, text in
-                      ((gui_sources.RAW, "原始数据"), (gui_sources.ONED, "1D 产物"),
+                      ((gui_sources.RAW, "原始数据"),
+                       (gui_sources.ONED, "1D 产物"),
+                       (gui_sources.CURVE, "外部 1D"),
                        (gui_sources.BG, "处理产物")) if kinds.get(kind))
 
 def _compare_title(files) -> str:

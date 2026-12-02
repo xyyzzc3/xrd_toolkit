@@ -569,8 +569,10 @@ class TestDragDrop(unittest.TestCase):
         w = create_window()
         try:
             ev = _drop_event(w, ["/tmp/x.tif"], kind="enter")
-            self.assertTrue(ev.isAccepted(), "支持的类型应接住")
+            self.assertTrue(ev.isAccepted(), "支持的图像类型应接住")
             ev = _drop_event(w, ["/tmp/x.txt"], kind="enter")
+            self.assertTrue(ev.isAccepted(), "外部 1D 文本也应接住")
+            ev = _drop_event(w, ["/tmp/x.unsupported"], kind="enter")
             self.assertFalse(ev.isAccepted(), "不支持的类型应拒绝")
         finally:
             w.close()
@@ -760,7 +762,7 @@ class TestFileBarKeepsItsPlace(unittest.TestCase):
                 gui_file_dock._open_checked_views(w, "2D")
             self.assertEqual(got.get("n"), 1, "只交原始条目")
             self.assertEqual(got.get("name"), "2D")
-            self.assertIn("跳过 1 个产物条目", w.log_text.toPlainText())
+            self.assertIn("跳过 1 个非原始图像条目", w.log_text.toPlainText())
         finally:
             w.close()
 
@@ -1858,7 +1860,7 @@ class TestProductGroups(unittest.TestCase):
             QApplication.processEvents()
             _open_view(w, "2D")
             QApplication.processEvents()
-            self.assertIn("跳过 1 个产物条目", w.log_text.toPlainText())
+            self.assertIn("跳过 1 个非原始条目", w.log_text.toPlainText())
         finally:
             w.close()
 

@@ -72,8 +72,9 @@ def _process_source(window, source, kw, settings, params0, blank_curve,
         stored_source = f"{raw_name}（掩膜）"
     else:
         stored_source = path.name
-    if source.kind == gui_sources.ONED:
-        # 挂在**那份 1D 产物**的键下面：勾的是哪一条，处理的就是哪一条
+    if source.kind in (gui_sources.ONED, gui_sources.CURVE):
+        # 挂在**那份现成曲线**的键下面：勾的是哪一条，处理的就是哪一条。
+        # 外部 1D 文本也用同一套：键是 "curve:<路径>"，重做时按它读回原文。
         produced = stage_cache.store_proc_by_key(source.key, tth, processed,
                                                  settings=proc_settings,
                                                  source=stored_source)
@@ -270,11 +271,12 @@ def _proc_batch_apply(window: QMainWindow) -> None:
         _log(window, "先在图上点几个锚点（背景扣除模式为「手动锚点」），"
                      "再点 [存成产物]")
         return
-    # 可处理的是原始数据 + 1D 产物 + 处理产物（后者按它底下的原始曲线重做，
-    # 见 docstring——用户 2026-09-28 第 3 条）
+    # 可处理的是原始数据 + 1D 产物 + 外部 1D 曲线 + 处理产物（后者按它
+    # 底下的原始曲线重做，见 docstring——用户 2026-09-28 第 3 条）
     picked = gui_sources.checked_sources(window)
     targets = [s for s in picked
-               if s.kind in (gui_sources.RAW, gui_sources.ONED, gui_sources.BG)]
+               if s.kind in (gui_sources.RAW, gui_sources.ONED,
+                             gui_sources.CURVE, gui_sources.BG)]
     redone = [s for s in targets if s.kind == gui_sources.BG]
     if not targets:
         _log(window, "未勾选任何项")
@@ -344,7 +346,7 @@ def _proc_batch_run(window: QMainWindow, targets: list, kw: dict, settings: dict
             out_of_range += res["dropped"]
             files_with_drop += 1
         records.append((res["path"], res["key"]))
-        if res["kind"] == gui_sources.ONED:
+        if res["kind"] in (gui_sources.ONED, gui_sources.CURVE):
             from_product += 1
         elif res["kind"] == gui_sources.BG:
             from_bg += 1
@@ -354,7 +356,7 @@ def _proc_batch_run(window: QMainWindow, targets: list, kw: dict, settings: dict
     tail = f"，跳过 {skipped} 个" if skipped else ""
     via = ""
     if from_product:
-        via += f"，其中 {from_product} 条来自 1D 产物"
+        via += f"，其中 {from_product} 条来自现成曲线（1D 产物 / 外部 1D）"
     if from_bg:
         via += f"，其中 {from_bg} 条是处理产物（按各自的原始曲线重做）"
     _log(window, f"批量处理完成：{done}/{len(targets)} 个文件"

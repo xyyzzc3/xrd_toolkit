@@ -22,27 +22,40 @@ from types import SimpleNamespace
 
 from PySide6.QtCore import Qt
 
+from xrd_toolkit.cli import CURVE_EXTS
 from xrd_toolkit.services import stage_cache
 
 RAW = "raw"        # 原始数据
 ONED = "1d"        # 1D 产物
 BG = "bg"          # 扣背景产物
 MASKED2D = "masked2d"   # 掩膜后的 2D（manifest：原始图 + mask）
+CURVE = "curve"    # 外部 1D 文本曲线（2026-12-02）：现成曲线，不走积分
 
 SOURCE_KIND_ROLE = Qt.UserRole + 1     # 条目属于哪个阶段
 SOURCE_KEY_ROLE = Qt.UserRole + 2      # 产物键（raw 条目为 None）
 
-KIND_TAIL = {ONED: "1D", BG: "处理产物", MASKED2D: "掩膜 2D"}   # 条目名后缀 = 导出文件名尾缀
-                                        # （2026-10-02 起与界面叫法一致；
-                                        # 旧文件仍叫 *_处理后.txt，不追改）
+KIND_TAIL = {ONED: "1D", BG: "处理产物", MASKED2D: "掩膜 2D",
+             CURVE: "外部1D"}           # 条目名后缀 = 导出文件名尾缀
 
 # 日志里"这一条是从哪儿来的"的说法（与名字后缀分开：后缀要短，说明要清楚）
 KIND_TEXT = {ONED: "1D 产物", BG: "处理产物",
-             MASKED2D: "掩膜后的 2D"}
+             MASKED2D: "掩膜后的 2D", CURVE: "外部 1D 曲线"}
+
+
+def curve_key(path) -> str:
+    """外部 1D 曲线的稳定键（同时用于面板键与处理产物的血缘）。"""
+    return "curve:" + str(Path(path).expanduser().resolve())
 
 
 def set_item_source(item, path, kind: str = RAW, key: str = None) -> None:
-    """给条目写上来源三件套（路径 / 阶段 / 产物键）。"""
+    """给条目写上来源三件套（路径 / 阶段 / 产物键）。
+
+    普通导入（kind=RAW、没给 key）时按后缀自动认外部 1D 文本：这类文件
+    是现成曲线，不能当 2D 图去积分（2026-12-02）。
+    """
+    if kind == RAW and key is None \
+            and Path(path).suffix.lower() in CURVE_EXTS:
+        kind, key = CURVE, curve_key(path)
     item.setData(0, Qt.UserRole, str(path))
     item.setData(0, SOURCE_KIND_ROLE, kind)
     item.setData(0, SOURCE_KEY_ROLE, key)
@@ -151,10 +164,13 @@ def source_id(source) -> str:
     """条目的稳定身份 = 面板键的后半段。
 
     原始图与掩膜后的 2D 都用**自己的路径**（manifest 是真实文件，
-    1D 缓存/面板键天然区分）；其余产物用 "阶段#键"。
+    1D 缓存/面板键天然区分）；外部 1D 曲线用它的 "curve:<路径>" 键；
+    其余产物用 "阶段#键"。
     """
     if is_rawlike(source.kind):
         return str(source.path)
+    if source.kind == CURVE:
+        return str(source.key)
     return f"{source.kind}#{source.key}"
 
 
@@ -181,10 +197,17 @@ def load_product(source):
     """产物条目的曲线 (tth, intensity)；读不到（被删/坏了）→ None。
 
     raw 条目没有"现成的一份"——它要走各自的老路（积分 / 当前设置的
-    扣背景产物），这里只负责产物条目。
+    扣背景产物），这里只负责产物条目。外部 1D 文本是**现成曲线**，
+    直接读文件（不复制进缓存；文件改了下次打开就是新内容）。
     """
     if is_rawlike(source.kind):
         return None
+    if source.kind == CURVE:
+        from xrd_toolkit.services.curve_loader import load_curve_file
+        try:
+            return load_curve_file(source.path)
+        except (OSError, ValueError):
+            return None
     return stage_cache.load_by_key(source.kind, source.key)
 
 

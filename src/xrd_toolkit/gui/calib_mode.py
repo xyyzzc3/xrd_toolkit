@@ -14,7 +14,7 @@ from xrd_toolkit.gui import sources as gui_sources
 from xrd_toolkit.gui.calib_panel import (
     _calib_standard_path, _close_calib_panel, _open_calib_panel)
 from xrd_toolkit.gui.config_ops import _suggest_config_key
-from xrd_toolkit.gui.files.model import FILE_FILTER
+from xrd_toolkit.gui.files.model import IMAGE_FILTER
 from xrd_toolkit.gui.panel_layout import (
     _restore_param_dock_width, _set_bottom_strip_visible,
     _widen_param_dock_for_task)
@@ -105,7 +105,7 @@ def _choose_calib_file(window: QMainWindow) -> None:
     """[打开…]：选一张不在文件栏里的标样，直接开校准面板。"""
     start = getattr(window, "calib_path", None) or Path.home()
     path, _ = QFileDialog.getOpenFileName(
-        window, "选择标样文件", str(start), FILE_FILTER)
+        window, "选择标样文件", str(start), IMAGE_FILTER)
     if not path:
         return
     _select_calib_file(window, Path(path))

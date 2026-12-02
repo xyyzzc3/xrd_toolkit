@@ -73,7 +73,7 @@ class TestBackgroundFromProduct(unittest.TestCase):
             QApplication.processEvents()
             log = w.log_text.toPlainText()
             self.assertIn("批量处理完成：1/1", log)
-            self.assertIn("其中 1 条来自 1D 产物", log)
+            self.assertIn("其中 1 条来自现成曲线", log)
             batches = self._mine(path)
             self.assertEqual(len(batches), 1)
             meta = batches[0]["items"][str(Path(path).resolve())]
@@ -1081,7 +1081,7 @@ class TestFolderDrag(unittest.TestCase):
             _drop_event(w, [folder])
             names = [w.file_list.item(i).text()
                      for i in range(w.file_list.count())]
-            self.assertEqual(names, ["a.tif", "b.edf", "d.TIF"])
+            self.assertEqual(names, ["a.tif", "b.edf", "c.txt", "d.TIF"])
             self.assertIn("文件夹扫描", w.log_text.toPlainText())
         finally:
             w.close()
@@ -1113,7 +1113,7 @@ class TestFolderDrag(unittest.TestCase):
         w = create_window()
         try:
             abs_b = str(Path("data/fake_b.tif").resolve())
-            _drop_event(w, [abs_b, "/tmp/x.txt", folder])
+            _drop_event(w, [abs_b, "/tmp/x.unsupported", folder])
             names = [w.file_list.item(i).text()
                      for i in range(w.file_list.count())]
             self.assertEqual(names, ["fake_b.tif", "a.tif"])

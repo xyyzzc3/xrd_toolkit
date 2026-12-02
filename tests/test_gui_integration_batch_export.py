@@ -346,13 +346,14 @@ class TestFolderImport(unittest.TestCase):
                 w.open_folder_action.trigger()
             names = [w.file_list.item(i).text()
                      for i in range(w.file_list.count())]
-            self.assertEqual(names, ["a.tif", "b.edf", "c.TIF", "e.cbf"])
-            self.assertIn("找到 4 个数据文件", w.log_text.toPlainText())
+            self.assertEqual(names, ["a.tif", "b.edf", "c.TIF",
+                                     "d.txt", "e.cbf"])
+            self.assertIn("找到 5 个数据文件", w.log_text.toPlainText())
             # 整目录重导：全部重复 → 逐个跳过不弹窗，列表不长
             with mock.patch.object(QFileDialog, "getExistingDirectory",
                                    return_value=folder):
                 w.open_folder_action.trigger()
-            self.assertEqual(w.file_list.count(), 4)
+            self.assertEqual(w.file_list.count(), 5)
             self.assertIn("已跳过重复文件",
                           w.log_text.toPlainText())
         finally:

@@ -10,8 +10,19 @@ view_diffraction / calibrate_integrate / integrate_pattern / sector_waterfall
 from pathlib import Path
 
 
-# 支持的衍射数据扩展名（交互菜单只列出这些格式的文件；集合保证不重复）
-SUPPORTED_EXTS = {".tif", ".tiff", ".edf", ".cbf"}
+# 支持的衍射数据扩展名（交互菜单只列出这些格式的文件；集合保证不重复）。
+# 2026-12-02 起加入常见实验室/光源探测器格式：Rigaku/ADSC/RAXIS 的 .img、
+# Bruker 的 .sfrm、MAR 的 .mar3450/.mar2300、MAR CCD 的 .mccd。fabio 按
+# 文件内容识别格式，同名 .img 的几种仪器输出也能分开。
+SUPPORTED_EXTS = {
+    ".tif", ".tiff", ".edf", ".cbf",
+    ".img", ".sfrm", ".mar3450", ".mar2300", ".mccd",
+}
+
+# 外部 1D 文本曲线的扩展名（2026-12-02）：拖进文件栏即可，不用先积分。
+# `.xye` 是 GSAS 的三列格式（2θ, 强度, 误差），读取时只取前两列。
+CURVE_EXTS = {".txt", ".csv", ".dat", ".xy", ".chi", ".xye"}
+IMPORT_EXTS = SUPPORTED_EXTS | CURVE_EXTS
 
 
 def interactive_pick_files(datadir: Path) -> list[Path]:
@@ -25,7 +36,8 @@ def interactive_pick_files(datadir: Path) -> list[Path]:
     # 目录不存在时给出友好提示（而不是 FileNotFoundError 的 traceback）
     if not datadir.is_dir():
         print(f"Data directory not found: {datadir}/ "
-              f"(create it and put .tif/.edf/.cbf files inside)")
+              f"(create it and put data files inside: "
+              f"{', '.join(sorted(SUPPORTED_EXTS))})")
         raise SystemExit(1)
 
     # 遍历目录并筛选支持扩展名的文件：suffix 为扩展名（含点），

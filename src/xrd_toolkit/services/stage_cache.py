@@ -364,6 +364,17 @@ def load_proc_source(key: str) -> dict:
     """
     meta = meta_by_key(PROC_KIND, key)
     base = meta.get("base_key")
+    if base and str(base).startswith("curve:"):
+        # 外部 1D 文本曲线（2026-12-02）：它的"原始曲线"就是那个文本文件，
+        # 不在 1D 缓存里；直接按路径重读（文件被移动/删了就说清楚）。
+        from xrd_toolkit.services.curve_loader import load_curve_file
+        curve_path = str(base)[len("curve:"):]
+        try:
+            tth, intensity = load_curve_file(curve_path)
+        except (OSError, ValueError):
+            return {"why": "外部 1D 曲线的文件读不到了（被移动/删了？）"}
+        return {"tth": tth, "intensity": intensity, "base": str(base),
+                "from": "外部 1D 曲线"}
     if base:
         got = load_by_key("1d", str(base))
         if got is not None:

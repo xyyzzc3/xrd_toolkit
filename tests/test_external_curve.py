@@ -1,0 +1,149 @@
+"""外部 1D 文本曲线（2026-12-02）。
+
+覆盖四件事：
+  * 解析器认注释 / CSV 表头 / 三列（xye）并按 2θ 排序；
+  * 文件栏条目自动认成 `CURVE`，双击走 1D（不积分）；
+  * `load_product` 直接读原文；
+  * 处理产物记的 `base_key = curve:<路径>` 能按原文件重做。
+"""
+import os
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+import numpy as np
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path[:0] = [str(ROOT / "src"), str(ROOT)]
+
+from xrd_toolkit.gui import sources as gui_sources  # noqa: E402
+from xrd_toolkit.services import stage_cache  # noqa: E402
+from xrd_toolkit.services.curve_loader import load_curve_file  # noqa: E402
+
+_QT_APP = None
+
+
+def setUpModule():
+    global _QT_APP
+    from PySide6.QtWidgets import QApplication
+    _QT_APP = QApplication.instance() or QApplication([])
+    stage_cache.CACHE_ROOT = Path(tempfile.mkdtemp(prefix="xrd_curve_test_"))
+
+
+def _write_curve(path, n=120):
+    x = np.linspace(3.0, 9.0, n)
+    y = 500.0 + 20.0 * np.sin(x)
+    np.savetxt(path, np.column_stack([x, y]),
+               header="2theta intensity", comments="# ")
+    return x, y
+
+
+class TestCurveParser(unittest.TestCase):
+    def test_reads_header_comments_and_three_columns(self):
+        with tempfile.TemporaryDirectory() as td:
+            path = Path(td) / "curve.xye"
+            x = np.linspace(3.0, 9.0, 60)
+            y = 100.0 + x
+            # GSAS 风格：x y sigma，第一行表头，中间夹注释
+            with open(path, "w", encoding="utf-8") as fh:
+                fh.write("# comment\n2theta intensity sigma\n")
+                for xi, yi in zip(x[::-1], y[::-1]):   # 故意倒序
+                    fh.write(f"{xi:.6f} {yi:.6f} 1.0\n")
+            got_x, got_y = load_curve_file(path)
+        self.assertEqual(got_x.size, 60)
+        self.assertTrue(np.all(np.diff(got_x) > 0))
+        self.assertAlmostEqual(float(got_y[0]), float(y[0]))
+
+    def test_too_few_rows_raises(self):
+        with tempfile.TemporaryDirectory() as td:
+            path = Path(td) / "bad.txt"
+            path.write_text("1 2\n3 4\n", encoding="utf-8")
+            with self.assertRaises(ValueError):
+                load_curve_file(path)
+
+
+class TestCurveSource(unittest.TestCase):
+    def test_source_detects_curve_and_reads_product(self):
+        with tempfile.TemporaryDirectory() as td:
+            path = Path(td) / "curve.txt"
+            _write_curve(path)
+            src = gui_sources.make_source(
+                path, kind=gui_sources.CURVE,
+                key=gui_sources.curve_key(path))
+            self.assertEqual(src.kind, gui_sources.CURVE)
+            self.assertEqual(gui_sources.source_id(src), gui_sources.curve_key(path))
+            got = gui_sources.load_product(src)
+            self.assertIsNotNone(got)
+            self.assertEqual(got[0].size, 120)
+            self.assertIn("外部 1D", gui_sources.describe_source(src))
+
+    def test_set_item_source_auto_detects_text_file(self):
+        from xrd_toolkit.gui.files.model import FileItem
+        with tempfile.TemporaryDirectory() as td:
+            path = Path(td) / "curve.csv"
+            path.write_text("x,y\n" + "\n".join(
+                f"{i},{i * 2}" for i in range(30)), encoding="utf-8")
+            item = FileItem([path.name])
+            gui_sources.set_item_source(item, path)
+            src = gui_sources.source_of(item)
+        self.assertEqual(src.kind, gui_sources.CURVE)
+        self.assertEqual(src.key, gui_sources.curve_key(path))
+
+
+class TestCurveInFileDock(unittest.TestCase):
+    """drag-in → 文件栏 → 双击/打开 1D：不积分、直接画文本曲线。"""
+
+    def setUp(self):
+        from xrd_toolkit.gui.app import create_window
+        self.w = create_window()
+        self.w.show()
+        _QT_APP.processEvents()
+
+    def tearDown(self):
+        for dock in getattr(self.w, "plot_docks", {}).values():
+            dock.figure_saved = True      # 关窗别弹"图还没保存"
+        self.w.close()
+        _QT_APP.processEvents()
+
+    def test_text_file_opens_as_1d_panel(self):
+        from xrd_toolkit.gui.files.importing import add_files
+        with tempfile.TemporaryDirectory() as td:
+            path = Path(td) / "curve.txt"
+            _write_curve(path)
+            add_files(self.w, [str(path)])
+            _QT_APP.processEvents()
+            item = self.w.file_list.item(0)
+            src = gui_sources.source_of(item)
+            self.assertEqual(src.kind, gui_sources.CURVE)
+            key = getattr(self.w, "open_view_source")(src, "1D")
+            _QT_APP.processEvents()
+            dock = self.w.plot_docks[key]
+            self.assertEqual(dock.last_tth.size, 120)
+            self.assertEqual(src.key, gui_sources.curve_key(path))
+
+
+class TestCurveProcessingBloodline(unittest.TestCase):
+    def test_proc_product_redoes_from_curve_file(self):
+        with tempfile.TemporaryDirectory() as td:
+            path = Path(td) / "curve.txt"
+            x, y = _write_curve(path)
+            key = gui_sources.curve_key(path)
+            settings = {"mode": "off", "window_deg": 0.2,
+                        "anchor_method": "pchip", "clip": False,
+                        "anchors": [], "smooth_deg": 0.0,
+                        "smooth_method": "boxcar", "smooth_order": 3,
+                        "cut_ranges": []}
+            produced = stage_cache.store_proc_by_key(
+                key, x, y, settings=settings, source=path.name)
+            got = stage_cache.load_proc_source(Path(produced).stem)
+        self.assertNotIn("why", got)
+        self.assertEqual(got["from"], "外部 1D 曲线")
+        self.assertEqual(got["base"], key)
+        self.assertEqual(got["tth"].size, x.size)
+
+
+if __name__ == "__main__":
+    unittest.main()

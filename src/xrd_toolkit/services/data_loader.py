@@ -5,7 +5,8 @@ import fabio
 
 def load_diffraction_image(path: str) -> np.ndarray:
     """
-    读取衍射图像文件（.edf / .tif / .cbf 等），返回 2D numpy 强度数组。
+    读取衍射图像文件（.tif/.tiff/.edf/.cbf/.img/.sfrm/.mar3450/
+    .mar2300/.mccd 等 fabio 认得的格式），返回 2D numpy 强度数组。
 
     也认 **mask 后的 2D 产物**（`.mask2d.npz`）：读到 manifest 时返回
     `np.ma.MaskedArray`（原始像素 + 它自己的 mask），下游积分器自动

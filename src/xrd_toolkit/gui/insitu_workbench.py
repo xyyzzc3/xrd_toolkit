@@ -38,6 +38,7 @@ from PySide6.QtWidgets import (
 
 from xrd_toolkit import paths
 from xrd_toolkit.config import get_config
+from xrd_toolkit.gui.files.model import IMAGE_FILTER
 from xrd_toolkit.gui.figure_appearance import (
     apply_figure_appearance, edit_figure_appearance)
 from xrd_toolkit.gui.insitu_phase_table import (
@@ -1161,8 +1162,7 @@ class InSituWorkbench(QWidget):
 
     def _choose_lab6(self):
         path, _ = QFileDialog.getOpenFileName(
-            self, "选择 LaB₆ 标样帧", str(self.data_dir),
-            "衍射图 (*.tif *.tiff *.edf *.cbf);;所有文件 (*)")
+            self, "选择 LaB₆ 标样帧", str(self.data_dir), IMAGE_FILTER)
         if not path:
             return
         self.lab6_path = Path(path)

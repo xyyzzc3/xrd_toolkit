@@ -37,43 +37,20 @@ from PySide6.QtWidgets import (
 
 from xrd_toolkit import paths
 from xrd_toolkit.gui import sources as gui_sources
+from xrd_toolkit.gui.files.model import CURVE_FILTER
 from xrd_toolkit.gui.files.open_figures import set_workbench_open
 from xrd_toolkit.gui.panel_state import _collect_geometry, _log
 from xrd_toolkit.gui.periodic_table import PeriodicTableDialog, sort_elements
 from xrd_toolkit.gui.tasks import BackgroundTask, user_error_text
 from xrd_toolkit.gui.theme import HINT_CSS, section_header, set_role
 from xrd_toolkit.presets import PROJECT_PRESET, preset_phase_library
+from xrd_toolkit.services.curve_loader import (
+    load_curve_file as _load_text_curve)
 
 _OBS_COLOR = "#333333"
 # 多相叠加时按选中顺序轮换；与精修图的布拉格刻度同一套色系
 _PHASE_COLORS = ("#1f5fa8", "#e08a1e", "#2a9d8f", "#8e5aa8",
                  "#c0392b", "#16a085", "#7f8c8d", "#d35400")
-
-
-def _load_text_curve(path):
-    """读两列文本曲线（2θ, 强度）：跳过 # 注释与读不动的行。
-
-    GUI 导出的 txt 就是这种格式（# 说明块 + 两列）；CSV/制表符/空格
-    分隔都认。少于 20 个有效点视为坏文件。
-    """
-    rows = []
-    with open(path, encoding="utf-8-sig", errors="replace") as fh:
-        for line in fh:
-            line = line.strip()
-            if not line or line.startswith("#"):
-                continue
-            parts = re.split(r"[,\s;]+", line)
-            if len(parts) < 2:
-                continue
-            try:
-                rows.append((float(parts[0]), float(parts[1])))
-            except ValueError:
-                continue
-    if len(rows) < 20:
-        raise ValueError("有效数据行少于 20 行")
-    arr = np.asarray(rows, dtype=float)
-    arr = arr[np.argsort(arr[:, 0])]
-    return arr[:, 0].copy(), arr[:, 1].copy()
 
 
 @dataclass
@@ -550,15 +527,18 @@ class PhaseWorkbench(QWidget):
             title = dock.windowTitle() or str(key).split("|", 1)[-1]
             self.curve_combo.addItem(title, key)
         for source in gui_sources.all_sources(self.main):
-            if source.kind not in (gui_sources.ONED, gui_sources.BG):
+            if source.kind not in (gui_sources.ONED, gui_sources.BG,
+                                   gui_sources.CURVE):
                 continue
             panel_key = f"1D|{gui_sources.source_id(source)}"
-            if source.kind == gui_sources.ONED and panel_key in docks:
+            if source.kind in (gui_sources.ONED, gui_sources.CURVE) \
+                    and panel_key in docks:
                 continue                      # 已有面板，上面列过了
             key = f"product:{gui_sources.source_id(source)}"
             self._product_sources[key] = source
-            kind_text = ("1D 产物" if source.kind == gui_sources.ONED
-                         else "处理产物")
+            kind_text = {gui_sources.ONED: "1D 产物",
+                         gui_sources.BG: "处理产物",
+                         gui_sources.CURVE: "外部 1D"}[source.kind]
             self.curve_combo.addItem(
                 f"{gui_sources.panel_display(source)}（{kind_text}）", key)
         for key, entry in self._loaded_curves.items():
@@ -597,7 +577,7 @@ class PhaseWorkbench(QWidget):
             self.status.setText(
                 f"曲线 {tth.size} 点，2θ {tth.min():.3f}–{tth.max():.3f}°")
         elif str(self.curve_combo.currentData() or "").startswith("product:"):
-            self.status.setText("这条 1D 产物读不到了（被删了？）")
+            self.status.setText("这条曲线读不到了（产物被删 / 文本文件被移动？）")
         if clear:
             # 换曲线后旧候选不再对应这条曲线（[送去精修] 会送错配对），
             # 清空结果等用户重新筛；进入工作台时的 refresh 不清（状态保留）
@@ -667,7 +647,7 @@ class PhaseWorkbench(QWidget):
     def _choose_curve_file(self):
         path, _ = QFileDialog.getOpenFileName(
             self, "打开 1D 曲线", str(paths.default_outputs_dir()),
-            "文本 (*.txt *.csv *.dat);;所有文件 (*)")
+            CURVE_FILTER)
         if path:
             self.load_curve_file(path)
 

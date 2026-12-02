@@ -18,7 +18,7 @@ from xrd_toolkit.gui.files.importing import (
     _note_recent, _rebuild_recent_menu, _scan_folder)
 from xrd_toolkit.gui.files.menus import _entry_menu
 from xrd_toolkit.gui.files.model import (
-    FILE_FILTER, FileTree, _group_state, _group_title, _is_checkable,
+    DATA_FILTER, FileTree, _group_state, _group_title, _is_checkable,
     _raise_panel, _refresh_group_badges, is_group, panel_key_of)
 from xrd_toolkit.gui.files.selection import (
     _refresh_file_label, _selection_dialog_spec, _set_checks,
@@ -281,7 +281,7 @@ def _build_file_dock(window: QMainWindow) -> QDockWidget:
 
     def open_dialog():
         chosen, _ = QFileDialog.getOpenFileNames(
-            window, "选择数据文件", "data", FILE_FILTER)
+            window, "选择数据文件", "data", DATA_FILTER)
         if chosen:
             window.add_files(chosen)
             _note_recent(window, chosen)   # 记进「最近打开」

@@ -10,7 +10,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QMainWindow
 
 from xrd_toolkit import paths as xrd_paths
-from xrd_toolkit.cli import SUPPORTED_EXTS
+from xrd_toolkit.cli import IMPORT_EXTS
 from xrd_toolkit.gui import sources as gui_sources
 from xrd_toolkit.gui.files.groups import refresh_product_groups
 from xrd_toolkit.gui.files.model import FileItem
@@ -23,7 +23,7 @@ from xrd_toolkit.gui.files.sorting import (
 from xrd_toolkit.gui.panel_state import _log
 
 
-SUPPORTED_SUFFIXES = tuple(sorted(SUPPORTED_EXTS))
+SUPPORTED_SUFFIXES = tuple(sorted(IMPORT_EXTS))
 
 _RECENT_KEEP = 8     # 存这么多条
 _RECENT_SHOW = 5     # 菜单里最多露这么多
@@ -53,10 +53,10 @@ def _scan_folder(window: QMainWindow, folder) -> None:
     弹窗没有意义。
     """
     found = sorted(p for p in Path(folder).iterdir()
-                   if p.suffix.lower() in SUPPORTED_EXTS)
+                   if p.suffix.lower() in IMPORT_EXTS)
     if not found:
-        _log(window, "文件夹里没有支持的数据文件"
-                     "（.tif/.tiff/.edf/.cbf）")
+        _log(window, "文件夹里没有支持的数据文件（"
+                     + "/".join(sorted(IMPORT_EXTS)) + "）")
         return
     _log(window, f"文件夹扫描：{folder} 找到 {len(found)} 个数据文件")
     window.add_files([str(p) for p in found], skip_duplicates=True)

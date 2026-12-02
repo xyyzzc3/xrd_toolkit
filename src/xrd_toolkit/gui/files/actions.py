@@ -61,6 +61,13 @@ def _open_group_views(window: QMainWindow, item, name: str = "1D") -> None:
     sources = [gui_sources.source_of(item.child(i))
                for i in range(item.childCount())]
     sources = [s for s in sources if s is not None]
+    if name != "1D":
+        # 2D / 剖面 / 瀑布要的是原始图像；外部 1D 文本（以及产物）只能出 1D
+        rawlike = [s for s in sources if gui_sources.is_rawlike(s.kind)]
+        if len(rawlike) != len(sources):
+            _log(window, f"跳过 {len(sources) - len(rawlike)} 个非原始图像"
+                         f"条目：{name} 要从原始图像算")
+        sources = rawlike
     if not sources:
         _log(window, "这一组里没有可打开的条目")
         return
@@ -110,9 +117,9 @@ def _open_checked_views(window: QMainWindow, name: str = "1D") -> None:
     if name != "1D":
         raws = [s for s in sources if s.kind == gui_sources.RAW]
         if len(raws) != len(sources):
-            _log(window, f"跳过 {len(sources) - len(raws)} 个产物条目："
-                         f"{name} 要从原始图像算（产物是 1D 曲线，只能出 "
-                         "1D 图 / 对比 / 热图）")
+            _log(window, f"跳过 {len(sources) - len(raws)} 个非原始图像条目："
+                         f"{name} 要从原始图像算（产物/外部 1D 是现成曲线，"
+                         "只能出 1D 图 / 对比 / 热图）")
         sources = raws
         if not sources:
             _log(window, f"勾选里没有原始数据条目——{name} 要从原始图像算")

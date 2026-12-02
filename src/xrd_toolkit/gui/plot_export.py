@@ -255,9 +255,12 @@ def _checked_1d_results(window: QMainWindow, want_bg: bool = False,
             # 不重名、不互相覆盖（导出文件名 = 这个名字）
             tail = gui_sources.KIND_TAIL.get(src.kind, src.kind)
             meta = stage_cache.meta_by_key(src.kind, src.key)
-            category = (data_export.CATEGORY_ONED
-                        if src.kind == gui_sources.ONED
-                        else data_export.CATEGORY_PROCESSED)
+            if src.kind == gui_sources.ONED:
+                category = data_export.CATEGORY_ONED
+            elif src.kind == gui_sources.CURVE:
+                category = data_export.CATEGORY_RAW
+            else:
+                category = data_export.CATEGORY_PROCESSED
             out.append((f"{Path(path).stem}_{tail}", got[0], got[1],
                         meta.get("chain", ""), category, meta.get("config"),
                         _mask_desc(path)))

@@ -178,8 +178,12 @@ def _open_product_panel(window: QMainWindow, source) -> str:
     key = f"1D|{gui_sources.source_id(source)}"
     got = gui_sources.load_product(source)
     if got is None:
-        _log(window, f"{source.display}：产物读不到了（被删了？）"
-                     "——重算一次，或右键分组删掉这一条")
+        if source.kind == gui_sources.CURVE:
+            _log(window, f"{source.display}：外部 1D 曲线读不到了"
+                         "（文件被移动/删了，或格式不对）")
+        else:
+            _log(window, f"{source.display}：产物读不到了（被删了？）"
+                         "——重算一次，或右键分组删掉这一条")
         return key
     dock = window.plot_docks.get(key)
     if dock is None:
@@ -245,8 +249,9 @@ def _plot_view(window: QMainWindow, name: str) -> None:
                          "——同一份数据只算一遍（图照开，重复条目的面板"
                          "等本批算完从缓存补画），产物共用")
     if products and name != "1D":
-        _log(window, f"跳过 {len(products)} 个产物条目：{name} 要从原始图像"
-                     "算（产物是 1D 曲线，只能出 1D 图 / 对比 / 热图）")
+        _log(window, f"跳过 {len(products)} 个非原始条目：{name} 要从原始图像"
+                     "算（1D 产物 / 外部 1D 是现成曲线，只能出 1D 图 / "
+                     "对比 / 热图）")
         products = []
     targets = raw[:MAX_PANELS_PER_BATCH]
     rest = raw[len(targets):]

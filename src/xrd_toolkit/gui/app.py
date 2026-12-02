@@ -503,7 +503,8 @@ def _open_entry_in_workbench(window: QMainWindow, item) -> bool:
         return True
     if getattr(window, "_phase_active", False) or getattr(
             window, "_refine_active", False):
-        if src.kind not in (gui_sources.ONED, gui_sources.BG):
+        if src.kind not in (gui_sources.ONED, gui_sources.BG,
+                            gui_sources.CURVE):
             return False
         editor = (window.phase_editor if getattr(window, "_phase_active", False)
                   else window.refine_editor)

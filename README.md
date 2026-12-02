@@ -30,6 +30,10 @@ engine drives a PySide6 desktop app and a set of CLI scripts.
   anchors, smoothing/cropping, robust peak finding, single-peak fits
   (Gaussian / Lorentzian / pseudo-Voigt / split-Pearson VII), Scherrer and
   Williamson–Hall analysis with an optional LaB₆ instrument baseline.
+- **External 1D curves** — drop `.txt` / `.csv` / `.dat` / `.xy` / `.chi` /
+  `.xye` straight into the file bar; they are treated as ready curves (no
+  integration) and work with processing, compare/heatmap, phase screening
+  and refinement.
 - **Phase screening and cell refinement** — score observed peaks against a
   bundled 41-phase library or your own CIF folder, filter by the periodic
   table, overlay candidates, and refine the cell for all seven crystal systems

@@ -8,6 +8,7 @@ from PySide6.QtWidgets import (
     QAbstractItemView, QMainWindow, QMdiSubWindow, QStyle,
     QStyleOptionViewItem, QStyledItemDelegate, QTreeWidget, QTreeWidgetItem)
 
+from xrd_toolkit.cli import CURVE_EXTS, SUPPORTED_EXTS
 from xrd_toolkit.gui.panel_state import _set_focus
 
 
@@ -231,7 +232,23 @@ class _RowPaintDelegate(QStyledItemDelegate):
         super().paint(painter, opt, index)  # 文字/对号/小点照常
 
 # ── 文件栏树（2026-10-21 从 file_dock.py 搬入） ──
-FILE_FILTER = "衍射图像 (*.tif *.tiff *.edf *.cbf);;所有文件 (*)"
+def _ext_patterns(exts) -> str:
+    return " ".join(f"*{ext}" for ext in sorted(exts))
+
+
+_IMAGE_PATTERNS = _ext_patterns(SUPPORTED_EXTS)
+_CURVE_PATTERNS = _ext_patterns(CURVE_EXTS)
+
+# 2D 图像对话框（校准标样 / 空扫图 / 序列批处理里的 LaB₆ 帧）
+IMAGE_FILTER = f"衍射图像 ({_IMAGE_PATTERNS});;所有文件 (*)"
+# 外部 1D 文本曲线（物相/精修页的 [打开 1D…]）
+CURVE_FILTER = f"1D 曲线 ({_CURVE_PATTERNS});;所有文件 (*)"
+# 文件栏 [打开…]：图像和现成曲线都能加
+DATA_FILTER = (f"数据文件 ({_IMAGE_PATTERNS} {_CURVE_PATTERNS});;"
+               f"衍射图像 ({_IMAGE_PATTERNS});;"
+               f"1D 曲线 ({_CURVE_PATTERNS});;所有文件 (*)")
+# 旧名字保留：以前所有对话框都叫 FILE_FILTER，语义是"2D 图像"
+FILE_FILTER = IMAGE_FILTER
 
 class FileTree(QTreeWidget):
     """文件栏：顶上"原始数据"组，往下是各阶段的产物分组。

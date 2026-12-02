@@ -66,7 +66,9 @@ from xrd_toolkit.gui.app import create_window            # noqa: E402
 from xrd_toolkit.gui.theme import apply_app_theme        # noqa: E402
 
 # data/ 下认这些后缀（与 CLI 的白名单同一批；真数据不入仓库）
-SUFFIXES = (".tif", ".tiff", ".edf", ".cbf")
+from xrd_toolkit.cli import SUPPORTED_EXTS
+
+SUFFIXES = tuple(sorted(SUPPORTED_EXTS))
 
 _failed = []
 

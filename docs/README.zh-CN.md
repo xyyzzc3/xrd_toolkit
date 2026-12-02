@@ -1,6 +1,7 @@
 # XRD Toolkit
 
-XRD 衍射图像处理工具箱：读取 `.tif` / `.edf` / `.cbf` 二维衍射数据，用标样做
+XRD 衍射图像处理工具箱：读取 `.tif` / `.edf` / `.cbf` / `.img` / `.sfrm`
+/ `.mar3450` 等二维衍射数据，用标样做
 几何校准（默认 LaB₆，内置 CeO₂、Si 等常用标样），积分成标准 1D 粉末谱，
 再做寻峰、单峰/全谱峰形拟合、物相筛选、Le Bail/结构精修、CIF 理论谱模拟
 和序列批处理（原位、加热、合成等逐帧序列）。同一套引擎驱动 PySide6
@@ -23,6 +24,8 @@ XRD 衍射图像处理工具箱：读取 `.tif` / `.edf` / `.cbf` 二维衍射�
 - **1D 分析**：空扫相减、滑窗自动基线 + 手动锚点、平滑/裁剪、稳健寻峰、
   单峰拟合（Gaussian / Lorentzian / pseudo-Voigt / split-Pearson VII）、
   Scherrer 与 Williamson–Hall（可接 LaB₆ 仪器基线）。
+- **外部 1D 曲线**：`.txt` / `.csv` / `.dat` / `.xy` / `.chi` / `.xye`
+  拖进文件栏就是现成曲线（不积分），处理、对比、热图、物相和精修直接用。
 - **物相筛选与晶胞**：观测峰对内置 41 张精选相库或自选 CIF 目录打分，
   周期表点选元素过滤、多相叠加；七晶系峰位晶胞精修，同时修 2θ 零位。
 - **全谱拟合**：Thompson–Cox–Hastings 峰形 + Caglioti/Lorentzian 峰宽，
