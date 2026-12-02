@@ -76,7 +76,14 @@ def _spawn(window: QMainWindow, path: Path, geom: dict, npt: int,
         """后台线程：算 1D，顺手把产物落盘。"""
         if auto_range:
             geom_ = dict(geom_)
-            geom_["_auto_range"] = True
+            batch_auto = (getattr(window, "_batch", None) or {}).get(
+                "auto_tth")
+            if batch_auto:
+                # 批量：整批用第一张图算出的公共范围，避免不同尺寸/
+                # 几何的图各自成网格，后面对比/热图对不齐。
+                geom_["tth_min_deg"], geom_["tth_max_deg"] = batch_auto
+            else:
+                geom_["_auto_range"] = True
         tth, intensity = compute(path_str, geom_, npt_)
         try:
             stage_cache.store_1d(

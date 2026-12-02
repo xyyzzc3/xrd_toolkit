@@ -304,6 +304,33 @@ def _plot_view(window: QMainWindow, name: str) -> None:
         # 计数一次（k/n 后缀与进度条都靠它，批走完自动清账）
         window._batch = {"view": name, "total": total_tasks, "done": 0,
                          "start": time.time(), "cached": 0, "dupe": n_dupe}
+        if name == "1D" and targets:
+            # 批量 1D 的自动范围锁成一份：用第一张图的探测器尺寸算，
+            # 整批共用；失败就退回每张图各自算（_spawn 里的 _auto_range）。
+            chk = getattr(window, "params", {}).get("自动范围（2D）")
+            if chk is not None and chk.isChecked():
+                try:
+                    from xrd_toolkit.services.data_loader import (
+                        load_diffraction_image)
+                    from xrd_toolkit.services.integrator import (
+                        geometry_tth_range)
+                    first = Path(targets[0].path)
+                    image = load_diffraction_image(str(first))
+                    geom = _collect_geometry(window)
+                    lo, hi = geometry_tth_range(
+                        image.shape, geom["pixel_size_m"],
+                        geom["wavelength_m"], geom["dist_m"],
+                        geom["poni1_m"], geom["poni2_m"],
+                        geom["rot1_deg"], geom["rot2_deg"])
+                    if hi > 20.0 and hi > lo:
+                        window._batch["auto_tth"] = (
+                            max(0.5, lo), min(180.0, hi))
+                        _log(window,
+                             f"批量自动范围：按第一张图锁 2θ "
+                             f"{window._batch['auto_tth'][0]:.2f}–"
+                             f"{window._batch['auto_tth'][1]:.2f}°")
+                except Exception as err:            # noqa: BLE001
+                    _log(window, f"批量自动范围不可用，改用每张图各自算：{err}")
         _progress_show(window, total_tasks)
     opened = []          # 新开的面板显示名（大批量时合并成一行）
     merged = total_tasks > BATCH_LOG_MERGE_AFTER
