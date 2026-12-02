@@ -223,6 +223,7 @@ class RefineWorkbench(QWidget):
         # 写回磁盘；W-H 页读同一份。
         self._instrument = getattr(main_window, "instrument_baseline", None)
         self._last_wavelength = None
+        self._fix_auto_unchecked = False
         # 拟合开始那一刻的参数快照：报告用（拟合完再改下拉框也不会写错）
         self._fit_meta = None
         self._fit_result_note = ""
@@ -1408,12 +1409,32 @@ class RefineWorkbench(QWidget):
         except (KeyError, TypeError, ValueError):
             self.lambda_label.setText("λ")
 
+    def _sync_fix_instrument(self):
+        """几何变了就重新判断基线 λ；不匹配时自动取消勾选，匹配时恢复。"""
+        if self._instrument is None or not self.chk_fix_instrument.isEnabled():
+            return
+        try:
+            lam = float(_collect_geometry(self.main)["wavelength_m"] * 1e10)
+            stored = float(self._instrument.get("wavelength") or 0.0)
+        except (KeyError, TypeError, ValueError):
+            return
+        if not stored:
+            return
+        if abs(stored - lam) > 0.02:
+            if self.chk_fix_instrument.isChecked():
+                self._fix_auto_unchecked = True
+                self.chk_fix_instrument.setChecked(False)
+        elif self._fix_auto_unchecked:
+            self.chk_fix_instrument.setChecked(True)
+            self._fix_auto_unchecked = False
+
     def showEvent(self, event):
         """重新显示时补一次绘制（MDI 隐藏期间 draw_idle 可能被吞）。"""
         super().showEvent(event)
         # 工作台隐藏期间可能已经换了几何/方案：λ 必须重新读，不能停在
         # 上次打开时的值（2026-12-03 用户手测问题）。
         self._refresh_lambda_label()
+        self._sync_fix_instrument()
         if getattr(self, "result", None) is not None:
             self._draw(self.result)
         else:

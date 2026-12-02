@@ -13,7 +13,7 @@ from xrd_toolkit.gui.panel_state import (
 from xrd_toolkit.gui.plot.drawing import _draw_1d
 from xrd_toolkit.gui.plot.spawn import (
     _batch_step, _on_image_done, _on_profile_done, _on_view_error,
-    _on_waterfall_done, _spawn, _spawn_task)
+    _on_waterfall_done, _spawn, _spawn_task, auto_range_for_path)
 from xrd_toolkit.gui.plot.workers import (
     _compute_image, _compute_profile, _compute_waterfall)
 from xrd_toolkit.services import stage_cache
@@ -85,11 +85,26 @@ def _run_1d(window: QMainWindow, path: Path, key: str,
     静默复用会让人以为重算了、或怀疑数字不对。
     """
     dock = window.plot_docks.get(key)
+    # 自动范围会改实际 2θ 网格；单张自动范围在算完前不知道实际范围，
+    # 不能拿参数面板里的旧范围去命中缓存（会读到旧曲线）。批量自动
+    # 范围已经在 _batch["auto_tth"] 里锁好，可按它查缓存。
+    auto_chk = getattr(window, "params", {}).get("自动范围（2D）")
+    auto_on = bool(auto_chk is not None and auto_chk.isChecked())
+    batch_auto = (getattr(window, "_batch", None) or {}).get("auto_tth")
+    cache_min = geom.get("tth_min_deg")
+    cache_max = geom.get("tth_max_deg")
+    auto_applies = False
+    if auto_on:
+        if batch_auto:
+            cache_min, cache_max = batch_auto
+            auto_applies = True
+        else:
+            # 窄角几何即使勾了自动范围也不会改网格，缓存仍可命中。
+            auto_applies = auto_range_for_path(path, geom) is not None
     try:
-        cached = stage_cache.load_1d(
+        cached = None if auto_applies else stage_cache.load_1d(
             path, config=window.config_name, npt=npt,
-            tth_min=geom.get("tth_min_deg"),
-            tth_max=geom.get("tth_max_deg"))
+            tth_min=cache_min, tth_max=cache_max)
     except Exception:                                    # noqa: BLE001
         cached = None        # 缓存读失败（文件被删/权限）：当作没缓存
     if cached is not None and dock is not None:

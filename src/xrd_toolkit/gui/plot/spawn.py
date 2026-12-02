@@ -48,6 +48,23 @@ def _spawn_task(window: QMainWindow, key: str, worker, args: tuple,
     window._tasks.append(task)
     task.start()
 
+def auto_range_for_path(path, geom):
+    """只读图像头算宽角自动范围；窄角/读不到返回 None。"""
+    try:
+        from xrd_toolkit.services.data_loader import image_shape
+        from xrd_toolkit.services.integrator import geometry_tth_range
+        shape = image_shape(str(path))
+        lo, hi = geometry_tth_range(
+            shape, geom["pixel_size_m"], geom["wavelength_m"],
+            geom["dist_m"], geom["poni1_m"], geom["poni2_m"],
+            geom.get("rot1_deg", 0.0), geom.get("rot2_deg", 0.0))
+    except Exception:                                    # noqa: BLE001
+        return None
+    if hi > 20.0 and hi > lo:
+        return max(0.5, lo), min(180.0, hi)
+    return None
+
+
 def _spawn(window: QMainWindow, path: Path, geom: dict, npt: int,
            key: str, on_done=None, on_error=None) -> None:
     """启动后台积分任务（1D）：_spawn_task 的 1D 特化，保持旧签名。
@@ -74,6 +91,7 @@ def _spawn(window: QMainWindow, path: Path, geom: dict, npt: int,
 
     def worker(path_str, geom_, npt_, config):
         """后台线程：算 1D，顺手把产物落盘。"""
+        cacheable = True
         if auto_range:
             geom_ = dict(geom_)
             batch_auto = (getattr(window, "_batch", None) or {}).get(
@@ -83,15 +101,21 @@ def _spawn(window: QMainWindow, path: Path, geom: dict, npt: int,
                 # 几何的图各自成网格，后面对比/热图对不齐。
                 geom_["tth_min_deg"], geom_["tth_max_deg"] = batch_auto
             else:
-                geom_["_auto_range"] = True
+                # 单张：只有宽角几何才真的改范围；窄角（如 LMFP 1–8°）
+                # 保留原范围，缓存仍可复用。
+                ranged = auto_range_for_path(path_str, geom_)
+                if ranged:
+                    geom_["_auto_range"] = True
+                    cacheable = False
         tth, intensity = compute(path_str, geom_, npt_)
-        try:
-            stage_cache.store_1d(
-                path_str, tth, intensity, config=config, npt=npt_,
-                tth_min=geom_.get("tth_min_deg"),
-                tth_max=geom_.get("tth_max_deg"))
-        except Exception:                                # noqa: BLE001
-            pass          # 缓存写失败不影响这次计算（下次重算一遍而已）
+        if cacheable:
+            try:
+                stage_cache.store_1d(
+                    path_str, tth, intensity, config=config, npt=npt_,
+                    tth_min=geom_.get("tth_min_deg"),
+                    tth_max=geom_.get("tth_max_deg"))
+            except Exception:                            # noqa: BLE001
+                pass      # 缓存写失败不影响这次计算（下次重算一遍而已）
         return tth, intensity
 
     def done(window_, key_, task, result):

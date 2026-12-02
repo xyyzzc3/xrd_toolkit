@@ -409,6 +409,10 @@ class PhaseWorkbench(QWidget):
         chem_row.addWidget(self.strict_required_chk)
         chem_row.addStretch(1)
         root.addLayout(chem_row)
+        self.chem_hint = QLabel("")
+        self.chem_hint.setWordWrap(True)
+        self.chem_hint.setStyleSheet(HINT_CSS)
+        root.addWidget(self.chem_hint)
 
         split = QSplitter(Qt.Horizontal)
         root.addWidget(split, 1)
@@ -856,6 +860,13 @@ class PhaseWorkbench(QWidget):
 
         second = self._second_phase_cif()
         required, possible = self._element_texts()
+        if not required.strip():
+            self.chem_hint.setStyleSheet("color: #b36b00;")
+            self.chem_hint.setText(
+                "化学约束未启用：未填「一定有」元素；填 Li Mn Fe P O 等"
+                "后，缺元素的相才会降权（或严格模式删除）。")
+        else:
+            self.chem_hint.clear()
         task = BackgroundTask(
             _screen_worker, tth, y, str(self.lib_dir),
             self._elements_union_text(), wavelength,

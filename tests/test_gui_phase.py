@@ -345,6 +345,7 @@ class TestPhaseWorkbench(unittest.TestCase):
         self.assertAlmostEqual(editor.rows[0].score, 1.0)
         self.assertGreater(editor.rows[0].raw_score, 0.0)
         self.assertIn("高角峰未覆盖", editor.status.text())
+        self.assertIn("化学约束未启用", editor.chem_hint.text())
         text = QApplication.clipboard().text()
         self.assertIn("score", text)
         self.assertIn("LaB6", text)

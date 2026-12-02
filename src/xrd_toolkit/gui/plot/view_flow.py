@@ -310,15 +310,16 @@ def _plot_view(window: QMainWindow, name: str) -> None:
             chk = getattr(window, "params", {}).get("自动范围（2D）")
             if chk is not None and chk.isChecked():
                 try:
-                    from xrd_toolkit.services.data_loader import (
-                        load_diffraction_image)
+                    from xrd_toolkit.services.data_loader import image_shape
                     from xrd_toolkit.services.integrator import (
                         geometry_tth_range)
                     first = Path(targets[0].path)
-                    image = load_diffraction_image(str(first))
+                    # 只读图像头拿 shape，不读像素——整批公共范围不该在
+                    # GUI 线程里解码第一张 16 MB 的图（2026-12-03 手测卡顿）。
+                    shape = image_shape(str(first))
                     geom = _collect_geometry(window)
                     lo, hi = geometry_tth_range(
-                        image.shape, geom["pixel_size_m"],
+                        shape, geom["pixel_size_m"],
                         geom["wavelength_m"], geom["dist_m"],
                         geom["poni1_m"], geom["poni2_m"],
                         geom["rot1_deg"], geom["rot2_deg"])

@@ -522,6 +522,33 @@ class TestRefineWorkbench(unittest.TestCase):
         self.assertIn("Al:scale", editor.result.params)
         self.assertIn("Al", editor.result.extra_peak_tth or {})
 
+    def test_fix_instrument_unchecks_on_wavelength_mismatch(self):
+        """换到不匹配的几何时自动取消「固定仪器」，换回来再恢复。"""
+        from xrd_toolkit.gui import refine_workbench as gui_refine
+        self._enter()
+        editor = self.w.refine_editor
+        editor._instrument = {
+            "params": {"zero": 0.0, "u": 0.0, "v": 0.0,
+                       "w": 1.0, "x": 0.0, "y": 0.0},
+            "wavelength": 0.1223,
+        }
+        editor.chk_fix_instrument.setEnabled(True)
+        editor.chk_fix_instrument.setChecked(True)
+        with mock.patch.object(
+                gui_refine, "_collect_geometry",
+                return_value={"wavelength_m": 1.5406e-10}):
+            editor.hide()
+            editor.show()
+            QApplication.processEvents()
+        self.assertFalse(editor.chk_fix_instrument.isChecked())
+        with mock.patch.object(
+                gui_refine, "_collect_geometry",
+                return_value={"wavelength_m": 0.1223e-10}):
+            editor.hide()
+            editor.show()
+            QApplication.processEvents()
+        self.assertTrue(editor.chk_fix_instrument.isChecked())
+
     def test_lambda_label_refreshes_on_show(self):
         """工作台隐藏期间换几何，重新显示时 λ 跟着刷新（2026-12-03）。"""
         from xrd_toolkit.gui import refine_workbench as gui_refine
