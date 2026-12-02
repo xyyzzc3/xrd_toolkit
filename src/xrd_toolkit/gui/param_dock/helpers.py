@@ -204,7 +204,7 @@ def _save_processing_to_preset_dialog(window: QMainWindow) -> None:
         answer = QMessageBox.question(
             window, "存进方案",
             f"把当前处理设置写进用户方案「{name}」？\n"
-            "该方案的几何 / 相库 / 原位目录 / 掩膜工程保持原值。",
+            "该方案的几何 / 相库 / 帧序列目录 / 掩膜工程保持原值。",
             QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
         if answer != QMessageBox.Yes:
             return

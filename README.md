@@ -8,14 +8,14 @@
 A modular Python toolkit for X-ray diffraction: turn 2D detector images into
 calibrated 1D powder patterns, then analyse them — peak finding, profile
 fitting, phase screening, Le Bail/Rietveld refinement, CIF simulation and
-generic multi-phase in-situ batches. The same engine drives a PySide6 desktop
-app and a set of CLI scripts.
+generic multi-phase sequence batches (in-situ, heating, synthesis). The same
+engine drives a PySide6 desktop app and a set of CLI scripts.
 
 [中文 README](docs/README.zh-CN.md) · [User manual (Chinese, illustrated)](docs/使用说明.html) ·
 [Long-form notes](docs/NOTES.md) · [Changelog](CHANGELOG.md) ·
 [Citation](CITATION.cff) · [Showcase](https://xyyzzc3.github.io/xrd_toolkit/)
 
-<img src="showcase/gui/gui_insitu.png" width="100%" alt="Generic multi-phase in-situ workbench: phase table, compact result table and phase-fraction trends">
+<img src="showcase/gui/gui_insitu.png" width="100%" alt="Sequence batch workbench: phase table, compact result table and phase-fraction trends">
 
 ## What it does
 
@@ -37,17 +37,18 @@ app and a set of CLI scripts.
 - **Full-pattern fitting** — Thompson–Cox–Hastings pseudo-Voigt with
   Caglioti/Lorentzian widths, Le Bail or structural refinement, extra phases,
   atom coordinates/occupancy, instrument baselines and crystalline wt%.
-- **In-situ multi-phase batches** — the in-situ page is a generic phase table
+- **Sequence batch processing** — the batch page is a generic phase table
   (any CIF list, roles, structure-factor/Le Bail, fraction denominator);
+  in-situ, heating and synthesis frame series all use the same page, and
   LMFP is a built-in scheme. Save/load schemes as JSON, choose background
   model/window and instrument source, and read a compact phase-wise result
   table. Four views: trends, summary, single-frame fit, peak-window tracker.
 - **Report and presets** — one-click self-contained HTML report; named project
-  presets bundle geometry, second phase, in-situ directory/mask, phase library
-  and processing settings.
+  presets bundle geometry, second phase, frame-sequence directory/mask, phase
+  library and processing settings.
 - **Desktop + CLI** — a PySide6 app over the same engine (calibration, mask,
-  1D, processing/compare, phase/refine/in-situ workbenches, report), plus
-  scripts for calibration, integration, simulation and fitting.
+  1D, processing/compare, phase/refine/sequence-batch workbenches, report),
+  plus scripts for calibration, integration, simulation and fitting.
 
 ## Download & run
 
@@ -79,9 +80,9 @@ The built-in geometry covers the first LMFP batch. Skip step 2 if your data
 are already calibrated and clean. The interface is Chinese; figures and
 exported data use English labels.
 
-## In-situ workbench
+## Sequence batch workbench
 
-The in-situ page is generic by default: add any CIF list and set each phase's
+The sequence batch page is generic by default: add any CIF list and set each phase's
 role, cell/intensity model and whether it counts toward the sample fractions.
 The LMFP three-phase scheme (Li-rich / Li-poor / Al reference) fills the same
 page in place. Schemes save/load as JSON; each phase has its own B, size,
@@ -177,8 +178,8 @@ docs/              manual, long-form notes, Chinese README
 unified light GUI theme (welcome card, clear region dividers, matching
 sidebars and workbenches), a targeted in-situ dual-start guard shared by
 both engines, an 81-frame release reference gate, and a visual polish pass
-over the 1D panels and parameter docks. Next: configurable in-situ
-cell-axis and peak-window views, deeper structural options for in-situ
+over the 1D panels and parameter docks. Next: configurable sequence-batch
+cell-axis and peak-window views, deeper structural options for sequence
 batches, and ML-assisted phase/peak classification (deliberately last).
 Experimental validation is covered by the synchrotron LaB₆ + LMFP work;
 laboratory-source and Si-standard data remain a separate dataset task.

@@ -164,9 +164,9 @@ def run() -> int:
         import xrd_toolkit.services.analysis_report  # noqa: F401
         import xrd_toolkit.simulation.insitu       # noqa: F401
         import xrd_toolkit.simulation.phase_search  # noqa: F401
-        _report(True, "分析工作台模块（精修/物相/原位/W-H/报告）")
+        _report(True, "分析工作台模块（精修/物相/序列批处理/W-H/报告）")
     except Exception as err:                            # noqa: BLE001
-        _report(False, "分析工作台模块（精修/物相/原位/W-H/报告）", repr(err))
+        _report(False, "分析工作台模块（精修/物相/序列批处理/W-H/报告）", repr(err))
 
     return _finish()
 

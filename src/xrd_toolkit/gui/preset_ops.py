@@ -70,11 +70,11 @@ def preset_geometry_matches(window) -> bool:
 
 
 def _busy_workbenches(window) -> list:
-    """正在跑后台任务的物相/精修/原位工作台（中文名）。"""
+    """正在跑后台任务的物相/精修/序列批处理工作台（中文名）。"""
     out = []
     for attr, label in (("phase_editor", "物相"),
                         ("refine_editor", "精修"),
-                        ("insitu_editor", "原位")):
+                        ("insitu_editor", "序列批处理")):
         editor = getattr(window, attr, None)
         if editor is not None and getattr(editor, "_task", None) is not None:
             out.append(label)
@@ -431,8 +431,8 @@ def _fields_text(values, *, empty_library=None) -> str:
     return (
         f"几何配置：{geom}\n"
         f"第二相 CIF：{values.get('second_phase_cif') or '（无）'}\n"
-        f"原位帧目录：{values.get('insitu_dir') or '（未设置）'}\n"
-        f"原位掩膜：{values.get('insitu_mask_name') or '（不遮）'}\n"
+        f"帧序列目录：{values.get('insitu_dir') or '（未设置）'}\n"
+        f"批处理掩膜：{values.get('insitu_mask_name') or '（不遮）'}\n"
         f"相库目录：{library}\n"
         f"样品元素：{elements_text}\n"
         f"处理设置：{proc_text}\n"
@@ -458,7 +458,7 @@ class PresetManagerDialog(QDialog):
         root = QVBoxLayout(self)
         hint = QLabel(
             "方案 = 八项输入的一组快照：几何、第二相 CIF、相库目录、"
-            "样品元素（一定有 / 可能有）、处理设置、原位帧目录、原位掩膜、"
+            "样品元素（一定有 / 可能有）、处理设置、帧序列目录、批处理掩膜、"
             "掩膜工程。换方案 = 一起换，不用一项一项改。\n"
             "每一项都能在下面手动选：选好点 [保存方案] 写进这份用户方案"
             "（如果它正是当前方案，立即生效）。内置方案只读——先用 "
@@ -560,19 +560,19 @@ class PresetManagerDialog(QDialog):
         self.insitu_dir_pick_btn.clicked.connect(self._pick_insitu_dir)
         self.insitu_dir_clear_btn = QPushButton("清空")
         self.insitu_dir_clear_btn.clicked.connect(self.insitu_dir_edit.clear)
-        _path_row("原位帧目录", self.insitu_dir_edit,
+        _path_row("帧序列目录", self.insitu_dir_edit,
                   self.insitu_dir_pick_btn, self.insitu_dir_clear_btn)
 
         self.insitu_mask_edit = QLineEdit()
         self.insitu_mask_edit.setPlaceholderText("（不遮）")
         self.insitu_mask_edit.setToolTip(
-            "原位批量用的掩膜文件：掩膜工程 .mask.npz 或通用掩膜 .npy/.edf；"
+            "序列批处理用的掩膜文件：掩膜工程 .mask.npz 或通用掩膜 .npy/.edf；"
             "只写文件名时到 outputs/masks 下找")
         self.insitu_mask_pick_btn = QPushButton("选文件…")
         self.insitu_mask_pick_btn.clicked.connect(self._pick_insitu_mask)
         self.insitu_mask_clear_btn = QPushButton("清空")
         self.insitu_mask_clear_btn.clicked.connect(self.insitu_mask_edit.clear)
-        _path_row("原位掩膜", self.insitu_mask_edit,
+        _path_row("批处理掩膜", self.insitu_mask_edit,
                   self.insitu_mask_pick_btn, self.insitu_mask_clear_btn)
 
         self.mask_recipe_edit = QLineEdit()
@@ -648,7 +648,7 @@ class PresetManagerDialog(QDialog):
         self.save_scheme_btn.clicked.connect(self._save_scheme)
         self.update_btn = QPushButton("用当前设置更新")
         self.update_btn.setToolTip(
-            "用当前窗口的几何 / 相库 / 原位目录 / 掩膜 / 处理设置 / "
+            "用当前窗口的几何 / 相库 / 帧序列目录 / 掩膜 / 处理设置 / "
             "掩膜工程覆盖选中的用户方案；"
             "没打开的工作台与第二相保留该方案原值")
         self.update_btn.clicked.connect(self._update)
@@ -834,14 +834,14 @@ class PresetManagerDialog(QDialog):
 
     def _pick_insitu_dir(self) -> None:
         chosen = QFileDialog.getExistingDirectory(
-            self, "选择原位帧目录",
+            self, "选择帧序列目录",
             self.insitu_dir_edit.text() or str(Path.home()))
         if chosen:
             self.insitu_dir_edit.setText(_portable_dir(chosen))
 
     def _pick_insitu_mask(self) -> None:
         path, _ = QFileDialog.getOpenFileName(
-            self, "选择原位掩膜", str(paths.default_outputs_dir() / "masks"),
+            self, "选择批处理掩膜", str(paths.default_outputs_dir() / "masks"),
             "掩膜 (*.mask.npz *.npy *.edf);;所有文件 (*)")
         if path:
             self.insitu_mask_edit.setText(mask_ref(path))
@@ -976,7 +976,7 @@ class PresetManagerDialog(QDialog):
             return
         answer = QMessageBox.question(
             self, "更新预设",
-            f"用当前窗口的几何 / 相库 / 原位目录 / 掩膜 / 处理设置 / "
+            f"用当前窗口的几何 / 相库 / 帧序列目录 / 掩膜 / 处理设置 / "
             f"掩膜工程覆盖用户预设"
             f"「{name}」？\n没打开的工作台与第二相 CIF 保留该预设原值。",
             QMessageBox.Yes | QMessageBox.No, QMessageBox.No)

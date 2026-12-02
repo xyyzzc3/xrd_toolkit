@@ -104,12 +104,12 @@ def _build_param_dock(window: QMainWindow) -> QDockWidget:
     window.preset_combo.setToolTip(
         "方案 = 八项输入的一组快照：几何、第二相 CIF、相库目录、样品元素"
         "（一定有/可能有）、处理设置（点 [套用当前方案] 才生效）、"
-        "原位帧目录、原位掩膜、掩膜工程（按图兜底）。换方案 = 一起换")
+        "帧序列目录、批处理掩膜、掩膜工程（按图兜底）。换方案 = 一起换")
     preset_lay.addWidget(window.preset_combo, 1)
     btn_preset_save = QPushButton("保存…")
     btn_preset_save.setObjectName("preset_save_btn")
     btn_preset_save.setToolTip(
-        "把当前几何 / 相库 / 样品元素 / 原位目录 / 掩膜 / 处理设置 / "
+        "把当前几何 / 相库 / 样品元素 / 帧序列目录 / 掩膜 / 处理设置 / "
         "掩膜工程存成一份方案")
     btn_preset_save.clicked.connect(lambda: save_preset_dialog(window))
     preset_lay.addWidget(btn_preset_save)

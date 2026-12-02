@@ -7,13 +7,13 @@ Matplotlib 的 Agg 画布按脚本尺寸重画（不抓 Qt 屏幕），base64 �
 
 为什么单独放 services（2026-11-08）：生成器要能被单测直接调用，不依赖
 窗口；GUI 只负责"收集快照 + 选路径"。v1.1（2026-11-09）加了精修与
-原位两节：精修读 `refine_editor.result`，原位读 `insitu_editor.batch`，
+序列批处理两节：精修读 `refine_editor.result`，批处理读 `insitu_editor.batch`，
 仍然只汇总已经算好的数组，不重新积分、不重跑拟合。
 
 口径（与 docs/ROADMAP.zh-CN.md 的计划 1 一致）：
   * 缺的节跳过，并在"本次报告范围"里写清楚为什么没做；
   * 图内文字英文（沿用界面图的中英分工），正文中文；
-  * 报告是"当前会话快照"——精修/物相/原位的中间结果不落盘，关程序后
+  * 报告是"当前会话快照"——精修/物相/序列批处理的中间结果不落盘，关程序后
     补不回来（见报告末尾的"口径与边界"）。
 """
 from __future__ import annotations
@@ -51,7 +51,7 @@ SECTIONS = (
     ("wh", "W-H / Scherrer"),
     ("phases", "物相筛选"),
     ("refine", "全谱精修"),
-    ("insitu", "原位多相批量"),
+    ("insitu", "序列批处理"),
 )
 _ALL_KEYS = tuple(key for key, _title in SECTIONS)
 
@@ -189,7 +189,7 @@ class ReportRefine:
 
 @dataclass
 class ReportInSitu:
-    """原位多相批量的报告快照（`insitu_editor.batch` 的只读副本）。"""
+    """序列批处理的报告快照（`insitu_editor.batch` 的只读副本）。"""
 
     rows: list[dict] = field(default_factory=list)
     methods: list[tuple[str, str]] = field(default_factory=list)
@@ -286,7 +286,7 @@ def _truthy(value) -> bool:
 
 
 def _insitu_stats(rows, f_key="f_rich") -> dict:
-    """原位批量行的摘要数字（范围表 / 摘要 / KPI / 正文共用）。
+    """序列批处理行的摘要数字（范围表 / 摘要 / KPI / 正文共用）。
 
     f_key 是代表"主相分数"的列（LMFP 预设 f_rich；通用方案是第一条
     样品相 f_<label>）。
@@ -717,7 +717,7 @@ def _insitu_phase_set(insitu: ReportInSitu):
 
 
 def _fig_insitu_summary(insitu: ReportInSitu) -> str:
-    """原位批量汇总图：有方案信息就按相画（通用），旧快照退回 LMFP 图。"""
+    """序列批处理汇总图：有方案信息就按相画（通用），旧快照退回 LMFP 图。"""
     if not insitu.rows:
         return ""
     if insitu.phase_info:
@@ -1156,7 +1156,7 @@ def _subtitle(snapshot: ReportSnapshot) -> str:
     if snapshot.refine is not None:
         parts.append("全谱精修")
     if snapshot.insitu is not None and snapshot.insitu.rows:
-        parts.append("原位三相")
+        parts.append("序列批处理")
     return " · ".join(parts)
 
 
@@ -1226,7 +1226,7 @@ def _result_sections(snapshot: ReportSnapshot) -> list:
         out.append(("refine", "全谱精修"))
     if ("insitu" in snapshot.sections and snapshot.insitu is not None
             and snapshot.insitu.rows):
-        out.append(("insitu", "原位多相批量"))
+        out.append(("insitu", "序列批处理"))
     return out
 
 
@@ -1300,7 +1300,7 @@ def _scope_rows(snapshot: ReportSnapshot):
                 detail = (f"{stats['total']} 帧，可用 "
                           f"{stats['usable']}/{stats['total']}")
             else:
-                detail = "本次未跑原位批量"
+                detail = "本次未跑序列批处理"
         else:
             done, detail = False, "—"
         rows.append((title, done, detail))
@@ -1377,12 +1377,12 @@ def _kpis(snapshot: ReportSnapshot) -> str:
             stats = _insitu_stats(
                 insitu.rows, getattr(insitu, "f_key", "f_rich"))
             cards.append(_kpi(
-                "原位多相批量",
+                "序列批处理",
                 f"{stats['usable']}/{stats['total']} 帧",
                 f"{stats['f_key']} {_num(stats['f_start'], '{:.2f}')} → "
                 f"{_num(stats['f_end'], '{:.2f}')}"))
         else:
-            cards.append(_kpi("原位多相批量", "—", "本次未做"))
+            cards.append(_kpi("序列批处理", "—", "本次未做"))
     return "<div class=\"kpis\">" + "".join(cards) + "</div>"
 
 
@@ -1447,7 +1447,7 @@ def _summary_text(snapshot: ReportSnapshot) -> str:
             snapshot.insitu.rows,
             getattr(snapshot.insitu, "f_key", "f_rich"))
         parts.append(
-            f"原位多相批量共 <b>{stats['total']}</b> 帧，可用 "
+            f"序列批处理共 <b>{stats['total']}</b> 帧，可用 "
             f"<b>{stats['usable']}</b> 帧；{stats['f_key']} 从 "
             f"{_num(stats['f_start'], '{:.2f}')} 变到 "
             f"{_num(stats['f_end'], '{:.2f}')}（相对散射强度，不是 wt%）。")
@@ -1510,7 +1510,7 @@ def _methods_table(snapshot: ReportSnapshot, number: int):
             rows.append(f"<tr><td class=\"left\">{_esc(label)}</td>"
                         f"<td class=\"left\">{_esc(value)}</td></tr>")
     if snapshot.insitu is not None and snapshot.insitu.methods:
-        rows.append("<tr class=\"group\"><th colspan=\"2\">原位多相批量</th></tr>")
+        rows.append("<tr class=\"group\"><th colspan=\"2\">序列批处理</th></tr>")
         for label, value in snapshot.insitu.methods:
             rows.append(f"<tr><td class=\"left\">{_esc(label)}</td>"
                         f"<td class=\"left\">{_esc(value)}</td></tr>")
@@ -1802,7 +1802,7 @@ def _section_insitu(snapshot: ReportSnapshot, fig_no: int, number: int):
                 else f"{stats['rwp_min']:.2f}–{stats['rwp_max']:.2f}"
                      f"（中位 {stats['rwp_med']:.2f}）")
     rwp_phrase = ("Rwp —" if rwp_text == "—" else f"Rwp {rwp_text}%")
-    lead = (f"<p class=\"lead\">本次原位多相批量共 <b>{stats['total']}</b> 帧，"
+    lead = (f"<p class=\"lead\">本次序列批处理共 <b>{stats['total']}</b> 帧，"
             f"可用 <b>{stats['usable']}</b> 帧；{rwp_phrase}。")
     if stats["has_f"]:
         lead += (f"{f_key} 从 {_num(stats['f_start'], '{:.3f}')} 变到 "
@@ -1833,14 +1833,14 @@ def _section_insitu(snapshot: ReportSnapshot, fig_no: int, number: int):
         for label, value in summary_rows) + "</tbody></table>")
     body.append(
         f"<div class=\"table-block keep\">"
-        f"{_table_caption(number, '原位批量摘要')}" + table + "</div>")
+        f"{_table_caption(number, '序列批处理摘要')}" + table + "</div>")
     number += 1
 
     img = _fig_insitu_summary(insitu)
     if img:
         body.append(
             f"<figure><img src=\"{img}\" alt=\"in-situ batch summary\">"
-            f"<figcaption>图 {fig_no}　原位多相批量汇总：相分数、各相晶胞、"
+            f"<figcaption>图 {fig_no}　序列批处理汇总：相分数、各相晶胞、"
             f"Rwp / Rp 与异常状态</figcaption></figure>")
         fig_no += 1
 
@@ -1935,7 +1935,7 @@ def _limitations(snapshot: ReportSnapshot) -> str:
   <ul>
     <li>精修的 wt% 只对拟合模型里的晶态相有效；非晶或未计入的相不在
         分母里。Le Bail 相用逐反射强度的加权平均，精度低于结构模式。</li>
-    <li>原位的 f_&lt;相&gt; 是相对散射强度分数，不是 wt%；
+    <li>序列批处理的 f_&lt;相&gt; 是相对散射强度分数，不是 wt%；
         wt_&lt;相&gt; 只对计入样品分数分母的晶态相归一化，参考相
         单列、不参与分母。</li>
     <li>背景用 estimated 模型时有系统偏差：合成已知配比回收的 bias
@@ -1952,17 +1952,17 @@ def _limitations(snapshot: ReportSnapshot) -> str:
         是候选排序，不是相含量。</li>
     <li>少数相（&lt;50%）的晶胞在弱峰帧不可独立辨识；界面上以淡色显示，
         报告不把它当独立结论。</li>
-    <li>原位每帧从上一帧种子起步；LMFP 方案在不收敛时再补 CIF 端元
+    <li>序列批处理每帧从上一帧种子起步；LMFP 方案在不收敛时再补 CIF 端元
         双起点，Rwp 打平时取晶胞变化小的解。not_converged / cell_jump
         等状态照实收录，不中断批次、也不把异常帧删掉。</li>
   </ul>
   <h3><span class="num">4.3</span>报告范围</h3>
   <ul>
-    <li>本报告是当前会话的快照：精修/物相/原位的中间结果只保留在当前
+    <li>本报告是当前会话的快照：精修/物相/序列批处理的中间结果只保留在当前
         会话里，关程序后无法补做；1D 与批处理产物另有文件可追溯。</li>
-    <li>报告只汇总已经算好的结果，不重新积分、不重跑拟合；精修 / 原位
+    <li>报告只汇总已经算好的结果，不重新积分、不重跑拟合；精修 / 序列批处理
         两节也遵循同一口径。</li>
-    <li>报告里的 Rwp 有三种口径：单峰窗口局部 Rwp、全谱精修 Rwp、原位
+    <li>报告里的 Rwp 有三种口径：单峰窗口局部 Rwp、全谱精修 Rwp、序列批处理
         逐帧 Rwp，数值不能互相比较。</li>
   </ul>
   {extra}

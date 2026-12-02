@@ -212,7 +212,7 @@ class TestReportWindow(unittest.TestCase):
         self.assertEqual(snapshot.refine.params[0][0], "a")
         html = ar.build_report_html(snapshot)
         self.assertIn("全谱精修", html)
-        self.assertIn("原位多相批量", html)
+        self.assertIn("序列批处理", html)
         self.assertIn("96.20", html)
         self.assertIn("双起点统计", html)
         self.assertIn("CIF 起点胜出 1 帧", html)

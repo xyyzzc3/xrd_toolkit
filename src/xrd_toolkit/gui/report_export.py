@@ -6,7 +6,7 @@
     拟合。1D 曲线与处理链走 `panel_state._proc_curve`（与屏幕同一个口径），
     峰表按该面板的寻峰参数重算（与 [显示峰位] 同一套参数），单峰拟合与
     W-H 直接读面板上已经算好的结果；精修读 `refine_editor.result`，
-    原位读 `insitu_editor.batch`（都只复制快照，不重跑）。
+    序列批处理读 `insitu_editor.batch`（都只复制快照，不重跑）。
 
 入口：工具栏 [报告]，默认导出到 `outputs/reports/`。
 """
@@ -41,7 +41,7 @@ _SECTION_CHOICES = (
     ("wh", "W-H / Scherrer"),
     ("phases", "物相筛选"),
     ("refine", "全谱精修"),
-    ("insitu", "原位多相批量"),
+    ("insitu", "序列批处理"),
 )
 
 
@@ -144,7 +144,7 @@ def _wavelength(window, config_name=None):
         return None
 
 
-# ══ 精修 / 原位快照 ═══════════════════════════════════════
+# ══ 精修 / 序列批处理快照 ═══════════════════════════════════════
 def _safe_float(value, default=float("nan")) -> float:
     try:
         number = float(value)
@@ -272,7 +272,7 @@ def _refine_snapshot(window):
 
 
 def _insitu_snapshot(window):
-    """原位工作台的当前批次 → ReportInSitu；没跑过/没结果返回 None。"""
+    """序列批处理工作台的当前批次 → ReportInSitu；没跑过/没结果返回 None。"""
     editor = getattr(window, "insitu_editor", None)
     batch = getattr(editor, "batch", None) if editor is not None else None
     rows = [dict(row) for row in (getattr(batch, "rows", None) or [])]
@@ -476,7 +476,7 @@ def collect_report_snapshot(window, *, title, sample, curve_key,
     if "refine" in sections:
         steps.append("精修")
     if "insitu" in sections:
-        steps.append("原位")
+        steps.append("序列批处理")
     total_steps = len(steps) + 1        # + 写报告
     done_steps = 0
 
@@ -652,7 +652,7 @@ def collect_report_snapshot(window, *, title, sample, curve_key,
         step("精修")
     insitu = _insitu_snapshot(window) if "insitu" in sections else None
     if "insitu" in sections:
-        step("原位")
+        step("序列批处理")
 
     return report.ReportSnapshot(
         title=str(title).strip() or "XRD 分析报告",

@@ -1,6 +1,6 @@
-"""原位多相批量中央工作台（2026-10-30；2026-11-18 统一为通用页面）。
+"""序列批处理中央工作台（2026-10-30；2026-11-18 统一为通用页面）。
 
-打开方式：工具栏 [原位]。与 [掩膜]、[精修]、[物相] 同一套中央 MDI
+打开方式：工具栏 [序列批处理]。与 [掩膜]、[精修]、[物相] 同一套中央 MDI
 子窗口：进入时收起参数坞和日志坞，退出只隐藏，选中的目录/参数/结果
 都留着。
 
@@ -181,7 +181,7 @@ def _prepare_worker(config_name, scheme, mask_path, saved_baseline,
 
 
 class InSituWorkbench(QWidget):
-    """原位多相批量工作台（默认通用，方案就地替换）。"""
+    """序列批处理工作台（默认通用，方案就地替换）。"""
 
     def __init__(self, main_window):
         super().__init__()
@@ -327,7 +327,7 @@ class InSituWorkbench(QWidget):
 
         top = QHBoxLayout()
         top.setSpacing(6)
-        top.addWidget(QLabel("数据"))
+        top.addWidget(QLabel("帧序列"))
         # 长路径用省略号标签，并给数据/掩膜各留上限；否则长路径会把
         # 右上角的 mask 灰字压到按钮底下（2026-11-03 用户报“遮盖灰字”）。
         self.data_label = _ElideLabel("", Qt.ElideMiddle)
@@ -338,7 +338,7 @@ class InSituWorkbench(QWidget):
         self.data_btn = QPushButton("选文件夹…")
         self.data_btn.clicked.connect(self._choose_data)
         top.addWidget(self.data_btn)
-        self.checked_btn = QPushButton("用勾选的原始数据")
+        self.checked_btn = QPushButton("用勾选的帧")
         self.checked_btn.setObjectName("insitu_use_checked_btn")
         self.checked_btn.setToolTip(
             "把文件栏里勾选的原始图按文件名排序当作帧序列"
@@ -626,7 +626,7 @@ class InSituWorkbench(QWidget):
         self.table.setFrameShape(QFrame.NoFrame)
         self.table.horizontalHeader().setSectionResizeMode(
             QHeaderView.Stretch)
-        self.table.setToolTip("双击一行看这一帧的三相拟合")
+        self.table.setToolTip("双击一行看这一帧的多相拟合")
         self.table.cellDoubleClicked.connect(self._on_cell_double_clicked)
         self.table.setContextMenuPolicy(Qt.CustomContextMenu)
         self.table.customContextMenuRequested.connect(self._table_menu)
@@ -1046,7 +1046,7 @@ class InSituWorkbench(QWidget):
             return
         start = str(Path.home() / "Data" / "XRD" / "insitu_scheme.json")
         name, _ = QFileDialog.getSaveFileName(
-            self, "保存原位方案", start, "方案 (*.json);;所有文件 (*)")
+            self, "保存批处理方案", start, "方案 (*.json);;所有文件 (*)")
         if not name:
             return
         path = Path(name)
@@ -1072,12 +1072,12 @@ class InSituWorkbench(QWidget):
         self.phase_table.dirty = False
         self._add_scheme_item(path, name=path.stem, select=True)
         self._set_status(f"方案已保存：{path}")
-        _log(self.main, f"原位方案已保存：{path}")
+        _log(self.main, f"批处理方案已保存：{path}")
 
     def _load_scheme(self):
         start = str(Path.home() / "Data" / "XRD")
         name, _ = QFileDialog.getOpenFileName(
-            self, "载入原位方案", start, "方案 (*.json);;所有文件 (*)")
+            self, "载入批处理方案", start, "方案 (*.json);;所有文件 (*)")
         if not name:
             return
         self._load_scheme_path(Path(name))
@@ -1096,7 +1096,7 @@ class InSituWorkbench(QWidget):
         self.phase_table.dirty = False
         self._set_status(
             f"已载入方案：{Path(path).name}（{len(pset.phases)} 相）")
-        _log(self.main, f"原位方案已载入：{path}")
+        _log(self.main, f"批处理方案已载入：{path}")
 
     def _add_scheme_item(self, path, name=None, select=False):
         key = ("scheme", str(path))
@@ -1112,7 +1112,7 @@ class InSituWorkbench(QWidget):
 
     def _choose_data(self):
         chosen = QFileDialog.getExistingDirectory(
-            self, "选择原位帧目录",
+            self, "选择帧序列目录",
             str(self.data_dir) if self._data_dir_set else str(Path.home()))
         if not chosen:
             return
@@ -1142,7 +1142,7 @@ class InSituWorkbench(QWidget):
         self._refresh_data_label()
         if picked:
             self._set_status(f"用文件栏勾选的原始数据：{len(picked)} 帧")
-            _log(self.main, f"原位批量数据源：文件栏勾选 {len(picked)} 帧")
+            _log(self.main, f"序列批处理数据源：文件栏勾选 {len(picked)} 帧")
         else:
             self._set_status("文件栏里没有勾选原始数据（.tif）")
 
@@ -1183,7 +1183,7 @@ class InSituWorkbench(QWidget):
             return
         self._refresh_data_label()
         if not self.frames:
-            self._set_status("先选一个包含 .tif 的文件夹，或点 [用勾选的原始数据]")
+            self._set_status("先选一个包含 .tif 的文件夹，或点 [用勾选的帧]")
             return
         phases = self.phase_table.phases()
         if not phases:
@@ -1228,13 +1228,13 @@ class InSituWorkbench(QWidget):
         else:
             self._set_status("准备中（读结构 + 仪器基线）…")
         where = ("文件栏勾选" if self._use_checked else str(self.data_dir))
-        _log(self.main, f"原位批量：{where}（{len(self.frames)} 帧，"
+        _log(self.main, f"序列批处理：{where}（{len(self.frames)} 帧，"
                         f"方案「{self._scheme_name}」）")
         if self.mask_path is None:
             hint = self._suggested_mask_path()
             if hint is not None:
                 _log(self.main,
-                     f"原位批量：未选掩膜；{hint.name} 可用，建议选上"
+                     f"序列批处理：未选掩膜；{hint.name} 可用，建议选上"
                      "（热像素会明显抬高 Rwp）")
 
         task = None
@@ -1252,7 +1252,7 @@ class InSituWorkbench(QWidget):
             self.stop_btn.setEnabled(False)
             self._hide_progress()
             self._set_status(f"准备失败：{message}")
-            _log(self.main, f"原位批量准备失败：{message}")
+            _log(self.main, f"序列批处理准备失败：{message}")
 
         from dataclasses import asdict
         policy = self._current_policy()
@@ -1326,7 +1326,7 @@ class InSituWorkbench(QWidget):
             self.main._tasks.remove(task)
             self._task = None
             self._set_status(f"第 {self._index + 1} 帧失败：{message}")
-            _log(self.main, f"原位批量第 {self._index + 1} 帧失败：{message}")
+            _log(self.main, f"序列批处理第 {self._index + 1} 帧失败：{message}")
             self._finish("出错停止")
 
         task = BackgroundTask(
@@ -1387,7 +1387,7 @@ class InSituWorkbench(QWidget):
         self._hide_progress()
         detail = "已完成的帧先写入 CSV" if wrote else "在途计算的结果丢弃"
         self._set_status(f"{reason}：{detail}")
-        _log(self.main, f"原位批量{reason}（换方案）：{detail}")
+        _log(self.main, f"序列批处理{reason}（换方案）：{detail}")
         return True
 
     def _finish(self, reason):
@@ -1409,7 +1409,7 @@ class InSituWorkbench(QWidget):
         total = len(self.batch.rows) if self.batch else 0
         self.save_btn.setEnabled(total > 0)
         self._set_status(f"{reason}：{total} 帧，usable {usable}")
-        _log(self.main, f"原位批量{reason}：{total} 帧，usable {usable}")
+        _log(self.main, f"序列批处理{reason}：{total} 帧，usable {usable}")
 
     # ── 结果表与趋势图 ──────────────────────────────────────
     def _append_row(self, row):
@@ -1688,7 +1688,7 @@ class InSituWorkbench(QWidget):
             self._set_status("结果表没有可复制的行")
             return 0
         QApplication.clipboard().setText(text)
-        _log(self.main, f"已复制原位结果 {n} 行")
+        _log(self.main, f"已复制序列批处理结果 {n} 行")
         return n
 
     def _table_menu(self, pos):
@@ -1766,7 +1766,7 @@ def _labeled_row(text, widget):
 
 
 class _InSituSubWindow(QMdiSubWindow):
-    """原位工作台的中央子窗口：× 关闭 = 退出原位模式，内容不销毁。"""
+    """序列批处理工作台的中央子窗口：× 关闭 = 退出该模式，内容不销毁。"""
 
     def __init__(self, window):
         super().__init__()
@@ -1778,6 +1778,6 @@ class _InSituSubWindow(QMdiSubWindow):
         if (not getattr(window, "_closing", False)
                 and getattr(window, "insitu_btn", None) is not None
                 and window.insitu_btn.isChecked()):
-            window.insitu_btn.setChecked(False)    # toggled → 退出原位模式
+            window.insitu_btn.setChecked(False)    # toggled → 退出批处理模式
         event.ignore()
         self.hide()

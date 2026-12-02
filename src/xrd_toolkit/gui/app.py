@@ -480,8 +480,8 @@ def _open_entry_in_workbench(window: QMainWindow, item) -> bool:
     """文件栏双击的路由：工作台开着时，这一条就是"当前对象"。
 
     校准：换标样；掩膜：换当前图像（批量范围仍用勾选）；物相/精修：
-    换当前 1D 曲线（含处理产物）；原位：提示用勾选批量。返回 True =
-    这一下已经消费掉，不再走默认的"打开 2D/1D 面板"。
+    换当前 1D 曲线（含处理产物）；序列批处理：提示用勾选批量。返回
+    True = 这一下已经消费掉，不再走默认的"打开 2D/1D 面板"。
     """
     src = gui_sources.source_of(item)
     if src is None:
@@ -512,7 +512,8 @@ def _open_entry_in_workbench(window: QMainWindow, item) -> bool:
         return editor.select_source(src)
     if (getattr(window, "_insitu_active", False)
             and src.kind == gui_sources.RAW):
-        _log(window, "原位是批量：先勾选帧，再点 [用勾选的原始数据]")
+        _log(window, "序列批处理是按帧批量：先勾选帧，"
+                     "再点 [用勾选的帧]")
         return True
     return False
 
@@ -876,12 +877,13 @@ def _on_phase_mode(window: QMainWindow, on: bool) -> None:
         _exit_phase_mode(window)
 
 
-_INSITU_TIP = ("原位工作台（通用多相·方案）：任意相批量精修，"
-               "逐帧继承种子，结果表 + 趋势图")
+_INSITU_TIP = ("序列批处理工作台（通用多相·方案）：任意相逐帧精修，"
+               "原位、加热、合成等时间序列都能跑；逐帧继承种子，"
+               "结果表 + 趋势图")
 
 
 def _open_insitu_workbench(window: QMainWindow) -> None:
-    """打开/前置中央原位工作台（工具栏 [原位]）。"""
+    """打开/前置中央序列批处理工作台（工具栏 [序列批处理]）。"""
     from xrd_toolkit.gui.insitu_workbench import (
         InSituWorkbench, _InSituSubWindow)
     if getattr(window, "insitu_editor", None) is None:
@@ -894,7 +896,7 @@ def _open_insitu_workbench(window: QMainWindow) -> None:
         window.mdi.addSubWindow(dock)
         brand_subwindow(dock)
         window.insitu_dock = dock
-        dock.setWindowTitle("原位工作台（通用多相）")
+        dock.setWindowTitle("序列批处理工作台（通用多相）")
         area = window.mdi.viewport().size()
         dock.resize(max(720, area.width() - 40),
                     max(520, area.height() - 40))
@@ -903,12 +905,12 @@ def _open_insitu_workbench(window: QMainWindow) -> None:
 
 
 def _enter_insitu_mode(window: QMainWindow) -> None:
-    """进入原位工作台：收起参数/日志坞，中央换成原位工作台。"""
+    """进入序列批处理工作台：收起参数/日志坞，中央换成该工作台。"""
     if getattr(window, "_insitu_active", False):
         return
     _exit_other_workbenches(window, "insitu")
     window._insitu_active = True
-    set_workbench_open(window, None)   # 原位是批量，没有单一"当前图"
+    set_workbench_open(window, None)   # 批处理没有单一"当前图"
     window._insitu_prev_entrance = getattr(window, "_last_entrance", None)
     window._insitu_dock_saved = {
         name: window._dock_intent.get(name, False)
@@ -918,7 +920,7 @@ def _enter_insitu_mode(window: QMainWindow) -> None:
     window._dock_intent["日志"] = False
     _resync_docks(window)
     _highlight_entrance(window, None)
-    window.mode_label.setText("原位模式")
+    window.mode_label.setText("序列批处理模式")
     _set_bottom_strip_visible(window, False)
     _remember_plot_layout(window)
     _open_insitu_workbench(window)
@@ -932,14 +934,14 @@ def _enter_insitu_mode(window: QMainWindow) -> None:
         # 已有文件夹/方案帧：不悄悄覆盖，提示可切换。
         editor._set_status(
             f"文件栏有 {len(checked_raw)} 张勾选原始图；"
-            "点 [用勾选的原始数据] 可改用它们")
-    window.insitu_btn.setText("退出原位")
-    window.insitu_btn.setToolTip("退出原位工作台，回到分析模式")
-    _log(window, "进入原位模式")
+            "点 [用勾选的帧] 可改用它们")
+    window.insitu_btn.setText("退出序列批处理")
+    window.insitu_btn.setToolTip("退出序列批处理工作台，回到分析模式")
+    _log(window, "进入序列批处理模式")
 
 
 def _exit_insitu_mode(window: QMainWindow) -> None:
-    """退出原位工作台：隐藏子窗口（状态保留）+ 恢复参数/日志坞。"""
+    """退出序列批处理工作台：隐藏子窗口（状态保留）+ 恢复参数/日志坞。"""
     if not getattr(window, "_insitu_active", False):
         return
     window._insitu_active = False
@@ -958,9 +960,9 @@ def _exit_insitu_mode(window: QMainWindow) -> None:
         _highlight_entrance(window, prev)
     window.mode_label.setText("分析模式")
     _set_bottom_strip_visible(window, True)
-    window.insitu_btn.setText("原位")
+    window.insitu_btn.setText("序列批处理")
     window.insitu_btn.setToolTip(_INSITU_TIP)
-    _log(window, "退出原位模式")
+    _log(window, "退出序列批处理模式")
 
 
 def _on_insitu_mode(window: QMainWindow, on: bool) -> None:
@@ -971,18 +973,18 @@ def _on_insitu_mode(window: QMainWindow, on: bool) -> None:
 
 
 def _build_toolbar(window: QMainWindow) -> None:
-    """工具栏 = 五个入口 + [掩膜] / [精修] / [物相] / [原位] 工作台 + 面板开关 + [帮助]。
+    """工具栏 = 五个入口 + [掩膜] / [精修] / [物相] / [序列批处理] 工作台 + 面板开关 + [帮助]。
 
     分组与顺序（用户 2026-10-07 两轮讨论定稿，2026-10-27 加掩膜，
-    2026-10-30 加 精修）：
-    `[校准][掩膜] │ [原图] [1D] [处理] [对比] │ [物相][精修][原位] │
-    [报告] │ [文件][参数][日志] │ [帮助▾]`——左边一格是"一次性设置"
-    （校准 / mask），中间四个是每天干活的循环，按数据流排：**原图**
-    （直接看/直接算原图：2D / 剖面 / 瀑布）→ **1D**（积分主台）→
+    2026-10-30 加 精修；2026-12-02 原位改名"序列批处理"并单独成组）：
+    `[校准][掩膜] │ [原图] [1D] [处理] [对比] │ [物相][精修] │
+    [序列批处理] │ [报告] │ [文件][参数][日志] │ [帮助▾]`——左边一格是
+    "一次性设置"（校准 / mask），中间四个是每天干活的循环，按数据流排：
+    **原图**（直接看/直接算原图：2D / 剖面 / 瀑布）→ **1D**（积分主台）→
     **处理**（链加工）→ **对比**（多文件汇总）；再右边是重分析工作台
-    （物相 → 精修 → 原位），与掩膜一样开中央子窗口，不占参数页；
-    [报告]（2026-11-08，v1.1 起含精修/原位）把当前会话的结果汇成
-    一份自包含 HTML。
+    （物相 → 精修），与掩膜一样开中央子窗口，不占参数页；序列批处理
+    单独一组（不只原位，加热/合成等逐帧序列都走它）；[报告]（2026-11-08，
+    v1.1 起含精修/序列批处理）把当前会话的结果汇成一份自包含 HTML。
 
     入口（位置 A = 窗口顶部，用户 2026-09-24 定稿）：点一个 = 参数坞翻到
     那一页（见 _switch_entrance）；出图动作由各页底部的产出按钮负责
@@ -1033,9 +1035,9 @@ def _build_toolbar(window: QMainWindow) -> None:
         btn.clicked.connect(lambda checked=False, n=name:
                             _switch_entrance(window, n))
 
-    # [物相][精修][原位] 与 [掩膜] 同类：打开中央工作台（不进
+    # [物相][精修][序列批处理] 与 [掩膜] 同类：打开中央工作台（不进
     # entrance_buttons / PARAM_PAGES）。可勾选：点亮 = 该模式，再点一次
-    # = 退出。顺序按数据流：先认相（物相），再定量精修，最后批处理原位
+    # = 退出。顺序按数据流：先认相（物相），再定量精修，最后逐帧批处理
     # （物相工作台的 [送去精修] 就是把 CIF 交给精修）。
     tb.addSeparator()
 
@@ -1059,10 +1061,14 @@ def _build_toolbar(window: QMainWindow) -> None:
     tb.addWidget(btn_refine)
     window.refine_btn = btn_refine
 
+    # 序列批处理与物相/精修分开：它处理的是"一串帧"，不是单张曲线/
+    # 单个结构，工具栏上加一条竖线单独成组（用户 2026-12-02）。
+    tb.addSeparator()
+
     window._insitu_active = False
     window._insitu_prev_entrance = None
     window._insitu_dock_saved = None
-    btn_insitu = QPushButton("原位")
+    btn_insitu = QPushButton("序列批处理")
     btn_insitu.setCheckable(True)
     btn_insitu.setToolTip(_INSITU_TIP)
     btn_insitu.toggled.connect(lambda on: _on_insitu_mode(window, on))
@@ -1074,14 +1080,14 @@ def _build_toolbar(window: QMainWindow) -> None:
     window.calib_btn = window.entrance_buttons["校准"]
     window.calib_btn.toggled.connect(lambda on: _on_mode(window, on))
 
-    # [报告]：把当前会话的 1D / 峰表 / 拟合 / W-H / 物相 / 精修 / 原位
-    # 汇成一份自包含 HTML（2026-11-08；v1.1 加精修/原位）。普通动作按钮，
-    # 不进工作台模式——它只读当前结果，不改变任何面板状态。
+    # [报告]：把当前会话的 1D / 峰表 / 拟合 / W-H / 物相 / 精修 /
+    # 序列批处理汇成一份自包含 HTML（2026-11-08；v1.1 加精修/批处理）。
+    # 普通动作按钮，不进工作台模式——它只读当前结果，不改变任何面板状态。
     tb.addSeparator()
     btn_report = QPushButton("报告")
     btn_report.setObjectName("report_btn")
     btn_report.setToolTip(
-        "把当前会话的 1D / 峰表 / 拟合 / W-H / 物相 / 精修 / 原位"
+        "把当前会话的 1D / 峰表 / 拟合 / W-H / 物相 / 精修 / 序列批处理"
         "汇成一份自包含 HTML（浏览器可打印 PDF）")
     btn_report.clicked.connect(lambda: _open_report(window))
     tb.addWidget(btn_report)

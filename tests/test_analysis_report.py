@@ -153,7 +153,7 @@ class TestReportHtml(unittest.TestCase):
 
     def test_insitu_section_summary_frames_and_figures(self):
         html = ar.build_report_html(_snapshot(insitu=_insitu()))
-        self.assertIn("原位多相批量", html)
+        self.assertIn("序列批处理", html)
         self.assertIn("5/5", html)
         self.assertIn("0.870", html)             # f_rich 起点
         self.assertIn("ok_soft=1", html)
@@ -224,8 +224,8 @@ class TestReportHtml(unittest.TestCase):
         html = ar.build_report_html(_snapshot(
             sections=("curve", "refine", "insitu")))
         self.assertIn("本次未做全谱精修", html)
-        self.assertIn("本次未跑原位批量", html)
-        self.assertIn("本次未做：全谱精修、原位多相批量", html)
+        self.assertIn("本次未跑序列批处理", html)
+        self.assertIn("本次未做：全谱精修、序列批处理", html)
 
     def test_insitu_all_error_batch_still_renders(self):
         insitu = ar.ReportInSitu(rows=[{
@@ -250,7 +250,7 @@ class TestReportHtml(unittest.TestCase):
     def test_unselected_sections_are_absent(self):
         html = ar.build_report_html(_snapshot(sections=("curve",)))
         for title in ("峰表", "单峰拟合", "Williamson–Hall / Scherrer",
-                      "物相筛选", "全谱精修", "原位多相批量"):
+                      "物相筛选", "全谱精修", "序列批处理"):
             self.assertNotIn(f"{title}</h3>", html)
         # 结果说明与限制始终保留（它不是可勾选节）
         self.assertIn("结果说明与限制", html)
