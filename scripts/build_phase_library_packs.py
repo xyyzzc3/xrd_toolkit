@@ -96,21 +96,16 @@ def _mxene_template(c_angstrom, term="O"):
 def _ti3alc2_template():
     """Ti3AlC2 MAX 相峰位模板（2026-12-02）。
 
-    层状近似：Al 层 + Ti3C2 层重复；只保证 (002)/(100)/(104) 附近峰位，
-    不是实验 CIF，**仅峰位筛相**。
+    P6₃/mmc、a=3.075 Å、c=18.578 Å；Wyckoff：Ti 2a + Ti 4f(z=0.128)、
+    Al 2b(1/4)、C 4f(z=0.064)。晶胞/原子位置取公开的 MAX 相结构事实，
+    用来保证 (002)/(004)/(100)/(101)/(104) 等峰位；仍只作**峰位筛相**，
+    不做定量/精修。
     """
-    lat = Lattice.hexagonal(3.075, 18.5)
-    species, coords = [], []
-    for off in (0.0, 0.5):
-        species.append("Al")
-        coords.append([0.0, 0.0, off])
-        for z in (0.08, 0.16, 0.24):
-            species.append("Ti")
-            coords.append([0.0, 0.0, off + z])
-        for z in (0.12, 0.20):
-            species.append("C")
-            coords.append([0.0, 0.0, off + z])
-    return Structure(lat, species, coords)
+    lat = Lattice.hexagonal(3.075, 18.578)
+    return Structure.from_spacegroup(
+        "P63/mmc", lat, ["Ti", "Ti", "Al", "C"],
+        [[0, 0, 0], [1 / 3, 2 / 3, 0.128],
+         [0, 0, 0.25], [1 / 3, 2 / 3, 0.064]])
 
 
 GENERATED = {

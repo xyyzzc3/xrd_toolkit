@@ -15,7 +15,7 @@
       "license": "COD / pymatgen prototypes; see SOURCES.md",
       "cif_count": 15,
       "size": 14226,
-      "sha256": "17d55a21085a45408d1ea7acf24e12d477012d4567fe0f2f44ac9432865f939d",
+      "sha256": "2abc9fb94767333deaee7d171aa7285f04c496e231202a9fd2917a9db1bf9cdb",
       "url": "battery-cathodes.zip"
     },
     {
@@ -31,7 +31,7 @@
       "license": "COD / pymatgen prototypes; see SOURCES.md",
       "cif_count": 7,
       "size": 7778,
-      "sha256": "01d1e6199a6dee551d5de671d9e4d8f000e5795a1d37abe5302aed9d73dcf52a",
+      "sha256": "a97775a0f97f25dd4dce804adda26fe077885f1a4e876280088981dbd093b7d9",
       "url": "battery-anodes-electrolytes.zip"
     },
     {
@@ -47,7 +47,7 @@
       "license": "COD / pymatgen prototypes; see SOURCES.md",
       "cif_count": 10,
       "size": 10989,
-      "sha256": "613b72cab92b571f2f3e59c6902cad98623f7a291b60771c10e1aa1103804622",
+      "sha256": "0d09cf5901e4efb38904b89c1ad7a538945245a8814866f81776d6eb015f70aa",
       "url": "metals-collectors.zip"
     },
     {
@@ -63,7 +63,7 @@
       "license": "COD / pymatgen prototypes; see SOURCES.md",
       "cif_count": 15,
       "size": 16562,
-      "sha256": "2ecd4b1d3d9dfb876f8ce74a612d15f2b8bcb46605f91b252ec11266d6f57aec",
+      "sha256": "d16d04bf10059e14e33b799417658e8308773a36f5c94e5e46d313647cdd89c5",
       "url": "oxides-ceramics.zip"
     },
     {
@@ -78,8 +78,8 @@
       "version": "1.0",
       "license": "COD / pymatgen prototypes; see SOURCES.md",
       "cif_count": 11,
-      "size": 6462,
-      "sha256": "e4e5098d237852bc93903311f3f37d8b6bd464fef373482f47600409ee1279cf",
+      "size": 6478,
+      "sha256": "954fd64a1e0d4800f2dfd6497fdf12990e4ac7514f0c05a2d416c73bf4aa2b8f",
       "url": "mxene-2d.zip"
     }
   ]
