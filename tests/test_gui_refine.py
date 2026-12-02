@@ -522,6 +522,19 @@ class TestRefineWorkbench(unittest.TestCase):
         self.assertIn("Al:scale", editor.result.params)
         self.assertIn("Al", editor.result.extra_peak_tth or {})
 
+    def test_lambda_label_refreshes_on_show(self):
+        """工作台隐藏期间换几何，重新显示时 λ 跟着刷新（2026-12-03）。"""
+        from xrd_toolkit.gui import refine_workbench as gui_refine
+        self._enter()
+        editor = self.w.refine_editor
+        with mock.patch.object(
+                gui_refine, "_collect_geometry",
+                return_value={"wavelength_m": 1.5406e-10}):
+            editor.hide()
+            editor.show()
+            QApplication.processEvents()
+        self.assertIn("1.5406", editor.lambda_label.text())
+
     def test_production_recipe_sets_options_and_al_foil(self):
         """生产配方：晶胞/微结构/B + 强度多项式 + Al 箔 4.061。"""
         self._enter()

@@ -1018,11 +1018,7 @@ class RefineWorkbench(QWidget):
             tth = np.asarray(tth, dtype=float)
             self.range_label.setText(
                 f"2θ {tth.min():.3f}–{tth.max():.3f}°，{tth.size} 点")
-        try:
-            wavelength = _collect_geometry(self.main)["wavelength_m"] * 1e10
-            self.lambda_label.setText(f"λ = {wavelength:.4f} Å")
-        except (KeyError, TypeError):
-            self.lambda_label.setText("λ")
+        self._refresh_lambda_label()
         key = self.curve_combo.currentData()
         if key != getattr(self, "_curve_key", None):
             # 换曲线：旧拟合结果作废，别让图和表对不上
@@ -1403,9 +1399,21 @@ class RefineWorkbench(QWidget):
             self._draw_observed()
         self.canvas.draw()
 
+    def _refresh_lambda_label(self):
+        """按当前几何刷新 λ 标签（换曲线、重新显示工作台时都走这里）。"""
+        try:
+            wavelength = _collect_geometry(self.main)["wavelength_m"] * 1e10
+            self.lambda_label.setText(f"λ = {wavelength:.4f} Å")
+            self._last_wavelength = float(wavelength)
+        except (KeyError, TypeError, ValueError):
+            self.lambda_label.setText("λ")
+
     def showEvent(self, event):
         """重新显示时补一次绘制（MDI 隐藏期间 draw_idle 可能被吞）。"""
         super().showEvent(event)
+        # 工作台隐藏期间可能已经换了几何/方案：λ 必须重新读，不能停在
+        # 上次打开时的值（2026-12-03 用户手测问题）。
+        self._refresh_lambda_label()
         if getattr(self, "result", None) is not None:
             self._draw(self.result)
         else:
