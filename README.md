@@ -85,7 +85,9 @@ Windows 10+; about 150 MB download, 340 MB installed.
 
 ## Quick start
 
-1. **Open** — `[打开…]` → pick your `.tif` / `.edf` / `.cbf` images (a folder works too)
+1. **Open** — `[打开…]` → pick your `.tif` / `.edf` / `.cbf` / `.img` /
+   `.sfrm` / `.mar3450` / `.mar2300` / `.mccd` images (a folder works too;
+   external 1D text curves can be dragged in as well)
 2. **Calibrate and mask (optional)** — calibrate on `[校准]` against the selected
    standard (LaB₆ by default) or import a pyFAI `.poni`; use `[掩膜]` to remove
    the beamstop shadow, module gaps and fixed hot pixels
