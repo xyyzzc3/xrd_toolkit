@@ -341,6 +341,9 @@ class TestPhaseWorkbench(unittest.TestCase):
         editor = self.w.phase_editor
         n = editor._copy_table(False)
         self.assertEqual(n, len(editor.rows))
+        # 界面显示相对分：第一名固定 1.000，绝对分保留在 raw_score
+        self.assertAlmostEqual(editor.rows[0].score, 1.0)
+        self.assertGreater(editor.rows[0].raw_score, 0.0)
         text = QApplication.clipboard().text()
         self.assertIn("score", text)
         self.assertIn("LaB6", text)

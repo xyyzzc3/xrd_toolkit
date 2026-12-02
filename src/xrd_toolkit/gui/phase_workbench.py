@@ -58,12 +58,13 @@ _PHASE_COLORS = ("#1f5fa8", "#e08a1e", "#2a9d8f", "#8e5aa8",
 class PhaseRow:
     """候选相的一行结果（只带画图需要的数组，不把结构对象带过线程）。"""
     path: Path
-    score: float
+    score: float                 # 界面用：本张图第一名归一化为 1
     scale: float
     coverage: float
     purity: float
     tth: np.ndarray
     intensity: np.ndarray
+    raw_score: float = 0.0       # 绝对分（coverage × √purity），CSV/报告用
     # 2026-11-14：峰位精修晶胞之后，用精修晶胞+零位重算的理论峰位（只改
     # 叠图显示，不改 score/scale/CIF）。None = 还没精修，画筛相那份。
     refined_tth: np.ndarray = None
@@ -83,10 +84,11 @@ class NearMissRow:
     用来判断"它其实比当前最佳还高"。
     """
     name: str
-    score: float
+    score: float                 # 相对分（本张图第一名=1）
     coverage: float
     purity: float
     extra: tuple
+    raw_score: float = 0.0
 
 
 def _element_note(have, required, possible) -> str:
@@ -159,6 +161,11 @@ def _screen_worker(tth, y, lib, elements, wavelength, tol,
             scale=matches[0].scale)
     required_set = ps._element_set(required)
     possible_set = ps._element_set(possible)
+    # 界面显示相对分：本张图最高候选 = 1.000。真实主相的绝对
+    # coverage×√purity 往往只有 0.4–0.6，直接显示会让人误以为
+    # “识别得很差”；绝对分保留在 raw_score / CSV / 报告里。
+    top_raw = float(matches[0].score) if matches else 0.0
+    scale_display = (1.0 / top_raw) if top_raw > 0 else 1.0
     rows = []
     for match in matches:
         d0, inten = ps.reflection_data(match.structure, lam, tmin, tmax)
@@ -166,12 +173,15 @@ def _screen_worker(tth, y, lib, elements, wavelength, tol,
             d0, inten, lam, match.scale, zero)
         have = {el.symbol for el in match.structure.composition.elements}
         rows.append(PhaseRow(
-            match.path, match.score, match.scale, match.coverage,
-            match.purity, np.asarray(sticks_t, dtype=float),
+            match.path, match.score * scale_display, match.scale,
+            match.coverage, match.purity,
+            np.asarray(sticks_t, dtype=float),
             np.asarray(sticks_i, dtype=float),
+            raw_score=match.score,
             note=_element_note(have, required_set, possible_set)))
-    near_rows = [NearMissRow(m.path.stem, m.score, m.coverage, m.purity,
-                             tuple(m.extra)) for m in near]
+    near_rows = [NearMissRow(m.path.stem, m.score * scale_display,
+                             m.coverage, m.purity, tuple(m.extra),
+                             raw_score=m.score) for m in near]
     return obs_t, rows, zero, near_rows
 
 
@@ -469,7 +479,10 @@ class PhaseWorkbench(QWidget):
 
         self.table = QTableWidget(0, 6)
         self.table.setHorizontalHeaderLabels(
-            ["相", "score", "coverage", "purity", "scale", "备注"])
+            ["相", "相对分 score", "coverage", "purity", "scale", "备注"])
+        self.table.horizontalHeaderItem(1).setToolTip(
+            "本张图第一名 = 1.000；绝对分（coverage × √purity）保留在 "
+            "CSV/报告中。不同数据的相对分不能直接比较。")
         self.table.verticalHeader().setVisible(False)
         self.table.setEditTriggers(QAbstractItemView.NoEditTriggers)
         self.table.setSelectionBehavior(QAbstractItemView.SelectRows)
@@ -859,8 +872,10 @@ class PhaseWorkbench(QWidget):
             self.table.selectRow(0)
             best = rows[0]
             self.best_label.setText(
-                f"最佳匹配：{best.path.stem}\nscore {best.score:.3f}"
-                f"（coverage {best.coverage:.2f} / purity {best.purity:.2f}）")
+                f"最佳匹配：{best.path.stem}\n"
+                f"相对分 {best.score:.3f}（第一=1）  "
+                f"绝对分 {best.raw_score:.3f}\n"
+                f"coverage {best.coverage:.2f} / purity {best.purity:.2f}")
             self.best_label.setStyleSheet("color: #1f5fa8; font-weight: 600;")
             self.send_btn.setEnabled(True)
             self.cell_btn.setEnabled(True)
@@ -872,7 +887,9 @@ class PhaseWorkbench(QWidget):
                 + (f"；样品元素表排除 {len(near)} 张相近相"
                    if near else ""))
             _log(self.main, f"物相筛选完成：{len(rows)} 个候选，"
-                            f"最佳 {best.path.stem}（score {best.score:.3f}）")
+                            f"最佳 {best.path.stem}"
+                            f"（相对分 {best.score:.3f}，绝对分 "
+                            f"{best.raw_score:.3f}）")
         else:
             self.best_label.setText("没有候选相能匹配观测峰")
             self.best_label.setStyleSheet(HINT_CSS)
@@ -899,7 +916,7 @@ class PhaseWorkbench(QWidget):
         text = f"被样品元素表排除：{best_near.name}"
         if extra:
             text += f"（多 {extra}）"
-        text += f"，score {best_near.score:.3f}"
+        text += f"，相对分 {best_near.score:.3f}"
         if len(near) > 1:
             text += f"；另有 {len(near) - 1} 张相近相见日志"
         if rows and best_near.score > rows[0].score:
@@ -915,7 +932,7 @@ class PhaseWorkbench(QWidget):
         _log(self.main, "被样品元素表排除的相近相："
              + "；".join(
                  f"{r.name}（多 {'、'.join(r.extra) or '—'}，"
-                 f"score {r.score:.3f}）" for r in near))
+                 f"相对分 {r.score:.3f}）" for r in near))
 
     # ── 画图 ────────────────────────────────────────────────
     # 图内文字一律英文（2026-11-17 用户："三大工作台的图默认全用英文，
@@ -982,7 +999,7 @@ class PhaseWorkbench(QWidget):
         if len(rows) == 1:
             row = rows[0]
             ax.set_title(
-                f"{row.path.stem}   score {row.score:.3f}   "
+                f"{row.path.stem}   relative score {row.score:.3f}   "
                 f"(coverage {row.coverage:.2f} / purity {row.purity:.2f})",
                 fontsize=10)
         elif rows:
@@ -1265,11 +1282,13 @@ class PhaseWorkbench(QWidget):
                 fh.write("# generated: "
                          f"{time.strftime('%Y-%m-%d %H:%M:%S')}\n")
                 writer = csv.writer(fh)
-                writer.writerow(["phase", "score", "coverage", "purity",
+                writer.writerow(["phase", "score", "score_absolute",
+                                 "coverage", "purity",
                                  "scale", "note", "path"])
                 for row in self.rows:
                     writer.writerow([
                         row.path.stem, f"{row.score:.6f}",
+                        f"{row.raw_score:.6f}",
                         f"{row.coverage:.6f}", f"{row.purity:.6f}",
                         f"{row.scale:.6f}", getattr(row, "note", ""),
                         str(row.path)])
