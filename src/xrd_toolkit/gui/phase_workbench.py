@@ -11,8 +11,9 @@
     → [送去精修] 把曲线和这张 CIF 带进精修工作台
 
 打分与命令行 `scripts/analyze_pattern.py` 同源
-（`simulation.phase_search`）：coverage（观测峰被覆盖的比例）+
-0.2 × purity（理论峰被匹配的比例）；晶胞缩放 0.96–1.05。
+（`simulation.phase_search`）：coverage × √purity，1 分制；
+coverage 是观测峰被覆盖的比例，purity 是理论峰被匹配的比例；
+晶胞缩放 0.96–1.05。
 
 数据来源：选中 1D 面板的积分曲线（`last_tth` / `last_intensity`）。
 寻峰参数在左栏：显著度（σ 倍数）与最小峰距；匹配容差是峰位允许偏差。

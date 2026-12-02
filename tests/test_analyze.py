@@ -95,6 +95,27 @@ class TestAutoAnalysisHelpers(unittest.TestCase):
         self.assertEqual(
             ps.estimate_zero([1.0], lab6, CU_KA, 10.0, 80.0), 0.0)
 
+    def test_lmfp_frame_outranks_fepo4(self):
+        """真实 LMFP 帧（20 根观测峰）：主相必须压过 FePO4/简单立方相。
+
+        旧打分 coverage + 0.2×purity 会给出 FePO4 1.029 > LMFP 0.994；
+        新打分 coverage×√purity 要求 LMFP 第一，且 Al/NiO 这类只覆盖
+        30% 观测峰的相不能靠高 purity 挤到前面。
+        """
+        obs = np.array([
+            1.351, 1.634, 1.783, 2.007, 2.324, 2.518, 2.772, 2.840,
+            2.982, 3.083, 3.449, 4.016, 4.189, 4.221, 4.301, 4.662,
+            4.882, 5.724, 5.976, 7.721])
+        matches = ps.screen_phases(
+            obs, ROOT / "data" / "phase_library", 0.1223, 1.0, 8.0, 0.0,
+            skip_names=())
+        self.assertTrue(matches)
+        self.assertTrue(
+            matches[0].path.name.startswith("LiMn0.6Fe0.4PO4"),
+            [m.path.name for m in matches[:5]])
+        self.assertGreater(matches[0].score, 0.0)
+        self.assertLessEqual(matches[0].score, 1.0)
+
     def test_screen_phases_ranks_lab6_first(self):
         lab6 = core.load_structure(str(ap.STRUCT / "LaB6_NIST660c.cif"))
         _, _, tth, inten = core.reflection_table(

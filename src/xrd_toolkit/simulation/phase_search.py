@@ -4,8 +4,14 @@
 
     观测峰位 → 每个 CIF 的理论 d 值
              → 粗扫晶胞缩放（0.96–1.05）
-             → coverage（观测峰被覆盖的比例）
-             + 0.2 × purity（理论峰被匹配的比例）
+             → score = coverage × √purity（1 分制）
+
+coverage = 观测峰被覆盖的比例，purity = 理论峰被匹配的比例。用
+coverage × √purity 而不是 coverage + 0.2×purity：后者会让“理论峰
+很多、碰巧覆盖全部观测峰”的相（如 LMFP 数据里的 FePO4）压过真正
+的主相；新式子仍以 coverage 为主，但用 √purity 惩罚多余理论峰，
+且不会让只覆盖 30% 观测峰的简单立方相（Al/NiO）排到前面。分数
+天然落在 0–1。
 
 打分只看**峰位**；强度只用来挑出理论强峰（intensity ≥ 0.02），不参与
 相似度——计算强度受织构/择优取向影响，定性阶段信不过。观测峰也对称地
@@ -157,7 +163,7 @@ def scaled_positions(d0, inten, lam, scale, zero):
 def score_phase(obs_t, structure, lam, tmin, tmax, zero, tol=0.04,
                 scale_range=DEFAULT_SCALE_RANGE,
                 n_scales=DEFAULT_N_SCALES):
-    """粗扫晶胞缩放，按观测峰覆盖 + 理论峰纯度打分。
+    """粗扫晶胞缩放，按 coverage × √purity 打分（1 分制）。
 
     返回 `(score, scale, coverage, purity)`；没有理论峰时返回 None。
     """
@@ -179,7 +185,9 @@ def score_phase(obs_t, structure, lam, tmin, tmax, zero, tol=0.04,
                 matched_theo += 1
         coverage = len(used) / max(len(obs_t), 1)
         purity = matched_theo / max(len(tt), 1)
-        score = coverage + 0.2 * purity
+        # 以覆盖为主、纯度作 √ 修正：漏观测峰和多理论峰都扣分，
+        # 但不会让“只盖住少量观测峰”的简单相靠高纯度排到前面。
+        score = float(max(coverage, 0.0) * np.sqrt(max(purity, 0.0)))
         if best is None or score > best[0]:
             best = (score, float(scale), coverage, purity)
     return best
