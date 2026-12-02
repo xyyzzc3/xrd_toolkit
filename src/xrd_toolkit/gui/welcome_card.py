@@ -68,7 +68,7 @@ class WelcomeCard(QWidget):
         grid.setVerticalSpacing(12)
         steps = (
             ("打开数据", "文件栏 [打开…]，或把文件拖进来"),
-            ("校准几何", "[校准] 用 LaB₆ 标样定束心与距离"),
+            ("校准几何", "[校准] 用标样（LaB₆/CeO₂/Si 等）定束心与距离"),
             ("生成 1D", "勾选原始数据，点 [1D] 出图"),
         )
         for index, (step_title, step_hint) in enumerate(steps):

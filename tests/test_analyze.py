@@ -27,12 +27,12 @@ class TestAutoAnalysisHelpers(unittest.TestCase):
     def setUpClass(cls):
         cls.lifepo4 = ap.STRUCT / "LiFePO4_olivine.cif"
 
-    def test_phase_library_scans_directory_and_skips_al_substrate(self):
+    def test_phase_library_scans_directory_without_material_defaults(self):
         names = [p.name for p in ps.phase_library(ap.STRUCT)]
         self.assertIn("LiFePO4_olivine.cif", names)
         self.assertIn("LaB6_NIST660c.cif", names)
-        self.assertNotIn("Al_metal.cif", names,
-                         "Al 只作第二相，不应进入主相候选")
+        self.assertIn("Al_metal.cif", names,
+                      "没有方案第二相时，Al 也可以作为普通候选")
 
     def test_phase_candidates_filters_by_allowed_elements(self):
         candidates = ps.phase_candidates(

@@ -27,10 +27,9 @@ class TestPresetService(unittest.TestCase):
     def test_builtin_default_resolves(self):
         preset = presets.get_preset(presets.DEFAULT_PRESET_NAME)
         self.assertEqual(preset["geometry"], "lmfp1_lab6")
-        self.assertEqual(preset["second_phase_cif"], "Al_metal.cif")
-        # 内置 LMFP 方案自带完整样品元素（含 Mn 与 Al 集流体），防止
-        # 用户漏写 Mn 时把 LiMn0.6Fe0.4PO4 挡在候选外（2026-11-16）。
-        self.assertEqual(preset["sample_elements"], "Li Mn Fe P O Al")
+        self.assertEqual(preset["second_phase_cif"], "")
+        # 内置方案只放样品元素；衬底/第二相不再写死在默认里。
+        self.assertEqual(preset["sample_elements"], "Li Mn Fe P O")
         self.assertIn(presets.DEFAULT_PRESET_NAME,
                       presets.preset_names())
         self.assertTrue(presets.is_builtin(presets.DEFAULT_PRESET_NAME))
@@ -238,7 +237,7 @@ class TestPresetService(unittest.TestCase):
     def test_builtin_elements_split(self):
         preset = presets.get_preset(presets.DEFAULT_PRESET_NAME)
         self.assertEqual(preset["sample_elements_required"], "Li Mn Fe P O")
-        self.assertEqual(preset["sample_elements_possible"], "Al")
+        self.assertEqual(preset["sample_elements_possible"], "")
 
     def test_mask_ref_resolution(self):
         """掩膜引用：名字去 outputs/masks 找，路径原样；反写时同名只存名字。"""

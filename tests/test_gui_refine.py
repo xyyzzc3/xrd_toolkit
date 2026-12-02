@@ -562,8 +562,8 @@ class TestRefineWorkbench(unittest.TestCase):
             QApplication.processEvents()
         self.assertIn("1.5406", editor.lambda_label.text())
 
-    def test_production_recipe_sets_options_and_al_foil(self):
-        """生产配方：晶胞/微结构/B + 强度多项式 + Al 箔 4.061。"""
+    def test_production_recipe_sets_generic_options(self):
+        """方案配方：晶胞/微结构/B + 强度多项式，不假设任何额外相。"""
         self._enter()
         editor = self.w.refine_editor
         editor.recipe_btn.click()
@@ -572,19 +572,8 @@ class TestRefineWorkbench(unittest.TestCase):
         self.assertTrue(editor.chk_b.isChecked())
         self.assertTrue(editor.chk_intensity_poly.isChecked())
         self.assertFalse(editor.chk_lebail.isChecked())
-        names = [Path(p).name for p in editor._extra_phase_paths]
-        self.assertIn("Al_foil_4.061.cif", names)
-        self.assertTrue(editor.chk_extra_lebail.isChecked())
+        self.assertEqual(editor._extra_phase_paths, [])
         self.assertEqual(editor._recipe_b_iso, 0.5)
-
-    def test_al_foil_shortcut_adds_4061_phase(self):
-        """一键 Al 箔：a=4.061 Å 的额外相，Le Bail 强度。"""
-        self._enter()
-        editor = self.w.refine_editor
-        editor.al_foil_btn.click()
-        names = [Path(p).name for p in editor._extra_phase_paths]
-        self.assertIn("Al_foil_4.061.cif", names)
-        self.assertTrue(editor.chk_extra_lebail.isChecked())
 
     def test_instrument_baseline_store_and_fix(self):
         self._open_panel()

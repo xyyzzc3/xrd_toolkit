@@ -49,8 +49,9 @@ DEFAULT_PRESET_NAME = "LMFP 三相"
 DEFAULTS = {
     # 几何配置 key（config.CONFIGS 的条目）
     "geometry": "lmfp1_lab6",
-    # 物相筛选时视为"第二相"、不参与主相候选的 CIF 文件名
-    "second_phase_cif": "Al_metal.cif",
+    # 物相筛选时视为"第二相"、不参与主相候选的 CIF 文件名；
+    # 默认空 = 不做任何材料假设，由方案/用户显式选择。
+    "second_phase_cif": "",
     # 原位工作台的默认帧目录与默认 mask 文件名
     "insitu_dir": "~/Data/XRD/lmfpdata",
     "insitu_mask_name": "lmfp1_lab6_mask.npy",
@@ -80,16 +81,8 @@ BUILTIN_PRESETS = {
     DEFAULT_PRESET_NAME: {"name": DEFAULT_PRESET_NAME, **DEFAULTS,
                           **OPTIONAL_DEFAULTS,
                           # 配方是方案数据，不是核心代码里的材料分支；
-                          # 换成别的样品时删掉/改这份就不会再套 Al 箔。
+                          # 这里只放通用精修选项，额外相/晶胞由用户加。
                           "refine_recipe": {
-                              "extra_cifs": ["Al_foil_4.061.cif"],
-                              "extra_options": {
-                                  "Al_foil_4.061.cif": {
-                                      "size_um": 0.1, "mustrain": 0.0,
-                                      "b_iso": 0.5,
-                                      "md": [[1, 1, 1], 0.72],
-                                      "refine_intensities": True,
-                                  }},
                               "intensity_poly": 2,
                               "b_iso": 0.5,
                               "fixed_instrument": True,
@@ -97,9 +90,9 @@ BUILTIN_PRESETS = {
                                        "b": True},
                               "bg_mode": "auto",
                           },
-                          "sample_elements": "Li Mn Fe P O Al",
+                          "sample_elements": "Li Mn Fe P O",
                           "sample_elements_required": "Li Mn Fe P O",
-                          "sample_elements_possible": "Al"},
+                          "sample_elements_possible": ""},
 }
 # 旧代码直接读 PROJECT_PRESET；保留为内置预设的副本（不随用户选择变化）
 PROJECT_PRESET = dict(BUILTIN_PRESETS[DEFAULT_PRESET_NAME])

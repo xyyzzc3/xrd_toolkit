@@ -457,9 +457,9 @@ def build_1d_page(window, form_1d, btns_1d):
     window.params[WH_INSTRUMENT_KEY] = wh_instr
     wh_source = QComboBox()
     wh_source.addItem("常数 FWHM", WH_SOURCE_CONSTANT)
-    wh_source.addItem("LaB₆ 基线", WH_SOURCE_LAB6)
+    wh_source.addItem("标样基线", WH_SOURCE_LAB6)
     wh_source.setToolTip(
-        "常数：所有峰扣同一个 FWHM；LaB₆ 基线：用 [精修] 工作台保存的"
+        "常数：所有峰扣同一个 FWHM；标样基线：用 [精修] 工作台保存的"
         " zero/U/V/W/X/Y 按角度逐峰算（与命令行 --instrument-from 同一套算法）")
     window.params[WH_SOURCE_KEY] = wh_source
     window.wh_source_combo = wh_source

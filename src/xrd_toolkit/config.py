@@ -49,7 +49,7 @@ BUILTIN_CONFIGS = {
     # 只读 wavelength_m；1D 曲线自带 2θ，距离/束心/像素不参与。**不要**
     # 拿它直接积分 2D 图——这些几何数字只是占位，2D 必须先拿 LaB₆ 标定。
     "cu_lab_1d": {
-        "label": "Bruker D8 Cu Kα（1D 粉末谱；2D 几何未校准占位）",
+        "label": "普通 Cu Kα（1D 粉末谱；2D 几何未校准占位）",
         "calibrant": "LaB6",
         "geometry": dict(
             pixel_size_m=100e-6,          # 占位：常见 100 µm 像素

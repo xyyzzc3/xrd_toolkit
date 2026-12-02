@@ -251,7 +251,7 @@ class RefineWorkbench(QWidget):
             # 默认不放开它们（Rwp 不变，但不会再报一个无意义的尺寸）。
             self.chk_micro.setChecked(False)
             self.chk_micro.setToolTip(
-                "没有匹配的 LaB₆ 基线时默认关闭：Size/Mustrain 与仪器峰形"
+                "没有匹配的标样基线时默认关闭：Size/Mustrain 与仪器峰形"
                 "强相关，放开容易得到非物理值")
         self.refresh_curves()
         self.refresh_cifs()
@@ -357,7 +357,7 @@ class RefineWorkbench(QWidget):
         # 从 free 里移除（2026-12-02 稳定策略）。
         self.chk_instr.setChecked(True)
         self.chk_instr.setToolTip(
-            "Caglioti 与 Lorentzian 峰宽项；有 LaB₆ 基线时用「固定仪器」更稳")
+            "Caglioti 与 Lorentzian 峰宽项；有标样基线时用「固定仪器」更稳")
         self.chk_micro = QCheckBox("样品微结构 Size/Mustrain")
         self.chk_micro.setChecked(True)
         self.chk_b = QCheckBox("温度因子 B")
@@ -390,11 +390,11 @@ class RefineWorkbench(QWidget):
         left_lay.addWidget(self.recipe_btn)
 
         left_lay.addWidget(section_header("仪器"))
-        self.chk_fix_instrument = QCheckBox("固定仪器（LaB₆ 基线）")
+        self.chk_fix_instrument = QCheckBox("固定仪器（标样基线）")
         self.chk_fix_instrument.setEnabled(False)
         self.chk_fix_instrument.setToolTip(
-            "先精修一张 LaB₆ 并点 [存为仪器基线]；之后精修样品时固定 "
-            "zero/U/V/W/X/Y，只精修样品的晶胞与微结构")
+            "先精修一张标样（LaB₆/CeO₂/Si 等）并点 [存为仪器基线]；"
+            "之后精修样品时固定 zero/U/V/W/X/Y，只精修样品的晶胞与微结构")
         left_lay.addWidget(self.chk_fix_instrument)
         self.instrument_label = QLabel("仪器基线：未保存")
         self.instrument_label.setWordWrap(True)
@@ -403,7 +403,7 @@ class RefineWorkbench(QWidget):
         self.save_instrument_btn = QPushButton("存为仪器基线")
         self.save_instrument_btn.setEnabled(False)
         self.save_instrument_btn.setToolTip(
-            "把这次 LaB₆ 精修得到的仪器峰形参数存起来，供样品精修复用")
+            "把这次标样精修得到的仪器峰形参数存起来，供样品精修复用")
         self.save_instrument_btn.clicked.connect(self._save_instrument_baseline)
         left_lay.addWidget(self.save_instrument_btn)
         self.chk_fix_instrument.toggled.connect(
@@ -539,15 +539,6 @@ class RefineWorkbench(QWidget):
         extra_row.addWidget(self.add_extra_btn, 1)
         extra_row.addWidget(self.remove_extra_btn, 1)
         extra_lay.addLayout(extra_row)
-        al_row = QHBoxLayout()
-        al_row.setSpacing(4)
-        self.al_foil_btn = QPushButton("+ Al 箔（4.061 Å）")
-        self.al_foil_btn.setToolTip(
-            "LMFP/集流体常用 Al 基片：a=4.061 Å，强度按 Le Bail 逐反射自由；"
-            "比标准 Al 的 4.049 Å 更适合实测箔材")
-        self.al_foil_btn.clicked.connect(self._add_al_foil)
-        al_row.addWidget(self.al_foil_btn, 1)
-        extra_lay.addLayout(al_row)
         self.chk_extra_lebail = QCheckBox("额外相强度自由（Le Bail）")
         self.chk_extra_lebail.setChecked(True)
         self.chk_extra_lebail.setToolTip(
@@ -743,8 +734,8 @@ class RefineWorkbench(QWidget):
     def _apply_preset_recipe(self):
         """套用当前方案里的精修配方（2026-12-02，通用，不绑定材料）。
 
-        配方只存在于方案数据中：内置 LMFP 方案带一份 Al 箔配方；换成
-        别的方案/删掉配方，这个按钮就不会再套 Al。主相 CIF 和曲线不动。
+        配方只存在于方案数据中：可含额外相/自由参数/强度多项式等；
+        没有配方或换方案时不会改动任何选项。主相 CIF 和曲线不动。
         """
         preset = getattr(self.main, "preset", None) or {}
         recipe = preset.get("refine_recipe")
@@ -790,16 +781,6 @@ class RefineWorkbench(QWidget):
             b_iso, (int, float)) and not isinstance(b_iso, bool) else None
         _log(self.main, "精修：已套用当前方案的精修配方")
 
-    def _add_al_foil(self):
-        """一键加入实测 Al 箔第二相（a=4.061 Å），给 LMFP 等基片数据用。"""
-        path = paths.structures_dir() / "Al_foil_4.061.cif"
-        if not path.is_file():
-            self._set_status(f"找不到 Al 箔 CIF：{path}")
-            return
-        if self.add_extra_phase(path):
-            self.chk_extra_lebail.setChecked(True)
-            _log(self.main, "额外相：已加入 Al 箔（a=4.061 Å，Le Bail 强度）")
-
     def _choose_extra_cif(self):
         start = paths.structures_dir()
         path, _ = QFileDialog.getOpenFileName(
@@ -842,13 +823,17 @@ class RefineWorkbench(QWidget):
         self.instrument_label.setToolTip("\n".join(bits))
 
     def _save_instrument_baseline(self):
-        """把这次 LaB₆ 精修的仪器峰形参数存成基线。"""
+        """把这次标样精修的仪器峰形参数存成基线。
+
+        不强制文件名含 lab6：LaB₆/CeO₂/Si 等标样都可以；用户自己
+        负责选一张峰形稳定的标样。
+        """
         if self.result is None:
-            self._set_status("先精修一张 LaB₆ 再存仪器基线")
+            self._set_status("先精修一张标样再存仪器基线")
             return
         cif = self.cif_combo.currentData() or ""
-        if "lab6" not in Path(cif).name.lower():
-            self._set_status("当前结构不是 LaB₆，仪器基线要从 LaB₆ 精修存")
+        if not cif:
+            self._set_status("先选一张标样 CIF 再存仪器基线")
             return
         names = ("zero", "u", "v", "w", "x", "y")
         params = {name: float(self.result.params[name]) for name in names
@@ -1324,9 +1309,8 @@ class RefineWorkbench(QWidget):
         self._update_quality_hint(result, processed)
         self.save_btn.setEnabled(True)
         self.copy_btn.setEnabled(True)
-        cif = self.cif_combo.currentData() or ""
-        self.save_instrument_btn.setEnabled(
-            "lab6" in Path(cif).name.lower())
+        # 用户自己选标样（LaB₆/CeO₂/Si 等）；不按文件名猜。
+        self.save_instrument_btn.setEnabled(bool(self.cif_combo.currentData()))
         self.tabs.setCurrentIndex(0)
         suffix = f"；{note}" if note else ""
         self._set_status(

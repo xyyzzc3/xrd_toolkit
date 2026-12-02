@@ -247,7 +247,7 @@ def _refine_snapshot(window):
          or "无"),
         ("额外相强度", ("逐反射自由（Le Bail）"
                        if meta.get("extra_lebail") else "结构因子")),
-        ("仪器", ("固定 LaB₆ 基线" if meta.get("fixed")
+        ("仪器", ("固定标样基线" if meta.get("fixed")
                   else "精修 zero/U/V/W/X/Y")),
         ("波长", (f"{wavelength:.4f} Å"
                   if np.isfinite(wavelength) else "—")),
@@ -311,7 +311,7 @@ def _insitu_snapshot(window):
             methods.append((Path(path).stem, Path(path).stem))
     lab6 = str(meta.get("lab6") or "")
     if lab6:
-        methods.append(("LaB₆ 标样", Path(lab6).name))
+        methods.append(("标样", Path(lab6).name))
     policy = getattr(batch, "policy", None)
     dual = str(getattr(policy, "dual_start", "off"))
     guard = getattr(policy, "auto_rwp_guard", None)
@@ -362,7 +362,7 @@ def _insitu_snapshot(window):
         # 旧版本里 instrument 是 FitResult（带 rwp）；保持兼容。
         rwp_text = report._num(getattr(instrument, "rwp", float("nan")),
                                "{:.2f}")
-        methods.append(("仪器标样", f"LaB₆ 精修 Rwp {rwp_text}%"))
+        methods.append(("仪器标样", f"标样精修 Rwp {rwp_text}%"))
         params = getattr(instrument, "params", None) or {}
         bits = [f"{name} {report._num(params.get(name), '{:.4g}')}"
                 for name in ("zero", "u", "v", "w", "x", "y")

@@ -105,7 +105,7 @@ def _baseline_state(window, dock):
     """（可用?, 给用户看的说明）：基线是否存在、波长是否和这张图一致。"""
     inst = _instrument_baseline(window)
     if not inst:
-        return False, ("未保存 LaB₆ 仪器基线：在 [精修] 工作台精修标样后"
+        return False, ("未保存标样仪器基线：在 [精修] 工作台精修标样后"
                        "点 [存为仪器基线]")
     wavelength = _wavelength_for(dock) if dock is not None else None
     if wavelength is None:
@@ -114,7 +114,7 @@ def _baseline_state(window, dock):
     if abs(stored - float(wavelength)) > 0.01:
         return False, (f"基线来自 λ {stored:.4f} Å，与当前 λ "
                        f"{float(wavelength):.4f} Å 不符")
-    return True, "用 LaB₆ 基线按角度算每根峰的仪器 FWHM（U/V/W/X/Y）"
+    return True, "用标样基线按角度算每根峰的仪器 FWHM（U/V/W/X/Y）"
 
 
 def _baseline_fwhm(window, centers, wavelength):
@@ -133,9 +133,9 @@ def _baseline_fwhm(window, centers, wavelength):
             y=float(p.get("y", 0.0) or 0.0),
             size_um=1e4, mustrain=0.0)
         fwhm, _eta = sig_gam_to_fwhm_eta(sig, gam)
-        return np.asarray(fwhm, dtype=float), "仪器 LaB₆ 基线"
+        return np.asarray(fwhm, dtype=float), "仪器标样基线"
     except Exception as err:                       # noqa: BLE001
-        return None, f"LaB₆ 基线算不出仪器宽度：{user_error_text(err)}"
+        return None, f"标样基线算不出仪器宽度：{user_error_text(err)}"
 
 
 def _instrument_fwhm(window, dock, centers, wavelength):

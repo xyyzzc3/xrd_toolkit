@@ -151,7 +151,7 @@ class TestFitView(unittest.TestCase):
             "Scherrer（K=0.9）：31.8–35.8 nm，中位 34.0 nm（20 根）；"
             "未扣仪器，D 为下限；3 根比仪器还窄")
         long_note = (
-            "20/20 根参与；仪器 LaB₆ 基线；警告：拟合截距为负，"
+            "20/20 根参与；仪器标样基线；警告：拟合截距为负，"
             "D 不可辨识，请检查参与峰或仪器宽度")
         labels = (self.w.wh_scherrer_label, self.w.wh_note_label)
         for label, text in zip(labels, (long_scherrer, long_note)):
@@ -195,7 +195,7 @@ class TestFitView(unittest.TestCase):
         QApplication.processEvents()
         after = np.asarray(self.dock.wh_result.beta_sample_deg)
         self.assertTrue(np.all(after <= before + 1e-12))
-        self.assertIn("LaB₆ 基线", self.w.wh_note_label.text())
+        self.assertIn("标样基线", self.w.wh_note_label.text())
         self.assertNotIn("未扣仪器", self.w.wh_scherrer_label.text())
 
         # 波长不符：不可选，自动退回常数
@@ -225,7 +225,7 @@ class TestFitView(unittest.TestCase):
                         "窗口里的基线应让 LaB₆ 项可选")
         combo.setCurrentIndex(1)
         QApplication.processEvents()
-        self.assertIn("LaB₆ 基线", self.w.wh_note_label.text())
+        self.assertIn("标样基线", self.w.wh_note_label.text())
 
     def test_overlay_all_draws_every_fit(self):
         self._open_panel()
