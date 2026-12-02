@@ -901,11 +901,17 @@ class PhaseWorkbench(QWidget):
         if rows:
             self.table.selectRow(0)
             best = rows[0]
+            chem = ""
+            if best.required_total:
+                chem = (f"；化学 "
+                        f"{int(round(best.required_hit * best.required_total))}"
+                        f"/{best.required_total}")
             self.best_label.setText(
                 f"最佳匹配：{best.path.stem}\n"
                 f"相对分 {best.score:.3f}（第一=1）  "
                 f"绝对分 {best.raw_score:.3f}\n"
-                f"coverage {best.coverage:.2f} / purity {best.purity:.2f}")
+                f"coverage {best.coverage:.2f} / purity {best.purity:.2f}"
+                f"{chem}")
             self.best_label.setStyleSheet("color: #1f5fa8; font-weight: 600;")
             self.send_btn.setEnabled(True)
             self.cell_btn.setEnabled(True)

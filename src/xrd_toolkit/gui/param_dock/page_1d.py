@@ -98,6 +98,15 @@ def build_1d_page(window, form_1d, btns_1d):
         "2θ 上限 (°)": 8.0,
         "输出点数": 3000,
     }
+    auto_range_chk = QCheckBox("自动范围（2D，宽角几何）")
+    auto_range_chk.setChecked(True)
+    auto_range_chk.setToolTip(
+        "默认打开：对探测器覆盖上限 >20° 的宽角几何，积分前按几何自动"
+        "选择 2θ 范围；窄角同步辐射（如 LMFP 1–8°）保留预设范围。"
+        "下方 [自动范围] 可手动填一次。")
+    window.params["自动范围（2D）"] = auto_range_chk
+    form_1d.addRow(auto_range_chk)
+
     btn_auto_range = QPushButton("自动范围")
     btn_auto_range.setObjectName("auto_range_btn")
     btn_auto_range.setToolTip(

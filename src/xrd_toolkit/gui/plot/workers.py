@@ -15,8 +15,23 @@ def _compute_integration(path_str: str, geom: dict, npt: int,
 
     不碰任何界面控件；异常由 tasks.BackgroundTask 转成 error 信号
     送回主线程。mask 为 None = 不遮；否则 True = 被遮掉。
+    geom 里的内部键 `_auto_range` 由 [自动范围（2D）] 传入：按探测器
+    几何估算物理覆盖范围；只对宽角几何（上限 >20°）生效，窄角同步
+    辐射仍保留预设的 1–8°，避免改变旧口径。
     """
+    geom = dict(geom)
+    auto_range = bool(geom.pop("_auto_range", False))
     image = load_diffraction_image(path_str)
+    if auto_range:
+        from xrd_toolkit.services.integrator import geometry_tth_range
+        lo, hi = geometry_tth_range(
+            image.shape, geom["pixel_size_m"], geom["wavelength_m"],
+            geom["dist_m"], geom["poni1_m"], geom["poni2_m"],
+            geom.get("rot1_deg", 0.0), geom.get("rot2_deg", 0.0))
+        if hi > 20.0 and hi > lo:
+            geom = dict(geom)
+            geom["tth_min_deg"] = max(0.5, lo)
+            geom["tth_max_deg"] = min(180.0, hi)
     tth, intensity = integrate_1d(image, npt=npt, mask=mask, **geom)
     return tth, intensity
 

@@ -64,9 +64,19 @@ def _spawn(window: QMainWindow, path: Path, geom: dict, npt: int,
     # 它们的 mock 常常在点完按钮（with 块结束）就撤销了，现查会在那时
     # 变回真函数、拿假路径去积分（2026-09-24 踩过：9 条测试因此超时）。
     compute = _compute_integration
+    auto_range = False
+    chk = getattr(window, "params", {}).get("自动范围（2D）")
+    if chk is not None:
+        try:
+            auto_range = bool(chk.isChecked())
+        except Exception:                                # noqa: BLE001
+            auto_range = False
 
     def worker(path_str, geom_, npt_, config):
         """后台线程：算 1D，顺手把产物落盘。"""
+        if auto_range:
+            geom_ = dict(geom_)
+            geom_["_auto_range"] = True
         tth, intensity = compute(path_str, geom_, npt_)
         try:
             stage_cache.store_1d(
