@@ -47,6 +47,19 @@ def _load_json(source: str) -> dict:
     return json.loads(Path(source).expanduser().read_text(encoding="utf-8"))
 
 
+def bundled_manifest():
+    """随包离线 manifest（没有就 None）；给管理页立即显示用。"""
+    fallback = paths.phase_packs_dir() / "index.json"
+    if not fallback.is_file():
+        return None
+    try:
+        data = _load_json(str(fallback))
+    except (OSError, ValueError):
+        return None
+    data["_offline"] = True
+    return data
+
+
 def fetch_manifest(source: str = None) -> dict:
     """读 manifest；返回 dict（含 `libraries` 列表）。地址相对 manifest 解析。"""
     src = str(source or manifest_source())
@@ -55,12 +68,11 @@ def fetch_manifest(source: str = None) -> dict:
     except Exception:
         # 在线列表未发布 / 网络超时：退回随包的离线 manifest（四个方向库
         # 已随包，点"下载并安装"就是从本地 zip 安装）
-        fallback = paths.phase_packs_dir() / "index.json"
-        if not fallback.is_file():
+        fallback = bundled_manifest()
+        if fallback is None:
             raise
-        data = _load_json(str(fallback))
-        data["_offline"] = True
-        src = str(fallback)
+        data = fallback
+        src = str(paths.phase_packs_dir() / "index.json")
     if not isinstance(data, dict) or not isinstance(
             data.get("libraries"), list):
         raise ValueError("相库 manifest 格式不对：缺少 libraries 列表")

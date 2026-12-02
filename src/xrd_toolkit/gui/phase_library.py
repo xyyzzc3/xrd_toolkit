@@ -30,7 +30,8 @@ class PhaseLibraryDialog(QDialog):
         self.current = Path(current) if current else None
         self.chosen_path = None
         self.chosen_name = None
-        self._task = None
+        self._manifest_task = None
+        self._download_task = None
         self._remote = {}
         self._rows = {}          # row → {"kind": ..., "id": ..., "path": ...}
         self._status = QLabel("")
@@ -75,7 +76,16 @@ class PhaseLibraryDialog(QDialog):
         row.addWidget(close)
         root.addLayout(row)
         root.addWidget(self._status)
+        # 先把随包离线库摆上（在线超时也能立刻装），后台再查在线更新
+        bundled = libs.bundled_manifest()
+        if bundled:
+            self._remote = {str(e.get("id")): e
+                            for e in bundled.get("libraries", [])
+                            if e.get("id")}
         self.reload()
+        if self._remote:
+            self._status.setText(
+                "已加载随包离线库；正在检查在线更新…")
         self._fetch_remote()
 
     # ── 列表 ─────────────────────────────────────────────
@@ -136,12 +146,12 @@ class PhaseLibraryDialog(QDialog):
         self._sync_buttons()
 
     def _fetch_remote(self):
-        if self._task is not None:
+        if self._manifest_task is not None:
             return
-        self._status.setText("正在读取在线相库列表…")
+        self._status.setText("正在检查在线相库更新…")
 
         def done(data):
-            self._task = None
+            self._manifest_task = None
             entries = data.get("libraries") if isinstance(data, dict) else None
             self._remote = {str(e.get("id")): e for e in (entries or [])
                             if e.get("id")}
@@ -157,22 +167,23 @@ class PhaseLibraryDialog(QDialog):
                 self._status.setText("在线列表为空；仍可从文件安装。")
 
         def error(msg):
-            self._task = None
+            self._manifest_task = None
             self._status.setText(
-                "在线列表读取失败：" + msg + "（仍可从文件安装 zip）")
+                "在线列表读取失败：" + msg + "（已用随包离线库 / "
+                "仍可从文件安装 zip）")
 
-        self._task = BackgroundTask(
+        self._manifest_task = BackgroundTask(
             libs.fetch_manifest, on_done=done, on_error=error)
-        self._task.start()
+        self._manifest_task.start()
 
     def _sync_buttons(self):
         sel = self._selected()
         kind = sel["kind"] if sel else None
         self.btn_use.setEnabled(kind in ("builtin", "installed"))
         self.btn_delete.setEnabled(kind == "installed")
-        # 下载进行中（或列表还在读）不许再点：避免第二个任务覆盖 _task
+        # 下载进行中不许再点：避免第二个任务覆盖 _download_task
         self.btn_download.setEnabled(
-            kind == "remote" and self._task is None)
+            kind == "remote" and self._download_task is None)
 
     # ── 动作 ─────────────────────────────────────────────
     def _use(self):
@@ -198,7 +209,7 @@ class PhaseLibraryDialog(QDialog):
             f"已安装「{info['name']}」（{info['cif_count']} 张 CIF）")
 
     def _download(self):
-        if self._task is not None:
+        if self._download_task is not None:
             return
         sel = self._selected()
         if sel is None or sel["kind"] != "remote":
@@ -218,20 +229,20 @@ class PhaseLibraryDialog(QDialog):
         self.btn_download.setEnabled(False)
 
         def done(info):
-            self._task = None
+            self._download_task = None
             self.reload()
             self._status.setText(
                 f"已安装「{info['name']}」（{info['cif_count']} 张 CIF）")
 
         def error(msg):
-            self._task = None
+            self._download_task = None
             self.reload()
             self._status.setText("下载失败：" + msg)
             QMessageBox.critical(self, "下载相库失败", msg)
 
-        self._task = BackgroundTask(
+        self._download_task = BackgroundTask(
             libs.download_library, entry, on_done=done, on_error=error)
-        self._task.start()
+        self._download_task.start()
 
     def _delete(self):
         sel = self._selected()
