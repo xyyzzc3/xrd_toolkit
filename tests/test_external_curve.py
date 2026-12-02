@@ -19,6 +19,8 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "src"), str(ROOT)]
 
+from PySide6.QtCore import Qt  # noqa: E402
+
 from xrd_toolkit.gui import sources as gui_sources  # noqa: E402
 from xrd_toolkit.services import stage_cache  # noqa: E402
 from xrd_toolkit.services.curve_loader import load_curve_file  # noqa: E402
@@ -107,6 +109,29 @@ class TestCurveInFileDock(unittest.TestCase):
             dock.figure_saved = True      # 关窗别弹"图还没保存"
         self.w.close()
         _QT_APP.processEvents()
+
+    def test_processing_external_curve_creates_product(self):
+        from xrd_toolkit.gui.files.importing import add_files
+        with tempfile.TemporaryDirectory() as td:
+            path = Path(td) / "curve.txt"
+            _write_curve(path)
+            add_files(self.w, [str(path)])
+            _QT_APP.processEvents()
+            item = self.w.file_list.item(0)
+            item.setCheckState(0, Qt.Checked)
+            src = gui_sources.source_of(item)
+            key = self.w.open_view_source(src, "1D")
+            self.w.plot_docks[key].figure_saved = True
+            self.w.params["平滑曲线"].setChecked(True)
+            self.w.params["平滑窗口 (°)"].setValue(0.1)
+            self.w.proc_batch_btn.click()
+            _QT_APP.processEvents()
+            log = self.w.log_text.toPlainText()
+            self.assertIn("批量处理完成：1/1", log)
+            kinds = {s.kind for s in gui_sources.all_sources(self.w)}
+            self.assertIn(gui_sources.BG, kinds)
+            for dock in self.w.plot_docks.values():
+                dock.figure_saved = True
 
     def test_text_file_opens_as_1d_panel(self):
         from xrd_toolkit.gui.files.importing import add_files

@@ -166,7 +166,9 @@ class PhaseLibraryDialog(QDialog):
         kind = sel["kind"] if sel else None
         self.btn_use.setEnabled(kind in ("builtin", "installed"))
         self.btn_delete.setEnabled(kind == "installed")
-        self.btn_download.setEnabled(kind == "remote")
+        # 下载进行中（或列表还在读）不许再点：避免第二个任务覆盖 _task
+        self.btn_download.setEnabled(
+            kind == "remote" and self._task is None)
 
     # ── 动作 ─────────────────────────────────────────────
     def _use(self):
@@ -192,6 +194,8 @@ class PhaseLibraryDialog(QDialog):
             f"已安装「{info['name']}」（{info['cif_count']} 张 CIF）")
 
     def _download(self):
+        if self._task is not None:
+            return
         sel = self._selected()
         if sel is None or sel["kind"] != "remote":
             return
@@ -237,7 +241,9 @@ class PhaseLibraryDialog(QDialog):
         if answer != QMessageBox.Yes:
             return
         try:
-            libs.remove_library(sel["id"])
+            # 用实际文件夹名删（手工拷进来的库可能 library.json 的 id
+            # 与目录名不一致）
+            libs.remove_library(Path(sel["path"]).name)
         except Exception as err:                       # noqa: BLE001
             QMessageBox.critical(self, "删除相库失败", user_error_text(err))
             return

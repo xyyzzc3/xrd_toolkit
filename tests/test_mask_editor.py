@@ -92,6 +92,18 @@ class TestMaskEditor(unittest.TestCase):
     def _products(self):
         return masked2d.list_products()
 
+    def test_beamstop_dialog_builds_and_cancel_is_noop(self):
+        self._open()
+        ed = self.ed
+        ed.load_image(self.img_path)
+        QApplication.processEvents()
+        ed.mask[:] = False
+        with mock.patch.object(
+                gui_mask_editor.QDialog, "exec",
+                return_value=gui_mask_editor.QDialog.Rejected):
+            ed._auto_beamstop()          # 能建出表单、点取消不改掩膜
+        self.assertFalse(ed.mask.any())
+
     def test_saturation_layer_and_beamstop_controls(self):
         """新自动层：饱和按阈值遮、按来源 4 上色；束挡按钮在。"""
         self._open()

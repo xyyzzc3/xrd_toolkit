@@ -62,6 +62,16 @@ class TestInstall(unittest.TestCase):
         with self.assertRaises(ValueError):
             libs.install_from_zip(bad, root=self.root)
 
+    def test_illegal_library_id_is_rejected(self):
+        bad = Path(self._td.name) / "bad_id.zip"
+        with zipfile.ZipFile(bad, "w") as zf:
+            zf.writestr("library.json", json.dumps({"id": "../evil"}))
+            zf.write(ROOT / "data" / "phase_library" / "Al_fcc.cif",
+                     "Al_fcc.cif")
+        with self.assertRaises(ValueError):
+            libs.install_from_zip(bad, root=self.root)
+        self.assertFalse((self.root.parent / "evil").exists())
+
     def test_zip_without_cif_is_rejected(self):
         bad = Path(self._td.name) / "empty.zip"
         with zipfile.ZipFile(bad, "w") as zf:

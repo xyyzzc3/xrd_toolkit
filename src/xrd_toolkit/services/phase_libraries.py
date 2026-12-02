@@ -135,7 +135,10 @@ def install_from_zip(zip_path, *, root=None, replace=True) -> dict:
         if not cifs:
             raise ValueError("这个压缩包里没有 .cif 文件")
         info = _read_info(folder, fallback_id=src.stem)
-        dest = root / info["id"]
+        lid = str(info.get("id") or "")
+        if not lid or lid in (".", "..") or "/" in lid or "\\" in lid:
+            raise ValueError(f"相库 id 非法：{lid!r}")
+        dest = root / lid
         if dest.exists() and not replace:
             raise FileExistsError(f"相库已存在：{info['id']}")
         if dest.exists():
