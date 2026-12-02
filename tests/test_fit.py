@@ -8,6 +8,7 @@
 """
 import math
 import sys
+import threading
 import unittest
 from pathlib import Path
 
@@ -17,6 +18,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from xrd_toolkit.simulation import core  # noqa: E402
 from xrd_toolkit.simulation.fit import (  # noqa: E402
+    FitCancelled,
     FitResult,
     _piecewise_linear_basis,
     fit_pattern,
@@ -90,6 +92,15 @@ class TestFitRecovery(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.st = core.load_structure(STRUCT_DIR / "LaB6_1000055.cif")
+
+    def test_cancel_event_aborts_before_optimization(self):
+        """取消事件已在置位状态：不进入 least_squares，直接抛 FitCancelled。"""
+        tth, y = _synth(self.st, step=0.02)
+        cancel = threading.Event()
+        cancel.set()
+        with self.assertRaises(FitCancelled):
+            fit_pattern(self.st, tth, y, background=2,
+                        cancel_event=cancel)
 
     def test_from_truth_single_stage(self):
         true = dict(zero=0.012, u=20.0, v=-5.0, w=18.0, x=5.0, y=1.0)

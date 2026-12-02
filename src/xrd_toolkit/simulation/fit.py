@@ -52,6 +52,16 @@ from xrd_toolkit.simulation.quantitative import (
     WT_NOTE, PhaseQuantity, phase_weight_percent)
 from xrd_toolkit.simulation.site_model import SiteModel
 
+
+class FitCancelled(RuntimeError):
+    """用户主动停止精修（后台残差函数里抛出，向上终止 least_squares）。"""
+
+
+def _check_cancel(cancel_event):
+    """如果调用方设置了取消事件，就在下一个残差/线性求解点退出。"""
+    if cancel_event is not None and cancel_event.is_set():
+        raise FitCancelled("精修已取消")
+
 # 可优化的参数与默认边界（GSAS-II 口径）
 DEFAULT_BOUNDS = {
     "zero": (-1.0, 1.0),
@@ -581,6 +591,9 @@ class _Model:
         self.extra_peak_amps = {}
         # 背景曲率罚项：0 = 关；越大背景越"硬"（见 _penalty_rows）。
         self.background_smooth = float(background_smooth)
+        # GUI 的“停止精修”：threading.Event；残差入口检查，置位后立刻抛
+        # FitCancelled，终止 least_squares（不改变无取消时的数值路径）。
+        self.cancel_event = None
 
     def _extra_columns(self, p):
         """额外相（如 Al 基片）的线性列块；仪器参数跟随主相。
@@ -869,6 +882,7 @@ class _Model:
         store_linear=True 时把最终设计矩阵与列名存到 `_linear_A/_linear_names`
         （只给 `fit_pattern` 末尾算一次协方差用；优化过程中不存）。
         """
+        _check_cancel(getattr(self, "cancel_event", None))
         bg_basis = self.background_basis
         extra_blocks, extra_layout = self._extra_columns(p)
         extra_cols = (np.column_stack(extra_blocks) if extra_blocks
@@ -1004,6 +1018,7 @@ class _Model:
         return A @ coef, scale, bg, coeffs, None, None
 
     def residual(self, vec):
+        _check_cancel(getattr(self, "cancel_event", None))
         y_calc, *_ = self.solve_linear(self.params(vec))
         return self.sqrt_w * (y_calc - self.y)
 
@@ -1110,7 +1125,8 @@ def fit_pattern(structure, tth, intensity, *, wavelength=1.5406,
                 stages=None, initial=None, bounds=None,
                 size_mix=1.0, strain_mix=1.0,
                 phase_label=None, max_nfev=2000, site_symprec=1e-3,
-                xtol=1e-12, ftol=1e-12, gtol=1e-12):
+                xtol=1e-12, ftol=1e-12, gtol=1e-12,
+                cancel_event=None):
     """用 GSAS-II 口径的全谱模型拟合一条 1D 谱。
 
     参数：
@@ -1571,10 +1587,12 @@ def fit_pattern(structure, tth, intensity, *, wavelength=1.5406,
                    intensity_poly=intensity_poly,
                    background_smooth=background_smooth,
                    extra_models=extra_models)
+    model.cancel_event = cancel_event
     values = dict(init)
     result = None
     used_stages = []
     for stage in stages:
+        _check_cancel(cancel_event)
         names = [n for n in free if n in stage]
         if not names:
             continue
@@ -1589,6 +1607,7 @@ def fit_pattern(structure, tth, intensity, *, wavelength=1.5406,
         hi = np.array([bounds[n][1] for n in names], dtype=float)
         best = None
         for start in starts:
+            _check_cancel(cancel_event)
             trial = dict(values)
             if start:
                 trial.update(start)
@@ -1603,6 +1622,7 @@ def fit_pattern(structure, tth, intensity, *, wavelength=1.5406,
         values.update(dict(zip(names, result.x)))
 
     # ── 最终曲线与指标（全部 free 参数一起） ─────────────────────────
+    _check_cancel(cancel_event)
     model.free_names = list(free)
     model.fixed = {k: v for k, v in values.items() if k not in free}
     vec = np.array([values[n] for n in free], dtype=float)

@@ -275,6 +275,10 @@ class BackgroundTask(QObject):
         """任务是否已经收尾（跑完 / 报错 / 被取消放弃）——测试与关窗用。"""
         return self._done
 
+    def is_running(self) -> bool:
+        """后台函数是否正在跑（排队中的任务不算，discard 会立刻返回）。"""
+        return bool(self._worker is not None and self._worker.running)
+
     # worker 在后台线程发射信号 → 这两个槽属于主线程的 BackgroundTask，
     # Qt 自动排队投递，所以槽内可以安全触碰界面
     @Slot(object)

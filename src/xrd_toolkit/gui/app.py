@@ -44,6 +44,7 @@ create_window() 与 main() 分离：测试里可以只建窗口、不进事件�
 经 gui_app 访问它们（下方 import 即再导出）。mock.patch 的目标请
 指到实现所在的新模块（tests 里已改为 gui_views / gui_customize）。
 """
+import os
 import re
 import sys
 from pathlib import Path
@@ -1302,6 +1303,45 @@ def _confirm_close(window: QMainWindow, n_unsaved: int) -> str:
     return {QMessageBox.Save: "save", QMessageBox.Discard: "discard"}.get(
         ans, "cancel")
 
+
+def _running_tasks(window) -> list:
+    """当前真正正在跑的后台任务；排队中的 discard 会立刻返回，不弹框。"""
+    return [task for task in getattr(window, "_tasks", [])
+            if getattr(task, "is_running", lambda: False)()]
+
+
+def _confirm_busy_close(window, n_tasks: int) -> str:
+    """关窗时还有后台计算：返回 "wait" / "abandon" / "cancel"。
+
+    旧行为是无条件 `discard()` 等任务跑完——精修一旦陷入长时间
+    数值 Jacobian，窗口就再也关不掉（2026-12-02 实测卡死 3 分钟以上）。
+    这里把选择权交给用户：
+      - 继续等：保留旧行为，等它跑完再安全销毁；
+      - 放弃并退出：丢弃回调，直接结束进程（未保存的计算结果会丢）；
+      - 取消关窗：留在程序里。
+    非交互（窗口没显示，测试/脚本）保留旧的等待语义，不弹模态框。
+    """
+    if not window.isVisible():
+        return "wait"
+    box = QMessageBox(window)
+    box.setIcon(QMessageBox.Warning)
+    box.setWindowTitle("后台计算还在运行")
+    box.setText(f"还有 {n_tasks} 个后台任务在跑（精修/积分等）。")
+    box.setInformativeText(
+        "继续等：等它算完再退出（可能很久）。\n"
+        "放弃并退出：立刻结束程序，本轮计算结果会丢失。")
+    wait_btn = box.addButton("继续等", QMessageBox.AcceptRole)
+    abandon_btn = box.addButton("放弃并退出", QMessageBox.DestructiveRole)
+    cancel_btn = box.addButton("取消关窗", QMessageBox.RejectRole)
+    box.setDefaultButton(wait_btn)
+    box.exec()
+    clicked = box.clickedButton()
+    if clicked is abandon_btn:
+        return "abandon"
+    if clicked is cancel_btn:
+        return "cancel"
+    return "wait"
+
 # ══ 主窗口组装 ════════════════════════════════════════════
 def create_window() -> QMainWindow:
     """组装主框架：文件坞 + 参数坞 + 日志坞 + 工具栏 + 中央面板区。"""
@@ -1470,6 +1510,20 @@ def create_window() -> QMainWindow:
                 save_session(window)
             except Exception as err:             # noqa: BLE001
                 _log(window, f"保存上次任务失败：{err}")
+        busy = _running_tasks(window)
+        if busy:
+            choice = _confirm_busy_close(window, len(busy))
+            if choice == "cancel":
+                window._closing = False
+                event.ignore()
+                return
+            if choice == "abandon":
+                # 计算线程无法安全强杀（Qt 不允许销毁运行中的 QThread）；
+                # 清回调后直接结束进程，避免 Python/Qt 在退出阶段等线程。
+                for task in list(window._tasks):
+                    task.abandon()
+                event.accept()
+                os._exit(0)
         for task in window._tasks:
             task.discard()
         # 弹出的顶层窗口不随主窗口关，逐一关掉（close → 遗忘登记；

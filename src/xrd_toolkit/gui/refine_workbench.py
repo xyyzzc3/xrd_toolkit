@@ -24,13 +24,14 @@
 精修本身走 `simulation.fit.fit_pattern`（与命令行脚本同一个引擎），
 放在后台线程跑，界面不卡。
 """
+import threading
 import time
 from pathlib import Path
 
 import numpy as np
 from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg
 from matplotlib.figure import Figure
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QTimer
 from PySide6.QtWidgets import (
     QAbstractItemView, QApplication, QCheckBox, QComboBox, QDialog,
     QDoubleSpinBox, QFileDialog, QFrame, QHBoxLayout, QHeaderView, QLabel,
@@ -109,7 +110,7 @@ def _quality_line(result, processed):
 
 def _fit_worker(cif_path, tth, y, wavelength, free, lebail, bg_window,
                 max_nfev, extra_paths=(), extra_lebail=True,
-                instrument=None, processed=False):
+                instrument=None, processed=False, cancel_event=None):
     """后台线程里的纯计算：读 CIF → 估背景 → 全谱最小二乘。
 
     不能碰任何界面控件（见 gui.tasks 的线程规则）。pymatgen 属可选
@@ -155,6 +156,7 @@ def _fit_worker(cif_path, tth, y, wavelength, free, lebail, bg_window,
         "refine_intensities": bool(lebail),
         "free": tuple(free),
         "max_nfev": int(max_nfev),
+        "cancel_event": cancel_event,
     }
     if extras:
         kwargs["extra_phases"] = extras
@@ -183,6 +185,11 @@ class RefineWorkbench(QWidget):
         self.result = None
         self._curve_key = None
         self._task = None
+        self._cancel_event = None
+        self._fit_started = 0.0
+        self._fit_timer = QTimer(self)
+        self._fit_timer.setInterval(500)
+        self._fit_timer.timeout.connect(self._tick_fit_timer)
         self._extra_cifs = []
         self._extra_phase_paths = []
         self._product_sources = {}     # 文件栏产物条目：key -> Source
@@ -209,6 +216,15 @@ class RefineWorkbench(QWidget):
         if self._instrument is not None:
             self._update_instrument_label()
             self.chk_fix_instrument.setEnabled(True)
+            # 默认策略：基线波长与当前几何一致时，直接勾“固定仪器”，
+            # 不再默认放开 U/V/W/X/Y（2026-12-02 卡死/过参数化修复）。
+            try:
+                lam = float(_collect_geometry(main_window)["wavelength_m"] * 1e10)
+                stored = float(self._instrument.get("wavelength") or 0.0)
+                if stored and abs(stored - lam) <= 0.02:
+                    self.chk_fix_instrument.setChecked(True)
+            except (KeyError, TypeError, ValueError):
+                pass
         self.refresh_curves()
         self.refresh_cifs()
 
@@ -505,6 +521,11 @@ class RefineWorkbench(QWidget):
         self.fit_progress.setMaximumHeight(14)
         self.fit_progress.setVisible(False)
         status_row.addWidget(self.fit_progress)
+        self.stop_fit_btn = QPushButton("停止")
+        self.stop_fit_btn.setToolTip("停止当前精修；已算出的中间结果丢弃")
+        self.stop_fit_btn.setVisible(False)
+        self.stop_fit_btn.clicked.connect(self._cancel_fit)
+        status_row.addWidget(self.stop_fit_btn)
         root.addLayout(status_row)
 
     # ── 曲线与结构列表 ───────────────────────────────────────
@@ -986,6 +1007,26 @@ class RefineWorkbench(QWidget):
                     free.append(f"occ_{orbit.param_key}")
         return free
 
+    def _tick_fit_timer(self):
+        """给忙碌条加“已跑 N 秒”，避免长精修看起来像死机。"""
+        if self._task is None:
+            self._fit_timer.stop()
+            return
+        elapsed = max(0, int(time.monotonic() - self._fit_started))
+        if self._cancel_event is not None and self._cancel_event.is_set():
+            self.fit_progress.setFormat(f"正在停止… {elapsed}s")
+        else:
+            self.fit_progress.setFormat(f"精修中… {elapsed}s")
+
+    def _cancel_fit(self):
+        """停止当前精修：置取消位，残差入口会抛 FitCancelled。"""
+        if self._task is None or self._cancel_event is None:
+            return
+        self._cancel_event.set()
+        self.stop_fit_btn.setEnabled(False)
+        self.fit_progress.setFormat("正在停止…")
+        self._set_status("正在停止精修…（立即丢弃本轮结果）")
+
     def _start_fit(self):
         if self._task is not None:
             self._set_status("上一轮精修还在跑，请稍候")
@@ -1027,6 +1068,18 @@ class RefineWorkbench(QWidget):
         if fixed:
             free = [name for name in free
                     if name not in ("zero", "u", "v", "w", "x", "y")]
+        # 参数过多时提前拒绝：数值 Jacobian 的代价近似按参数个数翻倍，
+        # 这是 2026-12-02 卡死现场的直接诱因（U/V/W/X/Y + 晶胞 + 微结构
+        # + 原子坐标一起放开）。上限留得足够宽，正常精修不会误伤。
+        if len(free) > 14:
+            self._set_status(
+                f"自由参数 {len(free)} 个太多（上限 14）。先固定仪器、"
+                f"减少 size/mustrain 或原子坐标，再开始精修")
+            return
+        if len(free) >= 12 and not fixed:
+            _log(self.main,
+                 f"精修提示：自由参数 {len(free)} 个较多，数值 Jacobian "
+                 f"会明显变慢；可勾选「固定仪器」或减少参数")
         self._last_wavelength = wavelength
         extra_paths = tuple(self._extra_phase_paths)
         extra_lebail = self.chk_extra_lebail.isChecked()
@@ -1048,17 +1101,27 @@ class RefineWorkbench(QWidget):
 
         self.run_btn.setEnabled(False)
         self.fit_progress.setRange(0, 0)   # 忙碌条：引擎暂无回调，先给反馈
-        self.fit_progress.setFormat("精修中…")
+        self.fit_progress.setFormat("精修中… 0s")
         self.fit_progress.setVisible(True)
-        self._set_status("精修中，请稍候…")
+        self.stop_fit_btn.setEnabled(True)
+        self.stop_fit_btn.setVisible(True)
+        self._cancel_event = threading.Event()
+        self._fit_started = time.monotonic()
+        self._fit_timer.start()
+        self._set_status("精修中，请稍候…（可点停止）")
         _log(self.main, f"精修：{Path(cif_path).name} → "
                         f"{self.curve_combo.currentText()}")
 
         task = None
 
+        cancel_event = self._cancel_event
+
         def done(payload):
             self.main._tasks.remove(task)
             self._task = None
+            self._cancel_event = None
+            self._fit_timer.stop()
+            self.stop_fit_btn.setVisible(False)
             self.run_btn.setEnabled(True)
             self.fit_progress.setVisible(False)
             result, note = payload
@@ -1067,15 +1130,22 @@ class RefineWorkbench(QWidget):
         def error(message):
             self.main._tasks.remove(task)
             self._task = None
+            self._cancel_event = None
+            self._fit_timer.stop()
+            self.stop_fit_btn.setVisible(False)
             self.run_btn.setEnabled(True)
             self.fit_progress.setVisible(False)
+            if cancel_event is not None and cancel_event.is_set():
+                self._set_status("精修已停止；本轮结果已丢弃")
+                _log(self.main, "精修已停止（用户取消）")
+                return
             self._set_status(f"精修失败：{message}")
             _log(self.main, f"精修失败：{message}")
 
         task = BackgroundTask(
             _fit_worker, cif_path, tth, y, wavelength, free, lebail,
-            bg_window, 800, extra_paths, extra_lebail, fixed, processed,
-            on_done=done, on_error=error)
+            bg_window, 300, extra_paths, extra_lebail, fixed, processed,
+            cancel_event, on_done=done, on_error=error)
         self._task = task
         self.main._tasks.append(task)
         task.start()
