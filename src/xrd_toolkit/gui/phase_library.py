@@ -118,7 +118,9 @@ class PhaseLibraryDialog(QDialog):
                       "内置（只读）",
                       f"{count} 张 CIF；随软件发布", kind="builtin",
                       path=built)
+        installed_info = {}
         for info in libs.installed_libraries():
+            installed_info[info["id"]] = info
             mats = "、".join(info.get("materials") or []) or "扩展"
             self._add_row(info["name"], mats, "已安装",
                           f"{info['cif_count']} 张 CIF"
@@ -126,8 +128,19 @@ class PhaseLibraryDialog(QDialog):
                           kind="installed", lib_id=info["id"],
                           path=Path(info["path"]))
         for lid, entry in self._remote.items():
-            installed = any(row["id"] == lid for row in self._rows.values())
-            if installed:
+            local = installed_info.get(lid)
+            if local is not None:
+                remote_count = entry.get("cif_count")
+                changed = (remote_count is not None
+                           and int(remote_count) != int(local["cif_count"]))
+                if changed:
+                    self._add_row(
+                        f"{entry.get('name') or lid}（可更新）",
+                        "、".join(entry.get("materials") or []) or "扩展",
+                        "可更新",
+                        f"已装 {local['cif_count']} 张 → 远端 "
+                        f"{remote_count} 张 CIF",
+                        kind="remote", lib_id=lid)
                 continue
             size = entry.get("size")
             size_text = f"，{size / 1024:.0f} KB" if isinstance(size, (int, float)) else ""

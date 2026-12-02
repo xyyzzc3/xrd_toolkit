@@ -18,6 +18,7 @@ import json
 import os
 import shutil
 import tempfile
+import time
 import urllib.parse
 import urllib.request
 import zipfile
@@ -63,8 +64,13 @@ def bundled_manifest():
 def fetch_manifest(source: str = None) -> dict:
     """读 manifest；返回 dict（含 `libraries` 列表）。地址相对 manifest 解析。"""
     src = str(source or manifest_source())
+    fetch_src = src
+    if src.startswith(("http://", "https://")):
+        # Pages CDN 会缓存 index.json：带一个时间戳参数，保证新库马上可见
+        sep = "&" if "?" in src else "?"
+        fetch_src = f"{src}{sep}_={int(time.time())}"
     try:
-        data = _load_json(src)
+        data = _load_json(fetch_src)
     except Exception:
         # 在线列表未发布 / 网络超时：退回随包的离线 manifest（四个方向库
         # 已随包，点"下载并安装"就是从本地 zip 安装）
