@@ -49,6 +49,7 @@ from xrd_toolkit.gui.plot_export import save_figure_with_options
 from xrd_toolkit.gui.theme import HINT_CSS, section_header, set_role
 from xrd_toolkit.gui.tasks import BackgroundTask, user_error_text
 from xrd_toolkit.services.background import estimate_baseline_sliding
+from xrd_toolkit.services.curve_qc import find_isolated_spikes
 from xrd_toolkit.presets import PROJECT_PRESET, preset_phase_library
 from xrd_toolkit.services.instrument_baseline import save_baseline
 
@@ -322,6 +323,10 @@ class RefineWorkbench(QWidget):
         self.source_mode_label.setWordWrap(True)
         self.source_mode_label.setStyleSheet(HINT_CSS)
         left_lay.addWidget(self.source_mode_label)
+        self.qc_label = QLabel("")
+        self.qc_label.setWordWrap(True)
+        self.qc_label.setStyleSheet(HINT_CSS)
+        left_lay.addWidget(self.qc_label)
 
         left_lay.addWidget(section_header("背景"))
         bg_row = QHBoxLayout()
@@ -901,6 +906,8 @@ class RefineWorkbench(QWidget):
         if not self.curve_combo.currentData():
             self._processed_curve = False
             self.source_mode_label.clear()
+            if hasattr(self, "qc_label"):
+                self.qc_label.clear()
             return
         source = self._current_source()
         processed = bool(source is not None
@@ -929,6 +936,32 @@ class RefineWorkbench(QWidget):
             self.source_mode_label.setText(
                 "1D 产物/面板积分曲线：原始计数数据，可用 Poisson 权重"
                 "和自动背景做全谱定量。")
+        self._refresh_curve_qc()
+
+    def _refresh_curve_qc(self):
+        """输入体检：提示 1D 曲线里疑似未掩膜的孤立热像素尖峰。
+
+        只提示，不改数据——真正的遮罩在掩膜工作台完成（局部坏点）。
+        """
+        if not hasattr(self, "qc_label"):
+            return
+        curve = self._curve_data()
+        if curve is None:
+            self.qc_label.clear()
+            return
+        tth, y = curve
+        _pos, clusters = find_isolated_spikes(tth, y)
+        if not clusters:
+            self.qc_label.setStyleSheet(HINT_CSS)
+            self.qc_label.setText("输入体检：未发现明显的孤立尖峰。")
+            return
+        shown = ", ".join(f"{c[2]:.2f}°" for c in clusters[:6])
+        more = "…" if len(clusters) > 6 else ""
+        self.qc_label.setStyleSheet("color: #b36b00;")
+        self.qc_label.setText(
+            f"输入体检：{len(clusters)} 处疑似未掩膜坏点/尖峰"
+            f"（2θ {shown}{more}）。建议先回掩膜工作台 [孤立坏点]，"
+            f"保存掩膜后重新积分 1D；直接精修可能明显抬高 Rwp。")
 
     def _curve_data(self):
         """下拉里选中的曲线 → (2θ, 强度)；面板或文件栏产物都行。"""
