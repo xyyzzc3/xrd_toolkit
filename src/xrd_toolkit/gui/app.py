@@ -1323,6 +1323,10 @@ def _confirm_busy_close(window, n_tasks: int) -> str:
     """
     if not window.isVisible():
         return "wait"
+    # 离屏测试/脚本：没有用户能点按钮，弹模态框会把整个测试挂死；
+    # 保留旧的等待语义，由测试自己保证任务会结束。
+    if QApplication.platformName() == "offscreen":
+        return "wait"
     box = QMessageBox(window)
     box.setIcon(QMessageBox.Warning)
     box.setWindowTitle("后台计算还在运行")
