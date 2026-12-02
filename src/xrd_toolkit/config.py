@@ -44,6 +44,25 @@ BUILTIN_CONFIGS = {
     # 初值存在近似简并、两组解残差相当——统一采用手动初值解，自动定位
     # （取点拟合 fit_center_from_rings，FFT find_ring_center 兜底）仅
     # 保留作新数据的标定初值。
+    # ── cu_lab_1d ──
+    # 普通实验室 Cu Kα 的 1D 粉末谱占位几何（2026-12-02）。物相/精修
+    # 只读 wavelength_m；1D 曲线自带 2θ，距离/束心/像素不参与。**不要**
+    # 拿它直接积分 2D 图——这些几何数字只是占位，2D 必须先拿 LaB₆ 标定。
+    "cu_lab_1d": {
+        "label": "Bruker D8 Cu Kα（1D 粉末谱；2D 几何未校准占位）",
+        "calibrant": "LaB6",
+        "geometry": dict(
+            pixel_size_m=100e-6,          # 占位：常见 100 µm 像素
+            wavelength_m=1.5406e-10,      # Cu Kα（Kα1/Kα2 加权常用值）
+            dist_m=0.150,                 # 占位：常见 150 mm
+            poni1_m=0.1024,
+            poni2_m=0.1024,
+            rot1_deg=0.0,
+            rot2_deg=0.0,
+        ),
+        "beam_center": (1024.0, 1024.0),
+    },
+    # ── lmfp1_lab6 ──
     "lmfp1_lab6": {
         # 批次备注（中文）：几何所属批次与标定方式
         "label": "lmfp 第 1 批（LaB₆ 标样标定）",
