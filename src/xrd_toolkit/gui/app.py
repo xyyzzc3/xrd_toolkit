@@ -1306,6 +1306,9 @@ def _confirm_close(window: QMainWindow, n_unsaved: int) -> str:
 def create_window() -> QMainWindow:
     """组装主框架：文件坞 + 参数坞 + 日志坞 + 工具栏 + 中央面板区。"""
     window = _MainWindow()
+    # 只有真正的 main() 入口才写 session；测试/脚本 create_window 不碰
+    # 用户文件（2026-12-02 工作区续接）。
+    window._session_enabled = False
     window.setWindowTitle("XRD Toolkit")
     window.resize(1200, 800)
     # 关窗即销毁 C++ 对象：窗口自己的 dict 里挂满了捕获自己的闭包
@@ -1461,6 +1464,12 @@ def create_window() -> QMainWindow:
                 window._closing = False
                 event.ignore()   # 保存流程被取消 → 留在程序里
                 return
+        if getattr(window, "_session_enabled", False):
+            try:
+                from xrd_toolkit.gui.session import save_session
+                save_session(window)
+            except Exception as err:             # noqa: BLE001
+                _log(window, f"保存上次任务失败：{err}")
         for task in window._tasks:
             task.discard()
         # 弹出的顶层窗口不随主窗口关，逐一关掉（close → 遗忘登记；
@@ -1531,10 +1540,16 @@ def main() -> int:
     except Exception:                              # noqa: BLE001
         imported = 0
     window = create_window()
+    window._session_enabled = True
     if imported:
         _log(window, f"旧的命名处理配方已迁成 {imported} 份用户预设"
                      "（原 recipes.json 保留作备份）")
     window.show()
+    try:
+        from xrd_toolkit.gui.session import offer_resume
+        offer_resume(window)
+    except Exception as err:                       # noqa: BLE001
+        _log(window, f"续接上次任务失败：{err}")
     return app.exec()
 
 if __name__ == "__main__":
