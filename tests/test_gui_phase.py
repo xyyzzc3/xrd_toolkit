@@ -63,6 +63,17 @@ class TestPhaseWorkbench(unittest.TestCase):
         QApplication.processEvents()
         _support.stage_cache.point_root(self._old_root)
 
+    def test_new_workbench_elements_start_empty(self):
+        """新打开物相不预填方案元素，周期表默认不勾（2026-12-02）。"""
+        self.w.phase_btn.click()
+        QApplication.processEvents()
+        editor = self.w.phase_editor
+        self.assertEqual(editor.elements_edit.text(), "")
+        self.assertEqual(editor.elements_possible_edit.text(), "")
+        # 主动切换方案时仍会用方案里的元素填（显式动作，允许）
+        editor.apply_preset(self.w.preset)
+        self.assertNotEqual(editor.elements_edit.text(), "")
+
     def _open_panel(self):
         with mock.patch.object(gui_plot_spawn, "_compute_integration",
                                side_effect=_synth):
@@ -94,9 +105,8 @@ class TestPhaseWorkbench(unittest.TestCase):
         self._open_panel()
         self.w.phase_btn.click()
         QApplication.processEvents()
-        # 默认方案是 LMFP 三相，构造工作台时会带出它的「样品元素」
-        # （一定有 Li Mn Fe P O，可能有 Al）；这些用例测的是通用筛相
-        # （合成 LaB6），先清空两组元素 = 不筛。
+        # 新工作台默认不预填样品元素（2026-12-02）；这两行保留为
+        # 防回归：即使未来又引入预填，这批通用筛相用例仍按"不筛"跑。
         self.w.phase_editor.elements_edit.clear()
         self.w.phase_editor.elements_possible_edit.clear()
         self.w.phase_editor.screen_btn.click()

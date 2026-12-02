@@ -360,11 +360,12 @@ class PhaseWorkbench(QWidget):
             "筛相资格会算上它们；用到它们的相会在备注里标「含 X」")
         row2.addWidget(QLabel("可能有"))
         row2.addWidget(self.elements_possible_edit, 1)
-        # 预设自带「样品元素」（LMFP 预设：一定有 Li Mn Fe P O，可能有 Al），
-        # 新建工作台就按当前预设填好；用户预设没写这一项 = 留空不筛。
-        required, possible = self._preset_elements(self._preset())
-        self.elements_edit.setText(required)
-        self.elements_possible_edit.setText(possible)
+        # 新建工作台默认**不预填**样品元素（2026-12-02 用户："默认不勾"）：
+        # 否则一打开物相/周期表就带着方案里的 Li Mn Fe P O + Al，像是替你
+        # 筛过了。方案元素仍在主动切换方案时由 apply_preset 填入；新工作台
+        # 从空白开始，元素筛选完全由用户当次选择。
+        self.elements_edit.clear()
+        self.elements_possible_edit.clear()
         self.periodic_btn = QPushButton("周期表…")
         self.periodic_btn.setToolTip(
             "打开元素周期表：点一下 = 一定有、再点 = 可能有、再点 = 取消；"
