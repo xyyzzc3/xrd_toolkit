@@ -244,6 +244,11 @@ class RefineWorkbench(QWidget):
             "切到软件自带的精选相库（常见无机物/电池材料）")
         self.bundled_lib_btn.clicked.connect(self._use_bundled_library)
         top.addWidget(self.bundled_lib_btn)
+        self.library_mgr_btn = QPushButton("相库…")
+        self.library_mgr_btn.setToolTip(
+            "管理相库：内置精选库、已安装的扩展库、在线下载与 zip 导入")
+        self.library_mgr_btn.clicked.connect(self._open_library_manager)
+        top.addWidget(self.library_mgr_btn)
         self.lambda_label = QLabel("λ")
         self.lambda_label.setToolTip("波长取参数面板顶部选中的几何配置")
         top.addWidget(self.lambda_label)
@@ -604,6 +609,17 @@ class RefineWorkbench(QWidget):
         count = (len(list(self.lib_dir.glob("*.cif")))
                  if self.lib_dir.is_dir() else 0)
         self._set_status(f"已切换到内置精选相库（{count} 张 CIF）")
+
+    def _open_library_manager(self):
+        from xrd_toolkit.gui.phase_library import PhaseLibraryDialog
+        dlg = PhaseLibraryDialog(self, current=self.lib_dir)
+        if dlg.exec() != QDialog.Accepted or dlg.chosen_path is None:
+            return
+        self.lib_dir = Path(dlg.chosen_path)
+        self.refresh_cifs()
+        count = (len(list(self.lib_dir.glob("*.cif")))
+                 if self.lib_dir.is_dir() else 0)
+        self._set_status(f"已切换到「{dlg.chosen_name}」（{count} 张 CIF）")
 
     def _open_cif(self):
         start = paths.structures_dir()

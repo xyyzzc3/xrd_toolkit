@@ -1,0 +1,82 @@
+"""扩展相库：manifest、zip 安装、离线下载、删除（2026-12-02）。"""
+import json
+import sys
+import tempfile
+import unittest
+import zipfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path[:0] = [str(ROOT / "src"), str(ROOT)]
+
+from xrd_toolkit.services import phase_libraries as libs  # noqa: E402
+
+PACKS = ROOT / "docs" / "phase_libraries"
+
+
+class TestManifest(unittest.TestCase):
+    def test_manifest_lists_public_directions(self):
+        data = libs.fetch_manifest(str(PACKS / "index.json"))
+        ids = {entry["id"] for entry in data["libraries"]}
+        self.assertEqual(ids, {"battery-cathodes",
+                               "battery-anodes-electrolytes",
+                               "metals-collectors", "oxides-ceramics"})
+        cat = next(e for e in data["libraries"]
+                   if e["id"] == "battery-cathodes")
+        self.assertIn("正极", cat["materials"])
+        self.assertTrue(cat["sha256"])
+        self.assertEqual(cat["_url"], (PACKS / "battery-cathodes.zip").as_uri())
+
+
+class TestInstall(unittest.TestCase):
+    def setUp(self):
+        self._td = tempfile.TemporaryDirectory()
+        self.root = Path(self._td.name) / "libs"
+
+    def tearDown(self):
+        self._td.cleanup()
+
+    def test_install_list_and_remove(self):
+        info = libs.install_from_zip(
+            PACKS / "battery-cathodes.zip", root=self.root)
+        self.assertEqual(info["id"], "battery-cathodes")
+        self.assertEqual(info["cif_count"], 15)
+        installed = libs.installed_libraries(self.root)
+        self.assertEqual([i["id"] for i in installed], ["battery-cathodes"])
+        self.assertTrue((self.root / "battery-cathodes" / "SOURCES.md").is_file())
+        self.assertTrue(libs.remove_library("battery-cathodes", root=self.root))
+        self.assertEqual(libs.installed_libraries(self.root), [])
+
+    def test_download_verifies_sha_and_installs(self):
+        data = libs.fetch_manifest(str(PACKS / "index.json"))
+        entry = next(e for e in data["libraries"]
+                     if e["id"] == "metals-collectors")
+        info = libs.download_library(entry, root=self.root)
+        self.assertEqual(info["cif_count"], 10)
+        self.assertTrue((self.root / "metals-collectors" / "Al_fcc.cif").is_file())
+
+    def test_zip_traversal_is_rejected(self):
+        bad = Path(self._td.name) / "bad.zip"
+        with zipfile.ZipFile(bad, "w") as zf:
+            zf.writestr("../evil.cif", "data_evil\n")
+        with self.assertRaises(ValueError):
+            libs.install_from_zip(bad, root=self.root)
+
+    def test_zip_without_cif_is_rejected(self):
+        bad = Path(self._td.name) / "empty.zip"
+        with zipfile.ZipFile(bad, "w") as zf:
+            zf.writestr("readme.txt", "no cif")
+        with self.assertRaises(ValueError):
+            libs.install_from_zip(bad, root=self.root)
+
+    def test_bad_sha_fails(self):
+        data = libs.fetch_manifest(str(PACKS / "index.json"))
+        entry = dict(next(e for e in data["libraries"]
+                          if e["id"] == "metals-collectors"))
+        entry["sha256"] = "0" * 64
+        with self.assertRaises(ValueError):
+            libs.download_library(entry, root=self.root)
+
+
+if __name__ == "__main__":
+    unittest.main()

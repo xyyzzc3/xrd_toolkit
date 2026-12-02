@@ -1,0 +1,245 @@
+"""相库管理对话框（2026-12-02）：内置库 / 已安装扩展库 / 在线可下载库。
+
+入口在物相与精修工作台的「相库」行。扩展库按材料方向分组，下载后装进
+用户目录（`paths.OUTPUTS_DIR/phase_libraries`）；也支持离线 zip 导入。
+"""
+from __future__ import annotations
+
+from pathlib import Path
+
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import (
+    QAbstractItemView, QDialog, QFileDialog, QHBoxLayout, QHeaderView,
+    QLabel, QMessageBox, QPushButton, QTableWidget, QTableWidgetItem,
+    QVBoxLayout)
+
+from xrd_toolkit import paths
+from xrd_toolkit.gui.tasks import BackgroundTask, user_error_text
+from xrd_toolkit.services import phase_libraries as libs
+
+
+class PhaseLibraryDialog(QDialog):
+    """选择/安装/删除相库；选中后由调用方切换 lib_dir。"""
+
+    COLS = ("相库", "方向", "状态", "说明")
+
+    def __init__(self, parent=None, current: Path = None):
+        super().__init__(parent)
+        self.setWindowTitle("相库管理")
+        self.setMinimumSize(760, 520)
+        self.current = Path(current) if current else None
+        self.chosen_path = None
+        self.chosen_name = None
+        self._task = None
+        self._remote = {}
+        self._rows = {}          # row → {"kind": ..., "id": ..., "path": ...}
+        self._status = QLabel("")
+        self._status.setWordWrap(True)
+        self._status.setStyleSheet("color: gray;")
+        root = QVBoxLayout(self)
+        hint = QLabel(
+            "内置精选相库随软件发布；扩展库按材料方向单独下载，装到用户"
+            "目录，不写进程序包。也可以把别人分享的 zip 直接导入。")
+        hint.setWordWrap(True)
+        root.addWidget(hint)
+        self.table = QTableWidget(0, len(self.COLS))
+        self.table.setHorizontalHeaderLabels(list(self.COLS))
+        self.table.verticalHeader().setVisible(False)
+        self.table.setSelectionBehavior(QAbstractItemView.SelectRows)
+        self.table.setSelectionMode(QAbstractItemView.SingleSelection)
+        self.table.setEditTriggers(QAbstractItemView.NoEditTriggers)
+        self.table.setAlternatingRowColors(True)
+        self.table.horizontalHeader().setSectionResizeMode(
+            QHeaderView.ResizeToContents)
+        self.table.horizontalHeader().setStretchLastSection(True)
+        self.table.itemSelectionChanged.connect(self._sync_buttons)
+        self.table.cellDoubleClicked.connect(lambda *_: self._use())
+        root.addWidget(self.table, 1)
+
+        row = QHBoxLayout()
+        self.btn_download = QPushButton("下载并安装")
+        self.btn_download.clicked.connect(self._download)
+        self.btn_import = QPushButton("从文件安装…")
+        self.btn_import.clicked.connect(self._import_zip)
+        self.btn_delete = QPushButton("删除")
+        self.btn_delete.clicked.connect(self._delete)
+        self.btn_use = QPushButton("使用这个库")
+        self.btn_use.clicked.connect(self._use)
+        close = QPushButton("关闭")
+        close.clicked.connect(self.reject)
+        row.addWidget(self.btn_download)
+        row.addWidget(self.btn_import)
+        row.addWidget(self.btn_delete)
+        row.addStretch(1)
+        row.addWidget(self.btn_use)
+        row.addWidget(close)
+        root.addLayout(row)
+        root.addWidget(self._status)
+        self.reload()
+        self._fetch_remote()
+
+    # ── 列表 ─────────────────────────────────────────────
+    def _add_row(self, name, direction, status, detail, *, kind,
+                 lib_id=None, path=None):
+        r = self.table.rowCount()
+        self.table.insertRow(r)
+        for c, text in enumerate((name, direction, status, detail)):
+            item = QTableWidgetItem(str(text))
+            if c == 0:
+                item.setData(Qt.UserRole, r)
+            self.table.setItem(r, c, item)
+        self._rows[r] = {"kind": kind, "id": lib_id, "path": path,
+                         "name": name}
+        return r
+
+    def _selected(self):
+        rows = self.table.selectionModel().selectedRows()
+        if not rows:
+            return None
+        return self._rows.get(rows[0].row())
+
+    def reload(self):
+        keep = self._selected()
+        self.table.setRowCount(0)
+        self._rows.clear()
+        built = paths.phase_library_dir()
+        count = len(list(built.glob("*.cif"))) if built.is_dir() else 0
+        self._add_row("内置精选相库", "通用 / 电池 / 无机",
+                      "内置（只读）",
+                      f"{count} 张 CIF；随软件发布", kind="builtin",
+                      path=built)
+        for info in libs.installed_libraries():
+            mats = "、".join(info.get("materials") or []) or "扩展"
+            self._add_row(info["name"], mats, "已安装",
+                          f"{info['cif_count']} 张 CIF"
+                          + (f"；版本 {info['version']}" if info['version'] else ""),
+                          kind="installed", lib_id=info["id"],
+                          path=Path(info["path"]))
+        for lid, entry in self._remote.items():
+            installed = any(row["id"] == lid for row in self._rows.values())
+            if installed:
+                continue
+            size = entry.get("size")
+            size_text = f"，{size / 1024:.0f} KB" if isinstance(size, (int, float)) else ""
+            kind = entry.get("materials") or []
+            self._add_row(entry.get("name") or lid,
+                          "、".join(kind) or "扩展",
+                          "可下载",
+                          f"{entry.get('cif_count', '?')} 张 CIF"
+                          f"{size_text}；{entry.get('description') or ''}",
+                          kind="remote", lib_id=lid)
+        if keep is not None:
+            for r, row in self._rows.items():
+                if row["kind"] == keep["kind"] and row["id"] == keep["id"]:
+                    self.table.selectRow(r)
+                    break
+        self._sync_buttons()
+
+    def _fetch_remote(self):
+        if self._task is not None:
+            return
+        self._status.setText("正在读取在线相库列表…")
+
+        def done(data):
+            self._task = None
+            entries = data.get("libraries") if isinstance(data, dict) else None
+            self._remote = {str(e.get("id")): e for e in (entries or [])
+                            if e.get("id")}
+            self.reload()
+            if self._remote:
+                self._status.setText(
+                    f"在线列表：{len(self._remote)} 个扩展库可下载")
+            else:
+                self._status.setText("在线列表为空；仍可从文件安装。")
+
+        def error(msg):
+            self._task = None
+            self._status.setText(
+                "在线列表读取失败：" + msg + "（仍可从文件安装 zip）")
+
+        self._task = BackgroundTask(
+            libs.fetch_manifest, on_done=done, on_error=error)
+        self._task.start()
+
+    def _sync_buttons(self):
+        sel = self._selected()
+        kind = sel["kind"] if sel else None
+        self.btn_use.setEnabled(kind in ("builtin", "installed"))
+        self.btn_delete.setEnabled(kind == "installed")
+        self.btn_download.setEnabled(kind == "remote")
+
+    # ── 动作 ─────────────────────────────────────────────
+    def _use(self):
+        sel = self._selected()
+        if sel is None or sel["kind"] not in ("builtin", "installed"):
+            return
+        self.chosen_path = Path(sel["path"])
+        self.chosen_name = sel["name"]
+        self.accept()
+
+    def _import_zip(self):
+        path, _ = QFileDialog.getOpenFileName(
+            self, "安装相库（zip）", "", "相库压缩包 (*.zip);;所有文件 (*)")
+        if not path:
+            return
+        try:
+            info = libs.install_from_zip(path)
+        except Exception as err:                       # noqa: BLE001
+            QMessageBox.critical(self, "安装相库失败", user_error_text(err))
+            return
+        self.reload()
+        self._status.setText(
+            f"已安装「{info['name']}」（{info['cif_count']} 张 CIF）")
+
+    def _download(self):
+        sel = self._selected()
+        if sel is None or sel["kind"] != "remote":
+            return
+        entry = self._remote.get(sel["id"])
+        if entry is None:
+            return
+        answer = QMessageBox.question(
+            self, "下载相库",
+            f"下载并安装「{entry.get('name') or sel['id']}」？\n"
+            f"{entry.get('description') or ''}\n"
+            f"许可：{entry.get('license') or '见库内 SOURCES.md'}",
+            QMessageBox.Yes | QMessageBox.No, QMessageBox.Yes)
+        if answer != QMessageBox.Yes:
+            return
+        self._status.setText(f"正在下载「{entry.get('name') or sel['id']}」…")
+        self.btn_download.setEnabled(False)
+
+        def done(info):
+            self._task = None
+            self.reload()
+            self._status.setText(
+                f"已安装「{info['name']}」（{info['cif_count']} 张 CIF）")
+
+        def error(msg):
+            self._task = None
+            self.reload()
+            self._status.setText("下载失败：" + msg)
+            QMessageBox.critical(self, "下载相库失败", msg)
+
+        self._task = BackgroundTask(
+            libs.download_library, entry, on_done=done, on_error=error)
+        self._task.start()
+
+    def _delete(self):
+        sel = self._selected()
+        if sel is None or sel["kind"] != "installed":
+            return
+        answer = QMessageBox.question(
+            self, "删除相库",
+            f"删除已安装的「{sel['name']}」？\n"
+            "只删用户目录里的这副本，不动内置库和你的原始 CIF。",
+            QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
+        if answer != QMessageBox.Yes:
+            return
+        try:
+            libs.remove_library(sel["id"])
+        except Exception as err:                       # noqa: BLE001
+            QMessageBox.critical(self, "删除相库失败", user_error_text(err))
+            return
+        self.reload()
+        self._status.setText(f"已删除「{sel['name']}」")

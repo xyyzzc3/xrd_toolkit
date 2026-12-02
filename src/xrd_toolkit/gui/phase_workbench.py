@@ -333,6 +333,11 @@ class PhaseWorkbench(QWidget):
             "自己的相库用 [选目录…]")
         self.bundled_lib_btn.clicked.connect(self._use_bundled_library)
         top.addWidget(self.bundled_lib_btn)
+        self.library_mgr_btn = QPushButton("相库…")
+        self.library_mgr_btn.setToolTip(
+            "管理相库：内置精选库、已安装的扩展库、在线下载与 zip 导入")
+        self.library_mgr_btn.clicked.connect(self._open_library_manager)
+        top.addWidget(self.library_mgr_btn)
         root.addLayout(top)
 
         row2 = QHBoxLayout()
@@ -693,6 +698,24 @@ class PhaseWorkbench(QWidget):
         self.near_label.clear()
         self.near_label.setVisible(False)
         self._set_status("已切换到内置精选相库，点 [开始筛相]")
+
+    def _open_library_manager(self):
+        from xrd_toolkit.gui.phase_library import PhaseLibraryDialog
+        dlg = PhaseLibraryDialog(self, current=self.lib_dir)
+        if dlg.exec() != QDialog.Accepted or dlg.chosen_path is None:
+            return
+        self.lib_dir = Path(dlg.chosen_path)
+        self._refresh_lib_label()
+        self.rows = []
+        self.near = []
+        self.table.setRowCount(0)
+        self.send_btn.setEnabled(False)
+        self.best_label.setText("还没有筛相")
+        self.best_label.setStyleSheet(HINT_CSS)
+        self.near_label.clear()
+        self.near_label.setVisible(False)
+        self._set_status(
+            f"已切换到「{dlg.chosen_name}」，点 [开始筛相]")
 
     def _choose_lib(self):
         chosen = QFileDialog.getExistingDirectory(

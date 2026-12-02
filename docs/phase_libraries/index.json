@@ -1,0 +1,70 @@
+{
+  "version": 1,
+  "updated": "2026-12-02",
+  "libraries": [
+    {
+      "id": "battery-cathodes",
+      "name": "锂电正极",
+      "description": "层状 / 橄榄石 / 尖晶石正极与钠电类似物；NCM 与钠电为原型结构，仅供筛相",
+      "materials": [
+        "锂离子电池",
+        "钠离子电池",
+        "正极"
+      ],
+      "version": "1.0",
+      "license": "COD / pymatgen prototypes; see SOURCES.md",
+      "cif_count": 15,
+      "size": 14226,
+      "sha256": "7b79413422b94a07f4791b76b48add96472c06c0a71aa14221dc32649adfaa78",
+      "url": "battery-cathodes.zip"
+    },
+    {
+      "id": "battery-anodes-electrolytes",
+      "name": "负极与电解质",
+      "description": "石墨/硅负极、锂盐与电解质常见晶相；Li2S 为原型结构",
+      "materials": [
+        "锂离子电池",
+        "负极",
+        "电解质"
+      ],
+      "version": "1.0",
+      "license": "COD / pymatgen prototypes; see SOURCES.md",
+      "cif_count": 7,
+      "size": 7778,
+      "sha256": "3c585c85544597c41796308e094fc2340759596e9d7225f8e69df8cb6d6d36b7",
+      "url": "battery-anodes-electrolytes.zip"
+    },
+    {
+      "id": "metals-collectors",
+      "name": "金属与集流体",
+      "description": "常见金属集流体、基片与 LaB₆ 标样",
+      "materials": [
+        "集流体",
+        "金属",
+        "标样"
+      ],
+      "version": "1.0",
+      "license": "COD / pymatgen prototypes; see SOURCES.md",
+      "cif_count": 10,
+      "size": 10989,
+      "sha256": "1403729fdd237e9f0d7977201aaf09fe5026a7729337c77a5e91f5266bcfc072",
+      "url": "metals-collectors.zip"
+    },
+    {
+      "id": "oxides-ceramics",
+      "name": "氧化物与陶瓷",
+      "description": "常见氧化物、硫化物与陶瓷相，适合做杂质/载体/催化初筛",
+      "materials": [
+        "氧化物",
+        "催化",
+        "陶瓷"
+      ],
+      "version": "1.0",
+      "license": "COD / pymatgen prototypes; see SOURCES.md",
+      "cif_count": 15,
+      "size": 16562,
+      "sha256": "af4a88035c7f1a1e17df182368a9d65f23fde7dff83fccb8627065ebf23645b5",
+      "url": "oxides-ceramics.zip"
+    }
+  ]
+}
