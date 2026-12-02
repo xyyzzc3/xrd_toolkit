@@ -5,6 +5,13 @@
 
 ## [0.2.4] — 未发布
 
+### 真实帧物相回归脚本（2026-12-03）
+
+- 新增 `scripts/benchmark_phase_identification.py`：对 `data/LMFP_*.tif`
+  走热像素掩膜 → 1D → 寻峰 → 整库筛相，输出相对分/峰位分/化学因子；
+  required=`Li Mn Fe P O` 时必须 LMFP 第一。真实 tif 被 gitignore，
+  CI 没有数据时脚本安全跳过；合成/真实峰列表回归仍在测试里。
+
 ### 精修 λ / 2θ 范围提示 / 同构候选备注（2026-12-03）
 
 - 精修工作台 `showEvent` 重读当前几何，λ 不再停在隐藏前的值；加测试。
