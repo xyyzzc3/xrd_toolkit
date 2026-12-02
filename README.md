@@ -66,7 +66,10 @@ engine drives a PySide6 desktop app and a set of CLI scripts.
 ## Download & run
 
 **Latest release** — self-contained apps built by GitHub Actions (links always
-point to the newest release):
+point to the newest release). To upgrade, close the old app and replace the
+**whole app / whole folder** with the new download; user data lives in
+`~/XRD_Toolkit` (macOS) or `Documents\XRD_Toolkit` (Windows), outside the app,
+so presets and caches are preserved (do not merge old and new `_internal`).
 
 | Your machine | Download |
 |---|---|
@@ -187,20 +190,21 @@ docs/              manual, long-form notes, Chinese README
 
 ## Status
 
-**v0.2.2** (2026-12-01) is the latest release. This version brings a
-unified light GUI theme (welcome card, clear region dividers, matching
-sidebars and workbenches), a targeted in-situ dual-start guard shared by
-both engines, an 81-frame release reference gate, and a visual polish pass
-over the 1D panels and parameter docks. Next: configurable sequence-batch
-cell-axis and peak-window views, deeper structural options for sequence
-batches, and ML-assisted phase/peak classification (deliberately last).
-Experimental validation is covered by the synchrotron LaB₆ + LMFP work;
-laboratory-source and Si-standard data remain a separate dataset task.
+**v0.2.3** (2026-12-02) is the latest release. This version adds more
+detector formats and external 1D curves, saturation/beamstop masks and
+per-frame QC, downloadable material-specific phase libraries, resume-last-
+task, and the renamed sequence-batch workbench. Next: agent/MCP access,
+in-app themes, configurable sequence-batch cell-axis and peak-window views,
+deeper structural options and ML-assisted phase/peak classification
+(deliberately last). Experimental validation is covered by the synchrotron
+LaB₆ + LMFP work; laboratory-source and Si-standard data remain a separate
+dataset task.
 
 ## Data, privacy & compliance
 
-All computation happens **on your machine**: the app does not connect to the
-network, upload anything or collect telemetry. It is a scientific tool —
+All computation happens **on your machine**: the app uploads nothing and
+collects no telemetry. Network access only happens when you explicitly open
+the phase-library manager and download a library. It is a scientific tool —
 verify critical numbers before publication. Licensed MIT; third-party notices
 ship in the app (Help → About) and in
 [`packaging/THIRD_PARTY_NOTICES.txt`](packaging/THIRD_PARTY_NOTICES.txt).
