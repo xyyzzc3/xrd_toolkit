@@ -56,6 +56,9 @@ from xrd_toolkit.presets import (
 _COLUMN_LABELS = {
     "frame": "帧", "file": "文件", "status": "状态", "rwp": "Rwp %",
     "rp": "Rp %", "usable": "usable",
+    "qc_flag": "体检", "qc_total": "总计数", "qc_max": "最大",
+    "qc_sat_frac": "饱和比例", "qc_zero_frac": "零值比例",
+    "qc_masked_frac": "掩膜比例",
     "f_rich": "f_rich", "wt_rich": "wt rich%", "wt_poor": "wt poor%",
     "rich_a": "rich a", "rich_c": "rich c",
     "poor_a": "poor a", "poor_c": "poor c",
@@ -1407,9 +1410,20 @@ class InSituWorkbench(QWidget):
         usable = (sum(1 for r in (self.batch.rows if self.batch else [])
                       if r.get("usable")))
         total = len(self.batch.rows) if self.batch else 0
+        qc_bad = [r for r in (self.batch.rows if self.batch else [])
+                  if r.get("qc_flag") and r.get("qc_flag") != "ok"]
         self.save_btn.setEnabled(total > 0)
         self._set_status(f"{reason}：{total} 帧，usable {usable}")
         _log(self.main, f"序列批处理{reason}：{total} 帧，usable {usable}")
+        if qc_bad:
+            counts = {}
+            for row in qc_bad:
+                flag = str(row.get("qc_flag"))
+                counts[flag] = counts.get(flag, 0) + 1
+            detail = ", ".join(f"{k} {v} 帧" for k, v in sorted(counts.items()))
+            _log(self.main, f"帧体检：{len(qc_bad)} 帧异常（{detail}）"
+                            "——已在 CSV / fit_summary.txt 里标记，"
+                            "不会自动跳过")
 
     # ── 结果表与趋势图 ──────────────────────────────────────
     def _append_row(self, row):

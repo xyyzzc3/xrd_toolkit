@@ -93,6 +93,27 @@ class TestGenericEngine(unittest.TestCase):
         self.assertIn("f_LiFePO4_olivine", header)
         self.assertIn("Mn0_6Fe0_4PO4_heterosite_a", header)
 
+    def test_frame_qc_lands_in_row_and_columns(self):
+        """2026-12-02：批处理顺手做帧体检，qc_* 进行与 CSV 列。"""
+        batch = gen.GenericBatch([RICH, POOR], {}, 1.0)
+        labels = [p.label for p in batch.phases]
+        qc = {"qc_flag": "saturated", "qc_total": 1.0e6, "qc_max": 65535.0,
+              "qc_sat_frac": 0.04, "qc_zero_frac": 0.0,
+              "qc_masked_frac": 0.1}
+        with mock.patch.object(
+                gen, "load_frame",
+                return_value=(np.array([1.0, 2.0]), np.array([1.0, 2.0]),
+                              np.zeros(2), {}, qc)), \
+             mock.patch.object(gen.GenericBatch, "_fit_once",
+                               return_value=_duck(labels=labels)):
+            row = batch.fit_frame("frame.tif")
+        self.assertEqual(row["qc_flag"], "saturated")
+        self.assertAlmostEqual(row["qc_sat_frac"], 0.04)
+        cols = batch.columns()
+        for key in ("qc_flag", "qc_total", "qc_sat_frac", "qc_zero_frac",
+                    "qc_masked_frac"):
+            self.assertIn(key, cols)
+
     def test_phase_set_roles_and_fraction_denominator(self):
         """2026-11-17：rich/poor 样品相 + Al 参考相；Al 不进样品分数。"""
         from xrd_toolkit.simulation.phase_set import lmfp_phase_set

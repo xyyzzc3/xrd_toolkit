@@ -44,6 +44,7 @@ from xrd_toolkit.config import get_config
 from xrd_toolkit.paths import ROOT, structures_dir
 from xrd_toolkit.services.background import estimate_baseline_sliding
 from xrd_toolkit.services.data_loader import load_diffraction_image
+from xrd_toolkit.services.frame_qc import frame_quality
 from xrd_toolkit.services.integrator import integrate_1d
 from xrd_toolkit.services.mask import load_mask
 from xrd_toolkit.simulation import (
@@ -378,19 +379,24 @@ def _fit_once(t, y, bg, rich, poor, al, lam, inst, rich_cell, poor_cell,
 
 
 def load_frame(path, geom, mask, *, npt=NPT, tth_min=TTH_MIN,
-               tth_max=TTH_MAX, bg_window=0.2):
-    """读一帧 → (t, y, bg, timers)：读图、1D 积分、自动基线。
+               tth_max=TTH_MAX, bg_window=0.2, collect_qc=False,
+               saturation=65535.0):
+    """读一帧 → (t, y, bg, timers)；collect_qc=True 时多返回一个 qc dict。
 
     单独抽出来给少数相两段拟合实验复用（第二段要用同一份 t/y/bg，
     重新积分一次虽便宜，但口径必须逐点一致）。
 
     `bg_window` 是自动基线的滑动窗口宽度（度，2026-11-19 B4）：通用
     原位方案可以按方案改；旧 LMFP 引擎走默认 0.2，金标准口径不变。
+    `collect_qc` 只在批处理里开：读图后顺手算饱和/零值/总计数体检，
+    不额外读盘；默认关，老调用方仍按 4 元组解包。
     """
     timers = {}
     t0 = time.perf_counter()
     img = load_diffraction_image(str(path))
     timers["load"] = time.perf_counter() - t0
+    qc = (frame_quality(img, mask, saturation=saturation)
+          if collect_qc else None)
     t1 = time.perf_counter()
     t, y = integrate_1d(img, npt=npt, tth_min_deg=tth_min,
                         tth_max_deg=tth_max, mask=mask, **geom)
@@ -398,6 +404,8 @@ def load_frame(path, geom, mask, *, npt=NPT, tth_min=TTH_MIN,
     t2 = time.perf_counter()
     bg = estimate_baseline_sliding(t, y, float(bg_window))
     timers["bg"] = time.perf_counter() - t2
+    if collect_qc:
+        return t, y, bg, timers, qc
     return t, y, bg, timers
 
 
@@ -663,6 +671,15 @@ def write_summary(outdir, rows, mask_on, phase_set=None):
     for start in starts:
         if start:
             start_counts[start] = start_counts.get(start, 0) + 1
+    qc_counts = {}
+    qc_bad = []
+    for r in rows:
+        flag = str(r.get("qc_flag") or "").strip()
+        if not flag:
+            continue
+        qc_counts[flag] = qc_counts.get(flag, 0) + 1
+        if flag != "ok":
+            qc_bad.append(r.get("frame"))
     if phase_set is not None:
         title = (f"=== {getattr(phase_set, 'name', 'in-situ')} "
                  "in-situ batch ===")
@@ -694,6 +711,12 @@ def write_summary(outdir, rows, mask_on, phase_set=None):
          + ", ".join(f"{key}={value}"
                      for key, value in sorted(start_counts.items()))
          + ")") if start_counts else "dual start: not recorded",
+        ("frame QC: "
+         + ", ".join(f"{key}={value}"
+                     for key, value in sorted(qc_counts.items()))
+         + (f"  bad frames: {qc_bad[:12]}"
+            + (" …" if len(qc_bad) > 12 else "")
+            if qc_bad else "")) if qc_counts else "frame QC: not recorded",
         f"mask: {'on' if mask_on else 'off'}",
         f"total: {total:.1f} s  ({total / 60.0:.1f} min)",
         f"mean per frame: {means['total']:.1f} s",

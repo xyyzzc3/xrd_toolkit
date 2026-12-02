@@ -92,6 +92,21 @@ class TestMaskEditor(unittest.TestCase):
     def _products(self):
         return masked2d.list_products()
 
+    def test_saturation_layer_and_beamstop_controls(self):
+        """新自动层：饱和按阈值遮、按来源 4 上色；束挡按钮在。"""
+        self._open()
+        ed = self.ed
+        ed.load_image(self.img_path)
+        QApplication.processEvents()
+        ed.mask[:] = False
+        ed.sat_threshold.setValue(500.0)
+        ed._auto_saturation()
+        self.assertTrue(ed.mask.any(), "阈值 500 应标出饱和像素")
+        self.assertTrue((ed._ensure_source() == gui_mask_editor.SRC_SATURATION)
+                        [ed.mask].all())
+        self.assertIn("束挡", ed.btn_beamstop.text())
+        self.assertIn("饱和", ed.btn_sat.text())
+
     def test_ellipse_and_lasso_tools(self):
         """椭圆与套索都能改同一张 bool mask（2026-11-11 画笔多样性）。"""
         self._open()

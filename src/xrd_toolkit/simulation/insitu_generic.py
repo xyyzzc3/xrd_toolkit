@@ -291,7 +291,8 @@ class GenericBatch:
                  mask=None, max_rwp=20.0, first_nfev=120, frame_nfev=40,
                  npt=3000, tth_min=1.0, tth_max=8.0, outdir=None,
                  extra_lebail=False, extra_cell=False,
-                 phases=None, phase_set=None, policy=None):
+                 phases=None, phase_set=None, policy=None,
+                 saturation=65535.0):
         """phase_paths（旧接口）或 phases/phase_set（PhaseSpec）二选一。
 
         旧接口保持原行为：第一相主相、其余额外相，额外相的 Le Bail/
@@ -325,6 +326,7 @@ class GenericBatch:
         self.npt = int(npt)
         self.tth_min = float(tth_min)
         self.tth_max = float(tth_max)
+        self.saturation = float(saturation)   # 帧体检的饱和阈值（常见 16-bit）
         self.outdir = Path(outdir) if outdir else None
         self.rows = []
         self.fitted = []          # [(i, path, result, fracs, status)]
@@ -477,12 +479,20 @@ class GenericBatch:
         t_start = time.perf_counter()
         result = None
         timers = {}
+        qc = None
         status = "error"
         try:
-            t, y, bg, timers = load_frame(
+            loaded = load_frame(
                 path, self.geom, self.mask, npt=self.npt,
                 tth_min=self.tth_min, tth_max=self.tth_max,
-                bg_window=float(self.policy.background_window))
+                bg_window=float(self.policy.background_window),
+                collect_qc=True, saturation=self.saturation)
+            # 测试/旧脚本可能 mock 成 4 元组：有 qc 就用，没有也不炸
+            if len(loaded) == 5:
+                t, y, bg, timers, qc = loaded
+            else:
+                t, y, bg, timers = loaded
+                qc = None
             win_vals = []
             for window in self.windows:
                 win_vals.append(window_stats(t, y, window))
@@ -541,6 +551,7 @@ class GenericBatch:
                "usable": (result is not None
                           and not status.startswith(("error", "high_rwp"))
                           and status != "no_phase_signal"),
+               **(qc or {}),
                "rwp": (float(result.rwp) if result is not None
                        else float("nan")),
                "rp": (float(result.rp) if result is not None
@@ -631,6 +642,8 @@ class GenericBatch:
     # ── 输出 ────────────────────────────────────────────────
     def columns(self):
         cols = ["frame", "file", "status", "usable", "rwp", "rp",
+                "qc_flag", "qc_total", "qc_max", "qc_sat_frac",
+                "qc_zero_frac", "qc_masked_frac",
                 "dual_start", "start_used", "rwp_seed", "rwp_cif",
                 "success_seed", "success_cif"]
         main_label = _main_label(self.phases)

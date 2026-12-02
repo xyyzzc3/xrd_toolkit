@@ -65,19 +65,25 @@ from xrd_toolkit.services.hot_pixels import mask_hot_pixels, mask_suspicion
 from xrd_toolkit.services.integrator import integrate_1d
 from xrd_toolkit.services import mask_params, masked2d
 from xrd_toolkit.services.mask import (
-    RECIPE_SUFFIX, combine_masks, is_recipe, load_mask, load_recipe,
-    mask_stats, radial_outlier_mask, save_mask, save_recipe)
+    RECIPE_SUFFIX, beamstop_mask, combine_masks, is_recipe, load_mask,
+    load_recipe, mask_stats, radial_outlier_mask, saturation_mask,
+    save_mask, save_recipe)
 
 
 # overlay 三种来源的配色：都避开 magma 的橙黄主色带，叠在亮斑上也能分辨。
 COLOR_MANUAL = (229, 57, 53)    # 红：画笔/矩形
 COLOR_HOT = (0, 229, 255)       # 青：自动坏点（局部）
 COLOR_RADIAL = (118, 255, 3)    # 绿：径向 nσ（实验性）
+COLOR_SATURATION = (255, 0, 255)   # 品红：饱和像素
+COLOR_BEAMSTOP = (255, 152, 0)     # 橙：直射光斑/束挡（参数化）
 MASK_ALPHA = 115                # ≈ 0.45
 
 SRC_MANUAL = 3                  # mask 来源标记（只影响显示，不参与产物）
 SRC_HOT = 2                     # 数值越大越优先：降采样取 max 时手动盖住自动
 SRC_RADIAL = 1
+SRC_SATURATION = 4
+SRC_BEAMSTOP = 5
+SRC_MAX = SRC_BEAMSTOP
 
 MIN_VIEW_SPAN = 8.0             # 最多放大到 8×8 图像像素
 MAX_DS = 8                      # 显示降采样上限
@@ -96,6 +102,8 @@ _MASK_LUT = np.zeros((256, 4), dtype=np.uint8)
 _MASK_LUT[SRC_MANUAL] = (*COLOR_MANUAL, MASK_ALPHA)
 _MASK_LUT[SRC_HOT] = (*COLOR_HOT, MASK_ALPHA)
 _MASK_LUT[SRC_RADIAL] = (*COLOR_RADIAL, MASK_ALPHA)
+_MASK_LUT[SRC_SATURATION] = (*COLOR_SATURATION, MASK_ALPHA)
+_MASK_LUT[SRC_BEAMSTOP] = (*COLOR_BEAMSTOP, MASK_ALPHA)
 
 
 def _radial_worker(image, center, n_sigma):
@@ -305,10 +313,13 @@ class MaskWorkbench(QWidget):
         self.lbl_legend = QLabel(
             '<span style="color:#e53935">■</span> 手动 '
             '<span style="color:#00e5ff">■</span> 孤立坏点 '
-            '<span style="color:#76ff03">■</span> 整环离群')
+            '<span style="color:#76ff03">■</span> 整环离群 '
+            '<span style="color:#ff00ff">■</span> 饱和 '
+            '<span style="color:#ff9800">■</span> 束挡')
         self.lbl_legend.setToolTip(
-            "红色 = 画笔/矩形；青色 = 孤立坏点（局部）；"
-            "绿色 = 整环离群（实验性）。橡皮擦掉的就是没遮。")
+            "红色 = 画笔/矩形；青色 = 孤立坏点（局部）；绿色 = 整环离群"
+            "（实验性）；品红 = 饱和像素；橙色 = 直射光斑/束挡。"
+            "橡皮擦掉的就是没遮。")
         status_row.addWidget(self.lbl_legend)
         root.addLayout(status_row)
         self.lbl_hint = QLabel("")
@@ -442,6 +453,32 @@ class MaskWorkbench(QWidget):
             "真实衍射环的强弧段/织构（如强织构基片）会被误标，只作参考")
         self.btn_radial.clicked.connect(self._auto_radial)
         gl.addWidget(self.btn_radial)
+        row_sat = QHBoxLayout()
+        lbl_sat = QLabel("饱和阈值")
+        lbl_sat.setToolTip(
+            "探测器计数上限（常见 16-bit = 65535）。达到/超过这个值的像素"
+            "按饱和遮掉；不同探测器请按实际读数上限填。")
+        row_sat.addWidget(lbl_sat, 1)
+        self.sat_threshold = QDoubleSpinBox()
+        self.sat_threshold.setRange(1.0, 1e12)
+        self.sat_threshold.setDecimals(0)
+        self.sat_threshold.setValue(65535.0)
+        self.sat_threshold.setSuffix(" counts")
+        self.sat_threshold.setToolTip(lbl_sat.toolTip())
+        row_sat.addWidget(self.sat_threshold)
+        gl.addLayout(row_sat)
+        self.btn_sat = QPushButton("饱和像素（按阈值）")
+        self.btn_sat.setToolTip(
+            "把强度 >= 阈值的像素标成饱和（品红）；用于探测器过曝/计数上限。"
+            "只标记，不判断这些像素是不是真实强峰。")
+        self.btn_sat.clicked.connect(self._auto_saturation)
+        gl.addWidget(self.btn_sat)
+        self.btn_beamstop = QPushButton("直射光斑/束挡…")
+        self.btn_beamstop.setToolTip(
+            "按束心画圆形挡板 + 可选支撑臂（参数化候选，不靠图像识别）；"
+            "半径/臂长臂宽按你的仪器填，画完可撤销再改。")
+        self.btn_beamstop.clicked.connect(self._auto_beamstop)
+        gl.addWidget(self.btn_beamstop)
         row = QHBoxLayout()
         self.n_sigma_label = QLabel("nσ（仅整环离群）")
         self.n_sigma_label.setToolTip(
@@ -1065,7 +1102,7 @@ class MaskWorkbench(QWidget):
         else:
             self._source = np.asarray(source, dtype=np.uint8).copy()
             self._source[~self.mask] = 0
-            self._source[self._source > SRC_MANUAL] = SRC_MANUAL
+            self._source[self._source > SRC_MAX] = SRC_MANUAL
         self.mask_path = Path(path) if path is not None else None
         self._undo.clear()
         self._set_last_added(None)
@@ -1767,8 +1804,11 @@ class MaskWorkbench(QWidget):
 
     # ── 自动检测 ────────────────────────────────────────────────────
     def _auto_busy(self, busy: bool) -> None:
-        self.btn_hot.setEnabled(not busy)
-        self.btn_radial.setEnabled(not busy)
+        for btn in (self.btn_hot, self.btn_radial,
+                    getattr(self, "btn_sat", None),
+                    getattr(self, "btn_beamstop", None)):
+            if btn is not None:
+                btn.setEnabled(not busy)
 
     def _start_auto(self, label, fn, args, on_ok) -> None:
         """自动检测放后台（2048² 上实测 0.7–2.3 s，不能卡界面）。"""
@@ -1882,6 +1922,101 @@ class MaskWorkbench(QWidget):
 
         self._start_auto("整环离群", _radial_worker, (image, center, nsig),
                          apply)
+
+    def _apply_auto_layer(self, label, layer, source, detail=""):
+        """把一层自动结果并进当前掩膜（撤销/配色/预览走同一套）。"""
+        if self.image is None or self.mask is None:
+            return
+        layer = np.asarray(layer, dtype=bool)
+        if layer.shape != self.mask.shape:
+            self._say(f"掩膜{label}：图像已换，结果丢弃")
+            return
+        self._push_undo()
+        new = layer & ~self.mask
+        self.mask = combine_masks(self.mask, layer)
+        self._ensure_source()[new] = source
+        self._set_last_added(new)
+        self._update_overlay()
+        self._update_status()
+        self._schedule_preview()
+        extra = f"；{detail}" if detail else ""
+        self._say(f"掩膜{label}：{int(layer.sum())} px（新增 "
+                  f"{int(new.sum())} px{extra}；点 [查看改动] 定位）")
+
+    def _auto_saturation(self):
+        if self.image is None:
+            return
+        threshold = float(self.sat_threshold.value())
+        layer = saturation_mask(self.image, threshold)
+        self._apply_auto_layer(
+            "饱和像素", layer, SRC_SATURATION,
+            f"阈值 {threshold:g} counts")
+
+    def _auto_beamstop(self):
+        if self.image is None:
+            return
+        shape = self.image.shape
+        center = tuple(getattr(self.main, "config", {}).get(
+            "beam_center", (shape[0] / 2.0, shape[1] / 2.0)))
+        dlg = QDialog(self)
+        dlg.setWindowTitle("直射光斑/束挡（参数化候选）")
+        form = QFormLayout(dlg)
+        form.addRow("束心（行, 列）",
+                    QLabel(f"{float(center[0]):.1f}, {float(center[1]):.1f}"))
+        radius = QDoubleSpinBox()
+        radius.setRange(0.0, float(max(shape)))
+        radius.setDecimals(1)
+        radius.setValue(25.0)
+        radius.setSuffix(" px")
+        radius.setToolTip("圆形挡板半径；0 = 只画支撑臂（如果填了臂）")
+        form.addRow("挡板半径", radius)
+        direction = QComboBox()
+        for text, value in (("无（只遮圆盘）", None), ("向左", "left"),
+                            ("向右", "right"), ("向上", "up"),
+                            ("向下", "down")):
+            direction.addItem(text, value)
+        form.addRow("支撑臂方向", direction)
+        arm_len = QDoubleSpinBox()
+        arm_len.setRange(0.0, float(max(shape)))
+        arm_len.setDecimals(1)
+        arm_len.setValue(150.0)
+        arm_len.setSuffix(" px")
+        form.addRow("支撑臂长度", arm_len)
+        arm_wid = QDoubleSpinBox()
+        arm_wid.setRange(0.0, float(max(shape)))
+        arm_wid.setDecimals(1)
+        arm_wid.setValue(12.0)
+        arm_wid.setSuffix(" px")
+        form.addRow("支撑臂宽度", arm_wid)
+
+        def sync_arm(*_args):
+            on = direction.currentData() is not None
+            arm_len.setEnabled(on)
+            arm_wid.setEnabled(on)
+        direction.currentIndexChanged.connect(sync_arm)
+        sync_arm()
+
+        buttons = QHBoxLayout()
+        ok = QPushButton("应用")
+        cancel = QPushButton("取消")
+        ok.clicked.connect(dlg.accept)
+        cancel.clicked.connect(dlg.reject)
+        buttons.addStretch(1)
+        buttons.addWidget(ok)
+        buttons.addWidget(cancel)
+        form.addRow(buttons)
+        if dlg.exec() != QDialog.Accepted:
+            return
+        layer = beamstop_mask(
+            shape, center, float(radius.value()),
+            arm_direction=direction.currentData(),
+            arm_length_px=float(arm_len.value()),
+            arm_width_px=float(arm_wid.value()))
+        detail = f"半径 {radius.value():g} px"
+        if direction.currentData() is not None:
+            detail += (f"；臂 {direction.currentText()} "
+                       f"{arm_len.value():g}×{arm_wid.value():g} px")
+        self._apply_auto_layer("直射光斑/束挡", layer, SRC_BEAMSTOP, detail)
 
     # ── 掩膜文件 / 通用掩膜 / 生成 ─────────────────────────────────
     def _default_mask_path(self):

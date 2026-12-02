@@ -22,12 +22,14 @@ from xrd_toolkit.services.integrator import (  # noqa: E402
 from xrd_toolkit.services.mask import (  # noqa: E402
     RECIPE_SUFFIX,
     auto_mask,
+    beamstop_mask,
     combine_masks,
     is_recipe,
     load_mask,
     load_recipe,
     mask_stats,
     radial_outlier_mask,
+    saturation_mask,
     save_mask,
     save_recipe,
 )
@@ -218,6 +220,33 @@ class TestMaskedIntegration(unittest.TestCase):
             float(np.nanmax(np.abs(i2d_hot - i2d_clean))), 0.5)
         self.assertGreater(
             float(np.nanmax(np.abs(i2d_no - i2d_clean))), 10.0)
+
+
+class TestSaturationAndBeamstop(unittest.TestCase):
+    def test_saturation_uses_threshold(self):
+        img = np.zeros((10, 12), dtype=float)
+        img[2, 3] = 65535.0
+        img[5, 5] = 65534.0
+        got = saturation_mask(img, 65535)
+        self.assertTrue(got[2, 3])
+        self.assertFalse(got[5, 5])
+        self.assertEqual(int(got.sum()), 1)
+        self.assertFalse(saturation_mask(img, 0).any())
+
+    def test_beamstop_disk_and_arm(self):
+        shape = (100, 120)
+        disk = beamstop_mask(shape, (50, 60), 5)
+        self.assertTrue(disk[50, 60])
+        self.assertTrue(disk[50, 65])
+        self.assertFalse(disk[50, 66])
+        self.assertEqual(int(disk.sum()), 81)   # 半径 5 的整数格点
+        with_arm = beamstop_mask(shape, (50, 60), 5,
+                                 arm_direction="right",
+                                 arm_length_px=20, arm_width_px=4)
+        self.assertTrue(with_arm[50, 79])
+        self.assertTrue(with_arm[48, 79])
+        self.assertFalse(with_arm[47, 79])
+        self.assertGreater(int(with_arm.sum()), int(disk.sum()))
 
 
 if __name__ == "__main__":

@@ -108,7 +108,8 @@ def save_recipe(path, mask, *, source=None, meta=None) -> Path:
         path    目标路径；不以 `.mask.npz` 结尾时自动补上
         mask    2D bool 数组（True = 被遮掉）
         source  可选的 uint8 数组，与 mask 同形；数值由调用方定义
-                （GUI 里 1=整环离群、2=孤立坏点、3=手动），0 = 未遮
+                （GUI 里 1=整环离群、2=孤立坏点、3=手动、4=饱和、
+                5=直射光斑/束挡），0 = 未遮
         meta    dict，写进这份掩膜文件的元数据（来源图、自动参数等）
     """
     p = recipe_path(path)
@@ -275,6 +276,57 @@ def auto_mask(image, center, *, n_sigma=5.0, bin_px=4.0,
         hot = np.zeros(img.shape, dtype=bool)
     return {"mask": combine_masks(radial, hot),
             "radial": radial, "hot": hot}
+
+
+def saturation_mask(image, threshold) -> np.ndarray:
+    """饱和像素：强度 >= threshold 的像素（True = 遮掉）。
+
+    阈值由用户按探测器上限填（常见 16-bit = 65535）；不替用户猜，
+    因为不同探测器的计数上限/增益不一样。threshold <= 0 时返回全 False。
+    """
+    img = np.asarray(image, dtype=float)
+    if img.ndim != 2:
+        raise ValueError("饱和检测需要 2D 图像")
+    if float(threshold) <= 0:
+        return np.zeros(img.shape, dtype=bool)
+    return img >= float(threshold)
+
+
+def beamstop_mask(shape, center, radius_px, *, arm_direction=None,
+                  arm_length_px=0.0, arm_width_px=0.0) -> np.ndarray:
+    """按几何参数生成直射光斑/束挡候选（True = 遮掉）。
+
+    参数：
+        shape        图像形状 (行, 列)
+        center       (行, 列)，图像索引坐标（与 config.beam_center 同一套）
+        radius_px    圆形挡板半径（像素）
+        arm_direction 支撑臂方向：None / "left" / "right" / "up" / "down"
+        arm_length_px 支撑臂长度（从束心向外，像素）
+        arm_width_px  支撑臂宽度（像素）
+
+    这是**参数化**候选，不做图像识别：用户按自己仪器的束挡尺寸填数，
+    效果确定、可批量复用。自动找圆盘/臂以后再做。
+    """
+    rows, cols = int(shape[0]), int(shape[1])
+    if rows <= 0 or cols <= 0:
+        raise ValueError("图像形状无效")
+    row, col = float(center[0]), float(center[1])
+    rr = np.arange(rows, dtype=float)[:, None] - row
+    cc = np.arange(cols, dtype=float)[None, :] - col
+    mask = np.hypot(rr, cc) <= max(float(radius_px), 0.0)
+    direction = str(arm_direction or "").lower()
+    length = float(arm_length_px or 0.0)
+    width = float(arm_width_px or 0.0)
+    if direction in ("left", "right", "up", "down") and length > 0 and width > 0:
+        half = width / 2.0
+        if direction in ("left", "right"):
+            along = (-cc if direction == "left" else cc)
+            arm = (along >= 0) & (along <= length) & (np.abs(rr) <= half)
+        else:
+            along = (-rr if direction == "up" else rr)
+            arm = (along >= 0) & (along <= length) & (np.abs(cc) <= half)
+        mask |= arm
+    return mask
 
 
 def mask_stats(mask) -> dict:
