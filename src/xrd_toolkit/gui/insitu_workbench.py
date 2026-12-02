@@ -397,9 +397,9 @@ class InSituWorkbench(QWidget):
         self.preset_combo = QComboBox()
         self.preset_combo.setObjectName("insitu_preset_combo")
         self.preset_combo.addItem("通用（默认）", "generic")
-        self.preset_combo.addItem("LMFP 三相", "lmfp")
+        self.preset_combo.addItem("示例：三相", "lmfp")
         self.preset_combo.setToolTip(
-            "通用 = 自己加相；LMFP 三相 = 用内置三相当场替换相表、策略和"
+            "通用 = 自己加相；示例三相 = 用内置三相当场替换相表、策略和"
             "视图（页面不变）。方案只管相与拟合策略，数据目录与掩膜仍按"
             "项目方案/本页选择。")
         self.preset_combo.activated.connect(self._on_preset_changed)
@@ -485,8 +485,8 @@ class InSituWorkbench(QWidget):
         self.instrument_mode.addItem("标样帧现拟合", "lab6")
         self.instrument_mode.addItem("不固定（只精修零位）", "none")
         self.instrument_mode.setToolTip(
-            "仪器峰形来源：已保存基线 = 之前存下的 LaB₆ 参数；"
-            "标样帧现拟合 = 每次跑批先从标样图定仪器（LMFP 方案用）；"
+            "仪器峰形来源：已保存基线 = 之前存下的标样参数；"
+            "标样帧现拟合 = 每次跑批先从标样图定仪器；"
             "不固定 = 只精修零位，峰宽全交给样品。")
         self.instrument_mode.currentIndexChanged.connect(
             self._on_instrument_mode_changed)
@@ -499,7 +499,7 @@ class InSituWorkbench(QWidget):
                                             QSizePolicy.Preferred)
         left_lay.addWidget(self.instrument_label)
         self.lab6_btn = QPushButton("换标样帧…")
-        self.lab6_btn.setToolTip("LMFP 方案用标样帧现拟合仪器峰形（zero/U/V/W/X/Y）")
+        self.lab6_btn.setToolTip("用标样帧现拟合仪器峰形（zero/U/V/W/X/Y）")
         self.lab6_btn.clicked.connect(self._choose_lab6)
         left_lay.addWidget(self.lab6_btn)
         self.instrument_params_label = QLabel("")
@@ -892,7 +892,7 @@ class InSituWorkbench(QWidget):
             self.instrument_label.setText(f"标样帧现拟合：{name}")
             self.instrument_label.setToolTip(
                 str(self.lab6_path) if self.lab6_path else
-                "LMFP 方案需要一张 LaB₆ 标样帧来定仪器峰形")
+                "标样帧现拟合需要一张标样帧来定仪器峰形")
             self.lab6_btn.setVisible(True)
             return
         self.lab6_btn.setVisible(False)
@@ -1224,7 +1224,7 @@ class InSituWorkbench(QWidget):
 
     def _choose_lab6(self):
         path, _ = QFileDialog.getOpenFileName(
-            self, "选择 LaB₆ 标样帧", str(self.data_dir), IMAGE_FILTER)
+            self, "选择标样帧", str(self.data_dir), IMAGE_FILTER)
         if not path:
             return
         self.lab6_path = Path(path)
@@ -1256,7 +1256,7 @@ class InSituWorkbench(QWidget):
             return
         if (self._scheme_instrument.mode == "lab6"
                 and self.lab6_path is None):
-            self._set_status("先选一张 LaB₆ 标样帧（用来定仪器峰形）")
+            self._set_status("先选一张标样帧（用来定仪器峰形）")
             return
         self._stop = False
         self._index = 0
@@ -1286,7 +1286,7 @@ class InSituWorkbench(QWidget):
         self.save_btn.setEnabled(False)
         self._show_progress(len(self.frames), 0)
         if self._scheme_instrument.mode == "lab6":
-            self._set_status("准备中（读结构 + LaB₆ 定仪器）…")
+            self._set_status("准备中（读结构 + 标样定仪器）…")
         else:
             self._set_status("准备中（读结构 + 仪器基线）…")
         where = ("文件栏勾选" if self._use_checked else str(self.data_dir))
