@@ -199,6 +199,10 @@ class PhaseMatch:
 
     `extra` 只对"被元素表排除的相近相"非空：它比元素表多出来的元素
     （例：元素表漏了 Mn 时，LiMn0.6Fe0.4PO4 的 extra=('Mn',)）。
+
+    `score` 是排序分（已乘化学因子）；`peak_score` 是纯峰位分
+    coverage×√purity。`required_hit` = required 元素命中比例；
+    `missing` = 该相缺的 required 元素。没有 required 时因子恒为 1。
     """
     path: Path
     structure: object
@@ -207,6 +211,26 @@ class PhaseMatch:
     coverage: float
     purity: float
     extra: tuple = ()
+    peak_score: float = 0.0
+    chemistry_factor: float = 1.0
+    required_hit: float = 1.0
+    missing: tuple = ()
+
+
+def chemistry_factor(structure, required=()):
+    """软化学约束：返回 (factor, hit, missing)。
+
+    只有用户给了 required 才生效。缺元素只降权、不删除：
+    factor = 0.3 + 0.7 × 命中比例，保证衬底/杂质相仍留在候选表里。
+    """
+    required = _element_set(required)
+    if not required:
+        return 1.0, 1.0, ()
+    have = {el.symbol for el in structure.composition.elements}
+    hit_set = required & have
+    missing = tuple(sorted(required - have))
+    hit = len(hit_set) / len(required)
+    return 0.3 + 0.7 * hit, hit, missing
 
 
 def estimate_zero(obs_t, structure, lam, tmin, tmax, *, scale=1.0,
@@ -278,7 +302,8 @@ def observed_peaks(tth, intensity, *, prominence=5.0, min_distance=0.008,
 
 
 def _score_candidates(obs_t, items, lam, tmin, tmax, zero, tol,
-                      on_progress=None, label="打分"):
+                      on_progress=None, label="打分", required=(),
+                      strict_required=False):
     """给 [(path, Structure, extra), ...] 打分，返回按分数降序的 PhaseMatch。
 
     `on_progress(done, total, label)` 可选：每打完一张报一次（同
@@ -292,9 +317,15 @@ def _score_candidates(obs_t, items, lam, tmin, tmax, zero, tol,
                 obs_t, structure, lam, tmin, tmax, zero, tol=tol)
             if result is None:
                 continue
-            score, scale, coverage, purity = result
-            matches.append(PhaseMatch(path, structure, score, scale,
-                                      coverage, purity, extra))
+            peak_score, scale, coverage, purity = result
+            factor, hit, missing = chemistry_factor(structure, required)
+            if strict_required and required and hit < 1.0:
+                continue
+            score = float(peak_score * factor)
+            matches.append(PhaseMatch(
+                path, structure, score, scale, coverage, purity, extra,
+                peak_score=float(peak_score), chemistry_factor=float(factor),
+                required_hit=float(hit), missing=missing))
         finally:
             if callable(on_progress):
                 on_progress(index, total, label)
@@ -304,7 +335,8 @@ def _score_candidates(obs_t, items, lam, tmin, tmax, zero, tol,
 
 def screen_phases_report(obs_t, lib, lam, tmin, tmax, zero, elements=(),
                          preferred=(), tol=0.04, skip_names=None,
-                         max_near_miss=10, on_progress=None):
+                         max_near_miss=10, on_progress=None, required=(),
+                         strict_required=False):
     """对整个相库打分，返回 `(matches, near_misses)`。
 
     near_misses 是"被样品元素表排除、但只多出几个元素"的相近相
@@ -322,16 +354,17 @@ def screen_phases_report(obs_t, lib, lam, tmin, tmax, zero, elements=(),
     matches = _score_candidates(
         obs_t, [(path, st, ()) for path, st in kept],
         lam, tmin, tmax, zero, tol, on_progress=on_progress,
-        label="打分候选")
+        label="打分候选", required=required,
+        strict_required=strict_required)
     near_matches = _score_candidates(
         obs_t, near, lam, tmin, tmax, zero, tol,
-        on_progress=on_progress, label="打分相近相")
+        on_progress=on_progress, label="打分相近相", required=required)
     return matches, near_matches
 
 
 def screen_phases(obs_t, lib, lam, tmin, tmax, zero, elements=(),
                   preferred=(), tol=0.04, skip_names=None,
-                  on_progress=None):
+                  on_progress=None, required=(), strict_required=False):
     """对整个相库打分，按分数从高到低返回 PhaseMatch 列表。
 
     同分时保持 `phase_candidates` 的先后（preferred 优先、其余按文件名）。
@@ -342,5 +375,6 @@ def screen_phases(obs_t, lib, lam, tmin, tmax, zero, elements=(),
     matches, _near = screen_phases_report(
         obs_t, lib, lam, tmin, tmax, zero, elements=elements,
         preferred=preferred, tol=tol, skip_names=skip_names,
-        max_near_miss=0, on_progress=on_progress)
+        max_near_miss=0, on_progress=on_progress, required=required,
+        strict_required=strict_required)
     return matches

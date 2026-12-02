@@ -30,7 +30,8 @@ from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg
 from matplotlib.figure import Figure
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtWidgets import (
-    QAbstractItemView, QApplication, QComboBox, QDialog, QDoubleSpinBox,
+    QAbstractItemView, QApplication, QCheckBox, QComboBox, QDialog,
+    QDoubleSpinBox,
     QFileDialog, QFrame, QHBoxLayout, QHeaderView, QLabel, QLineEdit,
     QMdiSubWindow, QMenu, QMessageBox, QPlainTextEdit, QProgressBar,
     QPushButton, QScrollArea, QSizePolicy, QSplitter, QTableWidget,
@@ -64,7 +65,11 @@ class PhaseRow:
     purity: float
     tth: np.ndarray
     intensity: np.ndarray
-    raw_score: float = 0.0       # 绝对分（coverage × √purity），CSV/报告用
+    raw_score: float = 0.0       # 纯峰位分（coverage × √purity）
+    chemistry_factor: float = 1.0
+    required_hit: float = 1.0
+    required_total: int = 0
+    missing: tuple = ()
     # 2026-11-14：峰位精修晶胞之后，用精修晶胞+零位重算的理论峰位（只改
     # 叠图显示，不改 score/scale/CIF）。None = 还没精修，画筛相那份。
     refined_tth: np.ndarray = None
@@ -111,7 +116,8 @@ def _element_note(have, required, possible) -> str:
 
 def _screen_worker(tth, y, lib, elements, wavelength, tol,
                    prominence, min_distance, skip_names=None,
-                   required="", possible="", progress=None):
+                   required="", possible="", progress=None,
+                   strict_required=False):
     """后台线程：寻峰 → 对相库打分 → 返回每相的理论峰位。
 
     不碰界面控件。pymatgen 是可选依赖，缺了要保留它自己的安装提示，
@@ -150,7 +156,8 @@ def _screen_worker(tth, y, lib, elements, wavelength, tol,
     tmin, tmax = float(tth[good].min()), float(tth[good].max())
     matches, near = ps.screen_phases_report(
         obs_t, lib, lam, tmin, tmax, 0.0, elements=elements,
-        tol=float(tol), skip_names=skip_names, on_progress=progress)
+        tol=float(tol), skip_names=skip_names, on_progress=progress,
+        required=required, strict_required=bool(strict_required))
     # 拿最佳候选估一个全局 2θ 零位，只用于叠图/后续输出——不重新跑一遍
     # 全库打分：零位主要影响"看起来贴不贴"，排序仍是零位 0 下的结果；
     # 重打分会让大库筛相变慢一倍（2026-11-11 实测小库都跑超 30 s）。
@@ -177,7 +184,11 @@ def _screen_worker(tth, y, lib, elements, wavelength, tol,
             match.coverage, match.purity,
             np.asarray(sticks_t, dtype=float),
             np.asarray(sticks_i, dtype=float),
-            raw_score=match.score,
+            raw_score=match.peak_score,
+            chemistry_factor=match.chemistry_factor,
+            required_hit=match.required_hit,
+            required_total=len(required_set),
+            missing=match.missing,
             note=_element_note(have, required_set, possible_set)))
     near_rows = [NearMissRow(m.path.stem, m.score * scale_display,
                              m.coverage, m.purity, tuple(m.extra),
@@ -389,6 +400,15 @@ class PhaseWorkbench(QWidget):
         self.screen_btn.clicked.connect(self._start_screen)
         row2.addWidget(self.screen_btn)
         root.addLayout(row2)
+        chem_row = QHBoxLayout()
+        chem_row.setSpacing(6)
+        self.strict_required_chk = QCheckBox("严格要求「一定有」元素（缺了就删）")
+        self.strict_required_chk.setToolTip(
+            "默认软约束：缺 required 元素只降权、保留候选（衬底/杂质仍可见）。"
+            "勾选后改为 Jade 式硬筛：缺少任一 required 元素的相不参与排序。")
+        chem_row.addWidget(self.strict_required_chk)
+        chem_row.addStretch(1)
+        root.addLayout(chem_row)
 
         split = QSplitter(Qt.Horizontal)
         root.addWidget(split, 1)
@@ -477,9 +497,10 @@ class PhaseWorkbench(QWidget):
         self.canvas.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
         right.addWidget(self.canvas)
 
-        self.table = QTableWidget(0, 6)
+        self.table = QTableWidget(0, 7)
         self.table.setHorizontalHeaderLabels(
-            ["相", "相对分 score", "coverage", "purity", "scale", "备注"])
+            ["相", "相对分 score", "coverage", "purity", "化学",
+             "scale", "备注"])
         self.table.horizontalHeaderItem(1).setToolTip(
             "本张图第一名 = 1.000；绝对分（coverage × √purity）保留在 "
             "CSV/报告中。不同数据的相对分不能直接比较。")
@@ -841,6 +862,7 @@ class PhaseWorkbench(QWidget):
             float(self.min_distance.value()),
             (second,) if second else (),
             required, possible, report,
+            self.strict_required_chk.isChecked(),
             on_done=done, on_error=error)
         self._task = task
         self.main._tasks.append(task)
@@ -854,17 +876,25 @@ class PhaseWorkbench(QWidget):
         self.table.blockSignals(True)
         self.table.setRowCount(len(rows))
         for i, row in enumerate(rows):
+            if row.required_total:
+                chem = (f"{int(round(row.required_hit * row.required_total))}"
+                        f"/{row.required_total}")
+                if row.missing:
+                    chem += " 缺 " + " ".join(row.missing)
+            else:
+                chem = "—"
             values = (
                 (row.path.stem, None),
                 (f"{row.score:.3f}", None),
                 (f"{row.coverage:.2f}", None),
                 (f"{row.purity:.2f}", None),
+                (chem, None),
                 (f"{row.scale:.4f}", None),
                 (getattr(row, "note", ""), None),
             )
             for col, (text, _v) in enumerate(values):
                 item = QTableWidgetItem(text)
-                if 0 < col < 5:     # 数字列右对齐；备注列左对齐
+                if 0 < col < 6:     # 数字列右对齐；备注列左对齐
                     item.setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
                 self.table.setItem(i, col, item)
         self.table.blockSignals(False)
@@ -1283,13 +1313,17 @@ class PhaseWorkbench(QWidget):
                          f"{time.strftime('%Y-%m-%d %H:%M:%S')}\n")
                 writer = csv.writer(fh)
                 writer.writerow(["phase", "score", "score_absolute",
-                                 "coverage", "purity",
+                                 "coverage", "purity", "chemistry_factor",
+                                 "required_hit", "missing_required",
                                  "scale", "note", "path"])
                 for row in self.rows:
                     writer.writerow([
                         row.path.stem, f"{row.score:.6f}",
                         f"{row.raw_score:.6f}",
                         f"{row.coverage:.6f}", f"{row.purity:.6f}",
+                        f"{row.chemistry_factor:.6f}",
+                        f"{row.required_hit:.6f}",
+                        "/".join(row.missing),
                         f"{row.scale:.6f}", getattr(row, "note", ""),
                         str(row.path)])
             os.replace(tmp, p)

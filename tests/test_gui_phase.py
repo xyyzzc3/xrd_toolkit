@@ -459,9 +459,12 @@ class TestElementNotes(unittest.TestCase):
             tth, y, ROOT / "data" / "structures", "",
             0.1223, 0.04, 5.0, 0.008,
             required="Li Fe P O", possible="Al")
-        best = rows[0]
-        self.assertTrue(best.path.name.startswith("LaB6"))
-        self.assertEqual(best.note, "可能为衬底/杂质")
+        # 软化学约束会把不含 required 的 LaB6 降权，但必须保留并标注
+        lab6 = [r for r in rows
+                if r.path.name.startswith("LaB6")]
+        self.assertTrue(lab6)
+        self.assertEqual(lab6[0].note, "可能为衬底/杂质")
+        self.assertAlmostEqual(lab6[0].chemistry_factor, 0.3)
 
 
 if __name__ == "__main__":

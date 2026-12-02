@@ -661,6 +661,35 @@ def _integrator_for(key, *, dist_m, poni1_m, poni2_m, rot1_deg, rot2_deg,
     return entry
 
 
+def geometry_tth_range(shape, pixel_size_m: float, wavelength_m: float,
+                       dist_m: float, poni1_m: float, poni2_m: float,
+                       rot1_deg: float = 0.0, rot2_deg: float = 0.0,
+                       samples: int = 21) -> tuple:
+    """按探测器几何估算整幅图覆盖的 2θ 范围（度）。
+
+    用粗网格而不是逐像素：只为了给 [自动范围] 一个物理上可测的上下限，
+    21×21 已足够；倾斜探测器也由 pyFAI 的 tth 正确计算。返回
+    `(min_deg, max_deg)`；没有有效像素时返回 `(0.0, 0.0)`。
+    """
+    h, w = int(shape[0]), int(shape[1])
+    if h <= 1 or w <= 1:
+        return 0.0, 0.0
+    geo = Geometry(
+        dist=dist_m, poni1=poni1_m, poni2=poni2_m,
+        rot1=np.radians(rot1_deg), rot2=np.radians(rot2_deg), rot3=0.0,
+        detector=Detector(pixel1=pixel_size_m, pixel2=pixel_size_m),
+        wavelength=wavelength_m,
+    )
+    rows = np.linspace(0.0, h - 1.0, max(3, int(samples)))
+    cols = np.linspace(0.0, w - 1.0, max(3, int(samples)))
+    rr, cc = np.meshgrid(rows, cols, indexing="ij")
+    tth = np.degrees(geo.tth(rr.ravel(), cc.ravel()))
+    good = np.isfinite(tth)
+    if not np.any(good):
+        return 0.0, 0.0
+    return float(np.min(tth[good])), float(np.max(tth[good]))
+
+
 def integrate_1d(
     image: np.ndarray,
     pixel_size_m: float,

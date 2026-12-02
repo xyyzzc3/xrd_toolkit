@@ -116,6 +116,32 @@ class TestAutoAnalysisHelpers(unittest.TestCase):
         self.assertGreater(matches[0].score, 0.0)
         self.assertLessEqual(matches[0].score, 1.0)
 
+    def test_soft_chemistry_downranks_fepo4_and_strict_filters_it(self):
+        """软约束：FePO4 缺 Li/Mn 只降权；严格模式才删除。"""
+        obs = np.array([
+            1.351, 1.634, 1.783, 2.007, 2.324, 2.518, 2.772, 2.840,
+            2.982, 3.083, 3.449, 4.016, 4.189, 4.221, 4.301, 4.662,
+            4.882, 5.724, 5.976, 7.721])
+        lib = ROOT / "data" / "phase_library"
+        required = "Li Mn Fe P O"
+        soft = ps.screen_phases(
+            obs, lib, 0.1223, 1.0, 8.0, 0.0, skip_names=(),
+            required=required)
+        by_name = {m.path.name: m for m in soft}
+        self.assertTrue(soft[0].path.name.startswith("LiMn0.6Fe0.4PO4"))
+        self.assertAlmostEqual(self._chem(by_name["FePO4.cif"]), 0.72)
+        self.assertEqual(self._chem(by_name["LiMn0.6Fe0.4PO4_olivine.cif"]), 1.0)
+        strict = ps.screen_phases(
+            obs, lib, 0.1223, 1.0, 8.0, 0.0, skip_names=(),
+            required=required, strict_required=True)
+        self.assertNotIn("FePO4.cif", {m.path.name for m in strict})
+        self.assertIn("LiMn0.6Fe0.4PO4_olivine.cif",
+                      {m.path.name for m in strict})
+
+    @staticmethod
+    def _chem(match):
+        return match.chemistry_factor
+
     def test_screen_phases_ranks_lab6_first(self):
         lab6 = core.load_structure(str(ap.STRUCT / "LaB6_NIST660c.cif"))
         _, _, tth, inten = core.reflection_table(

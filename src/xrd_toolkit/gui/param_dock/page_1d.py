@@ -12,6 +12,8 @@ from xrd_toolkit.gui.fit_view import (
     FIT_COLUMNS, clear_fit_results, copy_fit_table, delete_fit_rows,
     fit_selected_peaks, install_fit_view, selected_peak_rows)
 from xrd_toolkit.gui.panel_state import _apply_auto_ylim, _log, set_geometry
+from xrd_toolkit.gui.state.processing import _collect_geometry
+from xrd_toolkit.services.integrator import geometry_tth_range
 from xrd_toolkit.gui.panel_widgets import _WrappedLabel
 from xrd_toolkit.gui.param_dock.widgets import (
     _toggle_section, add_caption, add_collapsible_hint, add_float,
@@ -96,6 +98,43 @@ def build_1d_page(window, form_1d, btns_1d):
         "2θ 上限 (°)": 8.0,
         "输出点数": 3000,
     }
+    btn_auto_range = QPushButton("自动范围")
+    btn_auto_range.setObjectName("auto_range_btn")
+    btn_auto_range.setToolTip(
+        "按当前几何和焦点 2D 图的探测器尺寸，估算物理可测的 2θ 范围；"
+        "只填上下限，不自动重算。1D 文本曲线本身已有范围，不需要。")
+
+    def auto_range():
+        shape = None
+        key = getattr(window, "focus_panel", None)
+        dock = getattr(window, "plot_docks", {}).get(key)
+        img = getattr(dock, "last_image", None)
+        if img is None:
+            for candidate in getattr(window, "plot_docks", {}).values():
+                img = getattr(candidate, "last_image", None)
+                if img is not None:
+                    break
+        if img is not None:
+            shape = getattr(img, "shape", None)
+        if shape is None or len(shape) < 2:
+            _log(window, "自动范围：先打开一张 2D 图（或手动填 2θ 上下限）")
+            return
+        geom = _collect_geometry(window)
+        lo, hi = geometry_tth_range(
+            shape, geom["pixel_size_m"], geom["wavelength_m"],
+            geom["dist_m"], geom["poni1_m"], geom["poni2_m"],
+            geom["rot1_deg"], geom["rot2_deg"])
+        if hi <= 0:
+            _log(window, "自动范围：当前几何算不出有效 2θ 范围")
+            return
+        lo = max(0.5, lo)
+        hi = min(180.0, hi)
+        window.params["2θ 下限 (°)"].setValue(lo)
+        window.params["2θ 上限 (°)"].setValue(hi)
+        _log(window, f"自动范围：按当前几何填 2θ {lo:.2f}–{hi:.2f}°"
+                     "（可手动改；改完点 [重算这张图]）")
+
+    btn_auto_range.clicked.connect(auto_range)
     btn_reset_data = QPushButton("恢复默认")
     btn_reset_data.setObjectName("reset_data_btn")
     btn_reset_data.setToolTip("把上面三项数据参数复位成初值（几何回到当前配置"
@@ -120,7 +159,8 @@ def build_1d_page(window, form_1d, btns_1d):
 
     btn_col = QHBoxLayout()
     btn_col.setSpacing(4)
-    # 通栏宽一分为二：[恢复默认] 在左、[应用] 在右
+    # 通栏：[自动范围] / [恢复默认] / [重算这张图]
+    btn_col.addWidget(btn_auto_range, 1)
     btn_col.addWidget(btn_reset_data, 1)
     btn_col.addWidget(btn_apply, 1)
     form_1d.addRow(btn_col)
