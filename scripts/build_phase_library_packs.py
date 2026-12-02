@@ -63,6 +63,29 @@ def _li2s():
         [[0.25, 0.25, 0.25], [0, 0, 0]])
 
 
+def _mxene_template(c_angstrom, term="O"):
+    """Ti3C2Tx 峰位模板（2026-12-02）。
+
+    不是实验结构，也不是严格的 P63/mmc 晶体模型：用同一 in-plane 位置的
+    Ti/C/O(F) 层、两个对称半层构造，只保证 (00l) 与 (100)/(110) 的峰位；
+    组成简化为 TiCO，**只用于峰位筛相**，不能做定量/精修。c 变体覆盖
+    Cu Kα 下 (002) 约 5–9° 的层间距范围。
+    """
+    lat = Lattice.hexagonal(3.05, float(c_angstrom))
+    species, coords = [], []
+    for base, sign in ((0.0, 1.0), (0.5, -1.0)):
+        species.append("Ti")
+        coords.append([0.0, 0.0, base - sign * 0.02])
+        species.append("C")
+        coords.append([0.0, 0.0, base])
+        species.append("O" if term in ("O", "OH") else "F")
+        coords.append([0.0, 0.0, base + sign * 0.02])
+        if term == "OH":
+            species.append("H")
+            coords.append([0.0, 0.0, base + sign * 0.05])
+    return Structure(lat, species, coords)
+
+
 GENERATED = {
     "NCM111_layered.cif": lambda: _disordered_layered(
         "Li", ("Ni", {Element("Ni"): 1 / 3, Element("Co"): 1 / 3,
@@ -78,6 +101,10 @@ GENERATED = {
     "NaCoO2_layered.cif": lambda: _layered("Na", "Co"),
     "NaMnO2_layered.cif": lambda: _layered("Na", "Mn"),
     "Li2S_antifluorite.cif": _li2s,
+    **{f"Ti3C2Tx_c{c}.cif": (lambda c=c: _mxene_template(c, "O"))
+       for c in (20, 22, 25, 28, 30, 32, 35)},
+    "Ti3C2Tx_OH_c25.cif": lambda: _mxene_template(25, "OH"),
+    "Ti3C2Tx_F_c25.cif": lambda: _mxene_template(25, "F"),
 }
 
 PACKS = (
@@ -128,23 +155,51 @@ PACKS = (
                   "CaO_1011095.cif", "SnO2_cassiterite.cif",
                   "Cu2O_cuprite.cif", "MoS2.cif", "FeS2_pyrite.cif"),
     },
+    {
+        "id": "mxene-2d",
+        "name": "MXene / Ti₃C₂Tₓ",
+        "materials": ["MXene", "二维材料", "Ti3C2Tx"],
+        "description": "Ti₃C₂Tₓ 峰位模板：c=20–35 Å 覆盖 (002) 层间距变化；"
+                       "O/OH/F 端基各一版。仅峰位筛相，不代表真实层间水/"
+                       "端基比例，不能定量或精修。",
+        "files": ("Ti3C2Tx_c20.cif", "Ti3C2Tx_c22.cif",
+                  "Ti3C2Tx_c25.cif", "Ti3C2Tx_c28.cif",
+                  "Ti3C2Tx_c30.cif", "Ti3C2Tx_c32.cif",
+                  "Ti3C2Tx_c35.cif", "Ti3C2Tx_OH_c25.cif",
+                  "Ti3C2Tx_F_c25.cif"),
+    },
 )
 
 
 def _sources_text(pack, generated_names):
+    if pack["id"] == "mxene-2d":
+        origin = ("本库全部由 XRD Toolkit 按 Ti₃C₂Tₓ **峰位模板**生成："
+                  "用简化的 Ti/C/O(F) 层保证 (002)/(004) 与 (100)/(110) "
+                  "峰位，c=20–35 Å 覆盖不同层间距。它不是实验结构，"
+                  "端基比例/层间水/堆垛无序都没有建模，**只用于峰位筛相，"
+                  "不能用于定量或精修**。")
+    else:
+        origin = ("来源：XRD Toolkit 内置精选相库（COD / 仓库参考 CIF / "
+                  "pymatgen 标准原型）。详细来源见软件内 "
+                  "`data/phase_library/SOURCES.md`。")
     lines = [
         f"# {pack['name']}（扩展相库）",
         "",
-        "来源：XRD Toolkit 内置精选相库（COD / 仓库参考 CIF / pymatgen "
-        "标准原型）。详细来源见软件内 `data/phase_library/SOURCES.md`。",
+        origin,
         "",
     ]
     if generated_names:
+        if pack["id"] == "mxene-2d":
+            intro = ("以下文件是 Ti₃C₂Tₓ 峰位模板（不是实验 CIF，也不是"
+                     "完整空间群模型）：只保证 (002)/(004) 与 (100)/(110) "
+                     "峰位，用于峰位筛相，不要拿它做定量/精修：")
+        else:
+            intro = ("以下文件不是实验 CIF，而是按标准空间群/常用晶胞参数"
+                     "生成的原型结构，只用于峰位筛相，不要拿它做定量/精修：")
         lines += [
             "## 本次新增的原型结构",
             "",
-            "以下文件不是实验 CIF，而是按标准空间群/常用晶胞参数生成的"
-            "原型结构，只用于峰位筛相，不要拿它做定量/精修：",
+            intro,
             "",
         ]
         lines += [f"- `{name}`" for name in sorted(generated_names)]

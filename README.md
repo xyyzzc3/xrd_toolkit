@@ -40,8 +40,9 @@ engine drives a PySide6 desktop app and a set of CLI scripts.
   bundled 41-phase library or your own CIF folder, filter by the periodic
   table, overlay candidates, and refine the cell for all seven crystal systems
   plus the 2θ zero. Downloadable material-specific libraries (battery
-  cathodes, anodes/electrolytes, metals/collectors, oxides/ceramics) and
-  offline zip install; user libraries live outside the app bundle.
+  cathodes, anodes/electrolytes, metals/collectors, oxides/ceramics and a
+  Ti₃C₂Tₓ MXene peak-position template pack) and offline zip install; user
+  libraries live outside the app bundle.
 - **Full-pattern fitting** — Thompson–Cox–Hastings pseudo-Voigt with
   Caglioti/Lorentzian widths, Le Bail or structural refinement, extra phases,
   atom coordinates/occupancy, instrument baselines and crystalline wt%.

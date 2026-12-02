@@ -20,7 +20,8 @@ class TestManifest(unittest.TestCase):
         ids = {entry["id"] for entry in data["libraries"]}
         self.assertEqual(ids, {"battery-cathodes",
                                "battery-anodes-electrolytes",
-                               "metals-collectors", "oxides-ceramics"})
+                               "metals-collectors", "oxides-ceramics",
+                               "mxene-2d"})
         cat = next(e for e in data["libraries"]
                    if e["id"] == "battery-cathodes")
         self.assertIn("正极", cat["materials"])
