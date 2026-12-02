@@ -213,6 +213,7 @@ class RefineWorkbench(QWidget):
             getattr(main_window, "preset", None) or PROJECT_PRESET)
 
         self._build_ui()
+        baseline_matches = False
         if self._instrument is not None:
             self._update_instrument_label()
             self.chk_fix_instrument.setEnabled(True)
@@ -222,9 +223,17 @@ class RefineWorkbench(QWidget):
                 lam = float(_collect_geometry(main_window)["wavelength_m"] * 1e10)
                 stored = float(self._instrument.get("wavelength") or 0.0)
                 if stored and abs(stored - lam) <= 0.02:
+                    baseline_matches = True
                     self.chk_fix_instrument.setChecked(True)
             except (KeyError, TypeError, ValueError):
                 pass
+        if not baseline_matches:
+            # 没有匹配的仪器基线时，Size/Mustrain 与 U/V/W/X/Y 不可辨识；
+            # 默认不放开它们（Rwp 不变，但不会再报一个无意义的尺寸）。
+            self.chk_micro.setChecked(False)
+            self.chk_micro.setToolTip(
+                "没有匹配的 LaB₆ 基线时默认关闭：Size/Mustrain 与仪器峰形"
+                "强相关，放开容易得到非物理值")
         self.refresh_curves()
         self.refresh_cifs()
 
@@ -320,8 +329,12 @@ class RefineWorkbench(QWidget):
         self.chk_cell.setChecked(True)
         self.chk_cell.setToolTip("只对正交或立方晶胞开放；其他晶系请关掉")
         self.chk_instr = QCheckBox("仪器峰形 U/V/W/X/Y")
+        # 默认仍放开峰形：没有 LaB₆ 基线时，峰宽主要靠它解释；有匹配
+        # 基线时下面会自动勾「固定仪器」，_start_fit 会把 U/V/W/X/Y
+        # 从 free 里移除（2026-12-02 稳定策略）。
         self.chk_instr.setChecked(True)
-        self.chk_instr.setToolTip("Caglioti 与 Lorentzian 峰宽项")
+        self.chk_instr.setToolTip(
+            "Caglioti 与 Lorentzian 峰宽项；有 LaB₆ 基线时用「固定仪器」更稳")
         self.chk_micro = QCheckBox("样品微结构 Size/Mustrain")
         self.chk_micro.setChecked(True)
         self.chk_b = QCheckBox("温度因子 B")
@@ -486,6 +499,15 @@ class RefineWorkbench(QWidget):
         extra_row.addWidget(self.add_extra_btn, 1)
         extra_row.addWidget(self.remove_extra_btn, 1)
         extra_lay.addLayout(extra_row)
+        al_row = QHBoxLayout()
+        al_row.setSpacing(4)
+        self.al_foil_btn = QPushButton("+ Al 箔（4.061 Å）")
+        self.al_foil_btn.setToolTip(
+            "LMFP/集流体常用 Al 基片：a=4.061 Å，强度按 Le Bail 逐反射自由；"
+            "比标准 Al 的 4.049 Å 更适合实测箔材")
+        self.al_foil_btn.clicked.connect(self._add_al_foil)
+        al_row.addWidget(self.al_foil_btn, 1)
+        extra_lay.addLayout(al_row)
         self.chk_extra_lebail = QCheckBox("额外相强度自由（Le Bail）")
         self.chk_extra_lebail.setChecked(True)
         self.chk_extra_lebail.setToolTip(
@@ -677,6 +699,16 @@ class RefineWorkbench(QWidget):
         count = self.extra_list.count()
         self.extra_btn.setText(
             f"额外相（{count}）…" if count else "额外相…")
+
+    def _add_al_foil(self):
+        """一键加入实测 Al 箔第二相（a=4.061 Å），给 LMFP 等基片数据用。"""
+        path = paths.structures_dir() / "Al_foil_4.061.cif"
+        if not path.is_file():
+            self._set_status(f"找不到 Al 箔 CIF：{path}")
+            return
+        if self.add_extra_phase(path):
+            self.chk_extra_lebail.setChecked(True)
+            _log(self.main, "额外相：已加入 Al 箔（a=4.061 Å，Le Bail 强度）")
 
     def _choose_extra_cif(self):
         start = paths.structures_dir()

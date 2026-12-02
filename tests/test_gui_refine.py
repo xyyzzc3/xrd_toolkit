@@ -522,6 +522,15 @@ class TestRefineWorkbench(unittest.TestCase):
         self.assertIn("Al:scale", editor.result.params)
         self.assertIn("Al", editor.result.extra_peak_tth or {})
 
+    def test_al_foil_shortcut_adds_4061_phase(self):
+        """一键 Al 箔：a=4.061 Å 的额外相，Le Bail 强度。"""
+        self._enter()
+        editor = self.w.refine_editor
+        editor.al_foil_btn.click()
+        names = [Path(p).name for p in editor._extra_phase_paths]
+        self.assertIn("Al_foil_4.061.cif", names)
+        self.assertTrue(editor.chk_extra_lebail.isChecked())
+
     def test_instrument_baseline_store_and_fix(self):
         self._open_panel()
         self._enter()
