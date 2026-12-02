@@ -230,7 +230,8 @@ class InSituWorkbench(QWidget):
         self._scheme_adapter = ""
         self._preview_phase_set = None   # 视图在没有批次时用（含相位颜色/窗口）
         self._preset_index = 0        # 下拉当前应用过的项（取消替换时还原）
-        self._table_keys = ["frame", "file", "status", "rwp", "rp"]
+        self._table_keys = ["frame", "file", "status", "rwp", "rp",
+                            "qc_flag"]
         # 结果表列（2026-11-19）：通用方案默认紧凑列，右键可切诊断列。
         self._all_keys = []
         self._compact_keys = []
@@ -927,7 +928,8 @@ class InSituWorkbench(QWidget):
     def _set_table_columns(self, keys, *, compact=False):
         """结果表列：方案给了就按方案（LMFP 紧凑 12 列），空 = 基础列。"""
         keys = [str(k) for k in (keys or ())]
-        self._table_keys = keys or ["frame", "file", "status", "rwp", "rp"]
+        self._table_keys = keys or ["frame", "file", "status", "rwp", "rp",
+                                    "qc_flag"]
         self.table.setColumnCount(len(self._table_keys))
         self.table.setHorizontalHeaderLabels(
             [self._header_label(k, compact) for k in self._table_keys])

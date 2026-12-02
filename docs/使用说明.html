@@ -1029,9 +1029,10 @@ Le Bail、是否计入样品分数、B/峰宽是否自由；右侧是 <code>[加
    <ul>
    <li><strong>帧体检</strong>：每帧读图后顺手算 <code>qc_total / qc_max / qc_sat_frac /
      qc_zero_frac / qc_masked_frac</code> 和 <code>qc_flag</code>（<code>ok</code> / <code>saturated</code> /
-     <code>no_beam</code> / <code>mostly_zero</code>），写进 CSV 与 <code>fit_summary.txt</code>。饱和
-     阈值默认 65 535 counts（16-bit 常见上限）。<strong>只标记、不自动跳帧</strong>，
-     避免阈值悄悄改变分析口径；异常帧会在结束日志里点名。</li>
+     <code>no_beam</code> / <code>mostly_zero</code>），写进 CSV 与 <code>fit_summary.txt</code>；通用页
+     的结果表默认多一列「体检」。饱和阈值默认 65 535 counts（16-bit
+     常见上限）。<strong>只标记、不自动跳帧</strong>，避免阈值悄悄改变分析口径；
+     异常帧会在结束日志里点名。</li>
    </ul></li>
 </ol>
 <p><strong>方案</strong>：顶部下拉 = <code>通用（默认，空相表）</code> / <code>LMFP 三相</code>（预设填好富锂、
