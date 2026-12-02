@@ -61,6 +61,8 @@ _FIELDS = tuple(DEFAULTS)
 # 可选字段：缺省 = 不改这一项（旧文件/旧预设不会被补成 LMFP 默认值）
 OPTIONAL_DEFAULTS = {
     "processing": None,       # 内嵌处理设置 dict，或 None
+    # 精修配方：与具体材料解耦，任何方案都可以带一份；没有就 None。
+    "refine_recipe": None,
     "mask_recipe": "",        # .mask.npz 路径（可写 ~/…），或空
     # 物相筛选的「样品元素」，两种状态（空格分隔；空 = 不筛）：
     #   required = 一定有（样品里确定的元素）
@@ -77,6 +79,24 @@ OPTIONAL_DEFAULTS = {
 BUILTIN_PRESETS = {
     DEFAULT_PRESET_NAME: {"name": DEFAULT_PRESET_NAME, **DEFAULTS,
                           **OPTIONAL_DEFAULTS,
+                          # 配方是方案数据，不是核心代码里的材料分支；
+                          # 换成别的样品时删掉/改这份就不会再套 Al 箔。
+                          "refine_recipe": {
+                              "extra_cifs": ["Al_foil_4.061.cif"],
+                              "extra_options": {
+                                  "Al_foil_4.061.cif": {
+                                      "size_um": 0.1, "mustrain": 0.0,
+                                      "b_iso": 0.5,
+                                      "md": [[1, 1, 1], 0.72],
+                                      "refine_intensities": True,
+                                  }},
+                              "intensity_poly": 2,
+                              "b_iso": 0.5,
+                              "fixed_instrument": True,
+                              "free": {"cell": True, "micro": True,
+                                       "b": True},
+                              "bg_mode": "auto",
+                          },
                           "sample_elements": "Li Mn Fe P O Al",
                           "sample_elements_required": "Li Mn Fe P O",
                           "sample_elements_possible": "Al"},
@@ -147,6 +167,42 @@ def _preset_elements(preset) -> tuple:
     return str(required or ""), str(possible or "")
 
 
+def _clean_refine_recipe(raw):
+    """规范化一份精修配方；非法/空 → None。
+
+    配方只放“怎么精修”的选项，不放具体材料判断：
+    extra_cifs 是相库里的 CIF 文件名，extra_options 按同名键给
+    size/mustrain/b_iso/md；free 决定 GUI 的晶胞/微结构/B 勾选。
+    """
+    if not isinstance(raw, dict):
+        return None
+    out = {}
+    cifs = raw.get("extra_cifs")
+    if isinstance(cifs, (list, tuple)):
+        out["extra_cifs"] = [str(x).strip() for x in cifs
+                             if isinstance(x, str) and str(x).strip()]
+    options = raw.get("extra_options")
+    if isinstance(options, dict):
+        cleaned = {}
+        for name, opt in options.items():
+            if isinstance(name, str) and isinstance(opt, dict):
+                cleaned[name] = dict(opt)
+        if cleaned:
+            out["extra_options"] = cleaned
+    for key in ("intensity_poly", "b_iso"):
+        value = raw.get(key)
+        if isinstance(value, (int, float)) and not isinstance(value, bool):
+            out[key] = value
+    if isinstance(raw.get("fixed_instrument"), bool):
+        out["fixed_instrument"] = raw["fixed_instrument"]
+    free = raw.get("free")
+    if isinstance(free, dict):
+        out["free"] = {str(k): bool(v) for k, v in free.items()}
+    if raw.get("bg_mode") in ("auto", "none"):
+        out["bg_mode"] = raw["bg_mode"]
+    return out or None
+
+
 def _clean_preset(raw, fallback_name="") -> dict:
     """校验并规范化一份预设：核心五项补默认、可选字段保持"未设置"。
 
@@ -164,6 +220,7 @@ def _clean_preset(raw, fallback_name="") -> dict:
         value = raw.get(key, DEFAULTS[key])
         out[key] = value.strip() if isinstance(value, str) else DEFAULTS[key]
     out["processing"] = _clean_processing(raw.get("processing"))
+    out["refine_recipe"] = _clean_refine_recipe(raw.get("refine_recipe"))
     mask = raw.get("mask_recipe", "")
     out["mask_recipe"] = mask.strip() if isinstance(mask, str) else ""
     # 样品元素：新文件带 required/possible 两组；旧文件只有 sample_elements，
@@ -248,6 +305,7 @@ def _write_state(state, path=None) -> None:
             name: {
                 **{key: preset.get(key, DEFAULTS[key]) for key in _FIELDS},
                 "processing": preset.get("processing"),
+                "refine_recipe": preset.get("refine_recipe"),
                 "mask_recipe": str(preset.get("mask_recipe") or ""),
                 "sample_elements": _elements_union(
                     *(_preset_elements(preset))),

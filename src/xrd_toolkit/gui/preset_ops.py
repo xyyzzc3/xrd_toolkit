@@ -153,6 +153,7 @@ def current_preset_values(window, base_name=None) -> dict:
             "" if phase_lib is None or phase_lib == paths.structures_dir()
             else _portable_dir(phase_lib)),
         "processing": base.get("processing"),
+        "refine_recipe": base.get("refine_recipe"),
         "mask_recipe": str(base.get("mask_recipe") or ""),
         "sample_elements_required": elements_required,
         "sample_elements_possible": elements_possible,
@@ -744,6 +745,7 @@ class PresetManagerDialog(QDialog):
             processing = preset.get("processing")
             self._processing = dict(processing) if isinstance(
                 processing, dict) else None
+            self._refine_recipe = preset.get("refine_recipe")
             self._refresh_proc_label()
         finally:
             self._loading = False
@@ -761,6 +763,7 @@ class PresetManagerDialog(QDialog):
             "insitu_mask_name": self.insitu_mask_edit.text().strip(),
             "mask_recipe": self.mask_recipe_edit.text().strip(),
             "processing": self._processing,
+            "refine_recipe": getattr(self, "_refine_recipe", None),
             "sample_elements_required": " ".join(sort_elements(
                 _split_elements(self.elements_required_edit.text()))),
             "sample_elements_possible": " ".join(sort_elements(

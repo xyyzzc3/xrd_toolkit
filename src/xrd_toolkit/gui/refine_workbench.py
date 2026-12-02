@@ -370,11 +370,11 @@ class RefineWorkbench(QWidget):
         for widget in (self.chk_cell, self.chk_instr, self.chk_micro,
                        self.chk_b, self.chk_lebail, self.chk_intensity_poly):
             left_lay.addWidget(widget)
-        self.recipe_btn = QPushButton("套用生产配方")
+        self.recipe_btn = QPushButton("套用方案配方")
         self.recipe_btn.setToolTip(
-            "固定 LaB₆ 仪器；加入 Al 箔 4.061（Le Bail 强度）；"
-            "打开晶胞/微结构/B、强度多项式；不改变当前曲线和主相 CIF")
-        self.recipe_btn.clicked.connect(self._apply_production_recipe)
+            "读取当前方案里的 refine_recipe：额外相、强度多项式、"
+            "固定仪器与自由参数；没有配方的方案不会改动任何选项")
+        self.recipe_btn.clicked.connect(self._apply_preset_recipe)
         left_lay.addWidget(self.recipe_btn)
 
         left_lay.addWidget(section_header("仪器"))
@@ -728,34 +728,53 @@ class RefineWorkbench(QWidget):
         self.extra_btn.setText(
             f"额外相（{count}）…" if count else "额外相…")
 
-    def _apply_production_recipe(self):
-        """一键套用当前项目的生产口径（2026-12-02）。
+    def _apply_preset_recipe(self):
+        """套用当前方案里的精修配方（2026-12-02，通用，不绑定材料）。
 
-        不是“所有数据都该这样”，而是把已经在 CLI 验证过的 LMFP 口径
-        搬进 GUI：固定 LaB₆ 仪器、Al 箔 a=4.061 + Le Bail、晶胞/
-        Size/Mustrain/B、强度多项式 2 阶。主相 CIF 和曲线不动。
+        配方只存在于方案数据中：内置 LMFP 方案带一份 Al 箔配方；换成
+        别的方案/删掉配方，这个按钮就不会再套 Al。主相 CIF 和曲线不动。
         """
-        self.chk_cell.setChecked(True)
-        self.chk_micro.setChecked(True)
-        self.chk_b.setChecked(True)
-        self.chk_intensity_poly.setChecked(True)
+        preset = getattr(self.main, "preset", None) or {}
+        recipe = preset.get("refine_recipe")
+        if not isinstance(recipe, dict):
+            self._set_status("当前方案没有精修配方；可手动设置选项")
+            return
+        free = recipe.get("free") or {}
+        if "cell" in free:
+            self.chk_cell.setChecked(bool(free["cell"]))
+        if "micro" in free:
+            self.chk_micro.setChecked(bool(free["micro"]))
+        if "b" in free:
+            self.chk_b.setChecked(bool(free["b"]))
+        if "instr" in free:
+            self.chk_instr.setChecked(bool(free["instr"]))
+        self.chk_intensity_poly.setChecked(
+            int(recipe.get("intensity_poly") or 0) > 0)
         self.chk_lebail.setChecked(False)
-        if self.chk_fix_instrument.isEnabled():
+        if recipe.get("fixed_instrument") and self.chk_fix_instrument.isEnabled():
             self.chk_fix_instrument.setChecked(True)
-        self.bg_combo.setCurrentIndex(
-            max(0, self.bg_combo.findData("auto")))
-        path = paths.structures_dir() / "Al_foil_4.061.cif"
-        if path.is_file():
+        bg_mode = recipe.get("bg_mode")
+        if bg_mode in ("auto", "none"):
+            idx = self.bg_combo.findData(bg_mode)
+            if idx >= 0:
+                self.bg_combo.setCurrentIndex(idx)
+        for name in recipe.get("extra_cifs") or []:
+            path = Path(name)
+            if not path.is_absolute():
+                path = paths.structures_dir() / name
+            if not path.is_file():
+                _log(self.main, f"精修配方：找不到额外相 {path}")
+                continue
             if self.add_extra_phase(path):
-                self._extra_options[str(path)] = {
-                    "size_um": 0.1, "mustrain": 0.0, "b_iso": 0.5,
-                    "md": ((1, 1, 1), 0.72),
-                    "refine_intensities": True,
-                }
-            self.chk_extra_lebail.setChecked(True)
-        self._recipe_b_iso = 0.5
-        _log(self.main, "精修：已套用生产配方（固定仪器 + Al 箔 4.061 + "
-                        "强度多项式 2 阶）")
+                opts = (recipe.get("extra_options") or {}).get(
+                    Path(name).name)
+                if isinstance(opts, dict):
+                    self._extra_options[str(path)] = dict(opts)
+                self.chk_extra_lebail.setChecked(True)
+        b_iso = recipe.get("b_iso")
+        self._recipe_b_iso = float(b_iso) if isinstance(
+            b_iso, (int, float)) and not isinstance(b_iso, bool) else None
+        _log(self.main, "精修：已套用当前方案的精修配方")
 
     def _add_al_foil(self):
         """一键加入实测 Al 箔第二相（a=4.061 Å），给 LMFP 等基片数据用。"""
