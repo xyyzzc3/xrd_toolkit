@@ -314,31 +314,42 @@ class TestRefineWorkbench(unittest.TestCase):
         self.assertTrue(self.w.entrance_buttons["1D"].isChecked())
 
     def test_curve_data_reads_file_bar_products(self):
-        """文件栏的 1D/处理产物不打开面板也能精修（2026-11-11）。"""
+        """文件栏的 1D 产物不打开面板也能精修；处理产物被拒绝。"""
         import types
         from xrd_toolkit.gui import refine_workbench as gui_refine
         self._enter()
         editor = self.w.refine_editor
         curve = (np.linspace(1.0, 8.0, 500), np.ones(500))
         source = types.SimpleNamespace(
-            kind=gui_refine.gui_sources.BG, display="fake_bg.tif",
-            path="data/fake_bg.tif", key="deadbeef")
+            kind=gui_refine.gui_sources.ONED, display="fake_1d.tif",
+            path="data/fake_1d.tif", key="deadbeef")
         key = f"product:{gui_refine.gui_sources.source_id(source)}"
         with mock.patch.object(gui_refine.gui_sources, "all_sources",
                                return_value=[source]), \
                 mock.patch.object(gui_refine.gui_sources, "load_product",
                                   return_value=curve):
             self.assertTrue(editor.select_source(source),
-                            "双击路由应能把产物设为当前曲线")
+                            "双击路由应能把 1D 产物设为当前曲线")
             self.assertEqual(editor.curve_combo.currentData(), key)
             data = editor._curve_data()
             self.assertIsNotNone(data)
             self.assertEqual(len(data[0]), 500)
-            # 拟合入口也认这条曲线（不是只画出来）
             self.assertIn("2θ", editor.range_label.text())
 
-    def test_processed_product_uses_no_background_and_uniform_weights(self):
-        """处理产物精修口径（2026-11-17）：不再扣背景、权重等权。"""
+    def test_processed_product_is_rejected(self):
+        """处理产物不能进精修（2026-12-02）。"""
+        import types
+        from xrd_toolkit.gui import refine_workbench as gui_refine
+        self._enter()
+        editor = self.w.refine_editor
+        bg = types.SimpleNamespace(
+            kind=gui_refine.gui_sources.BG, display="fake_bg.tif",
+            path="data/fake_bg.tif", key="deadbeef")
+        self.assertFalse(editor.select_source(bg))
+        self.assertIn("处理产物不能进精修", editor.status.text())
+
+    def test_processed_product_is_hidden_from_the_curve_list(self):
+        """处理产物不再进制精修曲线列表（2026-12-02）。"""
         import types
         from xrd_toolkit.gui import refine_workbench as gui_refine
         self._enter()
@@ -346,16 +357,17 @@ class TestRefineWorkbench(unittest.TestCase):
         source = types.SimpleNamespace(
             kind=gui_refine.gui_sources.BG, display="fake_bg.tif",
             path="data/fake_bg.tif", key="deadbeef")
+        key = f"product:{gui_refine.gui_sources.source_id(source)}"
         with mock.patch.object(
                 gui_refine.gui_sources, "all_sources", return_value=[source]):
             editor.refresh_curves()
-        self.assertTrue(editor._processed_curve)
-        self.assertEqual(editor.bg_combo.currentData(), "none")
-        self.assertFalse(editor.bg_combo.isEnabled())
-        self.assertIn("处理产物", editor.source_mode_label.text())
-        # 处理产物用红色警告（2026-11-18）
-        self.assertIn("#c0392b", editor.source_mode_label.styleSheet())
+        self.assertFalse(editor._processed_curve)
+        self.assertEqual(editor.curve_combo.findData(key), -1)
 
+    def test_processed_helper_keeps_legacy_uniform_weights(self):
+        """底层的 processed 口径保留（旧调用/防御），但 UI 不再选它。"""
+        import types
+        from xrd_toolkit.gui import refine_workbench as gui_refine
         tth = np.linspace(1.0, 8.0, 200)
         y = np.ones(200)
         with mock.patch(
@@ -370,8 +382,8 @@ class TestRefineWorkbench(unittest.TestCase):
         bg.assert_not_called()
         self.assertIn("处理产物", note)
 
-    def test_processed_source_is_detected_on_an_open_panel(self):
-        """处理产物做成 1D 面板后，panel_source 仍是 BG（2026-11-18）。"""
+    def test_processed_source_is_not_listed_on_an_open_panel(self):
+        """处理产物面板不进制精修曲线列表（2026-12-02）。"""
         import types
         from xrd_toolkit.gui import refine_workbench as gui_refine
         self._enter()
@@ -379,15 +391,12 @@ class TestRefineWorkbench(unittest.TestCase):
         key = "1D|product-demo"
         self.w.plot_docks[key] = types.SimpleNamespace(
             panel_source=types.SimpleNamespace(
-                kind=gui_refine.gui_sources.BG))
+                kind=gui_refine.gui_sources.BG),
+            last_tth=np.linspace(1.0, 8.0, 10),
+            windowTitle=lambda: "demo · 处理产物")
         try:
-            editor.curve_combo.addItem("demo · 处理产物", key)
-            editor.curve_combo.setCurrentIndex(
-                editor.curve_combo.count() - 1)
-            editor._update_curve_mode()
-            self.assertTrue(editor._processed_curve)
-            self.assertEqual(editor.bg_combo.currentData(), "none")
-            self.assertIn("处理产物", editor.source_mode_label.text())
+            editor.refresh_curves()
+            self.assertEqual(editor.curve_combo.findData(key), -1)
         finally:
             self.w.plot_docks.pop(key, None)
 

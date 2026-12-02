@@ -517,24 +517,25 @@ class RefineWorkbench(QWidget):
         for key, dock in getattr(self.main, "plot_docks", {}).items():
             if not str(key).startswith("1D|"):
                 continue
+            src = getattr(dock, "panel_source", None)
+            if src is not None and src.kind == gui_sources.BG:
+                continue                    # 处理产物禁入精修（2026-12-02）
             if getattr(dock, "last_tth", None) is None:
                 continue
             title = dock.windowTitle() or str(key).split("|", 1)[-1]
             self.curve_combo.addItem(title, key)
             seen.add(str(getattr(dock, "panel_file", "") or ""))
-        # 文件栏里的 1D / 处理产物也直接可用（2026-11-11 用户："三大工作台
-        # 能不能用文件栏的任意 1D 数据，比如处理后的数据"）。产物条目读
-        # 的就是它自己那一份，不重算、不受当前设置影响。
+        # 文件栏里的 1D 产物 / 外部 1D 直接可用（2026-11-11）；处理产物
+        # **不再列进来**（2026-12-02 用户："直接不允许处理后的 1D 进精修"）：
+        # 它已扣背景/平滑/裁剪，Rwp 与定量口径都不再可比。
         self._product_sources = {}
         for source in gui_sources.all_sources(self.main):
-            if source.kind not in (gui_sources.ONED, gui_sources.BG,
-                                   gui_sources.CURVE):
+            if source.kind not in (gui_sources.ONED, gui_sources.CURVE):
                 continue
             key = f"product:{gui_sources.source_id(source)}"
             self._product_sources[key] = source
-            kind_text = {gui_sources.ONED: "1D 产物",
-                         gui_sources.BG: "处理产物",
-                         gui_sources.CURVE: "外部 1D"}[source.kind]
+            kind_text = ("1D 产物" if source.kind == gui_sources.ONED
+                         else "外部 1D")
             self.curve_combo.addItem(
                 f"{gui_sources.panel_display(source)}（{kind_text}）", key)
         self.curve_combo.blockSignals(False)
@@ -816,7 +817,12 @@ class RefineWorkbench(QWidget):
         self.curve_combo.setCurrentIndex(idx)
 
     def select_source(self, source):
-        """文件栏双击：把这一条 1D/处理产物设为当前曲线。"""
+        """文件栏双击：把这一条 1D 产物/外部 1D 设为当前曲线。"""
+        if source.kind == gui_sources.BG:
+            self._set_status(
+                "处理产物不能进精修（已扣背景/可能平滑过）；"
+                "请选原始 1D 或 1D 产物")
+            return False
         self.refresh_curves()
         sid = gui_sources.source_id(source)
         for key in (f"1D|{sid}", f"product:{sid}"):
@@ -983,6 +989,10 @@ class RefineWorkbench(QWidget):
     def _start_fit(self):
         if self._task is not None:
             self._set_status("上一轮精修还在跑，请稍候")
+            return
+        if getattr(self, "_processed_curve", False):
+            self._set_status(
+                "处理产物不能进精修：请改用原始 1D 或 1D 产物")
             return
         curve = self._curve_data()
         if curve is None:
