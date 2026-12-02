@@ -413,11 +413,18 @@ class TestGenericEntry(unittest.TestCase):
         self.assertEqual(self.editor._table_keys[:6],
                          ["frame", "file", "status", "qc_flag", "rwp", "rp"])
         from PySide6.QtWidgets import QHeaderView
+        status_col = self.editor._table_keys.index("status")
         qc_col = self.editor._table_keys.index("qc_flag")
-        self.assertEqual(
-            self.editor.table.horizontalHeader().sectionResizeMode(qc_col),
-            QHeaderView.ResizeToContents,
-            "体检列应按内容收窄，不能平均占宽")
+        header = self.editor.table.horizontalHeader()
+        self.assertEqual(header.sectionResizeMode(status_col),
+                         QHeaderView.Stretch)
+        self.assertEqual(header.sectionResizeMode(qc_col),
+                         QHeaderView.Stretch,
+                         "状态列与体检列都用 Stretch，宽度一致")
+        QApplication.processEvents()
+        # Stretch 分配时舍入可能差 1 px；视觉上等宽即可
+        self.assertLessEqual(
+            abs(header.sectionSize(status_col) - header.sectionSize(qc_col)), 1)
 
     def test_lmfp_preset_fills_the_phase_table_in_place(self):
         self._pick("lmfp")

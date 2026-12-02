@@ -667,7 +667,7 @@ class InSituWorkbench(QWidget):
         for col, key in enumerate(self._table_keys):
             self.table.horizontalHeader().setSectionResizeMode(
                 col, (QHeaderView.ResizeToContents
-                      if key in ("frame", "qc_flag")
+                      if key == "frame"
                       else QHeaderView.Stretch))
         self.table.verticalHeader().setVisible(False)
         self.table.setEditTriggers(QAbstractItemView.NoEditTriggers)
@@ -989,10 +989,10 @@ class InSituWorkbench(QWidget):
             item = self.table.horizontalHeaderItem(col)
             if item is not None:
                 item.setToolTip(f"{_column_label(key)}（{key}）")
-            # 帧号/体检很短：按内容收窄，别把 13 列平均分宽度
+            # 帧号很短：按内容收窄；状态/体检都走 Stretch，两列等宽
             header.setSectionResizeMode(
                 col, (QHeaderView.ResizeToContents
-                      if key in ("frame", "qc_flag")
+                      if key == "frame"
                       else QHeaderView.Stretch))
         self._update_table_legend(compact)
 
