@@ -367,8 +367,14 @@ class RefineWorkbench(QWidget):
         self.chk_intensity_poly.setToolTip(
             "给结构强度乘 1 + a1·z + a2·z²，吸收偏振/吸收/消光等平滑响应；"
             "生产配方默认打开")
+        self.chk_displacement = QCheckBox("样品位移（低角 cosθ）")
+        self.chk_displacement.setChecked(False)
+        self.chk_displacement.setToolTip(
+            "Δ2θ = 系数 × cosθ：低角峰整体偏移时用；与 zero（常数平移）"
+            "不同，不绑定具体样品/仪器")
         for widget in (self.chk_cell, self.chk_instr, self.chk_micro,
-                       self.chk_b, self.chk_lebail, self.chk_intensity_poly):
+                       self.chk_b, self.chk_lebail, self.chk_intensity_poly,
+                       self.chk_displacement):
             left_lay.addWidget(widget)
         self.recipe_btn = QPushButton("套用方案配方")
         self.recipe_btn.setToolTip(
@@ -748,6 +754,8 @@ class RefineWorkbench(QWidget):
             self.chk_b.setChecked(bool(free["b"]))
         if "instr" in free:
             self.chk_instr.setChecked(bool(free["instr"]))
+        if "displacement" in free:
+            self.chk_displacement.setChecked(bool(free["displacement"]))
         self.chk_intensity_poly.setChecked(
             int(recipe.get("intensity_poly") or 0) > 0)
         self.chk_lebail.setChecked(False)
@@ -1100,6 +1108,8 @@ class RefineWorkbench(QWidget):
     # ── 精修 ────────────────────────────────────────────────
     def _free_params(self):
         free = ["zero"]
+        if self.chk_displacement.isChecked():
+            free.append("sample_displacement")
         if self.chk_instr.isChecked():
             free += ["u", "v", "w", "x", "y"]
         if self.chk_cell.isChecked():

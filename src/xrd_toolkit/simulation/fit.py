@@ -65,6 +65,9 @@ def _check_cancel(cancel_event):
 # 可优化的参数与默认边界（GSAS-II 口径）
 DEFAULT_BOUNDS = {
     "zero": (-1.0, 1.0),
+    # 样品位移：Δ2θ = 系数·cosθ（度）。与 zero（常数平移）不同，低角
+    # 更敏感；平板/毛细管样品都可能有，属于通用几何修正。
+    "sample_displacement": (-1.0, 1.0),
     "u": (-1.0e5, 1.0e5),
     "v": (-1.0e5, 1.0e5),
     "w": (0.0, 1.0e6),
@@ -88,7 +91,7 @@ DEFAULT_BOUNDS = {
 # 两者都长尾巴，先让尺寸项吃样品/基线留下的尾巴，避免 X/Y 用负值
 # 去"抑制"尾巴（非物理，还会把峰间底部拉低）。
 DEFAULT_STAGES = (
-    ("zero", "w"),
+    ("zero", "sample_displacement", "w"),
     ("a", "b", "c"),
     ("u", "v", "w"),
     ("size_um", "mustrain"),
@@ -606,8 +609,9 @@ class _Model:
         layout = []
         for label, em in self.extra_models:
             em.fixed.update({k: p[k] for k in
-                             ("zero", "u", "v", "w", "x", "y", "z",
-                              "polariz", "size_mix", "strain_mix")})
+                             ("zero", "sample_displacement", "u", "v", "w",
+                              "x", "y", "z", "polariz", "size_mix",
+                              "strain_mix") if k in p})
             # 额外相晶胞精修：label:a/b/c 在全局 free 里，写回 em.fixed
             # 后 em._parts 才会用新晶胞重算峰位。立方相只认 a。
             for key in ("a", "b", "c", "b_iso", "size_um", "mustrain"):
@@ -748,6 +752,9 @@ class _Model:
             centers = 2.0 * np.degrees(np.arcsin(sin_t)) + zero
         else:                       # 非正交晶胞暂不支持精修，用固定位置
             centers = self.table.tth + zero
+        disp = float(p.get("sample_displacement", 0.0))
+        if disp:
+            centers = centers + disp * np.cos(np.radians(centers / 2.0))
         sig, gam = reflection_sig_gam(
             centers, self.wavelength,
             u=p["u"], v=p["v"], w=p["w"], x=p["x"], y=p["y"], z=p["z"],
@@ -1432,6 +1439,7 @@ def fit_pattern(structure, tth, intensity, *, wavelength=1.5406,
         tth, y_target, table)
     init = {
         "zero": auto_zero,
+        "sample_displacement": 0.0,
         "u": auto_u,
         "v": auto_v,
         "w": auto_w,
