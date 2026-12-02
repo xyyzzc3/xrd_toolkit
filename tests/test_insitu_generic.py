@@ -391,12 +391,33 @@ class TestGenericEntry(unittest.TestCase):
         combo.activated.emit(combo.currentIndex())
         QApplication.processEvents()
 
+    def test_status_column_uses_readable_labels(self):
+        from xrd_toolkit.gui.insitu_workbench import (
+            _cell_text, _status_text, _usable_text)
+        self.assertEqual(_status_text("ok"), "正常")
+        self.assertEqual(_status_text("ok_soft"), "软收敛")
+        self.assertEqual(_status_text("cell_jump"), "晶胞跳变")
+        self.assertEqual(_status_text("no_phase_signal"), "无相信号")
+        self.assertEqual(_status_text("high_rwp(12.3%)"),
+                         "Rwp 偏高（12.3%）")
+        self.assertEqual(_status_text("error: ValueError: boom"),
+                         "失败：ValueError")
+        self.assertEqual(_cell_text("usable", True), "是")
+        self.assertEqual(_cell_text("usable", False), "否")
+        self.assertEqual(_cell_text("qc_flag", "saturated"), "饱和")
+
     def test_default_page_is_generic_and_empty(self):
         """默认是通用空相表（2026-11-18）。"""
         self.assertEqual(self.editor.preset_combo.currentData(), "generic")
         self.assertEqual(self.editor.phase_table.rowCount(), 0)
         self.assertEqual(self.editor._table_keys[:6],
                          ["frame", "file", "status", "qc_flag", "rwp", "rp"])
+        from PySide6.QtWidgets import QHeaderView
+        qc_col = self.editor._table_keys.index("qc_flag")
+        self.assertEqual(
+            self.editor.table.horizontalHeader().sectionResizeMode(qc_col),
+            QHeaderView.ResizeToContents,
+            "体检列应按内容收窄，不能平均占宽")
 
     def test_lmfp_preset_fills_the_phase_table_in_place(self):
         self._pick("lmfp")

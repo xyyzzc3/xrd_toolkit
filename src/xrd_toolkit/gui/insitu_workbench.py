@@ -55,7 +55,7 @@ from xrd_toolkit.presets import (
 # 没登记的按规则展开（wt_x → "wt x%"，rich_a → "rich a" …）。
 _COLUMN_LABELS = {
     "frame": "帧", "file": "文件", "status": "状态", "rwp": "Rwp %",
-    "rp": "Rp %", "usable": "usable",
+    "rp": "Rp %", "usable": "可用",
     "qc_flag": "体检", "qc_total": "总计数", "qc_max": "最大",
     "qc_sat_frac": "饱和比例", "qc_zero_frac": "零值比例",
     "qc_masked_frac": "掩膜比例",
@@ -82,9 +82,44 @@ def _column_label(key):
 _QC_FLAG_TEXT = {"ok": "正常", "saturated": "饱和",
                  "no_beam": "无束流", "mostly_zero": "多零值"}
 
+# 表里给人看的状态（CSV/摘要仍写原始英文，脚本与旧数据照旧）
+_STATUS_TEXT = {
+    "ok": "正常",
+    "ok_soft": "软收敛",
+    "cell_jump": "晶胞跳变",
+    "no_phase_signal": "无相信号",
+}
+
+
+def _status_text(status) -> str:
+    s = str(status or "")
+    if s in _STATUS_TEXT:
+        return _STATUS_TEXT[s]
+    if s.startswith("high_rwp"):
+        inner = s[s.find("(") + 1:s.rfind(")")] if "(" in s else ""
+        return f"Rwp 偏高（{inner}）" if inner else "Rwp 偏高"
+    if s.startswith("error"):
+        parts = s.split(":", 2)
+        kind = parts[1].strip() if len(parts) > 1 and parts[1].strip() else ""
+        return f"失败：{kind}" if kind else "失败"
+    return s
+
+
+def _usable_text(value) -> str:
+    if isinstance(value, str):
+        return "是" if value.strip().lower() in ("true", "1", "yes") else "否"
+    try:
+        return "是" if float(value) else "否"
+    except (TypeError, ValueError):
+        return "—"
+
 
 def _cell_text(key, value):
     """结果表单元格格式（沿用原来按列的小数位）。"""
+    if key == "status":
+        return _status_text(value)
+    if key == "usable":
+        return _usable_text(value)
     if key == "qc_flag":
         return _QC_FLAG_TEXT.get(str(value), str(value))
     if isinstance(value, str):
@@ -629,6 +664,11 @@ class InSituWorkbench(QWidget):
         self.table = QTableWidget(0, len(self._table_keys))
         self.table.setHorizontalHeaderLabels(
             [_column_label(k) for k in self._table_keys])
+        for col, key in enumerate(self._table_keys):
+            self.table.horizontalHeader().setSectionResizeMode(
+                col, (QHeaderView.ResizeToContents
+                      if key in ("frame", "qc_flag")
+                      else QHeaderView.Stretch))
         self.table.verticalHeader().setVisible(False)
         self.table.setEditTriggers(QAbstractItemView.NoEditTriggers)
         self.table.setSelectionBehavior(QAbstractItemView.SelectRows)
@@ -636,8 +676,6 @@ class InSituWorkbench(QWidget):
         self.table.setAlternatingRowColors(True)
         self.table.setShowGrid(False)
         self.table.setFrameShape(QFrame.NoFrame)
-        self.table.horizontalHeader().setSectionResizeMode(
-            QHeaderView.Stretch)
         self.table.setToolTip("双击一行看这一帧的多相拟合")
         self.table.cellDoubleClicked.connect(self._on_cell_double_clicked)
         self.table.setContextMenuPolicy(Qt.CustomContextMenu)
@@ -946,10 +984,16 @@ class InSituWorkbench(QWidget):
         self.table.setColumnCount(len(self._table_keys))
         self.table.setHorizontalHeaderLabels(
             [self._header_label(k, compact) for k in self._table_keys])
+        header = self.table.horizontalHeader()
         for col, key in enumerate(self._table_keys):
             item = self.table.horizontalHeaderItem(col)
             if item is not None:
                 item.setToolTip(f"{_column_label(key)}（{key}）")
+            # 帧号/体检很短：按内容收窄，别把 13 列平均分宽度
+            header.setSectionResizeMode(
+                col, (QHeaderView.ResizeToContents
+                      if key in ("frame", "qc_flag")
+                      else QHeaderView.Stretch))
         self._update_table_legend(compact)
 
     def _rebuild_table_columns(self):
@@ -1428,8 +1472,9 @@ class InSituWorkbench(QWidget):
         qc_bad = [r for r in (self.batch.rows if self.batch else [])
                   if r.get("qc_flag") and r.get("qc_flag") != "ok"]
         self.save_btn.setEnabled(total > 0)
-        self._set_status(f"{reason}：{total} 帧，usable {usable}")
-        _log(self.main, f"序列批处理{reason}：{total} 帧，usable {usable}")
+        self._set_status(f"{reason}：{total} 帧，可用 {usable}/{total}")
+        _log(self.main,
+             f"序列批处理{reason}：{total} 帧，可用 {usable}/{total}")
         if qc_bad:
             counts = {}
             for row in qc_bad:
@@ -1456,7 +1501,12 @@ class InSituWorkbench(QWidget):
                 item.setForeground(QBrush(QColor("#c0392b")))
             elif key == "status" and status != "ok":
                 item.setForeground(QBrush(QColor("#b7791f")))
-            if note and key in ("rwp", "status"):
+            if key == "status":
+                tip = f"原始状态：{status}"
+                if note:
+                    tip += "\n" + note
+                item.setToolTip(tip)
+            elif note and key == "rwp":
                 item.setToolTip(note)
             table.setItem(i, col, item)
         table.scrollToBottom()

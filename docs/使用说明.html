@@ -404,8 +404,9 @@
   默认 65 535（常见 16-bit 探测器的计数上限）；换 32-bit/有增益的探测器
   要按实际读数上限填。它只标过曝像素，不判断这些像素是不是真实强峰。</li>
 <li><strong>直射光斑/束挡…</strong>：按当前几何的<strong>束心</strong>画圆形挡板，可选一条支撑臂
-  （方向 / 长度 / 宽度）；方向含上下左右、四个斜向，以及「自定义角度」
-  （0°=右、90°=下，屏幕坐标顺时针，适合右下方束挡臂）。参数化候选，
+  （方向 / 长度 / 宽度）；方向按<strong>掩膜画面</strong>的上下左右（含四个斜向），
+  以及「自定义角度」（0°=右、90°=下，屏幕坐标顺时针，适合右下方
+  束挡臂）。参数化候选，
   效果确定，不靠图像识别。画完可 <code>[撤销]</code> 再改半径/臂宽，或用橡皮局部修。</li>
 <li><strong>高级（孤立坏点参数）</strong>：窗口 15×15、亮斑倍数 8×、面积上限 300 px、
   峰值下限 20 000 counts、扩张 3 px。默认按当前 LMFP 面板调过，换探测器/
@@ -1034,9 +1035,11 @@ Le Bail、是否计入样品分数、B/峰宽是否自由；右侧是 <code>[加
    <li><strong>帧体检</strong>：每帧读图后顺手算 <code>qc_total / qc_max / qc_sat_frac /
      qc_zero_frac / qc_masked_frac</code> 和 <code>qc_flag</code>（<code>ok</code> / <code>saturated</code> /
      <code>no_beam</code> / <code>mostly_zero</code>），写进 CSV 与 <code>fit_summary.txt</code>；通用页
-     的结果表默认多一列「体检」。饱和阈值默认 65 535 counts（16-bit
-     常见上限）。<strong>只标记、不自动跳帧</strong>，避免阈值悄悄改变分析口径；
-     异常帧会在结束日志里点名。</li>
+     的结果表默认多一列「体检」，状态列显示中文（正常 / 软收敛 /
+     晶胞跳变 / 无相信号 / Rwp 偏高 / 失败），悬停状态格可看原始值；
+     可用列显示「是 / 否」。饱和阈值默认 65 535 counts（16-bit 常见
+     上限）。<strong>只标记、不自动跳帧</strong>，避免阈值悄悄改变分析口径；异常帧
+     会在结束日志里点名。</li>
    </ul></li>
 </ol>
 <p><strong>方案</strong>：顶部下拉 = <code>通用（默认，空相表）</code> / <code>LMFP 三相</code>（预设填好富锂、

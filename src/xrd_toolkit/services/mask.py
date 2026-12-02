@@ -294,13 +294,14 @@ def saturation_mask(image, threshold) -> np.ndarray:
 
 
 _ARM_VECTORS = {
-    # (行方向, 列方向)；行向下为正、列向右为正
+    # (行方向, 列方向)。**方向名是掩膜工作台画面里的方向**：掩膜图用
+    # origin="lower" 显示，数组行号越大越靠上，所以画面"向下"= 行号减小。
     "right": (0.0, 1.0), "left": (0.0, -1.0),
-    "down": (1.0, 0.0), "up": (-1.0, 0.0),
-    "down-right": (1 / math.sqrt(2), 1 / math.sqrt(2)),
-    "down-left": (1 / math.sqrt(2), -1 / math.sqrt(2)),
-    "up-right": (-1 / math.sqrt(2), 1 / math.sqrt(2)),
-    "up-left": (-1 / math.sqrt(2), -1 / math.sqrt(2)),
+    "down": (-1.0, 0.0), "up": (1.0, 0.0),
+    "down-right": (-1 / math.sqrt(2), 1 / math.sqrt(2)),
+    "down-left": (-1 / math.sqrt(2), -1 / math.sqrt(2)),
+    "up-right": (1 / math.sqrt(2), 1 / math.sqrt(2)),
+    "up-left": (1 / math.sqrt(2), -1 / math.sqrt(2)),
 }
 
 
@@ -317,7 +318,7 @@ def beamstop_mask(shape, center, radius_px, *, arm_direction=None,
                      四个斜向（"down-right" 等）
         arm_length_px 支撑臂长度（从束心向外，像素）
         arm_width_px  支撑臂宽度（像素）
-        arm_angle_deg 自定义角度（0°=右、90°=下，屏幕坐标顺时针）；
+        arm_angle_deg 自定义角度（0°=右、90°=画面里的下，屏幕坐标顺时针）；
                      给了它时忽略 arm_direction
 
     这是**参数化**候选，不做图像识别：用户按自己仪器的束挡尺寸填数，
@@ -334,8 +335,9 @@ def beamstop_mask(shape, center, radius_px, *, arm_direction=None,
     width = float(arm_width_px or 0.0)
     vector = None
     if arm_angle_deg is not None:
+        # 画面角度：0°=右、90°=下（顺时针）；换成数组行/列时行方向取负
         rad = math.radians(float(arm_angle_deg))
-        vector = (math.sin(rad), math.cos(rad))
+        vector = (-math.sin(rad), math.cos(rad))
     else:
         vector = _ARM_VECTORS.get(str(arm_direction or "").lower())
     if vector is not None and length > 0 and width > 0:
