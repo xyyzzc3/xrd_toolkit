@@ -24,8 +24,10 @@ engine drives a PySide6 desktop app and a set of CLI scripts.
   36-sector azimuthal analysis. Each run reports ring-position deviation,
   complete-ring count and per-ring lattice dispersion.
 - **Mask before integration** — paint/erase the beamstop, module gaps and
-  hot pixels, or auto-detect isolated defects; preview the 1D pattern before
-  and after; save `.mask.npz` / `.npy` / `.edf` and a traceable Mask 2D product.
+  hot pixels; auto-detect isolated defects; draw a parametric beamstop disk
+  and arm from the beam centre; flag saturated pixels at the detector
+  count limit; preview the 1D pattern before and after; save
+  `.mask.npz` / `.npy` / `.edf` and a traceable Mask 2D product.
 - **1D analysis** — empty-scan subtraction, rolling auto baseline with manual
   anchors, smoothing/cropping, robust peak finding, single-peak fits
   (Gaussian / Lorentzian / pseudo-Voigt / split-Pearson VII), Scherrer and
@@ -37,7 +39,9 @@ engine drives a PySide6 desktop app and a set of CLI scripts.
 - **Phase screening and cell refinement** — score observed peaks against a
   bundled 41-phase library or your own CIF folder, filter by the periodic
   table, overlay candidates, and refine the cell for all seven crystal systems
-  plus the 2θ zero.
+  plus the 2θ zero. Downloadable material-specific libraries (battery
+  cathodes, anodes/electrolytes, metals/collectors, oxides/ceramics) and
+  offline zip install; user libraries live outside the app bundle.
 - **Full-pattern fitting** — Thompson–Cox–Hastings pseudo-Voigt with
   Caglioti/Lorentzian widths, Le Bail or structural refinement, extra phases,
   atom coordinates/occupancy, instrument baselines and crystalline wt%.
@@ -47,9 +51,14 @@ engine drives a PySide6 desktop app and a set of CLI scripts.
   LMFP is a built-in scheme. Save/load schemes as JSON, choose background
   model/window and instrument source, and read a compact phase-wise result
   table. Four views: trends, summary, single-frame fit, peak-window tracker.
+  Each frame also gets a cheap QC pass (saturation / zero / no-beam flags
+  written to the CSV and summary; nothing is skipped automatically).
 - **Report and presets** — one-click self-contained HTML report; named project
   presets bundle geometry, second phase, frame-sequence directory/mask, phase
   library and processing settings.
+- **Resume last task** — closing the app saves the workspace (files, checks,
+  page, parameters, anchors, open panels); on the next launch you can resume
+  it or start from a saved scheme.
 - **Desktop + CLI** — a PySide6 app over the same engine (calibration, mask,
   1D, processing/compare, phase/refine/sequence-batch workbenches, report),
   plus scripts for calibration, integration, simulation and fitting.

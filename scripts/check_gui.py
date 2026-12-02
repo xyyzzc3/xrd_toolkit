@@ -505,7 +505,7 @@ def check_one_d_product_background(window) -> None:
     window.proc_batch_btn.click()
     QApplication.processEvents()
     log = window.log_text.toPlainText()
-    report("条来自 1D 产物" in log, "[批量处理] 收下了 1D 产物条目",
+    report("条来自现成曲线" in log, "[批量处理] 收下了 1D 产物条目",
            [ln for ln in log.splitlines()
             if ln.startswith("批量处理完成")][-1:])
     batches = stage_cache.list_batches("bg")

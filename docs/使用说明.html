@@ -245,6 +245,11 @@
 帧序列目录、批处理掩膜、掩膜工程</strong>。切换方案 = 一起换，不用一项一项改；
 处理设置只更新「处理」页底部的说明（点 <code>[套用当前方案]</code> 才生效，不重算），
 掩膜工程在掩膜工作台按图兜底。</p>
+<p><strong>继续上次任务</strong>：正常关窗时自动写一份 <code>outputs/session.json</code>（文件栏、
+勾选、当前页面、参数面板值、裁剪/锚点/空扫、上次开着的图 ≤12 张）。
+下次启动弹窗给「继续上次任务 / 选择方案… / 新建空白」；选方案就从该
+方案的几何/相库/目录开始，不恢复上次文件。物相/精修/序列批处理工作台
+里的相表与运行状态 v1 不恢复（避免启动时重跑或恢复半状态）。</p>
 <p><strong>参数面板顶部几行</strong>：</p>
 <ul>
 <li>「方案」下拉 + <code>[保存…]</code> / <code>[管理…]</code>；</li>
@@ -394,6 +399,12 @@
   误标，点按钮会先弹一次确认框，跑完要用橡皮/撤销修。</li>
 <li><strong>nσ（仅整环离群）</strong>：整环离群的阈值，越小越激进（标得越多）；孤立
   坏点检测不用这个值。</li>
+<li><strong>饱和像素（按阈值）</strong>：把强度 ≥ 「饱和阈值」的像素标成品红。阈值
+  默认 65 535（常见 16-bit 探测器的计数上限）；换 32-bit/有增益的探测器
+  要按实际读数上限填。它只标过曝像素，不判断这些像素是不是真实强峰。</li>
+<li><strong>直射光斑/束挡…</strong>：按当前几何的<strong>束心</strong>画圆形挡板，可选一条支撑臂
+  （方向 / 长度 / 宽度）；参数化候选，效果确定，不靠图像识别。画完可
+  <code>[撤销]</code> 再改半径/臂宽，或用橡皮局部修。</li>
 <li><strong>高级（孤立坏点参数）</strong>：窗口 15×15、亮斑倍数 8×、面积上限 300 px、
   峰值下限 20 000 counts、扩张 3 px。默认按当前 LMFP 面板调过，换探测器/
   增益要重调。扩张只吃比背景亮的光晕，不吃远处背景/大亮区。
@@ -429,6 +440,14 @@
 <tr>
 <td>绿</td>
 <td>整环离群（实验性）</td>
+</tr>
+<tr>
+<td>品红</td>
+<td>饱和像素（按阈值）</td>
+</tr>
+<tr>
+<td>橙</td>
+<td>直射光斑 / 束挡（参数化）</td>
 </tr>
 </tbody>
 </table>
@@ -766,6 +785,10 @@ A：标样的衍射是<strong>斑点状</strong>——每一颗真实衍射斑�
 <li><strong><code>[内置相库]</code></strong>：软件自带的精选相库（<code>data/phase_library</code>，约 40 张
      常见无机物/电池材料/集流体/标样；随包发布，离线可用）。做通用样品
      筛选时先点它；来源与哪些是标准原型生成的结构见库里的 <code>SOURCES.md</code>。</li>
+<li><strong><code>[相库…]</code></strong>：管理内置/已安装扩展库。在线库按材料方向分
+     （锂电正极、负极与电解质、金属与集流体、氧化物与陶瓷），下载后
+     点 <code>[使用这个库]</code> 即切换；也可以从别人分享的 zip 离线安装。
+     扩展库装在用户目录（<code>outputs/phase_libraries</code>），不写进程序包。</li>
 <li><strong><code>[选目录…]</code></strong>：指向你自己的 CIF 库（完整库、课题专用库都走这里）。</li>
 <li><strong>元素过滤</strong>（可选）：点 <code>[周期表…]</code> 打开元素周期表——点一下 = <strong>一定有</strong>
    （深蓝，样品里确定的元素），再点 = <strong>可能有</strong>（浅蓝，杂质/衬底里可能
@@ -833,7 +856,8 @@ A：标样的衍射是<strong>斑点状</strong>——每一颗真实衍射斑�
    Rwp 超过 15% 时 Rwp 也标红，并提示改用 1D 产物（普通曲线则提示检查
    背景、第二相和晶胞初值）。</li>
 <li>顶部选曲线（<code>[用当前图]</code>）与结构 CIF：默认列出 <code>data/structures</code>，
-   也可 <code>[内置相库]</code> 切到随包精选库、或 <code>[打开 CIF…]</code> 从任意位置加入。
+   也可 <code>[内置相库]</code> 切到随包精选库、<code>[相库…]</code> 管理/下载扩展库，或
+   <code>[打开 CIF…]</code> 从任意位置加入。
    右侧显示当前波长 λ。</li>
 <li>选背景：默认「自动基线」+ 窗口 0.20°；也可以选「无」。1D 产物/面板
    曲线用<strong>原始计数</strong>，背景由工作台自己估计，不会叠加处理页的扣背景结果；
@@ -1001,7 +1025,14 @@ Le Bail、是否计入样品分数、B/峰宽是否自由；右侧是 <code>[加
 <li><code>[停止]</code> 在当前帧算完后停，已完成的帧保留。结束时写
    <code>insitu_fit.csv</code> 与 <code>fit_summary.txt</code>。<code>[保存当前图…]</code> 保存当前标签页
    （PNG/TIF/PDF/SVG），按脚本同尺寸重画后再存（报告可直接用）；单帧拟合另有
-   <code>[复制这一帧报告]</code>。</li>
+   <code>[复制这一帧报告]</code>。
+   <ul>
+   <li><strong>帧体检</strong>：每帧读图后顺手算 <code>qc_total / qc_max / qc_sat_frac /
+     qc_zero_frac / qc_masked_frac</code> 和 <code>qc_flag</code>（<code>ok</code> / <code>saturated</code> /
+     <code>no_beam</code> / <code>mostly_zero</code>），写进 CSV 与 <code>fit_summary.txt</code>。饱和
+     阈值默认 65 535 counts（16-bit 常见上限）。<strong>只标记、不自动跳帧</strong>，
+     避免阈值悄悄改变分析口径；异常帧会在结束日志里点名。</li>
+   </ul></li>
 </ol>
 <p><strong>方案</strong>：顶部下拉 = <code>通用（默认，空相表）</code> / <code>LMFP 三相</code>（预设填好富锂、
 贫锂、Al 的角色、晶胞、强度和视图）/ 你载入过的方案。选中即<strong>当场替换</strong>
