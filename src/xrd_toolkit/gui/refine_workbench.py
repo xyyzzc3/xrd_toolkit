@@ -110,7 +110,8 @@ def _quality_line(result, processed):
 
 def _fit_worker(cif_path, tth, y, wavelength, free, lebail, bg_window,
                 max_nfev, extra_paths=(), extra_lebail=True,
-                instrument=None, processed=False, cancel_event=None):
+                instrument=None, processed=False, cancel_event=None,
+                intensity_poly=0, extra_options=None, b_iso_override=None):
     """后台线程里的纯计算：读 CIF → 估背景 → 全谱最小二乘。
 
     不能碰任何界面控件（见 gui.tasks 的线程规则）。pymatgen 属可选
@@ -131,7 +132,8 @@ def _fit_worker(cif_path, tth, y, wavelength, free, lebail, bg_window,
 
     structure = load_structure(str(cif_path))
     free, note = _cell_free(structure, free)
-    b_iso = b_iso_from_cif(str(cif_path)) or None
+    b_iso = (float(b_iso_override) if b_iso_override is not None
+             else (b_iso_from_cif(str(cif_path)) or None))
     # 处理产物（BG）已经扣过背景/可能平滑过：不再二次扣背景，权重改等权。
     # 这不是"更准"，而是承认输入已经不是原始计数，避免 Poisson 假设
     # 和二次相减把峰强/晶胞拉偏（2026-11-17 用户讨论）。
@@ -141,13 +143,24 @@ def _fit_worker(cif_path, tth, y, wavelength, free, lebail, bg_window,
     if bg_window > 0:
         background = estimate_baseline_sliding(tth, y, float(bg_window))
     extras = []
+    extra_options = dict(extra_options or {})
     for path in extra_paths:
-        extras.append({
+        opts = dict(extra_options.get(str(path), {}))
+        item = {
             "structure": load_structure(str(path)),
             "label": Path(path).stem.split("_")[0],
             "b_iso": b_iso_from_cif(str(path)) or None,
             "refine_intensities": bool(extra_lebail),
-        })
+        }
+        if "refine_intensities" in opts:
+            item["refine_intensities"] = bool(opts["refine_intensities"])
+        for key in ("size_um", "mustrain", "b_iso"):
+            if key in opts:
+                item[key] = float(opts[key])
+        if opts.get("md") is not None:
+            axis, r = opts["md"]
+            item["md"] = (tuple(axis), float(r))
+        extras.append(item)
     kwargs = {
         "wavelength": float(wavelength),
         "b_iso": b_iso,
@@ -158,6 +171,8 @@ def _fit_worker(cif_path, tth, y, wavelength, free, lebail, bg_window,
         "max_nfev": int(max_nfev),
         "cancel_event": cancel_event,
     }
+    if int(intensity_poly) > 0:
+        kwargs["intensity_poly"] = int(intensity_poly)
     if extras:
         kwargs["extra_phases"] = extras
     if instrument:
@@ -192,6 +207,8 @@ class RefineWorkbench(QWidget):
         self._fit_timer.timeout.connect(self._tick_fit_timer)
         self._extra_cifs = []
         self._extra_phase_paths = []
+        self._extra_options = {}       # path -> 额外相拟合选项（配方用）
+        self._recipe_b_iso = None      # 生产配方的固定 B 初值；None = 用 CIF
         self._product_sources = {}     # 文件栏产物条目：key -> Source
         self._processed_curve = False  # 当前曲线是否是处理产物（BG）
         self._appearance = {}          # 工作台图外观（图外观…）
@@ -345,9 +362,20 @@ class RefineWorkbench(QWidget):
         self.chk_lebail = QCheckBox("Le Bail（强度自由）")
         self.chk_lebail.setToolTip(
             "每条峰的强度单独解出，不看结构因子；适合只看峰形与晶胞")
+        self.chk_intensity_poly = QCheckBox("强度多项式（2θ 2 阶）")
+        self.chk_intensity_poly.setChecked(False)
+        self.chk_intensity_poly.setToolTip(
+            "给结构强度乘 1 + a1·z + a2·z²，吸收偏振/吸收/消光等平滑响应；"
+            "生产配方默认打开")
         for widget in (self.chk_cell, self.chk_instr, self.chk_micro,
-                       self.chk_b, self.chk_lebail):
+                       self.chk_b, self.chk_lebail, self.chk_intensity_poly):
             left_lay.addWidget(widget)
+        self.recipe_btn = QPushButton("套用生产配方")
+        self.recipe_btn.setToolTip(
+            "固定 LaB₆ 仪器；加入 Al 箔 4.061（Le Bail 强度）；"
+            "打开晶胞/微结构/B、强度多项式；不改变当前曲线和主相 CIF")
+        self.recipe_btn.clicked.connect(self._apply_production_recipe)
+        left_lay.addWidget(self.recipe_btn)
 
         left_lay.addWidget(section_header("仪器"))
         self.chk_fix_instrument = QCheckBox("固定仪器（LaB₆ 基线）")
@@ -700,6 +728,35 @@ class RefineWorkbench(QWidget):
         self.extra_btn.setText(
             f"额外相（{count}）…" if count else "额外相…")
 
+    def _apply_production_recipe(self):
+        """一键套用当前项目的生产口径（2026-12-02）。
+
+        不是“所有数据都该这样”，而是把已经在 CLI 验证过的 LMFP 口径
+        搬进 GUI：固定 LaB₆ 仪器、Al 箔 a=4.061 + Le Bail、晶胞/
+        Size/Mustrain/B、强度多项式 2 阶。主相 CIF 和曲线不动。
+        """
+        self.chk_cell.setChecked(True)
+        self.chk_micro.setChecked(True)
+        self.chk_b.setChecked(True)
+        self.chk_intensity_poly.setChecked(True)
+        self.chk_lebail.setChecked(False)
+        if self.chk_fix_instrument.isEnabled():
+            self.chk_fix_instrument.setChecked(True)
+        self.bg_combo.setCurrentIndex(
+            max(0, self.bg_combo.findData("auto")))
+        path = paths.structures_dir() / "Al_foil_4.061.cif"
+        if path.is_file():
+            if self.add_extra_phase(path):
+                self._extra_options[str(path)] = {
+                    "size_um": 0.1, "mustrain": 0.0, "b_iso": 0.5,
+                    "md": ((1, 1, 1), 0.72),
+                    "refine_intensities": True,
+                }
+            self.chk_extra_lebail.setChecked(True)
+        self._recipe_b_iso = 0.5
+        _log(self.main, "精修：已套用生产配方（固定仪器 + Al 箔 4.061 + "
+                        "强度多项式 2 阶）")
+
     def _add_al_foil(self):
         """一键加入实测 Al 箔第二相（a=4.061 Å），给 LMFP 等基片数据用。"""
         path = paths.structures_dir() / "Al_foil_4.061.cif"
@@ -723,7 +780,8 @@ class RefineWorkbench(QWidget):
         if row < 0:
             return
         self.extra_list.takeItem(row)
-        del self._extra_phase_paths[row]
+        path = self._extra_phase_paths.pop(row)
+        self._extra_options.pop(str(path), None)
         self._update_extra_button()
 
     def _update_instrument_label(self):
@@ -1088,6 +1146,11 @@ class RefineWorkbench(QWidget):
             return
         free = self._free_params()
         lebail = self.chk_lebail.isChecked()
+        intensity_poly = 2 if self.chk_intensity_poly.isChecked() else 0
+        if lebail and intensity_poly:
+            self._set_status(
+                "Le Bail 模式不能同时用强度多项式；请取消其中一个")
+            return
         bg_window = (float(self.bg_window.value())
                      if self.bg_combo.currentData() == "auto" else 0.0)
         fixed = self._fixed_instrument(wavelength)
@@ -1115,6 +1178,8 @@ class RefineWorkbench(QWidget):
         self._last_wavelength = wavelength
         extra_paths = tuple(self._extra_phase_paths)
         extra_lebail = self.chk_extra_lebail.isChecked()
+        extra_options = dict(getattr(self, "_extra_options", {}))
+        b_iso_override = getattr(self, "_recipe_b_iso", None)
         processed = bool(getattr(self, "_processed_curve", False))
         meta = {
             "curve_key": self.curve_combo.currentData(),
@@ -1126,6 +1191,7 @@ class RefineWorkbench(QWidget):
             "bg_window": float(bg_window),
             "extra_paths": [str(path) for path in extra_paths],
             "extra_lebail": bool(extra_lebail),
+            "intensity_poly": int(intensity_poly),
             "fixed": bool(fixed),
             "processed": processed,
             "wavelength": float(wavelength),
@@ -1177,7 +1243,8 @@ class RefineWorkbench(QWidget):
         task = BackgroundTask(
             _fit_worker, cif_path, tth, y, wavelength, free, lebail,
             bg_window, 300, extra_paths, extra_lebail, fixed, processed,
-            cancel_event, on_done=done, on_error=error)
+            cancel_event, intensity_poly, extra_options, b_iso_override,
+            on_done=done, on_error=error)
         self._task = task
         self.main._tasks.append(task)
         task.start()
