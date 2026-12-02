@@ -79,8 +79,14 @@ def _column_label(key):
     return key
 
 
+_QC_FLAG_TEXT = {"ok": "正常", "saturated": "饱和",
+                 "no_beam": "无束流", "mostly_zero": "多零值"}
+
+
 def _cell_text(key, value):
     """结果表单元格格式（沿用原来按列的小数位）。"""
+    if key == "qc_flag":
+        return _QC_FLAG_TEXT.get(str(value), str(value))
     if isinstance(value, str):
         return value
     try:
@@ -145,10 +151,11 @@ def compact_table_columns(columns, phases):
 
     基础四列 + 每条样品相的分数/重量分数/晶胞 a、c + 拟合耗时；
     参考相（Al 等）不占列。方案显式给了 `table_columns` 时不用这套
-    （LMFP 预设仍是它自己那 12 列），右键「显示全部列」可看引擎全列。
+    （LMFP 预设是它自己那 13 列），右键「显示全部列」可看引擎全列。
     """
     available = set(str(k) for k in (columns or ()))
-    keys = [k for k in ("frame", "file", "status", "rwp") if k in available]
+    keys = [k for k in ("frame", "file", "status", "qc_flag", "rwp")
+            if k in available]
     for phase in phases or ():
         is_sample = getattr(phase, "is_sample", None)
         if callable(is_sample) and not is_sample():
@@ -230,8 +237,8 @@ class InSituWorkbench(QWidget):
         self._scheme_adapter = ""
         self._preview_phase_set = None   # 视图在没有批次时用（含相位颜色/窗口）
         self._preset_index = 0        # 下拉当前应用过的项（取消替换时还原）
-        self._table_keys = ["frame", "file", "status", "rwp", "rp",
-                            "qc_flag"]
+        self._table_keys = ["frame", "file", "status", "qc_flag", "rwp",
+                            "rp"]
         # 结果表列（2026-11-19）：通用方案默认紧凑列，右键可切诊断列。
         self._all_keys = []
         self._compact_keys = []
@@ -926,10 +933,16 @@ class InSituWorkbench(QWidget):
         legend.setVisible(True)
 
     def _set_table_columns(self, keys, *, compact=False):
-        """结果表列：方案给了就按方案（LMFP 紧凑 12 列），空 = 基础列。"""
+        """结果表列：方案给了就按方案（LMFP 紧凑 13 列），空 = 基础列。"""
         keys = [str(k) for k in (keys or ())]
-        self._table_keys = keys or ["frame", "file", "status", "rwp", "rp",
-                                    "qc_flag"]
+        # 旧方案/自定义方案没写 qc_flag 时也补上（引擎有这一列才补）：
+        # 「体检」是 2026-12-02 新增的通用能力，不该因为方案旧就看不到。
+        if ("qc_flag" in getattr(self, "_all_keys", ())
+                and "qc_flag" not in keys):
+            pos = keys.index("status") + 1 if "status" in keys else len(keys)
+            keys.insert(pos, "qc_flag")
+        self._table_keys = keys or ["frame", "file", "status", "qc_flag",
+                                    "rwp", "rp"]
         self.table.setColumnCount(len(self._table_keys))
         self.table.setHorizontalHeaderLabels(
             [self._header_label(k, compact) for k in self._table_keys])

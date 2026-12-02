@@ -65,6 +65,24 @@ def phase_library_dir() -> Path:
     return ROOT / "data" / "phase_library"
 
 
+def phase_packs_dir() -> Path:
+    """扩展相库的离线兜底目录（2026-12-02）。
+
+    打包后在 `xrd_toolkit/data/phase_library_packs`（spec 从
+    `docs/phase_libraries` 收进来）；开发时在仓库 `docs/phase_libraries`。
+    在线 manifest 超时/未发布时，管理页改读这里的 `index.json`。
+    """
+    packaged = (Path(__file__).resolve().parent
+                / "data" / "phase_library_packs")
+    if packaged.is_dir():
+        return packaged
+    for base in (ROOT, Path.cwd()):
+        candidate = base / "docs" / "phase_libraries"
+        if candidate.is_dir():
+            return candidate
+    return ROOT / "docs" / "phase_libraries"
+
+
 def default_outputs_dir(frozen: bool = None, platform: str = None,
                         home: Path = None) -> Path:
     """产物根目录的默认值（纯函数——三个分支可直接单测）。

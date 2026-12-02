@@ -395,8 +395,8 @@ class TestGenericEntry(unittest.TestCase):
         """默认是通用空相表（2026-11-18）。"""
         self.assertEqual(self.editor.preset_combo.currentData(), "generic")
         self.assertEqual(self.editor.phase_table.rowCount(), 0)
-        self.assertEqual(self.editor._table_keys[:5],
-                         ["frame", "file", "status", "rwp", "rp"])
+        self.assertEqual(self.editor._table_keys[:6],
+                         ["frame", "file", "status", "qc_flag", "rwp", "rp"])
 
     def test_lmfp_preset_fills_the_phase_table_in_place(self):
         self._pick("lmfp")
@@ -411,9 +411,10 @@ class TestGenericEntry(unittest.TestCase):
         self.assertEqual(
             self.editor.phase_table.phases()[1]["free_extra"],
             ("b_iso", "size_um", "mustrain"))
-        # 结果表列按方案（LMFP 紧凑 12 列）
-        self.assertEqual(len(self.editor._table_keys), 12)
+        # 结果表列按方案（LMFP 紧凑 13 列，含「体检」）
+        self.assertEqual(len(self.editor._table_keys), 13)
         self.assertIn("f_rich", self.editor._table_keys)
+        self.assertIn("qc_flag", self.editor._table_keys)
         self.assertEqual(self.editor._scheme_instrument.mode, "lab6")
         self.assertEqual(self.editor.instrument_mode.currentData(), "lab6")
 

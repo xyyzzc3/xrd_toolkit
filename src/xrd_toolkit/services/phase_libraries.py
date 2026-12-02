@@ -41,7 +41,7 @@ def manifest_source() -> str:
 
 def _load_json(source: str) -> dict:
     if source.startswith(("http://", "https://")):
-        with urllib.request.urlopen(source, timeout=15) as resp:
+        with urllib.request.urlopen(source, timeout=8) as resp:
             data = resp.read()
         return json.loads(data.decode("utf-8"))
     return json.loads(Path(source).expanduser().read_text(encoding="utf-8"))
@@ -50,7 +50,17 @@ def _load_json(source: str) -> dict:
 def fetch_manifest(source: str = None) -> dict:
     """读 manifest；返回 dict（含 `libraries` 列表）。地址相对 manifest 解析。"""
     src = str(source or manifest_source())
-    data = _load_json(src)
+    try:
+        data = _load_json(src)
+    except Exception:
+        # 在线列表未发布 / 网络超时：退回随包的离线 manifest（四个方向库
+        # 已随包，点"下载并安装"就是从本地 zip 安装）
+        fallback = paths.phase_packs_dir() / "index.json"
+        if not fallback.is_file():
+            raise
+        data = _load_json(str(fallback))
+        data["_offline"] = True
+        src = str(fallback)
     if not isinstance(data, dict) or not isinstance(
             data.get("libraries"), list):
         raise ValueError("相库 manifest 格式不对：缺少 libraries 列表")

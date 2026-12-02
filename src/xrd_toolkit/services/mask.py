@@ -18,6 +18,7 @@
 整环离群误判，需要人工擦除。
 """
 import json
+import math
 import time
 from pathlib import Path
 
@@ -292,17 +293,32 @@ def saturation_mask(image, threshold) -> np.ndarray:
     return img >= float(threshold)
 
 
+_ARM_VECTORS = {
+    # (行方向, 列方向)；行向下为正、列向右为正
+    "right": (0.0, 1.0), "left": (0.0, -1.0),
+    "down": (1.0, 0.0), "up": (-1.0, 0.0),
+    "down-right": (1 / math.sqrt(2), 1 / math.sqrt(2)),
+    "down-left": (1 / math.sqrt(2), -1 / math.sqrt(2)),
+    "up-right": (-1 / math.sqrt(2), 1 / math.sqrt(2)),
+    "up-left": (-1 / math.sqrt(2), -1 / math.sqrt(2)),
+}
+
+
 def beamstop_mask(shape, center, radius_px, *, arm_direction=None,
-                  arm_length_px=0.0, arm_width_px=0.0) -> np.ndarray:
+                  arm_length_px=0.0, arm_width_px=0.0,
+                  arm_angle_deg=None) -> np.ndarray:
     """按几何参数生成直射光斑/束挡候选（True = 遮掉）。
 
     参数：
         shape        图像形状 (行, 列)
         center       (行, 列)，图像索引坐标（与 config.beam_center 同一套）
         radius_px    圆形挡板半径（像素）
-        arm_direction 支撑臂方向：None / "left" / "right" / "up" / "down"
+        arm_direction 支撑臂方向：None / "left" / "right" / "up" / "down" /
+                     四个斜向（"down-right" 等）
         arm_length_px 支撑臂长度（从束心向外，像素）
         arm_width_px  支撑臂宽度（像素）
+        arm_angle_deg 自定义角度（0°=右、90°=下，屏幕坐标顺时针）；
+                     给了它时忽略 arm_direction
 
     这是**参数化**候选，不做图像识别：用户按自己仪器的束挡尺寸填数，
     效果确定、可批量复用。自动找圆盘/臂以后再做。
@@ -314,17 +330,20 @@ def beamstop_mask(shape, center, radius_px, *, arm_direction=None,
     rr = np.arange(rows, dtype=float)[:, None] - row
     cc = np.arange(cols, dtype=float)[None, :] - col
     mask = np.hypot(rr, cc) <= max(float(radius_px), 0.0)
-    direction = str(arm_direction or "").lower()
     length = float(arm_length_px or 0.0)
     width = float(arm_width_px or 0.0)
-    if direction in ("left", "right", "up", "down") and length > 0 and width > 0:
-        half = width / 2.0
-        if direction in ("left", "right"):
-            along = (-cc if direction == "left" else cc)
-            arm = (along >= 0) & (along <= length) & (np.abs(rr) <= half)
-        else:
-            along = (-rr if direction == "up" else rr)
-            arm = (along >= 0) & (along <= length) & (np.abs(cc) <= half)
+    vector = None
+    if arm_angle_deg is not None:
+        rad = math.radians(float(arm_angle_deg))
+        vector = (math.sin(rad), math.cos(rad))
+    else:
+        vector = _ARM_VECTORS.get(str(arm_direction or "").lower())
+    if vector is not None and length > 0 and width > 0:
+        vr, vc = vector
+        along = rr * vr + cc * vc
+        perp = -rr * vc + cc * vr
+        arm = ((along >= 0) & (along <= length)
+               & (np.abs(perp) <= width / 2.0))
         mask |= arm
     return mask
 

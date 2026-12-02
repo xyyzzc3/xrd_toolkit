@@ -293,23 +293,31 @@ def _summary_text(data) -> str:
 def offer_resume(window) -> None:
     """启动时问：继续上次任务 / 选择方案 / 新建空白。
 
-    没有 session 时不弹（欢迎卡 + 正常界面）。只由 `main()` 调用。
+    有 session 时三项都给；没有 session 时也给「选择方案 / 新建空白」，
+    方便新用户直接从已存方案开始。只由 `main()` 调用。
     """
     data = load_session()
-    if data is None:
-        return
+    has_session = data is not None
     box = QMessageBox(window)
-    box.setWindowTitle("继续上次任务？")
-    box.setText(_summary_text(data))
-    box.setInformativeText("「继续上次任务」会恢复文件栏、勾选、页面和"
-                           "上次开着的图（最多 12 张）。")
-    btn_resume = box.addButton("继续上次任务", QMessageBox.AcceptRole)
+    if has_session:
+        box.setWindowTitle("继续上次任务？")
+        box.setText(_summary_text(data))
+        box.setInformativeText("「继续上次任务」会恢复文件栏、勾选、页面和"
+                               "上次开着的图（最多 12 张）。")
+    else:
+        box.setWindowTitle("开始工作")
+        box.setText("没有上次任务记录。")
+        box.setInformativeText("可以从一份已保存方案开始（几何/相库/目录"
+                               "一起切好），或先新建空白工作区。")
+    btn_resume = None
+    if has_session:
+        btn_resume = box.addButton("继续上次任务", QMessageBox.AcceptRole)
     btn_scheme = box.addButton("选择方案…", QMessageBox.ActionRole)
-    box.addButton("新建空白", QMessageBox.RejectRole)
-    box.setDefaultButton(btn_resume)
+    btn_new = box.addButton("新建空白", QMessageBox.RejectRole)
+    box.setDefaultButton(btn_resume or btn_scheme)
     box.exec()
     clicked = box.clickedButton()
-    if clicked is btn_resume:
+    if btn_resume is not None and clicked is btn_resume:
         restore_session(window, data)
         return
     if clicked is btn_scheme:
@@ -322,3 +330,6 @@ def offer_resume(window) -> None:
             window, "选择方案", "启动后使用哪份方案？", names, 0, False)
         if ok and name:
             apply_preset(window, name, persist=True)
+        return
+    if clicked is btn_new:
+        return

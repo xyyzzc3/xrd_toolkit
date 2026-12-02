@@ -27,6 +27,13 @@ class TestManifest(unittest.TestCase):
         self.assertTrue(cat["sha256"])
         self.assertEqual(cat["_url"], (PACKS / "battery-cathodes.zip").as_uri())
 
+    def test_missing_manifest_falls_back_to_bundled_packs(self):
+        data = libs.fetch_manifest(str(ROOT / "no_such_manifest.json"))
+        self.assertTrue(data.get("_offline"))
+        self.assertIn("battery-cathodes",
+                      {e["id"] for e in data["libraries"]})
+        self.assertTrue(data["libraries"][0]["_url"].startswith("file:"))
+
 
 class TestInstall(unittest.TestCase):
     def setUp(self):

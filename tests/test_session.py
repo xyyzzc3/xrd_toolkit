@@ -4,6 +4,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import numpy as np
 
@@ -123,6 +124,19 @@ class TestSession(unittest.TestCase):
         finally:
             _APP.processEvents()
         self.assertIsNotNone(session.load_session())
+
+    def test_startup_dialog_appears_without_session(self):
+        """没有 session 也要弹（选择方案 / 新建空白）；不阻断启动。"""
+        Path(os.environ["XRD_SESSION"]).unlink(missing_ok=True)
+        w = create_window()
+        try:
+            with mock.patch.object(session.QMessageBox, "exec",
+                                   return_value=0), \
+                 mock.patch.object(session.QMessageBox, "clickedButton",
+                                   return_value=None):
+                session.offer_resume(w)      # 不崩、不提前 return
+        finally:
+            w.close()
 
     def test_corrupt_session_returns_none(self):
         Path(os.environ["XRD_SESSION"]).write_text("{oops", encoding="utf-8")

@@ -64,6 +64,8 @@ class TestBundledInApp(unittest.TestCase):
         self.assertIn("使用说明.html", spec, "PyInstaller spec 要把使用说明打进包")
         self.assertIn("THIRD_PARTY_NOTICES.txt", spec,
                       "第三方许可声明必须随包（合规硬要求）")
+        self.assertIn("phase_library_packs", spec,
+                      "扩展相库的离线兜底包要随包（在线超时也能装）")
 
 
 class TestZipContents(unittest.TestCase):

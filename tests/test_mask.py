@@ -247,6 +247,17 @@ class TestSaturationAndBeamstop(unittest.TestCase):
         self.assertTrue(with_arm[48, 79])
         self.assertFalse(with_arm[47, 79])
         self.assertGreater(int(with_arm.sum()), int(disk.sum()))
+        # 斜向 / 自定义角度：LMFP 的束挡臂是右下方
+        diag = beamstop_mask(shape, (50, 60), 0,
+                             arm_direction="down-right",
+                             arm_length_px=30, arm_width_px=4)
+        self.assertTrue(diag[70, 80])
+        self.assertFalse(diag[30, 80])
+        custom = beamstop_mask(shape, (50, 60), 0,
+                               arm_length_px=30, arm_width_px=4,
+                               arm_angle_deg=45)
+        self.assertTrue(custom[70, 80])
+        self.assertGreater(int((custom & diag).sum()), 50)
 
 
 if __name__ == "__main__":

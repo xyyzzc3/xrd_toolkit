@@ -146,7 +146,11 @@ class PhaseLibraryDialog(QDialog):
             self._remote = {str(e.get("id")): e for e in (entries or [])
                             if e.get("id")}
             self.reload()
-            if self._remote:
+            if self._remote and data.get("_offline"):
+                self._status.setText(
+                    f"在线列表读取失败，已改用随包离线库："
+                    f"{len(self._remote)} 个可安装（也可用 [从文件安装…]）")
+            elif self._remote:
                 self._status.setText(
                     f"在线列表：{len(self._remote)} 个扩展库可下载")
             else:

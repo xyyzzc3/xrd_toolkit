@@ -280,8 +280,8 @@ def lmfp_phase_set(rich_path=None, poor_path=None, al_path=None):
                                  side_lo=(1.18, 1.28),
                                  side_hi=(1.50, 1.56))],
         show_wt=True, fraction_order=("rich", "poor"),
-        # 工作台原来那 12 列（引擎列名，显示名在 GUI 里映射）
-        table_columns=("frame", "file", "status", "rwp", "f_rich",
+        # 原来的 12 列 + 2026-12-02 的「体检」（引擎列名，显示名在 GUI 映射）
+        table_columns=("frame", "file", "status", "qc_flag", "rwp", "f_rich",
                        "wt_rich", "wt_poor", "rich_a", "rich_c",
                        "poor_a", "poor_c", "t_fit_s"))
     # 仪器口径：LMFP 金标准要求每次跑批用标样帧现拟合；文件不存在时

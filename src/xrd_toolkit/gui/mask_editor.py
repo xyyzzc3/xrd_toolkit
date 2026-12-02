@@ -1973,9 +1973,22 @@ class MaskWorkbench(QWidget):
         direction = QComboBox()
         for text, value in (("无（只遮圆盘）", None), ("向左", "left"),
                             ("向右", "right"), ("向上", "up"),
-                            ("向下", "down")):
+                            ("向下", "down"),
+                            ("向左下", "down-left"),
+                            ("向右下", "down-right"),
+                            ("向左上", "up-left"),
+                            ("向右上", "up-right"),
+                            ("自定义角度…", "custom")):
             direction.addItem(text, value)
         form.addRow("支撑臂方向", direction)
+        arm_angle = QDoubleSpinBox()
+        arm_angle.setRange(0.0, 360.0)
+        arm_angle.setDecimals(1)
+        arm_angle.setValue(45.0)
+        arm_angle.setSuffix(" °")
+        arm_angle.setToolTip("0° = 右，90° = 下（屏幕坐标顺时针）；"
+                             "只有选「自定义角度…」时生效")
+        form.addRow("支撑臂角度", arm_angle)
         arm_len = QDoubleSpinBox()
         arm_len.setRange(0.0, float(max(shape)))
         arm_len.setDecimals(1)
@@ -1990,9 +2003,11 @@ class MaskWorkbench(QWidget):
         form.addRow("支撑臂宽度", arm_wid)
 
         def sync_arm(*_args):
-            on = direction.currentData() is not None
+            data = direction.currentData()
+            on = data is not None
             arm_len.setEnabled(on)
             arm_wid.setEnabled(on)
+            arm_angle.setEnabled(data == "custom")
         direction.currentIndexChanged.connect(sync_arm)
         sync_arm()
 
@@ -2007,14 +2022,18 @@ class MaskWorkbench(QWidget):
         form.addRow(buttons)
         if dlg.exec() != QDialog.Accepted:
             return
+        custom = direction.currentData() == "custom"
         layer = beamstop_mask(
             shape, center, float(radius.value()),
-            arm_direction=direction.currentData(),
+            arm_direction=(None if custom else direction.currentData()),
             arm_length_px=float(arm_len.value()),
-            arm_width_px=float(arm_wid.value()))
+            arm_width_px=float(arm_wid.value()),
+            arm_angle_deg=(float(arm_angle.value()) if custom else None))
         detail = f"半径 {radius.value():g} px"
         if direction.currentData() is not None:
-            detail += (f"；臂 {direction.currentText()} "
+            arm_text = (f"{arm_angle.value():g}°" if custom
+                        else direction.currentText())
+            detail += (f"；臂 {arm_text} "
                        f"{arm_len.value():g}×{arm_wid.value():g} px")
         self._apply_auto_layer("直射光斑/束挡", layer, SRC_BEAMSTOP, detail)
 
