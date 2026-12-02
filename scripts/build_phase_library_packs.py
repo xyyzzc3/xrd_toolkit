@@ -70,6 +70,9 @@ def _mxene_template(c_angstrom, term="O"):
     Ti/C/O(F) 层、两个对称半层构造，只保证 (00l) 与 (100)/(110) 的峰位；
     组成简化为 TiCO，**只用于峰位筛相**，不能做定量/精修。c 变体覆盖
     Cu Kα 下 (002) 约 5–9° 的层间距范围。
+
+    `term="Al"` 是用户特别要求的 Al 端基计算模型（Ti3C2Al 类），不是
+    标准 MXene 端基，也不是实验结构。
     """
     lat = Lattice.hexagonal(3.05, float(c_angstrom))
     species, coords = [], []
@@ -78,11 +81,35 @@ def _mxene_template(c_angstrom, term="O"):
         coords.append([0.0, 0.0, base - sign * 0.02])
         species.append("C")
         coords.append([0.0, 0.0, base])
-        species.append("O" if term in ("O", "OH") else "F")
-        coords.append([0.0, 0.0, base + sign * 0.02])
+        if term == "Al":
+            species.append("Al")
+            coords.append([0.0, 0.0, base + sign * 0.03])
+        else:
+            species.append("O" if term in ("O", "OH") else "F")
+            coords.append([0.0, 0.0, base + sign * 0.02])
         if term == "OH":
             species.append("H")
             coords.append([0.0, 0.0, base + sign * 0.05])
+    return Structure(lat, species, coords)
+
+
+def _ti3alc2_template():
+    """Ti3AlC2 MAX 相峰位模板（2026-12-02）。
+
+    层状近似：Al 层 + Ti3C2 层重复；只保证 (002)/(100)/(104) 附近峰位，
+    不是实验 CIF，**仅峰位筛相**。
+    """
+    lat = Lattice.hexagonal(3.075, 18.5)
+    species, coords = [], []
+    for off in (0.0, 0.5):
+        species.append("Al")
+        coords.append([0.0, 0.0, off])
+        for z in (0.08, 0.16, 0.24):
+            species.append("Ti")
+            coords.append([0.0, 0.0, off + z])
+        for z in (0.12, 0.20):
+            species.append("C")
+            coords.append([0.0, 0.0, off + z])
     return Structure(lat, species, coords)
 
 
@@ -105,6 +132,8 @@ GENERATED = {
        for c in (20, 22, 25, 28, 30, 32, 35)},
     "Ti3C2Tx_OH_c25.cif": lambda: _mxene_template(25, "OH"),
     "Ti3C2Tx_F_c25.cif": lambda: _mxene_template(25, "F"),
+    "Ti3C2Al_template_c25.cif": lambda: _mxene_template(25, "Al"),
+    "Ti3AlC2_template.cif": _ti3alc2_template,
 }
 
 PACKS = (
@@ -160,22 +189,25 @@ PACKS = (
         "name": "MXene / Ti₃C₂Tₓ",
         "materials": ["MXene", "二维材料", "Ti3C2Tx"],
         "description": "Ti₃C₂Tₓ 峰位模板：c=20–35 Å 覆盖 (002) 层间距变化；"
-                       "O/OH/F 端基各一版。仅峰位筛相，不代表真实层间水/"
-                       "端基比例，不能定量或精修。",
+                       "O/OH/F 端基，另含 Ti₃C₂Al 计算模型和 Ti₃AlC₂ MAX "
+                       "相模板。仅峰位筛相，不代表真实层间水/端基比例，"
+                       "不能定量或精修。",
         "files": ("Ti3C2Tx_c20.cif", "Ti3C2Tx_c22.cif",
                   "Ti3C2Tx_c25.cif", "Ti3C2Tx_c28.cif",
                   "Ti3C2Tx_c30.cif", "Ti3C2Tx_c32.cif",
                   "Ti3C2Tx_c35.cif", "Ti3C2Tx_OH_c25.cif",
-                  "Ti3C2Tx_F_c25.cif"),
+                  "Ti3C2Tx_F_c25.cif", "Ti3C2Al_template_c25.cif",
+                  "Ti3AlC2_template.cif"),
     },
 )
 
 
 def _sources_text(pack, generated_names):
     if pack["id"] == "mxene-2d":
-        origin = ("本库全部由 XRD Toolkit 按 Ti₃C₂Tₓ **峰位模板**生成："
-                  "用简化的 Ti/C/O(F) 层保证 (002)/(004) 与 (100)/(110) "
-                  "峰位，c=20–35 Å 覆盖不同层间距。它不是实验结构，"
+        origin = ("本库全部由 XRD Toolkit 按 **峰位模板**生成：Ti₃C₂Tₓ "
+                  "c=20–35 Å 覆盖不同层间距，O/OH/F 端基；另含用户要求的 "
+                  "Ti₃C₂Al 计算模型（Al 端基，非标准/非实验）和 Ti₃AlC₂ "
+                  "MAX 相模板（MXene 前驱/残留）。它不是实验结构，"
                   "端基比例/层间水/堆垛无序都没有建模，**只用于峰位筛相，"
                   "不能用于定量或精修**。")
     else:

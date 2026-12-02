@@ -15,7 +15,7 @@
       "license": "COD / pymatgen prototypes; see SOURCES.md",
       "cif_count": 15,
       "size": 14226,
-      "sha256": "2bac9975a6b55413de3d1edb5257e4f5326ed2e8e1c53b18321bada68e080005",
+      "sha256": "17d55a21085a45408d1ea7acf24e12d477012d4567fe0f2f44ac9432865f939d",
       "url": "battery-cathodes.zip"
     },
     {
@@ -31,7 +31,7 @@
       "license": "COD / pymatgen prototypes; see SOURCES.md",
       "cif_count": 7,
       "size": 7778,
-      "sha256": "068731e235f7b79a369d55b319cd5fe677278d1f198b6dcab607284a4eee3584",
+      "sha256": "01d1e6199a6dee551d5de671d9e4d8f000e5795a1d37abe5302aed9d73dcf52a",
       "url": "battery-anodes-electrolytes.zip"
     },
     {
@@ -47,7 +47,7 @@
       "license": "COD / pymatgen prototypes; see SOURCES.md",
       "cif_count": 10,
       "size": 10989,
-      "sha256": "b1a0cba74283151843f8e6a51042c7113185df4b53d79e5f0ba868adb4347843",
+      "sha256": "613b72cab92b571f2f3e59c6902cad98623f7a291b60771c10e1aa1103804622",
       "url": "metals-collectors.zip"
     },
     {
@@ -63,13 +63,13 @@
       "license": "COD / pymatgen prototypes; see SOURCES.md",
       "cif_count": 15,
       "size": 16562,
-      "sha256": "a7160126388dc858684d55df11c620969b4b17ad7a41581e209750e43c72b805",
+      "sha256": "2ecd4b1d3d9dfb876f8ce74a612d15f2b8bcb46605f91b252ec11266d6f57aec",
       "url": "oxides-ceramics.zip"
     },
     {
       "id": "mxene-2d",
       "name": "MXene / Ti₃C₂Tₓ",
-      "description": "Ti₃C₂Tₓ 峰位模板：c=20–35 Å 覆盖 (002) 层间距变化；O/OH/F 端基各一版。仅峰位筛相，不代表真实层间水/端基比例，不能定量或精修。",
+      "description": "Ti₃C₂Tₓ 峰位模板：c=20–35 Å 覆盖 (002) 层间距变化；O/OH/F 端基，另含 Ti₃C₂Al 计算模型和 Ti₃AlC₂ MAX 相模板。仅峰位筛相，不代表真实层间水/端基比例，不能定量或精修。",
       "materials": [
         "MXene",
         "二维材料",
@@ -77,9 +77,9 @@
       ],
       "version": "1.0",
       "license": "COD / pymatgen prototypes; see SOURCES.md",
-      "cif_count": 9,
-      "size": 5335,
-      "sha256": "278abdaf2880f9db7865be64c05198ba3cf8b5b52cbdd7d860434b98c322451e",
+      "cif_count": 11,
+      "size": 6462,
+      "sha256": "e4e5098d237852bc93903311f3f37d8b6bd464fef373482f47600409ee1279cf",
       "url": "mxene-2d.zip"
     }
   ]
