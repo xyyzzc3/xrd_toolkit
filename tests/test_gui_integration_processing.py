@@ -1076,6 +1076,10 @@ class TestFolderDrag(unittest.TestCase):
 
     def test_drop_folder_scans_and_adds(self):
         folder = self._tmp_folder(("b.edf", "a.tif", "c.txt", "d.TIF"))
+        # c.txt 写成真正的两列曲线：文件夹扫描会先试读文本文件
+        Path(folder, "c.txt").write_text(
+            "\n".join(f"{i} {i * 2}" for i in range(30)) + "\n",
+            encoding="utf-8")
         w = create_window()
         try:
             _drop_event(w, [folder])

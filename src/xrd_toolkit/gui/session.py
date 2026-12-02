@@ -164,6 +164,8 @@ def _restore_bg_blank(window, saved) -> None:
     for key in ("tth", "intensity"):
         if isinstance(blank.get(key), list):
             blank[key] = np.asarray(blank[key], dtype=float)
+    if isinstance(blank.get("geom_sig"), list):
+        blank["geom_sig"] = tuple(blank["geom_sig"])
     window.bg_blank = blank
 
 
@@ -193,11 +195,11 @@ def restore_session(window, data) -> dict:
 
     wanted = []
     for entry in data.get("files") or []:
-        path = Path(str(entry.get("path") or ""))
+        path = Path(str(entry.get("path") or "")).expanduser()
         if not path.is_file():
             summary["missing"] += 1
             continue
-        wanted.append(entry)
+        wanted.append({**entry, "path": str(path)})
     if wanted:
         window.add_files([str(e["path"]) for e in wanted],
                          skip_duplicates=True)
@@ -231,6 +233,12 @@ def restore_session(window, data) -> dict:
     window.bg_anchors = {str(k): [tuple(p) for p in (v or [])]
                          for k, v in (data.get("bg_anchors") or {}).items()}
     _restore_bg_blank(window, data.get("bg_blank"))
+    # 处理页的清单/锚点计数标签从 window 属性派生：恢复完要补一次刷新
+    from xrd_toolkit.gui.param_dock.pages import _sync_cut_label
+    _sync_cut_label(window)
+    refresh_anchors = getattr(window, "_bg_count_refresh", None)
+    if callable(refresh_anchors):
+        refresh_anchors(window)
 
     page = str(data.get("page") or "")
     if (page and page != "校准"
@@ -264,6 +272,8 @@ def restore_session(window, data) -> dict:
         if panel.get("maximized"):
             dock.showMaximized()
         summary["panels"] += 1
+    if callable(refresh_anchors):
+        refresh_anchors(window)    # 面板恢复后有了焦点，锚点范围才有意义
 
     _log(window, f"继续上次任务：{summary['files']} 个文件、"
                  f"{summary['checked']} 条勾选、{summary['panels']} 张图"

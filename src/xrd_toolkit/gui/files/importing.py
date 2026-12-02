@@ -10,7 +10,8 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QMainWindow
 
 from xrd_toolkit import paths as xrd_paths
-from xrd_toolkit.cli import IMPORT_EXTS
+from xrd_toolkit.cli import CURVE_EXTS, IMPORT_EXTS, SUPPORTED_EXTS
+from xrd_toolkit.services.curve_loader import load_curve_file
 from xrd_toolkit.gui import sources as gui_sources
 from xrd_toolkit.gui.files.groups import refresh_product_groups
 from xrd_toolkit.gui.files.model import FileItem
@@ -51,9 +52,27 @@ def _scan_folder(window: QMainWindow, folder) -> None:
     [打开文件夹] 按钮与"拖文件夹进窗口"共用：整目录重加时重复
     文件只记日志不弹窗（skip_duplicates）——一摞"文件已存在"
     弹窗没有意义。
+
+    文本文件（`.txt/.csv/...`）先试读两列：目录里常混着 `fit_summary.txt`
+    / 导出的多列报告，不该一股脑进文件栏；显式拖单个文本文件仍照收，
+    打不开时再报错。
     """
-    found = sorted(p for p in Path(folder).iterdir()
-                   if p.suffix.lower() in IMPORT_EXTS)
+    found = []
+    skipped_text = 0
+    for p in Path(folder).iterdir():
+        suffix = p.suffix.lower()
+        if suffix in SUPPORTED_EXTS:
+            found.append(p)
+        elif suffix in CURVE_EXTS:
+            try:
+                load_curve_file(p)
+                found.append(p)
+            except (OSError, ValueError):
+                skipped_text += 1
+    found.sort()
+    if skipped_text:
+        _log(window, f"文件夹扫描：跳过 {skipped_text} 个不是两列曲线的"
+                     "文本文件（仍可单独拖入试读）")
     if not found:
         _log(window, "文件夹里没有支持的数据文件（"
                      + "/".join(sorted(IMPORT_EXTS)) + "）")
