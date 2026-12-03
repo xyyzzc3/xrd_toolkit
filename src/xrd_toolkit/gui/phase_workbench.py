@@ -471,6 +471,14 @@ class PhaseWorkbench(QWidget):
         else:
             self.lib_label.setText(f"{self.lib_dir}（没有 CIF）")
         self.lib_label.setToolTip(str(self.lib_dir))
+        try:
+            builtin = (Path(self.lib_dir).resolve()
+                       == paths.phase_library_dir().resolve())
+        except OSError:
+            builtin = False
+        hint = getattr(self, "lib_hint", None)
+        if hint is not None:
+            hint.setVisible(bool(builtin))
         self._refresh_preset_hint()
 
     def _refresh_geometry_combo(self):
@@ -608,7 +616,7 @@ class PhaseWorkbench(QWidget):
         top.addWidget(self.lib_btn)
         self.bundled_lib_btn = QPushButton("内置相库")
         self.bundled_lib_btn.setToolTip(
-            "软件自带的精选相库（常见无机物/电池材料，约 40 张 CIF）；"
+            "软件自带的精选相库（常见无机物/电池材料，约 41 张 CIF）；"
             "自己的相库用 [选目录…]")
         self.bundled_lib_btn.clicked.connect(self._use_bundled_library)
         top.addWidget(self.bundled_lib_btn)
@@ -618,6 +626,13 @@ class PhaseWorkbench(QWidget):
         self.library_mgr_btn.clicked.connect(self._open_library_manager)
         top.addWidget(self.library_mgr_btn)
         root.addLayout(top)
+        self.lib_hint = QLabel(
+            "内置库是通用精选；专业方向相（如 MXene/MAX、盐类）"
+            "可在 [相库…] 安装对应方向库后切换。")
+        self.lib_hint.setWordWrap(True)
+        self.lib_hint.setStyleSheet("color: gray; font-size: 8.5pt;")
+        self.lib_hint.setVisible(False)
+        root.addWidget(self.lib_hint)
         # 物相模式里参数坞是收起的，坞顶那行「几何」看不见；这里给一个
         # 同样的几何下拉，普通 1D 用户不必退出工作台就能把 λ 切到
         # cu_lab_1d。旁边常显 λ，缺波长/短 λ 高角时标色提醒。

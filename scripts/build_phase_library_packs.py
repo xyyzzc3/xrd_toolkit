@@ -94,12 +94,11 @@ def _mxene_template(c_angstrom, term="O"):
 
 
 def _ti3alc2_template():
-    """Ti3AlC2 MAX 相峰位模板（2026-12-02）。
+    """Ti3AlC2 MAX 相标准结构（2026-12-04）。
 
     P6₃/mmc、a=3.075 Å、c=18.578 Å；Wyckoff：Ti 2a + Ti 4f(z=0.128)、
-    Al 2b(1/4)、C 4f(z=0.064)。晶胞/原子位置取公开的 MAX 相结构事实，
-    用来保证 (002)/(004)/(100)/(101)/(104) 等峰位；仍只作**峰位筛相**，
-    不做定量/精修。
+    Al 2b(1/4)、C 4f(z=0.064)。这是标准 MAX 相结构，用于和
+    PDF 52-0875 对照；本库仍只把它用于**峰位筛相**，不做定量/精修。
     """
     lat = Lattice.hexagonal(3.075, 18.578)
     return Structure.from_spacegroup(

@@ -40,7 +40,9 @@ class PhaseLibraryDialog(QDialog):
         root = QVBoxLayout(self)
         hint = QLabel(
             "内置精选相库随软件发布；扩展库按材料方向单独下载，装到用户"
-            "目录，不写进程序包。也可以把别人分享的 zip 直接导入。")
+            "目录，不写进程序包。也可以把别人分享的 zip 直接导入。"
+            "内置库保持通用；专业方向相（如 MXene/MAX、盐类）"
+            "请安装对应扩展库。")
         hint.setWordWrap(True)
         root.addWidget(hint)
         self.table = QTableWidget(0, len(self.COLS))

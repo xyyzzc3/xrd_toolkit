@@ -42,9 +42,10 @@ class TestBundledLibrary(unittest.TestCase):
         self.assertEqual(len(cifs), len({p.name for p in cifs}))
         names = {p.name for p in cifs}
         for expected in ("LaB6.cif", "LiFePO4_olivine.cif",
-                         "Al_fcc.cif", "Si_diamond.cif",
-                         "Ti3AlC2.cif"):
+                         "Al_fcc.cif", "Si_diamond.cif"):
             self.assertIn(expected, names)
+        self.assertNotIn("Ti3AlC2.cif", names,
+                         "MAX 相属于专业库，不应放在通用内置库")
         for path in cifs:
             structure = load_structure(str(path))
             self.assertGreater(len(structure), 0, path.name)
@@ -53,7 +54,7 @@ class TestBundledLibrary(unittest.TestCase):
 class TestTi3AlC2Reference(unittest.TestCase):
     def test_standard_cif_has_pdf52_0875_strong_lines(self):
         from xrd_toolkit.simulation import phase_search as ps
-        cif = paths.phase_library_dir() / "Ti3AlC2.cif"
+        cif = ROOT / "data" / "mxene_2d" / "Ti3AlC2_template.cif"
         structure = load_structure(str(cif))
         d0, inten = ps.reflection_data(structure, 1.5406, 5, 90)
         keep = inten >= 0.05

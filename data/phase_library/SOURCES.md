@@ -1,7 +1,7 @@
 # 内置精选相库来源（2026-11-11）
 
 这套相库随软件包发布，供物相工作台的 `[内置相库]` 使用：常见无机物、
-电池材料、集流体/基片与少量标样，共 42 张 CIF。它**不是**完整晶体学
+电池材料、集流体/基片与少量标样，共 41 张 CIF。它**不是**完整晶体学
 数据库——用户自己的相库仍可用 `[选目录…]` 指向任意 CIF 目录。
 
 ## 来自 Crystallography Open Database（COD）
@@ -40,8 +40,7 @@
 `Cu2O_cuprite`、`TiO2_rutile`、`TiO2_anatase`、`ZnO_wurtzite`、
 `SnO2_cassiterite`、`FeS2_pyrite`、`MoS2`、`Fe2O3_hematite`、
 `LiCoO2_layered`、`LiNiO2_layered`、`LiMn2O4_spinel`、
-`Fe3O4_magnetite`，以及 Ti₃AlC₂ MAX 相（P6₃/mmc，
-a=3.075 Å、c=18.578 Å；Ti 2a+4f、Al 2b、C 4f）。
+`Fe3O4_magnetite`。
 
 用途是**峰位筛选**：晶胞参数取常用实验值，原子坐标取标准原型；它们
 足以判断"这张谱里有没有这个相"，但不能当作精修用的实验结构（要定量/

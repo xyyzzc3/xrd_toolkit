@@ -257,6 +257,19 @@ class TestPhaseWorkbench(unittest.TestCase):
         self.assertIn("cu_lab_1d", editor.wavelength_label.text())
         self.assertNotIn("确认", editor.wavelength_label.text())
 
+    def test_library_hint_only_for_generic_builtin(self):
+        """内置通用库提示专业方向库；切到专业库后隐藏。"""
+        from xrd_toolkit import paths
+        self.w.phase_btn.click()
+        QApplication.processEvents()
+        editor = self.w.phase_editor
+        editor.lib_dir = paths.phase_library_dir()
+        editor._refresh_lib_label()
+        self.assertTrue(editor.lib_hint.isVisible())
+        editor.lib_dir = ROOT / "data" / "mxene_2d"
+        editor._refresh_lib_label()
+        self.assertFalse(editor.lib_hint.isVisible())
+
     def test_tolerance_and_displacement_defaults_follow_geometry(self):
         """实验室靶材默认容差 0.10、自动修 k；同步辐射 0.04/关闭。"""
         from xrd_toolkit.gui.panel_state import set_geometry

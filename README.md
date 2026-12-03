@@ -37,7 +37,7 @@ engine drives a PySide6 desktop app and a set of CLI scripts.
   integration) and work with processing, compare/heatmap, phase screening
   and refinement.
 - **Phase screening and cell refinement** — score observed peaks against a
-  bundled 42-phase library or your own CIF folder, filter by the periodic
+  bundled 41-phase library or your own CIF folder, filter by the periodic
   table, overlay candidates, and refine the cell for all seven crystal systems
   plus the 2θ zero. Downloadable material-specific libraries (battery
   cathodes, anodes/electrolytes, metals/collectors, oxides/ceramics and a
