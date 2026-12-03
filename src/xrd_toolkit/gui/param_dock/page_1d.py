@@ -10,7 +10,8 @@ from PySide6.QtWidgets import (
 
 from xrd_toolkit.gui.fit_view import (
     FIT_COLUMNS, clear_fit_results, copy_fit_table, delete_fit_rows,
-    fit_selected_peaks, install_fit_view, selected_peak_rows)
+    fit_selected_jointly, fit_selected_peaks, install_fit_view,
+    selected_peak_rows)
 from xrd_toolkit.gui.panel_state import _apply_auto_ylim, _log, set_geometry
 from xrd_toolkit.gui.state.processing import _collect_geometry
 from xrd_toolkit.services.integrator import geometry_tth_range
@@ -310,13 +311,17 @@ def build_1d_page(window, form_1d, btns_1d):
 
     def _peak_menu(pos):
         menu = QMenu(peak_table)
-        act_fit = menu.addAction("拟合选中")
+        act_fit = menu.addAction("拟合选中（逐根）")
+        act_joint = menu.addAction("联合拟合选中（重叠峰）")
         menu.addSeparator()
         act_sel = menu.addAction("复制选中行")
         act_all = menu.addAction("复制全部")
         chosen = menu.exec(peak_table.viewport().mapToGlobal(pos))
         if chosen is act_fit:
             fit_selected_peaks(window)
+            return
+        if chosen is act_joint:
+            fit_selected_jointly(window)
             return
         if chosen is act_sel:
             n = copy_peak_table(window, True)

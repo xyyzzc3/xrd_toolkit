@@ -28,6 +28,25 @@ class TestLineShapes(unittest.TestCase):
             self.assertAlmostEqual(float(half), 0.5, places=10)
 
 
+class TestJointPeaks(unittest.TestCase):
+    def test_overlapping_gaussians(self):
+        x = np.arange(19.0, 21.0, 0.002)
+        y = (50.0
+             + 300.0 * np.exp(-np.log(2) * ((x - 20.0) / 0.08) ** 2)
+             + 250.0 * np.exp(-np.log(2) * ((x - 20.12) / 0.08) ** 2))
+        fits = peakfit.fit_joint_peaks(
+            x, y, [19.95, 20.18], shape="gaussian")
+        self.assertEqual(len(fits), 2)
+        self.assertAlmostEqual(fits[0].center, 20.0, delta=0.01)
+        self.assertAlmostEqual(fits[1].center, 20.12, delta=0.01)
+        self.assertLess(fits[0].rwp, 1.0)
+
+    def test_single_center_rejected(self):
+        with self.assertRaises(ValueError):
+            peakfit.fit_joint_peaks(
+                np.arange(1.0, 2.0, 0.01), np.ones(100), [1.5])
+
+
 class TestSinglePeakFit(unittest.TestCase):
     def _synth(self, shape, **kw):
         x = np.arange(1.0, 2.0, 0.001)

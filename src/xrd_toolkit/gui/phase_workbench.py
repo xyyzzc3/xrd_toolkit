@@ -97,6 +97,36 @@ class NearMissRow:
     raw_score: float = 0.0
 
 
+def _parse_peak_text(text):
+    """把“1.2, 2.3 3.4”这类手输峰位解析成 float 数组；坏项忽略。"""
+    values = []
+    for chunk in str(text or "").replace("，", ",").replace(
+            "；", ",").replace(";", ",").split():
+        for part in chunk.split(","):
+            part = part.strip()
+            if not part:
+                continue
+            try:
+                values.append(float(part))
+            except ValueError:
+                continue
+    return np.asarray(sorted(set(values)), dtype=float)
+
+
+def _confidence_note(best) -> str:
+    """相对分 1.000 不代表识别成功：低覆盖时给一句明确警告。"""
+    if best is None:
+        return ""
+    if float(best.coverage) < 0.15:
+        return (f"⚠ 低覆盖：只有 {best.coverage * 100:.0f}% 的观测峰被解释；"
+                "相对分 1.000 不代表识别成功，候选只能算疑似。"
+                "峰高不参与打分，某根峰异常强时还可能是择优取向/粗颗粒。")
+    if float(best.purity) < 0.10:
+        return (f"⚠ 低纯度：{best.purity * 100:.0f}% 的理论峰未被观测到；"
+                "晶胞/相可能不完全匹配，建议换相库或先做 2θ 校准。")
+    return ""
+
+
 def _element_note(have, required, possible) -> str:
     """按两态元素给候选相写一句标注（空 = 不标）。
 
@@ -118,7 +148,7 @@ def _element_note(have, required, possible) -> str:
 def _screen_worker(tth, y, lib, elements, wavelength, tol,
                    prominence, min_distance, skip_names=None,
                    required="", possible="", progress=None,
-                   strict_required=False, tmin=0.0):
+                   strict_required=False, tmin=0.0, manual_peaks=None):
     """后台线程：寻峰 → 对相库打分 → 返回每相的理论峰位。
 
     不碰界面控件。pymatgen 是可选依赖，缺了要保留它自己的安装提示，
@@ -147,14 +177,19 @@ def _screen_worker(tth, y, lib, elements, wavelength, tol,
     good = np.isfinite(tth) & np.isfinite(y)
     if int(good.sum()) < 20:
         raise RuntimeError("这条曲线的有效点太少，无法筛相")
-    obs_t = ps.observed_peaks(
-        tth, y, prominence=float(prominence),
-        min_distance=float(min_distance))
+    if manual_peaks is not None and len(manual_peaks):
+        obs_t = np.asarray(sorted(set(float(v) for v in manual_peaks)),
+                           dtype=float)
+        obs_t = obs_t[np.isfinite(obs_t)]
+    else:
+        obs_t = ps.observed_peaks(
+            tth, y, prominence=float(prominence),
+            min_distance=float(min_distance))
     if float(tmin) > 0:
         obs_t = obs_t[obs_t >= float(tmin)]
     if obs_t.size < 3:
         raise RuntimeError("观测峰少于 3 根，无法筛相"
-                           "（可降低显著度或低角截止）")
+                           "（可降低显著度/低角截止，或手输峰位）")
 
     lam = float(wavelength)
     tmin, tmax = float(tth[good].min()), float(tth[good].max())
@@ -353,6 +388,7 @@ class PhaseWorkbench(QWidget):
         self.residual_btn.setEnabled(False)
         self.export_default_btn.setEnabled(True)
         self._clear_residual_note()
+        self._clear_quality_hint()
         self.best_label.setText("还没有筛相")
         self.best_label.setStyleSheet(HINT_CSS)
         self.near_label.clear()
@@ -592,12 +628,26 @@ class PhaseWorkbench(QWidget):
         self.tolerance.setSuffix(" °")
         self.tolerance.setToolTip("理论峰与观测峰允许的最大偏差")
         left_lay.addLayout(_labeled_row("匹配容差", self.tolerance))
+        # 弱峰/宽峰/噪声多时自动寻峰会挑到噪声；允许用户直接给峰位。
+        self.manual_peaks_edit = QLineEdit()
+        self.manual_peaks_edit.setPlaceholderText(
+            "如 14.5, 20.5, 23.2（逗号分隔；留空=自动）")
+        self.manual_peaks_edit.setToolTip(
+            "手输观测峰位（2θ，度）：非空时完全替代自动寻峰，"
+            "适合弱峰/宽峰/杂峰多的普通 XRD 数据。")
+        left_lay.addLayout(_labeled_row("手动峰位", self.manual_peaks_edit))
 
         left_lay.addWidget(section_header("结果"))
         self.best_label = QLabel("还没有筛相")
         self.best_label.setWordWrap(True)
         self.best_label.setStyleSheet(HINT_CSS)
         left_lay.addWidget(self.best_label)
+        # 相对分把第一名归一成 1.000；低覆盖时必须明确说"别当识别成功"
+        self.quality_hint = QLabel("")
+        self.quality_hint.setWordWrap(True)
+        self.quality_hint.setStyleSheet("color: #b36b00;")
+        self.quality_hint.setVisible(False)
+        left_lay.addWidget(self.quality_hint)
         self.near_label = QLabel("")
         self.near_label.setWordWrap(True)
         self.near_label.setStyleSheet(HINT_CSS)
@@ -1047,6 +1097,7 @@ class PhaseWorkbench(QWidget):
             required, possible, report,
             self.strict_required_chk.isChecked(),
             float(self.tmin_spin.value()),
+            _parse_peak_text(self.manual_peaks_edit.text()),
             on_done=done, on_error=error)
         self._task = task
         self.main._tasks.append(task)
@@ -1110,6 +1161,9 @@ class PhaseWorkbench(QWidget):
                 f"coverage {best.coverage:.2f} / purity {best.purity:.2f}"
                 f"{chem}")
             self.best_label.setStyleSheet("color: #1f5fa8; font-weight: 600;")
+            quality = _confidence_note(best)
+            self.quality_hint.setText(quality)
+            self.quality_hint.setVisible(bool(quality))
             self.send_btn.setEnabled(True)
             self.cell_btn.setEnabled(True)
             self.residual_btn.setEnabled(True)
@@ -1135,6 +1189,7 @@ class PhaseWorkbench(QWidget):
         else:
             self.best_label.setText("没有候选相能匹配观测峰")
             self.best_label.setStyleSheet(HINT_CSS)
+            self._clear_quality_hint()
             self.send_btn.setEnabled(False)
             self.cell_btn.setEnabled(False)
             self.residual_btn.setEnabled(False)
@@ -1716,6 +1771,13 @@ class PhaseWorkbench(QWidget):
     def _clear_residual_note(self):
         """清掉上一次 [扣主相再筛] 的常驻结论（换曲线/相库/重新筛时）。"""
         label = getattr(self, "residual_label", None)
+        if label is not None:
+            label.clear()
+            label.setVisible(False)
+        self._clear_quality_hint()
+
+    def _clear_quality_hint(self):
+        label = getattr(self, "quality_hint", None)
         if label is not None:
             label.clear()
             label.setVisible(False)

@@ -8,6 +8,7 @@
 import sys
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "src"), str(ROOT)]
@@ -79,3 +80,22 @@ class TestBundledLibraryButtons(unittest.TestCase):
         names = {editor.cif_combo.itemText(i)
                  for i in range(editor.cif_combo.count())}
         self.assertIn("LaB6", names)
+
+
+class TestLibraryContents(unittest.TestCase):
+    def test_preview_lists_cifs_and_filters(self):
+        from xrd_toolkit.gui.phase_library import PhaseLibraryDialog
+        with mock.patch.object(PhaseLibraryDialog, "_fetch_remote",
+                               lambda self: None):
+            dlg = PhaseLibraryDialog(current=paths.phase_library_dir())
+            try:
+                dlg.table.selectRow(0)
+                QApplication.processEvents()
+                self.assertIn("LaB6.cif", dlg.preview.toPlainText())
+                dlg.filter_edit.setText("LiFePO4")
+                QApplication.processEvents()
+                text = dlg.preview.toPlainText()
+                self.assertIn("LiFePO4", text)
+                self.assertNotIn("LaB6.cif", text)
+            finally:
+                dlg.close()

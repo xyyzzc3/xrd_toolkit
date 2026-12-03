@@ -203,6 +203,21 @@ class TestPhaseWorkbench(unittest.TestCase):
             self.assertEqual(item.toolTip(), row.path.name,
                              "相名悬停应显示完整文件名")
 
+    def test_manual_peak_text_parsing(self):
+        from xrd_toolkit.gui.phase_workbench import _parse_peak_text
+        got = _parse_peak_text("14.5, 20.5；23.2  31.9")
+        self.assertEqual(list(got), [14.5, 20.5, 23.2, 31.9])
+        self.assertEqual(len(_parse_peak_text("")), 0)
+
+    def test_confidence_note_flags_low_coverage(self):
+        """相对分 1.000 但 coverage 很低时必须明确警告（MXENE 场景）。"""
+        from types import SimpleNamespace
+        from xrd_toolkit.gui.phase_workbench import _confidence_note
+        low = SimpleNamespace(coverage=0.08, purity=0.9)
+        self.assertIn("低覆盖", _confidence_note(low))
+        self.assertEqual(_confidence_note(
+            SimpleNamespace(coverage=0.5, purity=0.5)), "")
+
     def test_wavelength_note_reflects_current_geometry(self):
         """物相页常显 λ（普通 1D 不校准，但必须选对波长）。"""
         from xrd_toolkit.gui.panel_state import set_geometry

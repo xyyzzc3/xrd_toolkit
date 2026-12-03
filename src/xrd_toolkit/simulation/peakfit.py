@@ -51,6 +51,88 @@ def split_pearson7(x, center, fwhm_left, fwhm_right, m):
     return (1.0 + z * z * (2.0 ** (1.0 / m) - 1.0)) ** (-m)
 
 
+def fit_joint_peaks(tth, intensity, centers, *, shape="pseudovoigt",
+                    half_window=0.12, background="linear"):
+    """在同一窗口内**联合**拟合多根重叠峰（共享背景、共享 η）。
+
+    与 `fit_single_peak` 的分工：单峰拟合适合孤立峰；这里适合峰距小于
+    峰宽、单峰拟合会把邻居峰当背景的情况。返回与 centers 一一对应的
+    `SinglePeakFit` 列表（峰心/峰宽/面积都是联合解）。
+    """
+    if shape not in ("gaussian", "lorentzian", "pseudovoigt"):
+        raise ValueError("联合拟合暂支持 gaussian/lorentzian/pseudovoigt")
+    if background not in ("none", "linear", "quadratic"):
+        raise ValueError("background 取 none / linear / quadratic")
+    centers = sorted(float(c) for c in centers)
+    if len(centers) < 2:
+        raise ValueError("联合拟合至少需要 2 根峰")
+    x_all = np.asarray(tth, dtype=float)
+    y_all = np.asarray(intensity, dtype=float)
+    lo = centers[0] - float(half_window)
+    hi = centers[-1] + float(half_window)
+    m = (x_all > lo) & (x_all < hi)
+    x, y = x_all[m], y_all[m]
+    if len(x) < 8 * len(centers):
+        raise ValueError("联合拟合窗口内数据点太少")
+    ymin = float(np.min(y))
+    fw0, amp0 = [], []
+    for c in centers:
+        fw0.append(max(1e-4, float(_initial_fwhm(x, y, c))))
+        i = int(np.argmin(np.abs(x - c)))
+        amp0.append(max(1e-9, float(y[i]) - ymin))
+    n = len(centers)
+    nb = {"none": 0, "linear": 1, "quadratic": 2}[background]
+    mid = 0.5 * (lo + hi)
+    extra0 = [0.5] if shape == "pseudovoigt" else []
+    p0 = centers + fw0 + amp0 + extra0 + [ymin] + [0.0] * nb
+    lower = ([c - 0.15 for c in centers]
+             + [1e-4] * n + [0.0] * n
+             + ([0.0] if shape == "pseudovoigt" else [])
+             + [-np.inf] * (1 + nb))
+    upper = ([c + 0.15 for c in centers]
+             + [0.6] * n + [np.inf] * n
+             + ([1.0] if shape == "pseudovoigt" else [])
+             + [np.inf] * (1 + nb))
+
+    def unpack(q):
+        cs = np.asarray(q[:n], dtype=float)
+        fws = np.asarray(q[n:2 * n], dtype=float)
+        amps = np.asarray(q[2 * n:3 * n], dtype=float)
+        k = 3 * n
+        eta = float(q[k]) if shape == "pseudovoigt" else np.nan
+        if shape == "pseudovoigt":
+            k += 1
+        bc = np.asarray(q[k:], dtype=float)
+        bg = np.zeros_like(x)
+        for power, value in enumerate(bc):
+            bg += value * (x - mid) ** power
+        return cs, fws, amps, eta, bg
+
+    def model(q):
+        cs, fws, amps, eta, bg = unpack(q)
+        out = bg.copy()
+        for c, fw, amp in zip(cs, fws, amps):
+            out += amp * _shape(x, shape, c, fw, np.nan, np.nan, np.nan, eta)
+        return out
+
+    fit = least_squares(lambda q: model(q) - y, p0,
+                        bounds=(lower, upper), x_scale="jac",
+                        max_nfev=2000, xtol=1e-12, ftol=1e-12, gtol=1e-12)
+    cs, fws, amps, eta, bg = unpack(fit.x)
+    pred = model(fit.x)
+    rwp = float(np.sqrt(np.sum((pred - y) ** 2)
+                        / max(np.sum(y ** 2), 1e-12)) * 100.0)
+    out = []
+    for i, (c, fw, amp) in enumerate(zip(cs, fws, amps)):
+        comp = amp * _shape(x, shape, c, fw, np.nan, np.nan, np.nan, eta)
+        out.append(SinglePeakFit(
+            shape=shape, center=float(c), fwhm=float(fw),
+            eta=float(eta), height=float(amp),
+            area=float(np.trapezoid(comp, x)), background=bg,
+            rwp=rwp, params={"joint": True}))
+    return out
+
+
 @dataclass
 class SinglePeakFit:
     """单峰拟合结果（局部背景 + 一个峰）。"""

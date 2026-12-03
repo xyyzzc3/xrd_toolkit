@@ -10,8 +10,8 @@ from pathlib import Path
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QAbstractItemView, QDialog, QFileDialog, QHBoxLayout, QHeaderView,
-    QLabel, QMessageBox, QPushButton, QTableWidget, QTableWidgetItem,
-    QVBoxLayout)
+    QLabel, QLineEdit, QMessageBox, QPlainTextEdit, QPushButton,
+    QTableWidget, QTableWidgetItem, QVBoxLayout)
 
 from xrd_toolkit import paths
 from xrd_toolkit.gui.tasks import BackgroundTask, user_error_text
@@ -26,7 +26,7 @@ class PhaseLibraryDialog(QDialog):
     def __init__(self, parent=None, current: Path = None):
         super().__init__(parent)
         self.setWindowTitle("相库管理")
-        self.setMinimumSize(760, 520)
+        self.setMinimumSize(760, 640)
         self.current = Path(current) if current else None
         self.chosen_path = None
         self.chosen_name = None
@@ -54,8 +54,21 @@ class PhaseLibraryDialog(QDialog):
             QHeaderView.ResizeToContents)
         self.table.horizontalHeader().setStretchLastSection(True)
         self.table.itemSelectionChanged.connect(self._sync_buttons)
+        self.table.itemSelectionChanged.connect(self._sync_preview)
         self.table.cellDoubleClicked.connect(lambda *_: self._use())
         root.addWidget(self.table, 1)
+
+        preview_head = QHBoxLayout()
+        preview_head.addWidget(QLabel("库内容（CIF）"))
+        self.filter_edit = QLineEdit()
+        self.filter_edit.setPlaceholderText("过滤 CIF 名称…")
+        self.filter_edit.textChanged.connect(lambda _t: self._sync_preview())
+        preview_head.addWidget(self.filter_edit, 1)
+        root.addLayout(preview_head)
+        self.preview = QPlainTextEdit()
+        self.preview.setReadOnly(True)
+        self.preview.setMaximumHeight(110)
+        root.addWidget(self.preview)
 
         row = QHBoxLayout()
         self.btn_download = QPushButton("下载并安装")
@@ -108,6 +121,28 @@ class PhaseLibraryDialog(QDialog):
             return None
         return self._rows.get(rows[0].row())
 
+    def _sync_preview(self):
+        """显示选中库里有哪些 CIF，支持按名称过滤。"""
+        sel = self._selected()
+        if sel is None:
+            self.preview.setPlainText("")
+            return
+        path = sel.get("path")
+        if path is None or not Path(path).is_dir():
+            self.preview.setPlainText(
+                "（未安装；安装后可查看 CIF 列表）"
+                if sel.get("kind") == "remote" else "（没有 CIF 目录）")
+            return
+        names = sorted(p.name for p in Path(path).glob("*.cif"))
+        query = self.filter_edit.text().strip().lower()
+        if query:
+            names = [n for n in names if query in n.lower()]
+        if not names:
+            self.preview.setPlainText("（没有匹配的 CIF）")
+            return
+        self.preview.setPlainText(
+            f"# {len(names)} 张 CIF\n" + "\n".join(names))
+
     def reload(self):
         keep = self._selected()
         self.table.setRowCount(0)
@@ -157,6 +192,7 @@ class PhaseLibraryDialog(QDialog):
                     self.table.selectRow(r)
                     break
         self._sync_buttons()
+        self._sync_preview()
 
     def _fetch_remote(self):
         if self._manifest_task is not None:

@@ -23,7 +23,8 @@ from xrd_toolkit.gui.state.processing import _proc_curve
 from xrd_toolkit.gui.panel_state import _log
 from xrd_toolkit.gui.wh_view import refresh_wh
 from xrd_toolkit.simulation.peakfit import (
-    fit_single_peak, gaussian, lorentzian, pseudo_voigt, split_pearson7)
+    fit_joint_peaks, fit_single_peak, gaussian, lorentzian, pseudo_voigt,
+    split_pearson7)
 
 FIT_COLOR = "#CC79A7"          # Okabe–Ito 紫红：与曲线蓝、峰标橙都分得开
 FIT_KEYS = ("拟合线型", "拟合半窗 (°)", "拟合背景", "拟合全部叠加")
@@ -211,6 +212,57 @@ def fit_selected_peaks(window):
                  f"（{SHAPE_LABELS.get(shape, shape)}，半窗 {half:g}°）")
     for center, err in failures:
         _log(window, f"  峰 {center:.4f}° 拟合失败：{err}")
+    return len(entries)
+
+
+def fit_selected_jointly(window):
+    """[联合拟合选中]：同一窗口内一起拟合重叠峰（共享背景/η）。"""
+    dock = _dock_for_fit(window)
+    if dock is None:
+        return 0
+    rows = selected_peak_rows(window)
+    if len(rows) < 2:
+        _log(window, "联合拟合：至少选中 2 根峰（Ctrl/Cmd 多选）")
+        return 0
+    table = window.peak_table
+    centers = []
+    for row in rows:
+        item = table.item(row, 0)
+        data = item.data(Qt.UserRole) if item is not None else None
+        if data:
+            centers.append(float(data[0]))
+        elif item is not None:
+            try:
+                centers.append(float(item.text()))
+            except ValueError:
+                pass
+    if len(centers) < 2:
+        return 0
+    tth, y = _current_curve(window, dock)
+    if tth is None:
+        return 0
+    shape, half, bg = _settings(window, dock)
+    try:
+        fits = fit_joint_peaks(
+            tth, y, centers, shape=shape, half_window=half,
+            background=bg)
+    except Exception as err:                     # noqa: BLE001
+        _log(window, f"联合拟合失败：{err}")
+        return 0
+    entries = [FitEntry(float(c), float(half), fit, background=bg)
+               for c, fit in zip(centers, fits)]
+    old = {round(e.center0, 6): e
+           for e in (getattr(dock, "fit_results", None) or [])}
+    for entry in entries:
+        old[round(entry.center0, 6)] = entry
+    dock.fit_results = sorted(old.values(), key=lambda e: e.center0)
+    dock.fit_sig = _curve_sig(tth, y)
+    fill_fit_table(window, dock, select_center=entries[0].center0,
+                   switch=True)
+    _refresh(window)
+    select_peak_centers(window, centers)
+    _log(window, f"联合拟合：{len(entries)} 根重叠峰"
+                 f"（{SHAPE_LABELS.get(shape, shape)}，半窗 {half:g}°）")
     return len(entries)
 
 
