@@ -547,7 +547,7 @@ class PhaseWorkbench(QWidget):
                 raise KeyError("wavelength_m")
         except (KeyError, TypeError, ValueError):
             self.wavelength_label.setText(
-                "⚠ 当前几何没有波长：在参数坞顶部「几何」里选一条"
+                "⚠ 当前几何没有波长：在参数栏顶部「几何」里选一条"
                 "（普通 Cu 靶选 cu_lab_1d）")
             self.wavelength_label.setStyleSheet("color: #c0392b;")
             self.wavelength_label.setToolTip(
@@ -824,7 +824,7 @@ class PhaseWorkbench(QWidget):
         self.auto_peak_btn = QPushButton("按选中相自动找峰")
         self.auto_peak_btn.setToolTip(
             "候选相验证：不重新排名，只在选中的 CIF 强线附近自动找局部峰，"
-            "填入手动峰位并报告匹配/缺失/精修门槛。")
+            "填入手动峰位并报告匹配/缺失/精修所需峰数。")
         self.auto_peak_btn.clicked.connect(self._auto_peaks_selected)
         left_lay.addWidget(self.auto_peak_btn)
         self.refine_k_chk = QCheckBox("同时修样品位移 k")
@@ -1202,7 +1202,7 @@ class PhaseWorkbench(QWidget):
             wavelength = float(
                 _collect_geometry(self.main)["wavelength_m"] * 1e10)
         except (KeyError, TypeError):
-            self._set_status("当前几何没有波长：在参数坞顶部「几何」里选一条（普通 Cu 靶选 cu_lab_1d）")
+            self._set_status("当前几何没有波长：在参数栏顶部「几何」里选一条（普通 Cu 靶选 cu_lab_1d）")
             return
         self._last_wavelength = wavelength
         self._curve_tmax = float(np.nanmax(tth))
@@ -1858,7 +1858,7 @@ class PhaseWorkbench(QWidget):
                 wavelength = float(
                     _collect_geometry(self.main)["wavelength_m"] * 1e10)
             except (KeyError, TypeError):
-                self._set_status("当前几何没有波长：在参数坞顶部「几何」里选一条（普通 Cu 靶选 cu_lab_1d）")
+                self._set_status("当前几何没有波长：在参数栏顶部「几何」里选一条（普通 Cu 靶选 cu_lab_1d）")
                 return None
         try:
             from xrd_toolkit.simulation import load_structure
@@ -1985,11 +1985,11 @@ class PhaseWorkbench(QWidget):
         else:
             self._set_status(
                 f"自动找峰：{row.path.stem} 找到 {len(found.found)} 根，"
-                f"低于精修门槛（只 zero 需 {found.min_zero} 根，"
+                f"低于精修所需峰数（只 zero 需 {found.min_zero} 根，"
                 f"zero+k 需 {found.min_k} 根）")
             _log(self.main,
                  f"候选验证：{row.path.stem} 找到 {len(found.found)} 根，"
-                 f"门槛 zero={found.min_zero}/k={found.min_k}")
+                 f"所需峰数 zero={found.min_zero}/k={found.min_k}")
         return found
 
     def _show_auto_peaks(self, row, found):
@@ -1997,7 +1997,7 @@ class PhaseWorkbench(QWidget):
             "=== 按选中相自动找峰（候选验证） ===",
             f"CIF: {row.path}",
             f"找到: {len(found.found)} 根；"
-            f"精修门槛: 只 zero {found.min_zero} 根 / zero+k "
+            f"精修所需峰数: 只 zero {found.min_zero} 根 / zero+k "
             f"{found.min_k} 根",
             f"全局解: scale={found.scale:.5f} zero={found.zero:+.4f}°",
             "找到的峰: " + " ".join(f"{a:.4f}" for a, _c, _r in found.found),

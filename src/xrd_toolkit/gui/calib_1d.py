@@ -97,7 +97,7 @@ class Calib1DDialog(QDialog):
             if ci >= 0:
                 self.geometry_combo.setCurrentIndex(ci)
         self.geometry_combo.setToolTip(
-            "与 2D 校准页/参数坞顶部同一套几何条目；普通 Cu 靶选 "
+            "与 2D 校准页/参数栏顶部同一套几何条目；普通 Cu 靶选 "
             "cu_lab_1d，同步辐射选对应几何。1D 2θ 轴校准只用到 λ，"
             "距离/束心/倾斜角不参与；也可以选「自定义 λ」手填。")
         geo_row.addWidget(self.geometry_combo, 1)

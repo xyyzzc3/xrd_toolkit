@@ -1186,7 +1186,7 @@ class RefineWorkbench(QWidget):
             wavelength = float(
                 _collect_geometry(self.main)["wavelength_m"] * 1e10)
         except (KeyError, TypeError):
-            self._set_status("当前几何没有波长：在参数坞顶部「几何」里选一条（普通 Cu 靶选 cu_lab_1d）")
+            self._set_status("当前几何没有波长：在参数栏顶部「几何」里选一条（普通 Cu 靶选 cu_lab_1d）")
             return
         free = self._free_params()
         lebail = self.chk_lebail.isChecked()

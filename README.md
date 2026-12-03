@@ -199,7 +199,9 @@ manual zero), common laboratory anode geometries (Cr/Fe/Co/Ni/Cu/Mo/Ag),
 target-aware Kα2 merging and peak fitting, Bruker `.uxd` and Rigaku
 `.asc/.ras` imports, batch phase identification, built-in phase-library
 defaults, lower-coverage confidence warnings, a phase-library CIF browser,
-manual peak positions and joint overlapping-peak fits. Clicking
+manual peak positions, joint overlapping-peak fits, selected-phase
+verification with automatic global peak matching, and CIF metadata hints that
+keep similarly named phases distinct. Clicking
 [calibration] without data now prompts for a file instead of opening the
 2D dock. Next: agent/MCP access, in-app themes, configurable sequence-batch
 cell-axis and peak-window views, deeper structural options and ML-assisted
