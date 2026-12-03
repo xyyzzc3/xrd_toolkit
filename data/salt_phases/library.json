@@ -1,0 +1,13 @@
+{
+  "id": "salt-phases",
+  "name": "盐类 / 蒸发盐",
+  "description": "NaCl/KCl、Mg/Ca 氯化物与硫酸盐、碳酸盐、常见水合物等 24 张 CIF；可选的盐类/蒸发盐候选库，仅供峰位筛相，不做定量或最终晶胞精修。",
+  "materials": [
+    "盐类",
+    "蒸发盐",
+    "卤水",
+    "海水盐"
+  ],
+  "version": "1.0",
+  "license": "AMCSD / COD / MINCRYST templates; see SOURCES.md"
+}

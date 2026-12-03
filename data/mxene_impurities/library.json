@@ -1,0 +1,13 @@
+{
+  "id": "mxene-impurities",
+  "name": "MXene / MAX + 常见杂相",
+  "description": "Ti3C2Tx 峰位模板（c=20–35 Å）加上 MAX 前驱/残余与常见杂相：Ti3AlC2、TiC、TiN、TiB2、Al、Al2O3、TiO2、Ti、石墨。仅供峰位筛相，不能定量或精修。",
+  "materials": [
+    "MXene",
+    "MAX",
+    "Ti3C2Tx",
+    "杂相"
+  ],
+  "version": "1.0",
+  "license": "COD / pymatgen prototypes; see SOURCES.md"
+}
