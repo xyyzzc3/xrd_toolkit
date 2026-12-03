@@ -40,6 +40,19 @@ class TestKalpha2Doublet(unittest.TestCase):
         self.assertAlmostEqual(fit.center, 20.5, delta=0.01)
         self.assertEqual(fit.kalpha2_ratio, 0.5)
 
+    def test_co_target_doublet_uses_co_separation(self):
+        x = np.arange(20.0, 22.0, 0.001)
+        lam1, lam2 = 1.78897, 1.79285
+        sep = peakfit.kalpha2_sep_deg(20.5, lam1, lam2)
+        cu_sep = peakfit.kalpha2_sep_deg(20.5)
+        self.assertNotAlmostEqual(sep, cu_sep, places=4)
+        y = (100.0 + 500.0 * peakfit.gaussian(x, 20.5, 0.08)
+             + 250.0 * peakfit.gaussian(x, 20.5 + sep, 0.08))
+        fit = peakfit.fit_single_peak(
+            x, y, 20.55, shape="gaussian", kalpha2_ratio=0.5,
+            kalpha2_lam=(lam1, lam2))
+        self.assertAlmostEqual(fit.center, 20.5, delta=0.01)
+
     def test_joint_peak_doublet(self):
         x = np.arange(19.0, 22.0, 0.002)
         sep = peakfit.kalpha2_sep_deg(20.5)

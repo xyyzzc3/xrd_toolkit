@@ -355,10 +355,11 @@ def build_1d_page(window, form_1d, btns_1d):
     for text, key in (("线性", "linear"), ("无", "none"),
                       ("二次", "quadratic")):
         bg_combo.addItem(text, key)
-    k2_chk = QCheckBox("Kα2 双线（Cu）")
+    k2_chk = QCheckBox("Kα2 双线（实验室靶）")
     k2_chk.setToolTip(
-        "Cu 靶数据勾上：同一根峰再叠一个 Kα2 分量（比例 0.5），"
-        "峰心/峰宽报 Kα1；同步辐射数据不要勾。")
+        "实验室靶（Cu/Co/Mo/Cr/Fe/Ni/Ag）数据勾上：按当前几何靶材的 "
+        "Kα1/Kα2 间距再叠一个 Kα2 分量（比例 0.5），峰心/峰宽报 Kα1；"
+        "同步辐射或没有靶材信息的自定义 λ 不要勾。")
     all_chk = QCheckBox("叠加全部拟合")
     btn_select_all = QPushButton("全选")
     btn_select_all.setToolTip(

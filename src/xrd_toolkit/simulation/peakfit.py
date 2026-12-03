@@ -26,11 +26,11 @@ LAM_K1 = 1.5406
 LAM_K2 = 1.54439
 
 
-def kalpha2_sep_deg(tth):
-    """Cu Kα2 相对 Kα1 在同一反射上的 2θ 差（度）。"""
+def kalpha2_sep_deg(tth, lam1=LAM_K1, lam2=LAM_K2):
+    """Kα2 相对 Kα1 在同一反射上的 2θ 差（度）。"""
     theta = np.radians(np.asarray(tth, dtype=float) / 2.0)
-    return (2.0 * np.tan(theta) * (LAM_K2 - LAM_K1) / LAM_K1
-            * 180.0 / np.pi)
+    return (2.0 * np.tan(theta) * (float(lam2) - float(lam1))
+            / float(lam1) * 180.0 / np.pi)
 
 
 def gaussian(x, center, fwhm):
@@ -62,7 +62,8 @@ def split_pearson7(x, center, fwhm_left, fwhm_right, m):
 
 def fit_joint_peaks(tth, intensity, centers, *, shape="pseudovoigt",
                     half_window=0.12, background="linear",
-                    kalpha2_ratio=0.0):
+                    kalpha2_ratio=0.0,
+                    kalpha2_lam=(LAM_K1, LAM_K2)):
     """在同一窗口内**联合**拟合多根重叠峰（共享背景、共享 η）。
 
     与 `fit_single_peak` 的分工：单峰拟合适合孤立峰；这里适合峰距小于
@@ -76,6 +77,8 @@ def fit_joint_peaks(tth, intensity, centers, *, shape="pseudovoigt",
     ratio = float(kalpha2_ratio or 0.0)
     if ratio < 0.0 or ratio > 1.0:
         raise ValueError("kalpha2_ratio 必须在 0–1 之间")
+    if ratio > 0 and (not kalpha2_lam or len(kalpha2_lam) < 2):
+        raise ValueError("Kα2 双线需要 (λ1, λ2)")
     centers = sorted(float(c) for c in centers)
     if len(centers) < 2:
         raise ValueError("联合拟合至少需要 2 根峰")
@@ -126,7 +129,8 @@ def fit_joint_peaks(tth, intensity, centers, *, shape="pseudovoigt",
         out = bg.copy()
         for c, fw, amp in zip(cs, fws, amps):
             out += _peak_with_kalpha2(
-                x, shape, c, fw, np.nan, np.nan, np.nan, eta, amp, ratio)
+                x, shape, c, fw, np.nan, np.nan, np.nan, eta, amp,
+                ratio, kalpha2_lam)
         return out
 
     fit = least_squares(lambda q: model(q) - y, p0,
@@ -139,7 +143,8 @@ def fit_joint_peaks(tth, intensity, centers, *, shape="pseudovoigt",
     out = []
     for i, (c, fw, amp) in enumerate(zip(cs, fws, amps)):
         comp = _peak_with_kalpha2(
-            x, shape, c, fw, np.nan, np.nan, np.nan, eta, amp, ratio)
+            x, shape, c, fw, np.nan, np.nan, np.nan, eta, amp,
+            ratio, kalpha2_lam)
         out.append(SinglePeakFit(
             shape=shape, center=float(c), fwhm=float(fw),
             eta=float(eta), height=float(amp),
@@ -164,16 +169,17 @@ class SinglePeakFit:
     area: float = float("nan")
     background: object = None   # np.ndarray，窗口内的局部背景
     rwp: float = float("nan")
-    kalpha2_ratio: float = 0.0  # >0 = 同时拟合 Kα2 双线（Cu 靶）
+    kalpha2_ratio: float = 0.0  # >0 = 同时拟合 Kα2 双线（实验室靶）
     params: dict = field(default_factory=dict)
 
 
 def _peak_with_kalpha2(x, shape, c, fw, fwl, fwr, m, eta, amp,
-                       ratio):
+                       ratio, kalpha2_lam=(LAM_K1, LAM_K2)):
     """一个峰 + 可选的 Kα2 分量（峰心在 c + ΔKα2）。"""
     out = amp * _shape(x, shape, c, fw, fwl, fwr, m, eta)
     if ratio > 0:
-        c2 = c + float(kalpha2_sep_deg(c))
+        lam1, lam2 = kalpha2_lam
+        c2 = c + float(kalpha2_sep_deg(c, lam1, lam2))
         out = out + ratio * amp * _shape(
             x, shape, c2, fw, fwl, fwr, m, eta)
     return out
@@ -217,7 +223,8 @@ def _initial_fwhm(x, y, c0):
 
 def fit_single_peak(tth, intensity, center, *, shape="pseudovoigt",
                     half_window=0.12, background="linear",
-                    kalpha2_ratio=0.0):
+                    kalpha2_ratio=0.0,
+                    kalpha2_lam=(LAM_K1, LAM_K2)):
     """拟合一根峰：局部背景（0/1/2 阶）+ 一个峰。
 
     参数：
@@ -226,8 +233,9 @@ def fit_single_peak(tth, intensity, center, *, shape="pseudovoigt",
         shape           gaussian / lorentzian / pseudovoigt / split_pearson7
         half_window     窗口半宽（度）
         background      "none" / "linear" / "quadratic"
-        kalpha2_ratio   >0 时同一根峰再叠一个 Kα2 分量（Cu 靶常用 0.5），
-                        峰心/峰宽/面积报 Kα1 分量
+        kalpha2_ratio   >0 时同一根峰再叠一个 Kα2 分量（实验室靶常用
+                        0.5；间距由 kalpha2_lam 决定），峰心/峰宽/面积
+                        报 Kα1 分量
 
     返回 `SinglePeakFit`。拟合量是峰高（中心处），面积在窗口内积分。
     """
@@ -236,6 +244,8 @@ def fit_single_peak(tth, intensity, center, *, shape="pseudovoigt",
     ratio = float(kalpha2_ratio or 0.0)
     if ratio < 0.0 or ratio > 1.0:
         raise ValueError("kalpha2_ratio 必须在 0–1 之间")
+    if ratio > 0 and (not kalpha2_lam or len(kalpha2_lam) < 2):
+        raise ValueError("Kα2 双线需要 (λ1, λ2)")
     x_all = np.asarray(tth, dtype=float)
     y_all = np.asarray(intensity, dtype=float)
     m = (x_all > center - half_window) & (x_all < center + half_window)
@@ -287,13 +297,14 @@ def fit_single_peak(tth, intensity, center, *, shape="pseudovoigt",
     def residual(q):
         c, fw, fwl, fwr, eta, mm, amp, bg = unpack(q)
         return bg + _peak_with_kalpha2(
-            x, shape, c, fw, fwl, fwr, mm, eta, amp, ratio) - y
+            x, shape, c, fw, fwl, fwr, mm, eta, amp, ratio,
+            kalpha2_lam) - y
 
     out = least_squares(residual, p0, bounds=(lo, hi), x_scale="jac",
                         max_nfev=4000)
     c, fw, fwl, fwr, eta, mm, amp, bg = unpack(out.x)
     model = bg + _peak_with_kalpha2(
-        x, shape, c, fw, fwl, fwr, mm, eta, amp, ratio)
+        x, shape, c, fw, fwl, fwr, mm, eta, amp, ratio, kalpha2_lam)
     area = float(np.trapezoid(np.maximum(model - bg, 0.0), x))
     rwp = 100.0 * float(np.sqrt(np.sum((model - y) ** 2)
                                 / max(np.sum(y ** 2), 1e-30)))

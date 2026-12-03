@@ -288,13 +288,15 @@ def _batch_screen_worker(payloads, lib, elements, wavelength, tol,
 
 
 def _residual_worker(tth, y, lib, main_path, zero, tol, sigma_n,
-                     min_distance, tmin=0.0):
+                     min_distance, tmin=0.0, wavelength=1.5406,
+                     kalpha2_lam=None):
     """后台线程：扣主相后对剩余峰再筛（纯逻辑在 services 里）。"""
     from xrd_toolkit.services.residual_phase_id import run_residual_screen
     return run_residual_screen(
-        tth, y, lib, main_path, zero=zero, tol=float(tol),
-        sigma_n=float(sigma_n), min_distance=float(min_distance),
-        tmin=float(tmin), main_scale=1.0, top=8)
+        tth, y, lib, main_path, wavelength=float(wavelength),
+        zero=zero, tol=float(tol), sigma_n=float(sigma_n),
+        min_distance=float(min_distance), tmin=float(tmin),
+        main_scale=1.0, top=8, kalpha2_lam=kalpha2_lam)
 
 
 class PhaseWorkbench(QWidget):
@@ -363,6 +365,15 @@ class PhaseWorkbench(QWidget):
                 if symbol and symbol not in seen:
                     seen.append(symbol)
         return " ".join(seen)
+
+    def _target_kalpha2(self):
+        """当前几何靶材的 Kα1/Kα2（Å）；同步辐射/自定义返回 None。"""
+        entry = config.CONFIGS.get(
+            str(getattr(self.main, "config_name", "") or ""))
+        k1, k2, _kb = config.anode_wavelengths(entry)
+        if k1 is None or k2 is None:
+            return None
+        return (float(k1), float(k2))
 
     def elements_summary(self) -> str:
         """报告/日志用的一句话：一定有 …；可能有 …（都空 = 不限）。"""
@@ -1601,6 +1612,8 @@ class PhaseWorkbench(QWidget):
             residual_tol, float(self.prominence.value()),
             float(self.min_distance.value()),
             float(self.tmin_spin.value()),
+            float(self._last_wavelength or 1.5406),
+            self._target_kalpha2(),
             on_done=done, on_error=error)
         self._task = task
         self.main._tasks.append(task)

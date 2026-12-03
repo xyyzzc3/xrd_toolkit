@@ -9,7 +9,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QMainWindow, QPushButton, QWidget
 
 from xrd_toolkit.cli import CURVE_EXTS
-from xrd_toolkit.config import CONFIGS, entry_display
+from xrd_toolkit.config import CONFIGS, entry_display, is_1d_only
 from xrd_toolkit.gui import sources as gui_sources
 from xrd_toolkit.gui.panel_state import _log
 from xrd_toolkit.gui.plot_views import _plot_view, _refresh_proc
@@ -34,8 +34,10 @@ def _refresh_dock_geom_combo(window: QMainWindow) -> None:
         combo.clear()
         for name, entry in CONFIGS.items():
             combo.addItem(entry_display(name, entry), name)
-            combo.setItemData(combo.count() - 1, entry.get("label") or name,
-                              Qt.ToolTipRole)
+            tip = entry.get("label") or name
+            if is_1d_only(entry):
+                tip += "\n（1D 占位几何，不要用于 2D 积分）"
+            combo.setItemData(combo.count() - 1, tip, Qt.ToolTipRole)
         combo.blockSignals(False)
     _sync_geom_row(window)
 

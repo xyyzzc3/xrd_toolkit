@@ -34,6 +34,58 @@ BASE_DIR = Path(__file__).resolve().parents[2]
 # 第 1 批、LaB₆ 标样标定）——以批次为主，后缀标注校准标样便于溯源。
 # 隐私：label 只写批次级信息，不含数据集运行号或未公开样品名等实验
 # 细节（仓库公开）。LaB₆ 是公开标样（NIST SRM 660），可以提及。
+# 常用实验室靶材的 Kα1/Kα2/Kβ 波长（Å）。实验室 1D 几何条目只用到
+# Kα1；Kα2 间距/峰形双线用 Kα1/Kα2 两个值，Kβ 只做记录。
+ANODES = {
+    "Cr": {"kalpha1_a": 2.28970, "kalpha2_a": 2.29361, "kbeta_a": 2.08487},
+    "Fe": {"kalpha1_a": 1.93604, "kalpha2_a": 1.93998, "kbeta_a": 1.75661},
+    "Co": {"kalpha1_a": 1.78897, "kalpha2_a": 1.79285, "kbeta_a": 1.62079},
+    "Ni": {"kalpha1_a": 1.65791, "kalpha2_a": 1.66175, "kbeta_a": 1.50014},
+    "Cu": {"kalpha1_a": 1.54059, "kalpha2_a": 1.54441, "kbeta_a": 1.39225},
+    "Mo": {"kalpha1_a": 0.70930, "kalpha2_a": 0.71359, "kbeta_a": 0.63229},
+    "Ag": {"kalpha1_a": 0.55941, "kalpha2_a": 0.56380, "kbeta_a": 0.49707},
+}
+
+
+def _lab_1d_entry(anode):
+    """普通实验室靶材的 1D 占位几何（只读 wavelength_m）。"""
+    wav = ANODES[anode]
+    return {
+        "label": f"普通 {anode} Kα（1D 粉末谱；2D 几何未校准占位）",
+        "calibrant": "LaB6",
+        "kind": "1d",          # 不要拿它积分 2D 图
+        "anode": anode,
+        "geometry": dict(
+            pixel_size_m=100e-6,
+            wavelength_m=wav["kalpha1_a"] * 1e-10,
+            dist_m=0.150,
+            poni1_m=0.1024,
+            poni2_m=0.1024,
+            rot1_deg=0.0,
+            rot2_deg=0.0,
+        ),
+        "beam_center": (1024.0, 1024.0),
+    }
+
+
+def is_1d_only(entry):
+    """这条几何是否只是 1D 占位（不能用于 2D 积分/校准）。"""
+    return str((entry or {}).get("kind") or "") == "1d"
+
+
+def anode_wavelengths(entry):
+    """返回 (Kα1, Kα2, Kβ)（Å）；未知靶材时只返回当前波长。"""
+    anode = str((entry or {}).get("anode") or "")
+    if anode in ANODES:
+        w = ANODES[anode]
+        return (w["kalpha1_a"], w["kalpha2_a"], w["kbeta_a"])
+    try:
+        lam = float((entry or {})["geometry"]["wavelength_m"]) * 1e10
+    except (KeyError, TypeError, ValueError):
+        return (None, None, None)
+    return (lam, None, None)
+
+
 BUILTIN_CONFIGS = {
     # ── lmfp1_lab6 ──
     # lmfp 第 1 批实验的几何。LaB₆ 标样（NIST SRM 660）与本批样品同时
@@ -48,20 +100,13 @@ BUILTIN_CONFIGS = {
     # 普通实验室 Cu Kα 的 1D 粉末谱占位几何（2026-12-02）。物相/精修
     # 只读 wavelength_m；1D 曲线自带 2θ，距离/束心/像素不参与。**不要**
     # 拿它直接积分 2D 图——这些几何数字只是占位，2D 必须先拿 LaB₆ 标定。
-    "cu_lab_1d": {
-        "label": "普通 Cu Kα（1D 粉末谱；2D 几何未校准占位）",
-        "calibrant": "LaB6",
-        "geometry": dict(
-            pixel_size_m=100e-6,          # 占位：常见 100 µm 像素
-            wavelength_m=1.5406e-10,      # Cu Kα（Kα1/Kα2 加权常用值）
-            dist_m=0.150,                 # 占位：常见 150 mm
-            poni1_m=0.1024,
-            poni2_m=0.1024,
-            rot1_deg=0.0,
-            rot2_deg=0.0,
-        ),
-        "beam_center": (1024.0, 1024.0),
-    },
+    "cu_lab_1d": _lab_1d_entry("Cu"),
+    "co_lab_1d": _lab_1d_entry("Co"),
+    "cr_lab_1d": _lab_1d_entry("Cr"),
+    "fe_lab_1d": _lab_1d_entry("Fe"),
+    "ni_lab_1d": _lab_1d_entry("Ni"),
+    "mo_lab_1d": _lab_1d_entry("Mo"),
+    "ag_lab_1d": _lab_1d_entry("Ag"),
     # ── lmfp1_lab6 ──
     "lmfp1_lab6": {
         # 批次备注（中文）：几何所属批次与标定方式
@@ -153,7 +198,8 @@ def _validate_user_entry(name, entry):
     if isinstance(entry.get("residual_deg"), (int, float)):
         out["residual_deg"] = float(entry["residual_deg"])
     # 血缘字段：可选、非空字符串才收（旧条目没有这些键也照常工作）
-    for key in ("derived_from", "method", "created", "calibrant"):
+    for key in ("derived_from", "method", "created", "calibrant",
+                "kind", "anode"):
         value = entry.get(key)
         if isinstance(value, str) and value.strip():
             out[key] = value.strip()

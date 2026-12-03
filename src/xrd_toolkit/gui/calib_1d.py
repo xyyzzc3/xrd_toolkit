@@ -152,7 +152,7 @@ class Calib1DDialog(QDialog):
         row2.addWidget(QLabel("Kα2"))
         self.kalpha2 = QComboBox()
         self.kalpha2.addItem("只用 Kα1（推荐）", "k1")
-        self.kalpha2.addItem("Kα1+Kα2（仅记录）", "both")
+        self.kalpha2.addItem("Kα1+Kα2（按靶材合并）", "both")
         row2.addWidget(self.kalpha2)
         row2.addWidget(QLabel("Kβ"))
         self.kbeta = QComboBox()
@@ -318,6 +318,8 @@ class Calib1DDialog(QDialog):
             if ci >= 0:
                 self.geometry_combo.setCurrentIndex(ci)
             self.geometry_combo.blockSignals(False)
+        self._say("自定义 λ：只影响本次校准，不改全局几何；"
+                  "生成曲线后物相/精修仍按当前几何 λ。")
         self._reset_fit()
 
     def _mode_changed(self):
@@ -350,6 +352,15 @@ class Calib1DDialog(QDialog):
         else:
             self.fit_btn.setText("拟合零位 + 样品位移")
 
+    def _target_kalpha2(self):
+        key = str(self.geometry_combo.currentData() or "")
+        if not key or key == "__custom__":
+            return None
+        _k1, k2, _kb = config.anode_wavelengths(config.CONFIGS.get(key))
+        if k2 is None:
+            return None
+        return (float(_k1), float(k2))
+
     def _say(self, text):
         self.status.setText(text)
 
@@ -377,7 +388,8 @@ class Calib1DDialog(QDialog):
                 tth, y = _load_entry(entry)
                 result = calibrate_cif_curve(
                     cif, tth, y, float(self.wavelength.value()),
-                    only_zero=self.zero_only.isChecked())
+                    only_zero=self.zero_only.isChecked(),
+                    kalpha2_lam=self._target_kalpha2())
             else:
                 entry = self.std_combo.currentData()
                 if entry is None:
@@ -387,7 +399,8 @@ class Calib1DDialog(QDialog):
                 result = calibrate_curve(
                     str(self.std_type.currentData()), tth, y,
                     float(self.wavelength.value()),
-                    only_zero=self.zero_only.isChecked())
+                    only_zero=self.zero_only.isChecked(),
+                    kalpha2_lam=self._target_kalpha2())
             result.kalpha2 = str(self.kalpha2.currentData())
             result.kbeta_filtered = bool(self.kbeta.currentData())
         except Exception as err:                  # noqa: BLE001

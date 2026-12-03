@@ -53,6 +53,33 @@ class TestCalibrateAxis(unittest.TestCase):
                                places=6)
 
 
+class TestTargetGeometries(unittest.TestCase):
+    def test_common_anodes_are_1d_entries(self):
+        from xrd_toolkit import config
+        expected = {
+            "cr_lab_1d": ("Cr", 2.28970),
+            "fe_lab_1d": ("Fe", 1.93604),
+            "co_lab_1d": ("Co", 1.78897),
+            "ni_lab_1d": ("Ni", 1.65791),
+            "cu_lab_1d": ("Cu", 1.54059),
+            "mo_lab_1d": ("Mo", 0.70930),
+            "ag_lab_1d": ("Ag", 0.55941),
+        }
+        for key, (anode, k1) in expected.items():
+            entry = config.CONFIGS[key]
+            self.assertTrue(config.is_1d_only(entry))
+            self.assertEqual(entry.get("anode"), anode)
+            got1, got2, _kb = config.anode_wavelengths(entry)
+            self.assertAlmostEqual(got1, k1, places=5)
+            self.assertGreater(got2, got1)
+
+    def test_synchrotron_has_no_kalpha2(self):
+        from xrd_toolkit import config
+        entry = config.CONFIGS["lmfp1_lab6"]
+        _k1, k2, _kb = config.anode_wavelengths(entry)
+        self.assertIsNone(k2)
+
+
 class TestCifInternalStandard(unittest.TestCase):
     def test_nacl_cif_recovers_zero(self):
         from xrd_toolkit import paths

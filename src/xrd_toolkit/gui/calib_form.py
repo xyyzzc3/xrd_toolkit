@@ -114,7 +114,9 @@ def _edit_current(window: QMainWindow) -> None:
     form = QFormLayout(dlg)
     pre = QComboBox()
     pre.addItem("（不改名称，只编辑数值）", None)
-    for name in config.CONFIGS:
+    for name, entry in config.CONFIGS.items():
+        if config.is_1d_only(entry):
+            continue
         pre.addItem(f"从条目预填：{name}", name)
     form.addRow("预填", pre)
     fields = (

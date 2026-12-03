@@ -6,7 +6,7 @@
         --library data/phase_library --main-phase NaCl --zero 0.185
 
 流程全部在 `xrd_toolkit.services.residual_phase_id`：
-  1. 稳健基线 + kσ 寻峰，合并 Cu Kα2 肩；
+  1. 稳健基线 + kσ 寻峰，按目标靶材合并 Kα2 肩；
   2. 用主相 CIF 扣掉它匹配的观测峰（固定晶胞，零位可自动估计）；
   3. 对剩余峰再筛相，给每个候选"最强 8 条理论线命中几条"
      （strong_hits；比未加权 coverage 更抗噪声）；
@@ -27,11 +27,11 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "src")]
 
-from xrd_toolkit import paths                          # noqa: E402
+from xrd_toolkit import config, paths                  # noqa: E402
 from xrd_toolkit.services.curve_loader import load_curve_file  # noqa: E402
 from xrd_toolkit.services.residual_phase_id import (   # noqa: E402
     DEFAULT_MIN_DISTANCE, DEFAULT_MIN_FRACTION, DEFAULT_SIGMA,
-    LAM1, run_residual_screen)
+    run_residual_screen)
 
 
 def main() -> int:
@@ -42,6 +42,10 @@ def main() -> int:
     ap.add_argument("--main-phase", required=True,
                     help="主相文件名关键字（必填，避免任何材料专用默认）")
     ap.add_argument("--main-scale", type=float, default=1.0)
+    ap.add_argument("--target", choices=sorted(config.ANODES), default="Cu",
+                    help="实验室靶材（默认 Cu）；Kα1/Kα2 按它算")
+    ap.add_argument("--wavelength", type=float, default=None,
+                    help="手动 Kα1 波长（Å）；给了就不再按 --target 合并 Kα2")
     ap.add_argument("--zero", type=float, default=None,
                     help="2θ 零位；省略 = 用选中主相自动估计")
     ap.add_argument("--tolerance", type=float, default=0.12)
@@ -67,9 +71,17 @@ def main() -> int:
     main_path = matches[0]
 
     tth, intensity = load_curve_file(args.curve)
+    if args.wavelength is not None:
+        wavelength = float(args.wavelength)
+        kalpha2_lam = None
+    else:
+        wav = config.ANODES[args.target]
+        wavelength = float(wav["kalpha1_a"])
+        kalpha2_lam = (float(wav["kalpha1_a"]), float(wav["kalpha2_a"]))
     try:
         result = run_residual_screen(
-            tth, intensity, lib, main_path, wavelength=LAM1,
+            tth, intensity, lib, main_path, wavelength=wavelength,
+            kalpha2_lam=kalpha2_lam,
             zero=args.zero, tol=float(args.tolerance),
             sigma_n=float(args.sigma),
             min_fraction=float(args.min_fraction),

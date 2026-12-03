@@ -11,8 +11,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
 from xrd_toolkit.services.residual_phase_id import (  # noqa: E402
-    LAM1, clean_peaks, estimate_main_zero, run_residual_screen,
-    strong_line_matches)
+    LAM1, clean_peaks, estimate_main_zero, kalpha2_sep_deg,
+    run_residual_screen, strong_line_matches)
 from xrd_toolkit.simulation import phase_search as ps  # noqa: E402
 from xrd_toolkit.simulation import b_iso_from_cif, load_structure  # noqa: E402
 from xrd_toolkit.simulation.gsas_profile import (  # noqa: E402
@@ -33,6 +33,22 @@ class TestCleanPeaks(unittest.TestCase):
         self.assertEqual(len(centers), 1, centers)
         self.assertAlmostEqual(centers[0], 45.70, delta=0.03)
         self.assertGreaterEqual(float(sigma), 0.0)
+
+    def test_merges_co_kalpha2_with_target_wavelengths(self):
+        from xrd_toolkit import config
+        lam1, lam2, _kb = config.anode_wavelengths(
+            config.CONFIGS["co_lab_1d"])
+        sep = kalpha2_sep_deg(60.0, lam1, lam2)
+        tth = np.arange(50.0, 70.0, 0.01)
+        y = (10.0
+             + 100.0 * np.exp(-np.log(2.0) * ((tth - 60.0) / 0.05) ** 2)
+             + 50.0 * np.exp(
+                 -np.log(2.0) * ((tth - (60.0 + sep)) / 0.05) ** 2))
+        peaks, _heights, _sigma = clean_peaks(
+            tth, y, sigma_n=5.0, min_fraction=0.001,
+            min_distance=0.02, max_peaks=20,
+            kalpha2_lam=(lam1, lam2))
+        self.assertEqual(len(peaks), 1, [p.center for p in peaks])
 
     def test_strong_line_matches_for_halite(self):
         nacl = load_structure(

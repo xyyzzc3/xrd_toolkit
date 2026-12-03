@@ -1,7 +1,7 @@
 """普通 1D XRD 的 2θ 轴校准（2026-12-03）。
 
 不涉及 2D 探测器几何：用标样（LaB₆/Si/CeO₂ 等）或样品里的
-已知相 CIF 的理论峰位，拟合
+已知相 CIF 的理论峰位，拟合；靶材/λ 由当前几何条目决定。
 
     2θ_obs = 2θ_calc + zero + k·cosθ
 
@@ -57,7 +57,7 @@ class AxisCalibration:
             f"method: {self.method}",
             f"standard: {self.standard}",
             f"wavelength: {self.wavelength_a:.6f} A",
-            f"Kalpha2: {'Kalpha1 only' if self.kalpha2 == 'k1' else 'Kalpha1+Kalpha2 (recorded)'}",
+            f"Kalpha2: {'Kalpha1 only' if self.kalpha2 == 'k1' else 'Kalpha1+Kalpha2 (target-aware)'}",
             f"Kbeta: {'filtered' if self.kbeta_filtered else 'not filtered'}",
             f"zero: {self.zero_deg:+.5f} deg",
             f"displacement k: {self.displacement_deg:+.5f} deg (cos theta term)",
@@ -207,11 +207,13 @@ def calibrate_curve(standard, tth, intensity, wavelength_a, *,
                     min_fraction=DEFAULT_MIN_FRACTION,
                     min_distance=DEFAULT_MIN_DISTANCE,
                     tmin=0.0, max_peaks=DEFAULT_MAX_PEAKS,
-                    tol=DEFAULT_TOL_DEG, only_zero=False) -> AxisCalibration:
+                    tol=DEFAULT_TOL_DEG, only_zero=False,
+                    kalpha2_lam=(1.5406, 1.54439)) -> AxisCalibration:
     """从标样 1D 曲线寻峰并拟合 2θ 轴。"""
     peaks, _heights, _sigma = clean_peaks(
         tth, intensity, sigma_n=sigma_n, min_fraction=min_fraction,
-        min_distance=min_distance, tmin=tmin, max_peaks=max_peaks)
+        min_distance=min_distance, tmin=tmin, max_peaks=max_peaks,
+        kalpha2_lam=kalpha2_lam)
     obs = np.asarray([float(p.center) for p in peaks], dtype=float)
     return calibrate_axis(standard, obs, wavelength_a, tol=tol,
                           only_zero=only_zero)
@@ -224,7 +226,8 @@ def calibrate_cif_curve(cif_path, tth, intensity, wavelength_a, *,
                         tmin=0.0, max_peaks=DEFAULT_MAX_PEAKS,
                         tol=DEFAULT_TOL_DEG, only_zero=False,
                         min_intensity=0.02,
-                        max_reflections=60) -> AxisCalibration:
+                        max_reflections=60,
+                        kalpha2_lam=(1.5406, 1.54439)) -> AxisCalibration:
     """用样品里的已知相 CIF 当内标：CIF 理论峰位 vs 曲线观测峰位。
 
     CIF 的晶胞按文件固定（不缩放）；只拟合 zero(+k)。如果这个相在样品
@@ -235,7 +238,8 @@ def calibrate_cif_curve(cif_path, tth, intensity, wavelength_a, *,
 
     peaks, _heights, _sigma = clean_peaks(
         tth, intensity, sigma_n=sigma_n, min_fraction=min_fraction,
-        min_distance=min_distance, tmin=tmin, max_peaks=max_peaks)
+        min_distance=min_distance, tmin=tmin, max_peaks=max_peaks,
+        kalpha2_lam=kalpha2_lam)
     obs = np.asarray([float(p.center) for p in peaks], dtype=float)
     if obs.size < 4:
         raise ValueError("曲线观测峰少于 4 根，无法用 CIF 内标拟合")

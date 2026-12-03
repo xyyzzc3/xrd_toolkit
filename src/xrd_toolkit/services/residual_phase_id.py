@@ -3,7 +3,7 @@
 物相工作台的 [扣主相再筛] 与 `scripts/screen_residual_phases.py` 共用
 这一套纯逻辑（通用，不绑定材料）：
 
-1. 稳健基线 + kσ 寻峰，按 Cu Kα1/Kα2 的 2θ 差合并双线肩；
+1. 稳健基线 + kσ 寻峰，按当前靶材 Kα1/Kα2 的 2θ 差合并双线肩；
 2. 用选中主相的 CIF 晶胞（固定 scale、给定 2θ 零位）扣掉它匹配的
    观测峰；
 3. 对剩余峰再筛相，并给每个候选"最强 8 条理论线命中几条"
@@ -35,21 +35,24 @@ DEFAULT_MAX_PEAKS = 80
 STRONG_TOP_N = 8
 
 
-def kalpha2_sep_deg(tth: float) -> float:
-    """Cu Kα2 相对 Kα1 在同一反射上的 2θ 差（度）。"""
+def kalpha2_sep_deg(tth: float, lam1: float = LAM1,
+                    lam2: float = LAM2) -> float:
+    """Kα2 相对 Kα1 在同一反射上的 2θ 差（度）。"""
     theta = np.radians(float(tth) / 2.0)
-    return float(2.0 * np.tan(theta) * (LAM2 - LAM1) / LAM1
-                 * 180.0 / np.pi)
+    return float(2.0 * np.tan(theta) * (float(lam2) - float(lam1))
+                 / float(lam1) * 180.0 / np.pi)
 
 
 def clean_peaks(tth, intensity, *, sigma_n=DEFAULT_SIGMA,
                 min_fraction=DEFAULT_MIN_FRACTION,
                 min_distance=DEFAULT_MIN_DISTANCE, tmin=0.0,
-                max_peaks=DEFAULT_MAX_PEAKS):
+                max_peaks=DEFAULT_MAX_PEAKS,
+                kalpha2_lam=(LAM1, LAM2)):
     """稳健基线 + 寻峰 + 合并 Kα2 肩。
 
-    返回 `(peaks, heights, sigma)`：peaks 是 `FoundPeak` 列表（按 2θ
-    升序），heights 是对应峰高，sigma 是稳健噪声估计（counts）。
+    `kalpha2_lam=(λ1, λ2)`（Å）按当前靶材算 Kα2 间距；传 None/()
+    表示不合并。返回 `(peaks, heights, sigma)`：peaks 是 `FoundPeak`
+    列表（按 2θ 升序），heights 是对应峰高，sigma 是稳健噪声估计。
     """
     tth = np.asarray(tth, dtype=float)
     intensity = np.asarray(intensity, dtype=float)
@@ -79,10 +82,11 @@ def clean_peaks(tth, intensity, *, sigma_n=DEFAULT_SIGMA,
     found.sort(key=lambda p: p.center)
     merged = []
     for peak in found:
-        if merged:
+        if merged and kalpha2_lam and len(kalpha2_lam) >= 2:
             prev = merged[-1]
             sep = float(peak.center) - float(prev.center)
-            predicted = kalpha2_sep_deg(prev.center)
+            predicted = kalpha2_sep_deg(
+                prev.center, kalpha2_lam[0], kalpha2_lam[1])
             if (abs(sep - predicted) <= 0.04
                     and peak.height <= 1.3 * prev.height):
                 continue          # 后一根是前一根的 Kα2 肩
@@ -107,18 +111,21 @@ def match_positions(obs, theoretical, tol):
     return sorted(used), pairs
 
 
-def theoretical_positions(structure, scale, zero, tmin, tmax):
+def theoretical_positions(structure, scale, zero, tmin, tmax,
+                          wavelength=LAM1):
     """候选相的理论 2θ（只留强度 >= 2% 的峰，按 2θ 升序）。"""
-    d0, inten = ps.reflection_data(structure, LAM1, tmin, tmax)
+    lam = float(wavelength)
+    d0, inten = ps.reflection_data(structure, lam, tmin, tmax)
     strong = np.asarray(inten) >= 0.02
     tt, _ = ps.scaled_positions(np.asarray(d0)[strong],
-                                np.asarray(inten)[strong], LAM1,
+                                np.asarray(inten)[strong], lam,
                                 float(scale), float(zero))
     return np.sort(np.asarray(tt, dtype=float))
 
 
 def estimate_main_zero(structure, obs, heights, scale, *,
-                       search_deg=0.8, min_intensity=0.05):
+                       search_deg=0.8, min_intensity=0.05,
+                       wavelength=LAM1):
     """用选中主相估计 2θ 零位（强线逐峰位移的中位数）。
 
     筛相时的全局零位来自"第一名"；如果第一名不是用户选的主相，零位会
@@ -128,13 +135,14 @@ def estimate_main_zero(structure, obs, heights, scale, *,
     都能匹配时，中位数不会被低角密集峰带到错误的一端。
     """
     obs = np.asarray(obs, dtype=float)
+    lam = float(wavelength)
     d0, inten = ps.reflection_data(
-        structure, LAM1, float(obs.min()) - 2, float(obs.max()) + 2)
+        structure, lam, float(obs.min()) - 2, float(obs.max()) + 2)
     keep = np.asarray(inten) >= float(min_intensity)
     d0, inten = np.asarray(d0)[keep], np.asarray(inten)[keep]
     if d0.size == 0:
         return 0.0
-    tt, _ii = ps.scaled_positions(d0, inten, LAM1, float(scale), 0.0)
+    tt, _ii = ps.scaled_positions(d0, inten, lam, float(scale), 0.0)
     shifts = []
     used = set()
     for x in np.sort(tt):
@@ -152,17 +160,18 @@ def estimate_main_zero(structure, obs, heights, scale, *,
 
 
 def strong_line_matches(structure, obs, scale, zero, tol, *,
-                        top_n=STRONG_TOP_N):
+                        top_n=STRONG_TOP_N, wavelength=LAM1):
     """候选相最强 top_n 条理论线 → 命中的观测峰 2θ（升序）与总数。"""
     obs = np.asarray(obs, dtype=float)
-    d0, inten = ps.reflection_data(structure, LAM1,
+    lam = float(wavelength)
+    d0, inten = ps.reflection_data(structure, lam,
                                    float(obs.min()) - 2,
                                    float(obs.max()) + 2)
     if np.asarray(d0).size == 0:
         return [], 0
     order = np.argsort(-np.asarray(inten))[:int(top_n)]
     tt, _ = ps.scaled_positions(np.asarray(d0)[order],
-                                np.asarray(inten)[order], LAM1,
+                                np.asarray(inten)[order], lam,
                                 float(scale), float(zero))
     matched = []
     for x in np.sort(tt):
@@ -172,7 +181,8 @@ def strong_line_matches(structure, obs, scale, zero, tol, *,
     return sorted(matched), int(top_n)
 
 
-def strong_line_hits(structure, obs, scale, zero, tol, *, top_n=STRONG_TOP_N):
+def strong_line_hits(structure, obs, scale, zero, tol, *,
+                     top_n=STRONG_TOP_N, wavelength=LAM1):
     """候选相最强的 top_n 条理论线有几条落在观测峰上。
 
     未加权的 coverage 会被大量噪声峰带偏；这条指标只问"这个相最强的
@@ -180,7 +190,8 @@ def strong_line_hits(structure, obs, scale, zero, tol, *, top_n=STRONG_TOP_N):
     强线也可能被压低，所以它只用于排序参考，不是硬门槛。
     """
     matched, total = strong_line_matches(
-        structure, obs, scale, zero, tol, top_n=top_n)
+        structure, obs, scale, zero, tol, top_n=top_n,
+        wavelength=wavelength)
     return len(matched), total
 
 
@@ -308,7 +319,8 @@ def run_residual_screen(tth, intensity, library, main_path, *,
                         min_fraction=DEFAULT_MIN_FRACTION,
                         min_distance=DEFAULT_MIN_DISTANCE,
                         tmin=0.0, max_peaks=DEFAULT_MAX_PEAKS,
-                        main_scale=1.0, top=8, validate_cells=True):
+                        main_scale=1.0, top=8, validate_cells=True,
+                        kalpha2_lam=(LAM1, LAM2)):
     """扣主相后对剩余峰再筛；返回 `ResidualScreenResult`。
 
     `main_path` 是主相 CIF；`library` 是相库目录；`zero` 是已知 2θ
@@ -319,18 +331,21 @@ def run_residual_screen(tth, intensity, library, main_path, *,
     intensity = np.asarray(intensity, dtype=float)
     peaks, heights, sigma = clean_peaks(
         tth, intensity, sigma_n=sigma_n, min_fraction=min_fraction,
-        min_distance=min_distance, tmin=tmin, max_peaks=max_peaks)
+        min_distance=min_distance, tmin=tmin, max_peaks=max_peaks,
+        kalpha2_lam=kalpha2_lam)
     obs = np.asarray([float(p.center) for p in peaks], dtype=float)
     if obs.size < 3:
         raise ValueError("有效观测峰少于 3 根，无法扣主相再筛")
     main_structure = load_structure(str(main_path))
     if zero is None:
         zero = estimate_main_zero(
-            main_structure, obs, heights, float(main_scale))
+            main_structure, obs, heights, float(main_scale),
+            wavelength=float(wavelength))
     zero = float(zero)
     tt = theoretical_positions(
         main_structure, float(main_scale), zero,
-        float(obs.min()) - 2, float(obs.max()) + 2)
+        float(obs.min()) - 2, float(obs.max()) + 2,
+        wavelength=float(wavelength))
     used, main_pairs = match_positions(obs, tt, float(tol))
     residual = np.delete(obs, used)
     candidates = []
@@ -341,7 +356,8 @@ def run_residual_screen(tth, intensity, library, main_path, *,
             skip_names=(Path(main_path).name,), tol=float(tol))
         for row in rows[:max(1, int(top))]:
             strong_matched, total = strong_line_matches(
-                row.structure, residual, row.scale, float(zero), float(tol))
+                row.structure, residual, row.scale, float(zero),
+                float(tol), wavelength=float(wavelength))
             hits = len(strong_matched)
             cell = None
             if validate_cells:
@@ -354,7 +370,8 @@ def run_residual_screen(tth, intensity, library, main_path, *,
                     cell = None
             ctt = theoretical_positions(
                 row.structure, row.scale, float(zero),
-                float(residual.min()) - 2, float(residual.max()) + 2)
+                float(residual.min()) - 2, float(residual.max()) + 2,
+                wavelength=float(wavelength))
             matched, _pairs = match_positions(residual, ctt, float(tol))
             candidates.append(ResidualCandidate(
                 match=row, strong_hits=hits, strong_total=total,

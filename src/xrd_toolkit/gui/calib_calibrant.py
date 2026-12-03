@@ -273,9 +273,13 @@ def _current_geom_text(window: QMainWindow) -> str:
     from_txt = _slot_label(state, "current")
     cal_txt = calibrant_short_label(
         state.get("calibrant") or DEFAULT_CALIBRANT)
+    entry = config.CONFIGS.get(str(getattr(window, "config_name", "") or ""))
+    warn = ("\n⚠ 这是 1D 占位几何，不能用于 2D 积分/校准；"
+            "2D 请先拿标样图定几何。" if config.is_1d_only(entry) else "")
     if geom.get("dist_m") is None:
-        return f"当前配置：{from_txt}（标样 {cal_txt}）"
+        return f"当前配置：{from_txt}（标样 {cal_txt}）{warn}"
     return (f"当前配置：{from_txt}（标样 {cal_txt}；距离 "
             f"{geom['dist_m'] * 1e3:.2f} mm、"
-            f"像素 {(geom.get('pixel_size_m') or 0) * 1e6:.1f} µm）")
+            f"像素 {(geom.get('pixel_size_m') or 0) * 1e6:.1f} µm）"
+            f"{warn}")
 

@@ -220,6 +220,13 @@ class TestCalib1DRouter(unittest.TestCase):
             dlg.wavelength.setValue(1.5410)
             _QT_APP.processEvents()
             self.assertEqual(dlg.geometry_combo.currentData(), "__custom__")
+            co = dlg.geometry_combo.findData("co_lab_1d")
+            self.assertGreaterEqual(co, 0)
+            dlg.geometry_combo.setCurrentIndex(co)
+            _QT_APP.processEvents()
+            self.assertAlmostEqual(dlg.wavelength.value(), 1.78897,
+                                   places=4)
+            self.assertEqual(dlg._target_kalpha2(), (1.78897, 1.79285))
             dlg.close()
 
     def test_manual_zero_mode(self):
