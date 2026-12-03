@@ -135,6 +135,24 @@ class TestCurveInFileDock(unittest.TestCase):
             for dock in self.w.plot_docks.values():
                 dock.figure_saved = True
 
+    def test_phase_entry_uses_checked_curve_not_first(self):
+        """勾选外部 1D 后进物相，默认曲线应是勾选那条，不是第一条。"""
+        from xrd_toolkit.gui.files.importing import add_files
+        with tempfile.TemporaryDirectory() as td:
+            first = Path(td) / "first.txt"
+            second = Path(td) / "second.txt"
+            _write_curve(first)
+            _write_curve(second)
+            add_files(self.w, [str(first), str(second)], select=False)
+            _QT_APP.processEvents()
+            self.assertEqual(self.w.file_list.raw_group.childCount(), 2)
+            self.w.file_list.raw_group.child(1).setCheckState(0, Qt.Checked)
+            self.w.phase_btn.click()
+            _QT_APP.processEvents()
+            combo = self.w.phase_editor.curve_combo
+            self.assertIn("second.txt", combo.currentText())
+            self.assertNotEqual(combo.currentIndex(), 0)
+
     def test_text_file_opens_as_1d_panel(self):
         from xrd_toolkit.gui.files.importing import add_files
         with tempfile.TemporaryDirectory() as td:

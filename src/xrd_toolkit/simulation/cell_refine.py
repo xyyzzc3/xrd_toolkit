@@ -121,6 +121,15 @@ def crystal_system(lattice, *, angle_tol=0.5, length_tol=1e-3):
     return "triclinic"
 
 
+def peak_budget(structure, *, refine_zero=True,
+                refine_displacement=False):
+    """峰位晶胞精修至少需要多少根观测峰。"""
+    system = crystal_system(structure.lattice)
+    return (len(_param_names(system))
+            + (1 if refine_zero else 0)
+            + (1 if refine_displacement else 0) + 2)
+
+
 def _param_names(system):
     return {
         "cubic": ("a",),

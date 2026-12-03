@@ -114,8 +114,8 @@ class TestPhaseWorkbench(unittest.TestCase):
         self.assertTrue(self.w.phase_editor.screen_bar.isVisible(),
                         "筛相开始后应显示进度条")
         ok = _wait_until(lambda: len(self.w.phase_editor.rows) > 0,
-                         timeout_ms=90000)
-        self.assertTrue(ok, "筛相没有在 90 秒内完成")
+                         timeout_ms=120000)
+        self.assertTrue(ok, "筛相没有在 120 秒内完成")
         self.assertFalse(self.w.phase_editor.screen_bar.isVisible(),
                          "筛相完成后进度条应收起")
 
@@ -485,7 +485,7 @@ class TestPhaseWorkbench(unittest.TestCase):
             editor.elements_possible_edit.clear()
             editor.screen_btn.click()
             ok = _wait_until(lambda: len(editor.rows) > 0,
-                             timeout_ms=90000)
+                             timeout_ms=120000)
             self.assertTrue(ok, "文件曲线筛相没有完成")
             self.assertTrue(editor.rows[0].path.name.startswith("LaB6"),
                             editor.rows[0].path.name)

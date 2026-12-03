@@ -50,6 +50,7 @@ from xrd_toolkit.presets import PROJECT_PRESET, preset_phase_library
 from xrd_toolkit.services.curve_loader import (
     load_curve_file as _load_text_curve)
 from xrd_toolkit.services.phase_info import describe_cif, format_cif_info
+from xrd_toolkit.services.phase_verify import auto_peaks_for_candidate
 
 _OBS_COLOR = "#333333"
 # 多相叠加时按选中顺序轮换；与精修图的布拉格刻度同一套色系
@@ -820,6 +821,12 @@ class PhaseWorkbench(QWidget):
             "只出报告、不写回 CIF 或候选")
         self.cell_btn.clicked.connect(self._refine_selected_cell)
         left_lay.addWidget(self.cell_btn)
+        self.auto_peak_btn = QPushButton("按选中相自动找峰")
+        self.auto_peak_btn.setToolTip(
+            "候选相验证：不重新排名，只在选中的 CIF 强线附近自动找局部峰，"
+            "填入手动峰位并报告匹配/缺失/精修门槛。")
+        self.auto_peak_btn.clicked.connect(self._auto_peaks_selected)
+        left_lay.addWidget(self.auto_peak_btn)
         self.refine_k_chk = QCheckBox("同时修样品位移 k")
         self.refine_k_chk.setToolTip(
             "实验室平板样品用：把 2θ 模型从 calc+zero 扩展为 "
@@ -1837,8 +1844,13 @@ class PhaseWorkbench(QWidget):
         if row is None:
             self._set_status("先在候选表里选一个相")
             return None
-        if self.obs_t is None or np.asarray(self.obs_t).size < 3:
-            self._set_status("还没有观测峰：先点 [开始筛相]")
+        manual = _parse_peak_text(self.manual_peaks_edit.text())
+        observed = (manual if manual.size >= 3
+                    else (None if self.obs_t is None
+                          else np.asarray(self.obs_t, dtype=float)))
+        if observed is None or observed.size < 3:
+            self._set_status("还没有观测峰：先点 [开始筛相]，"
+                             "或用「按选中相自动找峰」")
             return None
         wavelength = self._last_wavelength
         if wavelength is None:
@@ -1858,7 +1870,7 @@ class PhaseWorkbench(QWidget):
                 and self.refine_k_chk.isChecked())
             try:
                 result = refine_cell(
-                    structure, self.obs_t, wavelength=float(wavelength),
+                    structure, observed, wavelength=float(wavelength),
                     match_tol_deg=float(self.tolerance.value()), max_hkl=12,
                     refine_displacement=refine_k)
             except Exception:
@@ -1866,7 +1878,7 @@ class PhaseWorkbench(QWidget):
                     raise
                 # k 多一个自由参数，峰少时先保证能出晶胞；退回只修 zero
                 result = refine_cell(
-                    structure, self.obs_t, wavelength=float(wavelength),
+                    structure, observed, wavelength=float(wavelength),
                     match_tol_deg=float(self.tolerance.value()), max_hkl=12,
                     refine_displacement=False)
                 _log(self.main,
@@ -1931,6 +1943,91 @@ class PhaseWorkbench(QWidget):
         except Exception as err:                   # noqa: BLE001
             _log(self.main, f"精修晶胞叠图失败：{user_error_text(err)}")
             return None
+
+    def _auto_peaks_selected(self):
+        """按选中 CIF 的强线自动找峰，并给出精修门槛。"""
+        row = self._selected_row()
+        if row is None:
+            self._set_status("先在候选表里选一个相")
+            return None
+        if self.curve is None:
+            self._set_status("还没有曲线")
+            return None
+        wavelength = self._last_wavelength
+        if wavelength is None:
+            try:
+                wavelength = float(
+                    _collect_geometry(self.main)["wavelength_m"] * 1e10)
+            except (KeyError, TypeError):
+                self._set_status("当前几何没有波长")
+                return None
+        try:
+            from xrd_toolkit.simulation import load_structure
+            structure = load_structure(str(row.path))
+            zero0 = (float(row.zero_deg)
+                     if row.zero_deg is not None
+                     else float(self._zero_used or 0.0))
+            found = auto_peaks_for_candidate(
+                structure, self.curve[0], self.curve[1],
+                float(wavelength), scale=1.0, zero=zero0,
+                tol=max(0.12, min(0.20,
+                              1.5 * float(self.tolerance.value()))))
+        except Exception as err:                  # noqa: BLE001
+            self._set_status(f"自动找峰失败：{user_error_text(err)}")
+            _log(self.main, f"按选中相自动找峰失败：{user_error_text(err)}")
+            return None
+        if found.peaks.size:
+            self.manual_peaks_edit.setText(
+                ", ".join(f"{v:.4f}" for v in found.peaks))
+        self._show_auto_peaks(row, found)
+        if found.enough_k or found.enough_zero:
+            self._refine_selected_cell()
+        else:
+            self._set_status(
+                f"自动找峰：{row.path.stem} 找到 {len(found.found)} 根，"
+                f"低于精修门槛（只 zero 需 {found.min_zero} 根，"
+                f"zero+k 需 {found.min_k} 根）")
+            _log(self.main,
+                 f"候选验证：{row.path.stem} 找到 {len(found.found)} 根，"
+                 f"门槛 zero={found.min_zero}/k={found.min_k}")
+        return found
+
+    def _show_auto_peaks(self, row, found):
+        lines = [
+            "=== 按选中相自动找峰（候选验证） ===",
+            f"CIF: {row.path}",
+            f"找到: {len(found.found)} 根；"
+            f"精修门槛: 只 zero {found.min_zero} 根 / zero+k "
+            f"{found.min_k} 根",
+            f"全局解: scale={found.scale:.5f} zero={found.zero:+.4f}°",
+            "找到的峰: " + " ".join(f"{a:.4f}" for a, _c, _r in found.found),
+            "未找到的理论线: "
+            + (" ".join(f"{c:.4f}" for c, _i, _r in found.missing)
+               if found.missing else "（无）"),
+            "",
+            "说明：这是候选相验证，不是重新排名；未解释的观测峰不参与",
+            "这里的找峰，报告里的“未找到理论线”仍需人工判断。",
+        ]
+        text = "\n".join(lines)
+        dlg = QDialog(self)
+        dlg.setWindowTitle(f"自动找峰：{row.path.stem}")
+        dlg.resize(760, 480)
+        lay = QVBoxLayout(dlg)
+        view = QPlainTextEdit()
+        view.setReadOnly(True)
+        view.setPlainText(text)
+        lay.addWidget(view, 1)
+        buttons = QHBoxLayout()
+        buttons.addStretch(1)
+        copy = QPushButton("复制")
+        copy.clicked.connect(lambda: QApplication.clipboard().setText(text))
+        buttons.addWidget(copy)
+        close = QPushButton("关闭")
+        close.clicked.connect(dlg.close)
+        buttons.addWidget(close)
+        lay.addLayout(buttons)
+        self._auto_peak_dialog = dlg
+        dlg.show()
 
     def _show_cell_refine(self, result, row, applied=False):
         old = getattr(self, "_cell_dialog", None)

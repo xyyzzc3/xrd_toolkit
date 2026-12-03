@@ -690,10 +690,11 @@ def _select_checked_curve(window: QMainWindow, editor) -> bool:
     """进入物相/精修：文件栏勾选的第一条 1D/处理产物优先（2026-11-12）。
 
     勾选是唯一的选择表达；没有勾选时保持编辑器原来的当前对象
-    （下拉/上次用过的那条）。只认 1D 产物与处理产物：原始图要先积分。
+    （下拉/上次用过的那条）。认 1D 产物、处理产物和外部 1D 曲线；
+    原始 2D 图要先积分。
     """
     src = gui_sources.first_checked_source(
-        window, (gui_sources.ONED, gui_sources.BG))
+        window, (gui_sources.ONED, gui_sources.BG, gui_sources.CURVE))
     if src is None:
         return False
     if editor.select_source(src):
