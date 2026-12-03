@@ -48,9 +48,10 @@
   `SOURCES.md`），只是可选目录，不进入内置相库/默认预设。
 - 盐类库同时打成扩展相库 `salt-phases`（`docs/phase_libraries/`），
   在物相工作台 `[相库…]` 里显示为「盐类 / 蒸发盐」，可安装/切换。
-- 新增 `mxene-impurities` 扩展库（20 张 CIF）：Ti₃C₂Tₓ 峰位模板 +
+- `mxene-2d` 升级到 v1.1（20 张 CIF）：原 Ti₃C₂Tₓ 峰位模板加
   Ti₃AlC₂/TiC/TiN/TiB₂/Al/Al₂O₃/TiO₂/Ti/石墨，供 MAX/MXene 数据扣主相
-  后查常见杂相；`[相库…]` 里显示为「MXene / MAX + 常见杂相」。
+  后查常见杂相；`[相库…]` 里显示为「MXene / MAX + 常见杂相」，
+  不再另设重复的 `mxene-impurities` 库。
 
 ### 去掉通用界面的材料专用印记（2026-12-03）
 

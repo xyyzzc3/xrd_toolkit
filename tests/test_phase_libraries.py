@@ -21,7 +21,7 @@ class TestManifest(unittest.TestCase):
         self.assertEqual(ids, {"battery-cathodes",
                                "battery-anodes-electrolytes",
                                "metals-collectors", "oxides-ceramics",
-                               "mxene-2d", "salt-phases", "mxene-impurities"})
+                               "mxene-2d", "salt-phases"})
         cat = next(e for e in data["libraries"]
                    if e["id"] == "battery-cathodes")
         self.assertIn("正极", cat["materials"])
@@ -64,13 +64,14 @@ class TestInstall(unittest.TestCase):
         self.assertTrue(
             (self.root / "salt-phases" / "Halite_NaCl.cif").is_file())
 
-    def test_install_mxene_impurities_pack(self):
+    def test_install_mxene_pack(self):
         info = libs.install_from_zip(
-            PACKS / "mxene-impurities.zip", root=self.root)
-        self.assertEqual(info["id"], "mxene-impurities")
+            PACKS / "mxene-2d.zip", root=self.root)
+        self.assertEqual(info["id"], "mxene-2d")
         self.assertEqual(info["cif_count"], 20)
+        self.assertEqual(info["name"], "MXene / MAX + 常见杂相")
         self.assertTrue(
-            (self.root / "mxene-impurities" / "TiC_rocksalt.cif").is_file())
+            (self.root / "mxene-2d" / "TiC_rocksalt.cif").is_file())
 
     def test_download_verifies_sha_and_installs(self):
         data = libs.fetch_manifest(str(PACKS / "index.json"))
