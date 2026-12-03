@@ -66,6 +66,7 @@ class PhaseRow:
     purity: float
     tth: np.ndarray
     intensity: np.ndarray
+    zero_deg: float | None = None  # None = 还没按此相单独估零位
     raw_score: float = 0.0       # 纯峰位分（coverage × √purity）
     chemistry_factor: float = 1.0
     required_hit: float = 1.0
@@ -214,7 +215,7 @@ def _screen_worker(tth, y, lib, elements, wavelength, tol,
     top_raw = float(matches[0].score) if matches else 0.0
     scale_display = (1.0 / top_raw) if top_raw > 0 else 1.0
     rows = []
-    for match in matches:
+    for _index, match in enumerate(matches):
         d0, inten = ps.reflection_data(match.structure, lam, tmin, tmax)
         sticks_t, sticks_i = ps.scaled_positions(
             d0, inten, lam, match.scale, zero)
@@ -224,6 +225,7 @@ def _screen_worker(tth, y, lib, elements, wavelength, tol,
             match.coverage, match.purity,
             np.asarray(sticks_t, dtype=float),
             np.asarray(sticks_i, dtype=float),
+            zero_deg=None,
             raw_score=match.peak_score,
             chemistry_factor=match.chemistry_factor,
             required_hit=match.required_hit,
@@ -1546,6 +1548,37 @@ class PhaseWorkbench(QWidget):
             return
         self._draw(self.curve, self._selected_rows())
 
+    def _align_row_zero(self, row):
+        """选中某个候选时按它自己的强线重估零位。
+
+        筛相时所有候选先用第一名零位画一个初稿；如果用户点的是第 2/第
+        12 名，套着别人的零位会显得永远偏。这里只对真正要画的候选懒加载
+        一次 CIF，不拖慢整次筛相。
+        """
+        if (row.zero_deg is not None or row.refined_tth is not None
+                or self.obs_t is None or self.curve is None):
+            return
+        try:
+            from xrd_toolkit.simulation import load_structure
+            from xrd_toolkit.simulation import phase_search as ps
+            lam = float(self._last_wavelength or 1.5406)
+            tth = np.asarray(self.curve[0], dtype=float)
+            good = tth[np.isfinite(tth)]
+            lo, hi = float(good.min()), float(good.max())
+            structure = load_structure(str(row.path))
+            zero = ps.estimate_zero(
+                np.asarray(self.obs_t, dtype=float), structure, lam,
+                lo, hi, scale=float(row.scale))
+            d0, inten = ps.reflection_data(structure, lam, lo, hi)
+            st, si = ps.scaled_positions(
+                d0, inten, lam, float(row.scale), float(zero))
+            row.tth = np.asarray(st, dtype=float)
+            row.intensity = np.asarray(si, dtype=float)
+            row.zero_deg = float(zero)
+        except Exception:                          # noqa: BLE001
+            # 估不出来就保留全局零位初稿，不要让叠图崩
+            row.zero_deg = 0.0
+
     def _draw(self, curve, rows):
         tth, y = curve
         self.fig.clear()
@@ -1560,6 +1593,7 @@ class PhaseWorkbench(QWidget):
                 raw_i = np.asarray(row.refined_intensity, dtype=float)
                 label = f"{row.path.stem} Bragg (refined cell)"
             else:
+                self._align_row_zero(row)
                 raw_t = np.asarray(row.tth, dtype=float)
                 raw_i = np.asarray(row.intensity, dtype=float)
                 label = f"{row.path.stem} Bragg positions"
@@ -1782,10 +1816,22 @@ class PhaseWorkbench(QWidget):
                 getattr(self, "refine_k_chk", None) is not None
                 and self.refine_k_chk.isEnabled()
                 and self.refine_k_chk.isChecked())
-            result = refine_cell(
-                structure, self.obs_t, wavelength=float(wavelength),
-                match_tol_deg=float(self.tolerance.value()), max_hkl=12,
-                refine_displacement=refine_k)
+            try:
+                result = refine_cell(
+                    structure, self.obs_t, wavelength=float(wavelength),
+                    match_tol_deg=float(self.tolerance.value()), max_hkl=12,
+                    refine_displacement=refine_k)
+            except Exception:
+                if not refine_k:
+                    raise
+                # k 多一个自由参数，峰少时先保证能出晶胞；退回只修 zero
+                result = refine_cell(
+                    structure, self.obs_t, wavelength=float(wavelength),
+                    match_tol_deg=float(self.tolerance.value()), max_hkl=12,
+                    refine_displacement=False)
+                _log(self.main,
+                     "峰位精修晶胞：样品位移 k 拟合失败/峰数不足，"
+                     "已自动退回只修 zero")
         except Exception as err:                   # noqa: BLE001
             self._set_status(f"峰位精修晶胞失败：{user_error_text(err)}")
             _log(self.main, f"峰位精修晶胞失败：{user_error_text(err)}")
