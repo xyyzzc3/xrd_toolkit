@@ -26,8 +26,8 @@ class TestParamDockSplitLayout(unittest.TestCase):
     下方——在滚动区之外，滚动时按钮不跟着走。"""
 
     def test_pages_structure(self):
-        """参数坞 = 四行固定件（编辑对象 / 项目预设 / 几何配置 / 数据
-        参数）+ 五个入口页（校准/1D/扣背景/对比/绘图）。
+        """参数坞 = 五行固定件（编辑对象 / 项目预设 / 几何配置 / 数据
+        参数 / 2D 自动范围）+ 五个入口页（校准/1D/扣背景/对比/绘图）。
 
         2026-09-24 用户定稿：工具栏从 7 项收到 5 个入口，六个作图类型
         按钮住进了「原图」页（属性名不变：view_buttons / compare_btn /
@@ -50,7 +50,9 @@ class TestParamDockSplitLayout(unittest.TestCase):
                           "几何配置行固定在第三行")
             self.assertIs(lay.itemAt(3).widget(), w.data_row,
                           "数据参数行（2θ 范围/点数）固定在第四行")
-            self.assertIs(lay.itemAt(4).widget(), w.param_stack)
+            self.assertIs(lay.itemAt(4).widget(), w.auto_range_row,
+                          "2D 自动范围行紧跟在数据行下面")
+            self.assertIs(lay.itemAt(5).widget(), w.param_stack)
             self.assertEqual(w.param_stack.count(), 5)
             self.assertEqual(w.PARAM_PAGES,
                              {"校准": 0, "1D": 1, "处理": 2, "对比": 3,
@@ -191,16 +193,18 @@ class TestParamDockSplitLayout(unittest.TestCase):
         """点入口 = 翻到那一页 + 高亮跟着动；出入校准走同一条路。"""
         w = create_window()
         try:
-            for name in ("校准", "原图", "处理", "对比", "1D"):
-                w.entrance_buttons[name].click()
-                QApplication.processEvents()
-                self.assertEqual(w.param_stack.currentIndex(),
-                                 w.PARAM_PAGES[name], name)
-                self.assertTrue(w.entrance_buttons[name].isChecked(), name)
-                for other, btn in w.entrance_buttons.items():
-                    if other != name:
-                        self.assertFalse(btn.isChecked(),
-                                         f"切到 {name} 时 {other} 不该还亮着")
+            with mock.patch.object(gui_app, "_calib_has_target",
+                                   return_value=True):
+                for name in ("校准", "原图", "处理", "对比", "1D"):
+                    w.entrance_buttons[name].click()
+                    QApplication.processEvents()
+                    self.assertEqual(w.param_stack.currentIndex(),
+                                     w.PARAM_PAGES[name], name)
+                    self.assertTrue(w.entrance_buttons[name].isChecked(), name)
+                    for other, btn in w.entrance_buttons.items():
+                        if other != name:
+                            self.assertFalse(btn.isChecked(),
+                                             f"切到 {name} 时 {other} 不该还亮着")
             self.assertIn("回到分析模式", w.log_text.toPlainText(),
                           "从校准切出去 = 退校准")
         finally:
@@ -274,13 +278,15 @@ class TestParamDockSplitLayout(unittest.TestCase):
             for name in ("2θ 下限 (°)", "2θ 上限 (°)", "输出点数"):
                 self.assertTrue(w.params[name].isVisible(),
                                 f"1D 页上该看得见 {name}")
-            for page in ("对比", "校准", "处理", "原图"):
-                w.entrance_buttons[page].click()
+            with mock.patch.object(gui_app, "_calib_has_target",
+                                   return_value=True):
+                for page in ("对比", "校准", "处理", "原图"):
+                    w.entrance_buttons[page].click()
+                    QApplication.processEvents()
+                    self.assertFalse(w.data_row.isVisible(),
+                                     f"{page} 页上它不该出现")
+                w.entrance_buttons["校准"].click()
                 QApplication.processEvents()
-                self.assertFalse(w.data_row.isVisible(),
-                                 f"{page} 页上它不该出现")
-            w.entrance_buttons["校准"].click()
-            QApplication.processEvents()
             self.assertTrue(w.geom_row.isVisible(), "几何配置行校准页要留着")
             w.entrance_buttons["1D"].click()
             QApplication.processEvents()
@@ -799,13 +805,15 @@ class TestCompare(unittest.TestCase):
         """
         w = create_window()
         try:
-            for name, want in (("校准", False), ("对比", False),
-                               ("处理", False), ("原图", False),
-                               ("1D", True)):
-                w.entrance_buttons[name].click()
-                QApplication.processEvents()
-                self.assertEqual(not w.data_row.isHidden(), want,
-                                 f"{name} 页的 2θ 行可见性不对")
+            with mock.patch.object(gui_app, "_calib_has_target",
+                                   return_value=True):
+                for name, want in (("校准", False), ("对比", False),
+                                   ("处理", False), ("原图", False),
+                                   ("1D", True)):
+                    w.entrance_buttons[name].click()
+                    QApplication.processEvents()
+                    self.assertEqual(not w.data_row.isHidden(), want,
+                                     f"{name} 页的 2θ 行可见性不对")
         finally:
             w.close()
 

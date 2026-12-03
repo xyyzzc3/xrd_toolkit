@@ -760,14 +760,16 @@ class TestMaskEditor(unittest.TestCase):
         self.assertEqual(self.w.mode_label.text(), "分析模式")
 
     def test_mask_and_calibration_are_mutually_exclusive(self):
-        self.w.calib_btn.setChecked(True)
-        QApplication.processEvents()
-        self.assertEqual(self.w.mode_label.text(), "校准模式")
-        self._open()
-        self.assertFalse(self.w.calib_btn.isChecked())
-        self.assertEqual(self.w.mode_label.text(), "掩膜模式")
-        self.w.calib_btn.setChecked(True)
-        QApplication.processEvents()
+        with mock.patch.object(gui_app, "_calib_has_target",
+                               return_value=True):
+            self.w.calib_btn.setChecked(True)
+            QApplication.processEvents()
+            self.assertEqual(self.w.mode_label.text(), "校准模式")
+            self._open()
+            self.assertFalse(self.w.calib_btn.isChecked())
+            self.assertEqual(self.w.mode_label.text(), "掩膜模式")
+            self.w.calib_btn.setChecked(True)
+            QApplication.processEvents()
         self.assertFalse(self.w.mask_btn.isChecked())
         self.assertFalse(self.w.mask_dock.isVisible())
         self.assertEqual(self.w.mode_label.text(), "校准模式")

@@ -44,6 +44,7 @@ class CellRefineResult:
     rms_d: float
     success: bool
     message: str
+    displacement_deg: float = 0.0   # 样品位移 k·cosθ 的 k
     warnings: list = field(default_factory=list)
 
     def report(self):
@@ -60,6 +61,8 @@ class CellRefineResult:
             f"unmatched observed: {len(self.unmatched_obs)}; "
             f"unmatched calculated: {len(self.unmatched_calc)}",
             f"zero shift: {self.zero_deg:+.5f}°",
+            f"sample displacement k: {self.displacement_deg:+.5f}° "
+            f"(cos theta term)",
             f"RMS: {self.rms_deg:.5f}° 2theta / {self.rms_d:.6f} Å",
             f"{'param':>8} {'initial':>12} {'refined':>12} {'esd≈':>10}",
         ]
@@ -229,11 +232,14 @@ def _theoretical(cell, wavelength, lo, hi, nmax):
             np.asarray(keep_t, dtype=float))
 
 
-def _match(obs_t, theo_t, theo_d, theo_hkl, wavelength, tol, scale):
+def _match(obs_t, theo_t, theo_d, theo_hkl, wavelength, tol, scale,
+           zero=0.0, displacement=0.0):
     """Hungarian 一对一匹配；返回 (indices_obs, indices_theo, diffs)。"""
     obs_t = np.asarray(obs_t, dtype=float)
     d_obs = _d_from_2theta(obs_t, wavelength)
     t_calc = _tth_from_d(theo_d * float(scale), wavelength)
+    t_calc = (t_calc + float(zero)
+              + float(displacement) * np.cos(np.radians(t_calc) / 2.0))
     diff = np.abs(obs_t[:, None] - t_calc[None, :])
     cost = np.abs(d_obs[:, None] - theo_d[None, :] * float(scale))
     cost = np.where(diff <= tol, cost, 1e6)
@@ -255,7 +261,8 @@ def _pick_scale(obs_t, theo_t, theo_d, theo_hkl, wavelength, tol):
 
 
 def _fit_cell(obs_t, hkl, cell0, system, wavelength, *,
-              refine_zero=True, zero0=0.0):
+              refine_zero=True, zero0=0.0,
+              refine_displacement=False, displacement0=0.0):
     names = _param_names(system)
     n_cell = len(names)
     x0_cell = np.asarray(_initial_params(cell0, system), dtype=float)
@@ -269,20 +276,31 @@ def _fit_cell(obs_t, hkl, cell0, system, wavelength, *,
     lo[:3] = np.maximum(lo[:3], 0.1)
     x0 = x0_cell
     if refine_zero:
-        x0 = np.r_[x0_cell, float(zero0)]
+        x0 = np.r_[x0, float(zero0)]
         lo = np.r_[lo, -1.0]
         hi = np.r_[hi, 1.0]
+    if refine_displacement:
+        x0 = np.r_[x0, float(displacement0)]
+        lo = np.r_[lo, -0.8]
+        hi = np.r_[hi, 0.8]
 
     def residual(x):
         cell = _cell_from_params(x[:n_cell], system, cell0)
+        k = n_cell + (1 if refine_zero else 0)
         zero = float(x[n_cell]) if refine_zero else 0.0
-        return _tth_from_d(d_spacing(hkl, cell), wavelength) + zero - obs_t
+        disp = float(x[k]) if refine_displacement else 0.0
+        tcalc = _tth_from_d(d_spacing(hkl, cell), wavelength)
+        return (tcalc + zero
+                + disp * np.cos(np.radians(tcalc) / 2.0) - obs_t)
 
     fit = least_squares(residual, x0, bounds=(lo, hi), max_nfev=500,
                         x_scale="jac", xtol=1e-12, ftol=1e-12, gtol=1e-12)
     cell = _cell_from_params(fit.x[:n_cell], system, cell0)
     zero = float(fit.x[n_cell]) if refine_zero else 0.0
-    stderr = {"zero": float("nan")}
+    k = n_cell + (1 if refine_zero else 0)
+    displacement = float(fit.x[k]) if refine_displacement else 0.0
+    stderr = {"zero": float("nan"),
+              "displacement": float("nan")}
     try:
         jac = np.asarray(fit.jac, dtype=float)
         m = jac.shape[0]
@@ -300,14 +318,17 @@ def _fit_cell(obs_t, hkl, cell0, system, wavelength, *,
             stderr[key] = float(value)
         if refine_zero:
             stderr["zero"] = float(sd[n_cell])
+        if refine_displacement:
+            stderr["displacement"] = float(sd[k])
     except (np.linalg.LinAlgError, ValueError):
         pass
-    return fit, cell, zero, stderr
+    return fit, cell, zero, displacement, stderr
 
 
 def refine_cell(structure, observed_deg, *, wavelength=1.5406,
                 match_tol_deg=0.08, max_hkl=12, nmax_passes=2,
-                refine_zero=True, zero0=0.0):
+                refine_zero=True, zero0=0.0,
+                refine_displacement=False, displacement0=0.0):
     """从观测峰位精修晶胞；返回 `CellRefineResult`。
 
     structure      pymatgen Structure（给初始晶胞与 hkl 表）
@@ -315,6 +336,8 @@ def refine_cell(structure, observed_deg, *, wavelength=1.5406,
     match_tol_deg  峰位匹配容差（度）
     max_hkl        理论反射表的 |h|,|k|,|l| 上限
     refine_zero    同时精修 2θ 零位（习惯上总是需要；要固定就给 False）
+    refine_displacement  同时精修样品位移 k（2θ 模型：
+                   calc + zero + k·cosθ；实验室平板样品常用）
     """
     obs = np.asarray(sorted(float(v) for v in observed_deg), dtype=float)
     obs = obs[np.isfinite(obs)]
@@ -331,12 +354,15 @@ def refine_cell(structure, observed_deg, *, wavelength=1.5406,
     cell0 = tuple(float(v) for v in structure.lattice.parameters)
     system = crystal_system(structure.lattice)
     names = _param_names(system)
-    need = len(names) + (3 if refine_zero else 2)
+    extra = (1 if refine_zero else 0) + (1 if refine_displacement else 0)
+    need = len(names) + extra + 2
     if obs.size < need:
         raise ValueError(
             f"{system} 晶系有 {len(names)} 个自由参数"
             + (" + zero" if refine_zero else "")
-            + f"，至少需要 {need} 根峰（现在 {obs.size} 根）")
+            + (" + 样品位移 k" if refine_displacement else "")
+            + f"，至少需要 {need} 根峰（现在 {obs.size} 根）；"
+            "可降低寻峰显著度、增大匹配容差，或手动填峰位")
     # 初始表比观测范围略宽，避免边界峰被丢掉
     lo = float(obs.min()) - 2.0 * float(match_tol_deg)
     hi = float(obs.max()) + 2.0 * float(match_tol_deg)
@@ -349,20 +375,24 @@ def refine_cell(structure, observed_deg, *, wavelength=1.5406,
     fit = None
     cell = cell0
     zero = float(zero0) if refine_zero else 0.0
+    displacement = float(displacement0) if refine_displacement else 0.0
     stderr = {}
     for _ in range(max(1, int(nmax_passes))):
         if len(rows) < need:
             break
         obs_m = obs[rows]
         hkl_m = theo_hkl[cols]
-        fit, cell, zero, stderr = _fit_cell(
+        fit, cell, zero, displacement, stderr = _fit_cell(
             obs_m, hkl_m, cell0, system, lam, refine_zero=refine_zero,
-            zero0=zero0)
+            zero0=zero0, refine_displacement=refine_displacement,
+            displacement0=displacement0)
         # 用精修后的晶胞重建理论表并重新匹配（防止初始 hkl 配错）
         theo_hkl, theo_d, theo_t = _theoretical(
             cell, lam, lo, hi, int(max_hkl))
         d_ref = d_spacing(theo_hkl, cell)
-        t_new = _tth_from_d(d_ref, lam) + zero
+        t_new = (_tth_from_d(d_ref, lam) + zero
+                 + displacement * np.cos(np.radians(
+                     _tth_from_d(d_ref, lam)) / 2.0))
         diff = np.abs(obs[:, None] - t_new[None, :])
         cost = np.abs(_d_from_2theta(obs, lam)[:, None] - d_ref[None, :])
         cost = np.where(diff <= float(match_tol_deg), cost, 1e6)
@@ -370,7 +400,9 @@ def refine_cell(structure, observed_deg, *, wavelength=1.5406,
         keep = diff[rr, cc] <= float(match_tol_deg)
         rows, cols = rr[keep], cc[keep]
     if fit is None:
-        raise ValueError("没有足够的匹配峰，无法精修晶胞")
+        raise ValueError(
+            "没有足够的匹配峰，无法精修晶胞"
+            "（可增大匹配容差、降低寻峰显著度，或手动填峰位）")
 
     # 最终匹配与残差（用精修后的晶胞）
     matches = []
@@ -378,7 +410,9 @@ def refine_cell(structure, observed_deg, *, wavelength=1.5406,
     for r, c in zip(rows, cols):
         d_obs = _d_from_2theta(obs[r], lam)
         d_calc = float(d_spacing(np.asarray([theo_hkl[c]]), cell)[0])
-        t_calc = float(_tth_from_d(d_calc, lam)) + zero
+        t_base = float(_tth_from_d(d_calc, lam))
+        t_calc = (t_base + zero
+                  + displacement * math.cos(math.radians(t_base) / 2.0))
         matches.append(CellMatch(
             observed_deg=float(obs[r]),
             hkl=tuple(int(v) for v in theo_hkl[c]),
@@ -403,12 +437,14 @@ def refine_cell(structure, observed_deg, *, wavelength=1.5406,
     if unmatched_obs:
         warnings.append(f"{len(unmatched_obs)} 根观测峰没有理论峰对应"
                         "（可能是杂相/坏点）")
+    if refine_displacement and abs(displacement) >= 0.79:
+        warnings.append("样品位移 k 已到边界（±0.8°），晶胞/零位可能被补偿带偏")
     return CellRefineResult(
         system=system, cell=cell_dict(cell), cell0=cell_dict(cell0),
         stderr={k: float(v) for k, v in stderr.items()},
         matches=matches, unmatched_obs=unmatched_obs,
         unmatched_calc=unmatched_calc, scale=float(scale),
-        zero_deg=float(zero),
+        zero_deg=float(zero), displacement_deg=float(displacement),
         rms_deg=rms_deg, rms_d=rms_d,
         success=bool(fit.success), message=str(fit.message),
         warnings=warnings)

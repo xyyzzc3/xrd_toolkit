@@ -42,12 +42,14 @@ class TestDSpacing(unittest.TestCase):
 
 
 class TestRefineCell(unittest.TestCase):
-    def _observed(self, true_cell, *, zero=0.02):
+    def _observed(self, true_cell, *, zero=0.02, displacement=0.0):
         true = Structure(Lattice.from_parameters(*true_cell),
                          ["Si"], [[0.0, 0.0, 0.0]])
         _hkl, _d, tth, _inten = core.reflection_table(
             true, wavelength=1.5406, two_theta_range=(10.0, 80.0), nmax=12)
-        return tth + float(zero)
+        return (tth + float(zero)
+                + float(displacement)
+                * np.cos(np.radians(tth) / 2.0))
 
     def test_each_system_recovers_scaled_cell_and_zero(self):
         for name, cell in CASES.items():
@@ -70,6 +72,18 @@ class TestRefineCell(unittest.TestCase):
                 self.assertAlmostEqual(res.zero_deg, 0.02, delta=5e-4)
                 self.assertGreater(len(res.matches), 3)
                 self.assertIn("cell refinement", res.report())
+
+    def test_recovers_sample_displacement(self):
+        cell = CASES["hexagonal"]
+        initial = Structure(Lattice.from_parameters(*cell),
+                            ["Si"], [[0.0, 0.0, 0.0]])
+        res = refine_cell(
+            initial, self._observed(cell, zero=0.02, displacement=0.06),
+            match_tol_deg=0.15, max_hkl=12,
+            refine_displacement=True)
+        self.assertAlmostEqual(res.zero_deg, 0.02, delta=0.01)
+        self.assertAlmostEqual(res.displacement_deg, 0.06, delta=0.01)
+        self.assertGreater(len(res.matches), 3)
 
     def test_too_few_peaks_raises(self):
         cell = CASES["triclinic"]

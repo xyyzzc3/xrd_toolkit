@@ -10,6 +10,8 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+import numpy as np
+
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "src"), str(ROOT)]
 
@@ -40,11 +42,28 @@ class TestBundledLibrary(unittest.TestCase):
         self.assertEqual(len(cifs), len({p.name for p in cifs}))
         names = {p.name for p in cifs}
         for expected in ("LaB6.cif", "LiFePO4_olivine.cif",
-                         "Al_fcc.cif", "Si_diamond.cif"):
+                         "Al_fcc.cif", "Si_diamond.cif",
+                         "Ti3AlC2.cif"):
             self.assertIn(expected, names)
         for path in cifs:
             structure = load_structure(str(path))
             self.assertGreater(len(structure), 0, path.name)
+
+
+class TestTi3AlC2Reference(unittest.TestCase):
+    def test_standard_cif_has_pdf52_0875_strong_lines(self):
+        from xrd_toolkit.simulation import phase_search as ps
+        cif = paths.phase_library_dir() / "Ti3AlC2.cif"
+        structure = load_structure(str(cif))
+        d0, inten = ps.reflection_data(structure, 1.5406, 5, 90)
+        keep = inten >= 0.05
+        d0, inten = d0[keep], inten[keep]
+        tt, _ = ps.scaled_positions(d0, inten, 1.5406, 1.0, 0.0)
+        order = np.argsort(-inten)
+        strongest = float(tt[order[0]])
+        first = float(np.min(tt))
+        self.assertAlmostEqual(first, 9.51, delta=0.10)
+        self.assertAlmostEqual(strongest, 38.95, delta=0.15)
 
 
 class TestBundledLibraryButtons(unittest.TestCase):

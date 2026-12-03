@@ -257,6 +257,27 @@ class TestPhaseWorkbench(unittest.TestCase):
         self.assertIn("cu_lab_1d", editor.wavelength_label.text())
         self.assertNotIn("确认", editor.wavelength_label.text())
 
+    def test_tolerance_and_displacement_defaults_follow_geometry(self):
+        """实验室靶材默认容差 0.10、自动修 k；同步辐射 0.04/关闭。"""
+        from xrd_toolkit.gui.panel_state import set_geometry
+        self.w.phase_btn.click()
+        QApplication.processEvents()
+        editor = self.w.phase_editor
+        set_geometry(self.w, "lmfp1_lab6")
+        editor._refresh_wavelength_note()
+        self.assertAlmostEqual(editor.tolerance.value(), 0.04, places=3)
+        self.assertFalse(editor.refine_k_chk.isEnabled())
+        set_geometry(self.w, "cu_lab_1d")
+        editor._refresh_wavelength_note()
+        self.assertAlmostEqual(editor.tolerance.value(), 0.10, places=3)
+        self.assertTrue(editor.refine_k_chk.isEnabled())
+        self.assertTrue(editor.refine_k_chk.isChecked())
+        # 用户手改后不再被几何切换覆盖
+        editor.tolerance.setValue(0.07)
+        set_geometry(self.w, "lmfp1_lab6")
+        editor._refresh_wavelength_note()
+        self.assertAlmostEqual(editor.tolerance.value(), 0.07, places=3)
+
     def test_geometry_combo_in_workbench_switches_lambda(self):
         """物相工作台自带几何下拉：不用退出工作台就能切 Cu 靶 λ。"""
         self.w.phase_btn.click()

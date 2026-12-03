@@ -8,8 +8,11 @@
 
 `Ti3AlC2_template.cif`、`Ti3C2Al_template_c25.cif`、
 `Ti3C2Tx_{F,OH}_c25.cif`、`Ti3C2Tx_c{20,22,25,28,30,32,35}.cif`。
-原始来源见 `~/XRD_Toolkit/phase_libraries/mxene-2d/SOURCES.md`（COD/
-pymatgen 原型，仅峰位模板）。
+其中 `Ti3AlC2_template.cif` 已换成标准 P6₃/mmc Ti₃AlC₂ 结构
+（a=3.075 Å、c=18.578 Å；Ti 2a+4f、Al 2b、C 4f）的 P1 展开 CIF，
+不再用旧的模板；其余 Ti₃C₂Tₓ 仍是峰位模板。原始来源见
+`~/XRD_Toolkit/phase_libraries/mxene-2d/SOURCES.md`（COD/pymatgen
+原型，仅峰位模板）。
 
 ## 内置精选相库复制的常见杂相（6 张）
 

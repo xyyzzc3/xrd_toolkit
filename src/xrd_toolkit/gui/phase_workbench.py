@@ -188,8 +188,9 @@ def _screen_worker(tth, y, lib, elements, wavelength, tol,
     if float(tmin) > 0:
         obs_t = obs_t[obs_t >= float(tmin)]
     if obs_t.size < 3:
-        raise RuntimeError("观测峰少于 3 根，无法筛相"
-                           "（可降低显著度/低角截止，或手输峰位）")
+        raise RuntimeError(
+            "自动寻峰只识别到少于 3 根观测峰，无法筛相"
+            "（降低显著度/低角截止，或在「手动峰位」里填峰位）")
 
     lam = float(wavelength)
     tmin, tmax = float(tth[good].min()), float(tth[good].max())
@@ -318,6 +319,10 @@ class PhaseWorkbench(QWidget):
         self._loaded_curves = {}       # {"file:路径": {"tth", "intensity", "label"}}
         self._product_sources = {}     # {"product:ID": Source}（文件栏 1D 产物）
         self._last_wavelength = None
+        self._refine_k_user = False
+        self._refine_k_setting = False
+        self._tolerance_user = False
+        self._tolerance_setting = False
 
         self._build_ui()
         # 筛相进度：worker 只写这个 dict，GUI 用定时器读（后台线程不碰 Qt）
@@ -327,6 +332,7 @@ class PhaseWorkbench(QWidget):
         self._screen_timer.timeout.connect(self._poll_screen_progress)
         self.refresh_curves()
         self._refresh_lib_label()
+        self._refresh_wavelength_note()
 
     # ── 项目预设 ─────────────────────────────────────────────
     def _preset(self):
@@ -365,6 +371,49 @@ class PhaseWorkbench(QWidget):
                 if symbol and symbol not in seen:
                     seen.append(symbol)
         return " ".join(seen)
+
+    def _on_tolerance_changed(self, _value):
+        if not self._tolerance_setting:
+            self._tolerance_user = True
+
+    def _sync_tolerance_default(self):
+        """实验室靶材默认 0.10°，同步辐射保留 0.04°；用户改过就不动。"""
+        if self._tolerance_user:
+            return
+        try:
+            lam = float(
+                _collect_geometry(self.main)["wavelength_m"] * 1e10)
+        except (KeyError, TypeError, ValueError):
+            lam = 1.5406
+        target = 0.10 if np.isfinite(lam) and lam >= 1.0 else 0.04
+        if abs(float(self.tolerance.value()) - target) < 1e-9:
+            return
+        self._tolerance_setting = True
+        self.tolerance.setValue(target)
+        self._tolerance_setting = False
+
+    def _on_refine_k_toggled(self, _on):
+        if not self._refine_k_setting:
+            self._refine_k_user = True
+
+    def _sync_refine_k(self):
+        """实验室靶材默认勾上样品位移；同步辐射/未知几何禁用。"""
+        try:
+            lam = float(
+                _collect_geometry(self.main)["wavelength_m"] * 1e10)
+        except (KeyError, TypeError, ValueError):
+            lam = 0.0
+        lab = np.isfinite(lam) and lam >= 1.0
+        chk = getattr(self, "refine_k_chk", None)
+        if chk is None:
+            return
+        self._refine_k_setting = True
+        self.refine_k_chk.setEnabled(bool(lab))
+        if not lab:
+            self.refine_k_chk.setChecked(False)
+        elif not self._refine_k_user:
+            self.refine_k_chk.setChecked(True)
+        self._refine_k_setting = False
 
     def _target_kalpha2(self):
         """当前几何靶材的 Kα1/Kα2（Å）；同步辐射/自定义返回 None。"""
@@ -475,6 +524,8 @@ class PhaseWorkbench(QWidget):
     def _refresh_wavelength_note(self):
         """常显当前几何的波长；普通 1D 不校准，但 λ 必须选对。"""
         self._refresh_geometry_combo()
+        self._sync_tolerance_default()
+        self._sync_refine_k()
         try:
             geom = _collect_geometry(self.main)
             lam = float(geom["wavelength_m"]) * 1e10
@@ -695,7 +746,10 @@ class PhaseWorkbench(QWidget):
         self.tolerance.setSingleStep(0.01)
         self.tolerance.setValue(0.04)
         self.tolerance.setSuffix(" °")
-        self.tolerance.setToolTip("理论峰与观测峰允许的最大偏差")
+        self.tolerance.setToolTip(
+            "理论峰与观测峰允许的最大偏差；实验室 Cu 靶建议 0.10–0.15°，"
+            "同步辐射高分辨数据 0.04°。手动改过后不再随几何自动切换。")
+        self.tolerance.valueChanged.connect(self._on_tolerance_changed)
         left_lay.addLayout(_labeled_row("匹配容差", self.tolerance))
         # 弱峰/宽峰/噪声多时自动寻峰会挑到噪声；允许用户直接给峰位。
         self.manual_peaks_edit = QLineEdit()
@@ -741,6 +795,14 @@ class PhaseWorkbench(QWidget):
             "只出报告、不写回 CIF 或候选")
         self.cell_btn.clicked.connect(self._refine_selected_cell)
         left_lay.addWidget(self.cell_btn)
+        self.refine_k_chk = QCheckBox("同时修样品位移 k")
+        self.refine_k_chk.setToolTip(
+            "实验室平板样品用：把 2θ 模型从 calc+zero 扩展为 "
+            "calc+zero+k·cosθ，不先做 1D 校准也能吸收样品高度/偏心。"
+            "需要多一根匹配峰；同步辐射几何不可用。")
+        self.refine_k_chk.setChecked(True)
+        self.refine_k_chk.toggled.connect(self._on_refine_k_toggled)
+        left_lay.addWidget(self.refine_k_chk)
         # 2026-12-03：通用的混合相工具——先扣掉选中主相的峰，再对剩余
         # 峰筛第二相。GUI 原先只能整张谱筛一次，主相很强、第二相很弱时
         # 第二相会被主相淹没。
@@ -1701,9 +1763,14 @@ class PhaseWorkbench(QWidget):
             from xrd_toolkit.simulation import load_structure
             from xrd_toolkit.simulation.cell_refine import refine_cell
             structure = load_structure(str(row.path))
+            refine_k = bool(
+                getattr(self, "refine_k_chk", None) is not None
+                and self.refine_k_chk.isEnabled()
+                and self.refine_k_chk.isChecked())
             result = refine_cell(
                 structure, self.obs_t, wavelength=float(wavelength),
-                match_tol_deg=float(self.tolerance.value()), max_hkl=12)
+                match_tol_deg=float(self.tolerance.value()), max_hkl=12,
+                refine_displacement=refine_k)
         except Exception as err:                   # noqa: BLE001
             self._set_status(f"峰位精修晶胞失败：{user_error_text(err)}")
             _log(self.main, f"峰位精修晶胞失败：{user_error_text(err)}")
@@ -1722,6 +1789,7 @@ class PhaseWorkbench(QWidget):
         self._set_status(
             f"峰位精修晶胞：{row.path.stem} {result.system}，"
             f"匹配 {len(result.matches)} 根，RMS {result.rms_deg:.4f}°"
+            f"，k {result.displacement_deg:+.4f}°"
             + ("；叠加图已按精修晶胞重画" if applied else ""))
         _log(self.main, f"峰位精修晶胞：{row.path.stem}（{result.system}）"
                         f" 匹配 {len(result.matches)} 根，"
@@ -1754,8 +1822,11 @@ class PhaseWorkbench(QWidget):
             st, si = ps.scaled_positions(
                 d0, inten, float(wavelength), 1.0,
                 float(result.zero_deg))
-            return (np.asarray(st, dtype=float),
-                    np.asarray(si, dtype=float))
+            st = np.asarray(st, dtype=float)
+            k = float(getattr(result, "displacement_deg", 0.0) or 0.0)
+            if k:
+                st = st + k * np.cos(np.radians(st) / 2.0)
+            return (st, np.asarray(si, dtype=float))
         except Exception as err:                   # noqa: BLE001
             _log(self.main, f"精修晶胞叠图失败：{user_error_text(err)}")
             return None
@@ -1772,8 +1843,8 @@ class PhaseWorkbench(QWidget):
         dlg.resize(760, 560)
         lay = QVBoxLayout(dlg)
         note = (
-            "结果不写回 CIF/候选；叠加图已按这次精修的晶胞 + 零位重画"
-            "（只改显示，重新筛相后恢复筛相晶胞）。\n\n"
+            "结果不写回 CIF/候选；叠加图已按这次精修的晶胞 + 零位"
+            "（以及样品位移 k）重画（只改显示，重新筛相后恢复筛相晶胞）。\n\n"
             if applied else
             "结果不写回 CIF/候选，只作检查与交接（叠加图未改）。\n\n")
         text = note + result.report()

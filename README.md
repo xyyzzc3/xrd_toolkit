@@ -37,7 +37,7 @@ engine drives a PySide6 desktop app and a set of CLI scripts.
   integration) and work with processing, compare/heatmap, phase screening
   and refinement.
 - **Phase screening and cell refinement** — score observed peaks against a
-  bundled 41-phase library or your own CIF folder, filter by the periodic
+  bundled 42-phase library or your own CIF folder, filter by the periodic
   table, overlay candidates, and refine the cell for all seven crystal systems
   plus the 2θ zero. Downloadable material-specific libraries (battery
   cathodes, anodes/electrolytes, metals/collectors, oxides/ceramics and a
@@ -193,15 +193,19 @@ docs/              manual, long-form notes, Chinese README
 
 ## Status
 
-**v0.2.3** (2026-12-02) is the latest release. This version adds more
-detector formats and external 1D curves, saturation/beamstop masks and
-per-frame QC, downloadable material-specific phase libraries, resume-last-
-task, and the renamed sequence-batch workbench. Next: agent/MCP access,
-in-app themes, configurable sequence-batch cell-axis and peak-window views,
-deeper structural options and ML-assisted phase/peak classification
-(deliberately last). Experimental validation is covered by the synchrotron
-LaB₆ + LMFP work; laboratory-source and Si-standard data remain a separate
-dataset task.
+**v0.2.4** (2026-12-04) is the latest release. This version adds an
+independent 1D 2θ-axis calibration flow (standard, CIF internal standard or
+manual zero), common laboratory anode geometries (Cr/Fe/Co/Ni/Cu/Mo/Ag),
+target-aware Kα2 merging and peak fitting, Bruker `.uxd` and Rigaku
+`.asc/.ras` imports, batch phase identification, built-in phase-library
+defaults, lower-coverage confidence warnings, a phase-library CIF browser,
+manual peak positions and joint overlapping-peak fits. Clicking
+[calibration] without data now prompts for a file instead of opening the
+2D dock. Next: agent/MCP access, in-app themes, configurable sequence-batch
+cell-axis and peak-window views, deeper structural options and ML-assisted
+phase/peak classification (deliberately last). Experimental validation is
+covered by the synchrotron LaB₆ + LMFP work; laboratory-source and
+Si-standard data remain a separate dataset task.
 
 ## Data, privacy & compliance
 
