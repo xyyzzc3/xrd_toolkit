@@ -7,6 +7,7 @@ from pathlib import Path
 
 from PySide6.QtWidgets import QMainWindow
 
+from xrd_toolkit.cli import CURVE_EXTS
 from xrd_toolkit.gui import sources as gui_sources
 from xrd_toolkit.gui.panel_state import (
     FOCUS_EMPTY_TEXT, _collect_geometry, _display_snapshot,
@@ -54,6 +55,14 @@ def _apply_params(window: QMainWindow) -> None:
     # 只有 1D 视图可能有产物面板（产物都是曲线条目），别的视图这里天然是空转。
     src = getattr(dock, "panel_source", None)
     if src is not None:
+        if src.kind == gui_sources.CURVE:
+            # 外部 1D 文本是现成曲线，不能按 2D 图去积分：重读原文件即可。
+            # 顶部的 2θ 范围/点数/自动范围只对 2D 积分生效。
+            from xrd_toolkit.gui.plot.view_flow import _open_product_panel
+            _open_product_panel(window, src)
+            _log(window, "外部 1D 曲线按原文件重读"
+                         "（2θ 范围/点数/自动范围只对 2D 积分生效）")
+            return
         if src.kind == gui_sources.BG:
             if not _retarget_product_panel_to_source(window, dock):
                 return
@@ -67,6 +76,19 @@ def _apply_params(window: QMainWindow) -> None:
     # 这行要在**所有**分支之前（对比/热图也要它：用户点 [应用] 时日志必须
     # 说清重算的是谁）；摘身份之后再写，标题才是摘完的那个
     _log(window, f"[应用] 重算编辑对象：{dock.windowTitle()}")
+    if Path(getattr(dock, "panel_file", "") or "").suffix.lower() in CURVE_EXTS:
+        # 外部 1D 文本（含由它派生的处理产物）没有积分这一步：重读原文件。
+        from xrd_toolkit.services.curve_loader import load_curve_file
+        try:
+            tth, intensity = load_curve_file(dock.panel_file)
+        except (OSError, ValueError) as err:       # noqa: BLE001
+            _log(window, f"外部 1D 曲线读不到：{err}")
+            return
+        dock.last_tth, dock.last_intensity = tth, intensity
+        _draw_1d(window, dock, tth, intensity)
+        _log(window, "外部 1D 曲线按原文件重读"
+                     "（2θ 范围/点数/自动范围只对 2D 积分生效）")
+        return
     if view == "对比":
         _run_compare(window, key)   # 一组文件全部重读+重画（栅栏：不现场积分）
     elif view == "热图":

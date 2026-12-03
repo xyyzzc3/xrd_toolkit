@@ -42,7 +42,8 @@ def build_1d_page(window, form_1d, btns_1d):
     # 4 行灰字太长，默认收起，点「说明」再看。
     add_collapsible_hint(
         form_1d,
-        "2θ 范围与点数在参数面板顶部，改了按 [重算这张图]。勾选超过 25 项"
+        "2θ 范围与点数在参数面板顶部，改了按 [重算这张图]。外部 1D 文本"
+        "曲线自带 2θ，顶部的范围/自动范围只对 2D 积分生效。勾选超过 25 项"
         "只计算、不弹面板——结果都在文件栏「1D 产物」：双击看单张、右键"
         "整组打开")
 
@@ -98,20 +99,26 @@ def build_1d_page(window, form_1d, btns_1d):
         "2θ 上限 (°)": 8.0,
         "输出点数": 3000,
     }
-    auto_range_chk = QCheckBox("自动范围（2D，宽角几何）")
+    auto_range_chk = QCheckBox("自动范围（2D 宽角）")
     auto_range_chk.setChecked(True)
     auto_range_chk.setToolTip(
-        "默认打开：对探测器覆盖上限 >20° 的宽角几何，积分前按几何自动"
-        "选择 2θ 范围；窄角同步辐射（如 LMFP 1–8°）保留预设范围。"
-        "下方 [自动范围] 可手动填一次。")
+        "只对 2D 图像积分生效：探测器覆盖上限 >20° 的宽角几何，积分前"
+        "按几何自动选 2θ 范围；窄角同步辐射（如 LMFP 1–8°）保留预设"
+        "范围；外部 1D 曲线自带 2θ，不用这项。下方 [2D 自动范围] 可"
+        "手动填一次。")
     window.params["自动范围（2D）"] = auto_range_chk
-    form_1d.addRow(auto_range_chk)
+    # 和 2D 积分行并排贴在一起（见 builder 的 auto_range_row）：自动范围
+    # 勾选后会覆盖手动 2θ，两者必须挨着才看得出是"二选一"。
+    auto_row_lay = window.auto_range_row.layout()
+    auto_row_lay.addWidget(auto_range_chk, 1)
 
-    btn_auto_range = QPushButton("自动范围")
+    btn_auto_range = QPushButton("2D 自动范围")
     btn_auto_range.setObjectName("auto_range_btn")
     btn_auto_range.setToolTip(
-        "按当前几何和焦点 2D 图的探测器尺寸，估算物理可测的 2θ 范围；"
-        "只填上下限，不自动重算。1D 文本曲线本身已有范围，不需要。")
+        "只对 2D 图像积分：按当前几何和焦点 2D 图的探测器尺寸，估算"
+        "物理可测的 2θ 范围；只填上下限，不自动重算。外部 1D 文本曲线"
+        "本身已有范围，不需要。")
+    window.auto_range_btn = btn_auto_range
 
     def auto_range():
         shape = None
@@ -144,6 +151,7 @@ def build_1d_page(window, form_1d, btns_1d):
                      "（可手动改；改完点 [重算这张图]）")
 
     btn_auto_range.clicked.connect(auto_range)
+    auto_row_lay.addWidget(btn_auto_range)
     btn_reset_data = QPushButton("恢复默认")
     btn_reset_data.setObjectName("reset_data_btn")
     btn_reset_data.setToolTip("把上面三项数据参数复位成初值（几何回到当前配置"
@@ -168,8 +176,7 @@ def build_1d_page(window, form_1d, btns_1d):
 
     btn_col = QHBoxLayout()
     btn_col.setSpacing(4)
-    # 通栏：[自动范围] / [恢复默认] / [重算这张图]
-    btn_col.addWidget(btn_auto_range, 1)
+    # 通栏：[恢复默认] / [重算这张图]（[2D 自动范围] 已搬到上方 2D 积分行）
     btn_col.addWidget(btn_reset_data, 1)
     btn_col.addWidget(btn_apply, 1)
     form_1d.addRow(btn_col)

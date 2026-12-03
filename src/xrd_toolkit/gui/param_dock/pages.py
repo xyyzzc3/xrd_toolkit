@@ -3,10 +3,14 @@
 2026-10-21 从 gui/app.py 原样搬出（只改结构，不动逻辑）。app.py 再导出，
 外部照旧经 gui_app 取用。
 """
+from pathlib import Path
+
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QMainWindow, QPushButton, QWidget
 
+from xrd_toolkit.cli import CURVE_EXTS
 from xrd_toolkit.config import CONFIGS, entry_display
+from xrd_toolkit.gui import sources as gui_sources
 from xrd_toolkit.gui.panel_state import _log
 from xrd_toolkit.gui.plot_views import _plot_view, _refresh_proc
 from xrd_toolkit.gui.theme import HINT_CSS
@@ -95,6 +99,21 @@ def _sync_geom_row(window: QMainWindow) -> None:
         geom_label.setVisible(drift)
     window.geom_row.setToolTip(tip)
 
+def _focus_is_external_curve(window: QMainWindow) -> bool:
+    """当前编辑对象是不是"现成 1D 曲线"（外部 txt / 由它派生的产物）。"""
+    key = getattr(window, "focus_panel", None)
+    if not key or str(key).split("|", 1)[0] != "1D":
+        return False
+    dock = (getattr(window, "plot_docks", {}) or {}).get(key)
+    if dock is None:
+        return False
+    src = getattr(dock, "panel_source", None)
+    if src is not None and getattr(src, "kind", None) == gui_sources.CURVE:
+        return True
+    suffix = Path(getattr(dock, "panel_file", "") or "").suffix.lower()
+    return suffix in CURVE_EXTS
+
+
 def _sync_data_row(window: QMainWindow) -> None:
     """坞顶"数据参数"那一行（2θ 范围 + 点数）随页显隐：**只在 1D 页显示**。
 
@@ -112,6 +131,30 @@ def _sync_data_row(window: QMainWindow) -> None:
     """
     page = window.param_stack.currentIndex()
     window.data_row.setVisible(page == window.PARAM_PAGES["1D"])
+    auto_row = getattr(window, "auto_range_row", None)
+    if auto_row is not None:
+        auto_row.setVisible(page == window.PARAM_PAGES["1D"])
+    # 外部 1D 文本自带 2θ：它不吃"2D 积分范围/点数/自动范围"。置灰而不是
+    # 隐藏，是为了说明"这两项还在，只是对当前曲线不适用"。
+    curve_only = _focus_is_external_curve(window)
+    dim = "color: #8a8a8a;" if curve_only else ""
+    for key in ("2θ 下限 (°)", "2θ 上限 (°)", "输出点数"):
+        widget = window.params.get(key)
+        if widget is not None:
+            widget.setEnabled(not curve_only)
+            widget.setStyleSheet(dim)
+    auto_chk = window.params.get("自动范围（2D）")
+    if auto_chk is not None:
+        auto_chk.setEnabled(not curve_only)
+    auto_btn = getattr(window, "auto_range_btn", None)
+    if auto_btn is not None:
+        auto_btn.setEnabled(not curve_only)
+    window.data_row.setToolTip(
+        "当前是外部 1D 曲线：它自带 2θ，以下 2θ 范围/点数/自动范围"
+        "只对 2D 图像积分生效" if curve_only else "")
+    for lbl in window.data_row.findChildren(QLabel):
+        lbl.setEnabled(not curve_only)
+        lbl.setStyleSheet(dim)
 
 def _select_plot_type(window: QMainWindow, name: str) -> None:
     """点某个类型按钮：高亮它 + 立即出图（沿用旧工具栏手感）。

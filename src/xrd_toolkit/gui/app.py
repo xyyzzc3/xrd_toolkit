@@ -1441,7 +1441,8 @@ def create_window() -> QMainWindow:
     # 焦点切换入口：当前编辑对象那块面板的标题栏深一档（plot_panels
     # 的 _sync_bar_active；panel_state 只负责回调，不反向 import）
     window._on_focus_changed = (
-        lambda prev, cur: _sync_bar_active(window, prev, cur))
+        lambda prev, cur: (_sync_bar_active(window, prev, cur),
+                           _sync_data_row(window)))
 
     _build_center(window)
     # 点任何面板窗口内任何位置都选中该面板（应用级过滤器，原因见

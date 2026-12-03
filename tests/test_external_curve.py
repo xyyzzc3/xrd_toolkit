@@ -148,6 +148,27 @@ class TestCurveInFileDock(unittest.TestCase):
             dock = self.w.plot_docks[key]
             self.assertEqual(dock.last_tth.size, 120)
             self.assertEqual(src.key, gui_sources.curve_key(path))
+            # 外部曲线的默认显示范围 = 它自己的 2θ，不被积分参数 1–8° 截断
+            from xrd_toolkit.gui.panel_state import _content
+            lo, hi = _content(dock).axes_1d.get_xlim()
+            self.assertAlmostEqual(lo, 3.0, places=2)
+            self.assertAlmostEqual(hi, 9.0, places=2)
+            # 外部曲线不吃 2D 积分范围/点数/自动范围：这些控件置灰
+            for key in ("2θ 下限 (°)", "2θ 上限 (°)", "输出点数",
+                        "自动范围（2D）"):
+                self.assertFalse(self.w.params[key].isEnabled(), key)
+            self.assertFalse(self.w.auto_range_btn.isEnabled())
+            # [重算这张图] 对曲线 = 重读原文件，不能拿 .txt 去当 2D 积分
+            from PySide6.QtWidgets import QPushButton
+            self.w.params["2θ 上限 (°)"].setValue(7.0)
+            self.w.findChild(QPushButton, "apply_btn").click()
+            _QT_APP.processEvents()
+            self.assertIn("外部 1D 曲线按原文件重读",
+                          self.w.log_text.toPlainText())
+            self.assertEqual(dock.last_tth.size, 120)
+            lo, hi = _content(dock).axes_1d.get_xlim()
+            self.assertAlmostEqual(lo, 3.0, places=2)
+            self.assertAlmostEqual(hi, 9.0, places=2)
 
 
 class TestCurveProcessingBloodline(unittest.TestCase):

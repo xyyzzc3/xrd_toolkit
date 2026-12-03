@@ -195,10 +195,14 @@ def _open_product_panel(window: QMainWindow, source) -> str:
         if source.kind == gui_sources.BG:
             snap["背景扣除模式"] = "off"     # 已经扣过，别再扣（见上）
         dock.params_snapshot = snap
+        tail = ""
+        if source.kind == gui_sources.CURVE:
+            tail = ("；曲线自带 2θ，顶部 2θ 范围/自动范围只对 2D 积分生效")
         _log(window, f"打开 1D 面板：{source.display}"
                      f"（{gui_sources.describe_source(source)}，直接读取，不重算"
                      + ("；面板背景扣除已置「不扣」）"
-                        if source.kind == gui_sources.BG else "）"))
+                        if source.kind == gui_sources.BG else "）")
+                     + tail)
     dock.setVisible(True)
     dock.panel_file = Path(source.path)   # 锚点/另存名用的源文件
     dock.panel_source = source            # 面板记住自己的产物来源

@@ -188,7 +188,7 @@ def _build_param_dock(window: QMainWindow) -> QDockWidget:
     dlay = QHBoxLayout(data_row)
     dlay.setContentsMargins(0, 0, 0, 0)
     dlay.setSpacing(2)
-    dlay.addWidget(QLabel("2θ"))
+    dlay.addWidget(QLabel("2D 积分"))
     for key in ("2θ 下限 (°)", "2θ 上限 (°)"):
         box = QDoubleSpinBox()
         box.setRange(0.0, 90.0)
@@ -201,8 +201,9 @@ def _build_param_dock(window: QMainWindow) -> QDockWidget:
         # 转盘的最小尺寸提示更大，不设的话窄坞里最右边的「点数」会被裁
         # （2026-10-04 试用反馈："3000 点显示不全"）
         box.setMinimumWidth(58)
-        box.setToolTip("参与积分的 2θ 范围——只在「1D」页显示（别页不读它）；"
-                       "改了要重出图才生效")
+        box.setToolTip("2D 图像积分的 2θ 范围——只在「1D」页显示（别页不读"
+                       "它）；外部 1D 曲线自带 2θ，不用这项。改了要重出图"
+                       "才生效")
         window.params[key] = box
     dlay.addWidget(window.params["2θ 下限 (°)"], 1)
     dlay.addWidget(QLabel("–"))
@@ -213,8 +214,8 @@ def _build_param_dock(window: QMainWindow) -> QDockWidget:
     npt.setSingleStep(100)           # 3000 点按 1 点滚太慢，按 100 点
     _fit_max_width(npt)              # 上限 = 完整显示 "100000" 所需
     npt.setMinimumWidth(56)
-    npt.setToolTip("2θ 范围内的采样点数——只在「1D」页显示；"
-                   "改了要重出图才生效")
+    npt.setToolTip("2D 图像积分的采样点数——只在「1D」页显示；外部 1D "
+                   "曲线不用这项。改了要重出图才生效")
     window.params["输出点数"] = npt
     dlay.addWidget(QLabel("点数"))
     dlay.addWidget(npt, 1)
@@ -230,6 +231,14 @@ def _build_param_dock(window: QMainWindow) -> QDockWidget:
     dlay.addWidget(lbl_data_pending)
     lay.addWidget(data_row)               # 固定第三行，不随页面滚动
     window.data_row = data_row
+    # 自动范围紧贴在 2D 积分行下面：两者是同一件事的两种输入方式
+    # （自动按几何填 vs 手动填），分开摆用户看不出它们互斥。
+    window.auto_range_row = QWidget()
+    auto_lay = QHBoxLayout(window.auto_range_row)
+    auto_lay.setContentsMargins(0, 0, 0, 0)
+    auto_lay.setSpacing(3)
+    window.auto_range_row.setVisible(False)
+    lay.addWidget(window.auto_range_row)
 
     lay.addWidget(window.param_stack)     # 下面才是五个入口页
 
@@ -264,6 +273,8 @@ def _build_param_dock(window: QMainWindow) -> QDockWidget:
     _sync_data_row(window)
 
     build_1d_page(window, form_1d, btns_1d)
+    # 自动范围按钮刚建好：按当前焦点补一次置灰/启用（外部 1D 曲线）
+    _sync_data_row(window)
 
     hint_row, auto = build_draw_page(window, form_draw)
 

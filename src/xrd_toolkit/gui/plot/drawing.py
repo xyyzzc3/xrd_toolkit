@@ -3,11 +3,15 @@
 2026-10-21 从 plot_views.py 原样搬出（只改结构，不动逻辑）。
 plot_views 再导出，测试与探针照旧经 gui_plot_views 取用。
 """
+from pathlib import Path
+
 import numpy as np
 from matplotlib import cm
 from matplotlib.colors import LogNorm
 from PySide6.QtWidgets import QMainWindow
 
+from xrd_toolkit.cli import CURVE_EXTS
+from xrd_toolkit.gui import sources as gui_sources
 from xrd_toolkit.gui.image_utils import downsample_max
 from xrd_toolkit.gui.panel_state import (
     _AUX_GID_PREFIX, _auto_contrast_values, _auto_y_range, _content,
@@ -173,8 +177,21 @@ def _draw_1d(window: QMainWindow, dock, tth, intensity) -> None:
         # 缩放窗口写成了"家"）
         zoomed = lo is not None and hi is not None and lo < hi
         if not zoomed:
-            lo = _panel_param(window, dock, "2θ 下限 (°)", 1.0)
-            hi = _panel_param(window, dock, "2θ 上限 (°)", 8.0)
+            is_curve = (
+                getattr(getattr(dock, "panel_source", None), "kind", None)
+                == gui_sources.CURVE
+                or Path(getattr(dock, "panel_file", "") or "").suffix.lower()
+                in CURVE_EXTS)
+            arr = np.asarray(tth, dtype=float)
+            finite = arr[np.isfinite(arr)]
+            if is_curve and finite.size:
+                # 外部 1D 文本自带 2θ（例如 5–90°），不归积分 2θ 范围管：
+                # 默认显示范围用它自己的数据范围，否则参数坞默认 1–8°
+                # 会把整条曲线截得只剩 1–8°（2026-12-03 手测反馈）。
+                lo, hi = float(finite.min()), float(finite.max())
+            else:
+                lo = _panel_param(window, dock, "2θ 下限 (°)", 1.0)
+                hi = _panel_param(window, dock, "2θ 上限 (°)", 8.0)
         if lo < hi:
             ax.set_xlim(lo, hi)
         # 视图范围框显示"正在看的窗口"——只有画的正是焦点面板才填
