@@ -1439,30 +1439,22 @@ class TestArrangeModeClose(unittest.TestCase):
                                    return_value="discard"):
                 w.close()
 
-    def test_calib_mode_toggle(self):
-        """[校准] 入口 = 校准模式提示 + 翻到校准页；点别的入口回分析模式。
-
-        2026-09-24 起入口是五个页签式按钮（不再翻转开关文字——"退出
-        校准"就是点另一个入口；校准页底部另有 [返回分析模式] 显式出口，
-        见 TestCalibration.test_calib_page_exit_button_returns_to_analysis）。
-        """
+    def test_calib_mode_requires_file_prompt(self):
+        """没勾/打开文件点 [校准]：提示先选文件，不弹校准参数栏。"""
         w = create_window()
         try:
-            w.calib_btn.click()
-            self.assertIn("进入校准模式", w.log_text.toPlainText())
-            self.assertIn("校准模式", w.mode_label.text())
-            self.assertEqual(w.param_stack.currentIndex(),
-                             w.PARAM_PAGES["校准"])
-            self.assertTrue(w._bottom_strip.isHidden(),
-                            "校准工作台里底部横带应隐藏")
-            w.entrance_buttons["对比"].click()
-            self.assertIn("回到分析模式", w.log_text.toPlainText())
-            self.assertIn("分析模式", w.mode_label.text())
-            self.assertEqual(w.param_stack.currentIndex(),
-                             w.PARAM_PAGES["对比"])
+            with mock.patch.object(
+                    gui_app.QMessageBox, "information") as info:
+                w.calib_btn.click()
+                self.assertTrue(info.called, "没选文件时应弹提示")
+                text = info.call_args.args[2]
+                self.assertIn("勾选", text)
+                self.assertIn("1D", text)
             self.assertFalse(w.calib_btn.isChecked())
-            self.assertFalse(w._bottom_strip.isHidden(),
-                             "退出校准应恢复底部横带")
+            self.assertFalse(getattr(w, "_calib_active", False))
+            self.assertNotEqual(w.param_stack.currentIndex(),
+                                w.PARAM_PAGES["校准"])
+            self.assertNotIn("进入校准模式", w.log_text.toPlainText())
         finally:
             w.close()
 

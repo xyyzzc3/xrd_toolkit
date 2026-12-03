@@ -29,6 +29,7 @@ except ModuleNotFoundError:  # 直接运行本文件
     from tests._gui_integration_support import *  # noqa: F401,F403
 
 import xrd_toolkit.gui.insitu_workbench as insitu_gui  # noqa: E402
+from xrd_toolkit.gui import app as gui_app  # noqa: E402
 
 
 def setUpModule():
@@ -171,7 +172,9 @@ class TestInSituWorkbench(unittest.TestCase):
 
         self.w.insitu_btn.click()
         QApplication.processEvents()
-        self.w.calib_btn.click()
+        with mock.patch.object(gui_app, "_calib_has_target",
+                               return_value=True):
+            self.w.calib_btn.click()
         QApplication.processEvents()
         self.assertFalse(self.w._insitu_active, "校准应把序列批处理退掉")
         self.assertTrue(self.w.calib_btn.isChecked())

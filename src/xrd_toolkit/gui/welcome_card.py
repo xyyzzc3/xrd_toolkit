@@ -24,7 +24,7 @@ class WelcomeCard(QWidget):
         super().__init__(parent)
         self.setObjectName("welcomeCard")
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
-        self.setFixedWidth(470)
+        self.setFixedWidth(520)
         self.setStyleSheet(
             f"QWidget#welcomeCard {{"
             f" background: {SURFACE};"
@@ -94,7 +94,21 @@ class WelcomeCard(QWidget):
             grid.addLayout(text, index, 1)
         lay.addLayout(grid)
 
-        lay.addSpacing(16)
+        lay.addSpacing(14)
+        one_d = QLabel(
+            "普通 1D：导入 txt/uxd/asc/ras → 几何选 Cu/Co/Mo/Cr/Fe/Ni/Ag "
+            "对应条目 → [物相] 直接筛相；没有标样时 [校准] 可用已知相 CIF "
+            "内标或手动 zero。")
+        one_d.setWordWrap(True)
+        one_d.setStyleSheet(f"color: {MUTED}; font-size: 8.8pt;")
+        lay.addWidget(one_d)
+        warn = QLabel(
+            "*_lab_1d 是 1D 占位几何，不要用它积分 2D；2D 必须先拿标样图标定。")
+        warn.setWordWrap(True)
+        warn.setStyleSheet(f"color: {ACCENT}; font-size: 8.5pt;")
+        lay.addWidget(warn)
+
+        lay.addSpacing(14)
         note = QLabel("所有数据只在本机处理 · 按 [帮助] 查看完整说明")
         note.setStyleSheet(f"color: {MUTED}; font-size: 8.5pt;")
         lay.addWidget(note)

@@ -62,6 +62,14 @@ class TestWelcomeCard(unittest.TestCase):
                          "关掉全部子窗口后欢迎卡应回来")
         self.assertFalse(self.w.mdi.subWindowList())
 
+    def test_explains_common_targets_and_no_standard_path(self):
+        text = "\n".join(
+            lb.text() for lb in self.w.welcome_card.findChildren(QLabel))
+        self.assertIn("Cu/Co/Mo", text)
+        self.assertIn("CIF", text)
+        self.assertIn("手动 zero", text)
+        self.assertIn("不要用它积分 2D", text)
+
     def test_long_page_hint_is_collapsed_by_default(self):
         toggle = self.w.findChild(QToolButton, "paramHintToggle")
         self.assertIsNotNone(toggle, "1D 页的「说明」按钮没建出来")

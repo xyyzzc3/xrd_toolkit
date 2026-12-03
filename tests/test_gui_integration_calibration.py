@@ -484,14 +484,19 @@ class TestCalibration(unittest.TestCase):
                                    return_value="discard"):
                 w.close()
 
-    def test_enter_mode_without_file_logs_hint(self):
+    def test_enter_mode_without_file_shows_prompt(self):
         w = create_window()
         try:
-            w.calib_btn.click()
-            self.assertEqual(w.param_stack.currentIndex(),
-                             w.PARAM_PAGES["校准"])
+            with mock.patch.object(
+                    gui_app.QMessageBox, "information") as info:
+                w.calib_btn.click()
+            self.assertTrue(info.called, "没选文件时应弹提示")
+            self.assertIn("勾选", info.call_args.args[2])
+            self.assertFalse(w.calib_btn.isChecked())
+            self.assertNotEqual(w.param_stack.currentIndex(),
+                                w.PARAM_PAGES["校准"])
             self.assertIsNone(getattr(w, "calib_dock", None))
-            self.assertIn("请在上方「标样文件」选择一张原始图", self._logs(w))
+            self.assertIn("未选择校准文件", self._logs(w))
         finally:
             w.close()
 
@@ -501,6 +506,7 @@ class TestCalibration(unittest.TestCase):
         try:
             w.show()
             w.add_files(["data/fake_a.tif", "data/fake_b.tif"], select=False)
+            w.file_list.raw_group.child(0).setCheckState(0, Qt.Checked)
             with mock.patch.object(gui_calib_panel, "load_diffraction_image",
                                    return_value=np.ones((256, 256)) * 10):
                 w.calib_btn.click()
@@ -525,6 +531,7 @@ class TestCalibration(unittest.TestCase):
         try:
             w.show()
             w.add_files(["data/fake_a.tif", "data/fake_b.tif"], select=False)
+            w.file_list.raw_group.child(0).setCheckState(0, Qt.Checked)
             with mock.patch.object(gui_calib_panel, "load_diffraction_image",
                                    return_value=np.ones((256, 256)) * 10):
                 w.calib_btn.click()

@@ -1277,8 +1277,44 @@ def _calib_target_is_1d(window: QMainWindow) -> bool:
         and not bool(kinds & {gui_sources.RAW, gui_sources.MASKED2D})
 
 
+def _calib_has_target(window: QMainWindow) -> bool:
+    """是否有可校准的数据：文件栏勾选，或当前焦点是一张 2D/1D 图。"""
+    if gui_sources.checked_sources(window):
+        return True
+    key = getattr(window, "focus_panel", None)
+    if not key:
+        return False
+    dock = (getattr(window, "plot_docks", {}) or {}).get(key)
+    if dock is None:
+        return False
+    src = getattr(dock, "panel_source", None)
+    if src is not None and getattr(src, "kind", None) in (
+            gui_sources.RAW, gui_sources.MASKED2D, gui_sources.CURVE,
+            gui_sources.ONED, gui_sources.BG):
+        return True
+    suffix = Path(getattr(dock, "panel_file", "") or "").suffix.lower()
+    return suffix in SUPPORTED_EXTS or suffix in CURVE_EXTS
+
+
+def _calib_prompt_no_file(window: QMainWindow) -> None:
+    """没选文件时只提示，不进校准页/不露参数栏。"""
+    window.calib_btn.blockSignals(True)
+    window.calib_btn.setChecked(False)
+    window.calib_btn.blockSignals(False)
+    QMessageBox.information(
+        window, "先选择校准文件",
+        "还没有选择校准文件。\n\n"
+        "• 2D 原始图：先在文件栏勾选（或双击打开）一张标样图，"
+        "再点 [校准]。\n"
+        "• 普通 1D：先导入/选中一条 1D 曲线，再点 [校准] 进入 2θ 轴校准。")
+    _log(window, "未选择校准文件：先勾选/打开一张 2D 标样图或 1D 曲线")
+
+
 def _on_calib_toggled(window: QMainWindow, on: bool) -> None:
     """[校准] 按钮的唯一入口：1D 数据开 2θ 校准对话框，2D 进工作台。"""
+    if on and not _calib_has_target(window):
+        _calib_prompt_no_file(window)
+        return
     if on and _calib_target_is_1d(window):
         # 这个按钮是 checkable 的；1D 对话框不是"校准模式"，不能保持点亮。
         window.calib_btn.blockSignals(True)

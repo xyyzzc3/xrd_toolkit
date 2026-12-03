@@ -28,6 +28,7 @@ except ModuleNotFoundError:  # 直接运行本文件
     from tests import _gui_integration_support as _support
     from tests._gui_integration_support import *  # noqa: F401,F403
 
+from xrd_toolkit.gui import app as gui_app  # noqa: E402
 from xrd_toolkit.simulation import b_iso_from_cif, load_structure  # noqa: E402
 from xrd_toolkit.simulation.gsas_profile import (  # noqa: E402
     simulate_pattern_gsas)
@@ -150,7 +151,9 @@ class TestPhaseWorkbench(unittest.TestCase):
 
         self.w.phase_btn.click()
         QApplication.processEvents()
-        self.w.calib_btn.click()
+        with mock.patch.object(gui_app, "_calib_has_target",
+                               return_value=True):
+            self.w.calib_btn.click()
         QApplication.processEvents()
         self.assertFalse(self.w._phase_active, "校准应把物相退掉")
         self.assertTrue(self.w.calib_btn.isChecked())

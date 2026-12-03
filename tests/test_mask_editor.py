@@ -26,6 +26,7 @@ from PySide6.QtTest import QTest  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
 from xrd_toolkit.gui.app import create_window  # noqa: E402
+from xrd_toolkit.gui import app as gui_app  # noqa: E402
 from xrd_toolkit.gui import mask_editor as gui_mask_editor  # noqa: E402
 from xrd_toolkit.gui.image_utils import downsample_max  # noqa: E402
 from xrd_toolkit.gui import sources as gui_sources
@@ -882,7 +883,9 @@ class TestMaskEditor(unittest.TestCase):
         """半状态（校准按钮已灭、面板还活着）进掩膜：先关干净再开。"""
         self.w.add_files([str(self.img_path)], select=False)
         QApplication.processEvents()
-        self.w.calib_btn.click()
+        with mock.patch.object(gui_app, "_calib_has_target",
+                               return_value=True):
+            self.w.calib_btn.click()
         QApplication.processEvents()
         self.assertIsNotNone(self.w.calib_dock, "前提：校准面板已开")
         # 模拟卡顿留下的半状态：按钮已灭、面板没关
