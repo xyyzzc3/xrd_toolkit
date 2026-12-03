@@ -203,6 +203,40 @@ class TestPhaseWorkbench(unittest.TestCase):
             self.assertEqual(item.toolTip(), row.path.name,
                              "相名悬停应显示完整文件名")
 
+    def test_residual_screen_button_shows_report(self):
+        """扣主相再筛：选中主相后按钮可用，报告对话框弹出。"""
+        from xrd_toolkit.gui import phase_workbench as gui_phase
+        from xrd_toolkit.services.residual_phase_id import (
+            ResidualScreenResult)
+        self._screen()
+        editor = self.w.phase_editor
+        self.assertTrue(editor.residual_btn.isEnabled())
+        self.assertTrue(_wait_until(lambda: editor._task is None,
+                                    timeout_ms=10000))
+        dummy = ResidualScreenResult(
+            main_name="LaB6", main_scale=1.0, zero=0.0,
+            peaks=np.array([21.0, 30.0, 40.0]),
+            heights=np.array([1.0, 2.0, 3.0]),
+            main_matched=[(21.0, 21.0)],
+            residual=np.array([30.0, 40.0]),
+            candidates=[], unexplained=np.array([30.0, 40.0]),
+            sigma=1.0, library=str(editor.lib_dir))
+        with mock.patch.object(gui_phase, "_residual_worker",
+                               return_value=dummy):
+            editor.residual_btn.click()
+            ok = _wait_until(
+                lambda: getattr(editor, "_residual_dialog", None) is not None
+                and editor._residual_dialog.isVisible(), timeout_ms=10000)
+        self.assertTrue(ok, "扣主相再筛报告没有弹出")
+        text = editor._residual_dialog.findChild(
+            QPlainTextEdit).toPlainText()
+        self.assertIn("扣主相再筛", text)
+        self.assertIn("主相", text)
+        self.assertTrue(editor.residual_label.isVisible())
+        self.assertIn("结论", editor.residual_label.text())
+        editor._residual_dialog.close()
+        QApplication.processEvents()
+
     def test_curve_list_includes_file_bar_products(self):
         """文件栏里的 1D 产物不打开面板也能选（2026-11-02）。"""
         import types

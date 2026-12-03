@@ -117,7 +117,7 @@ def _element_note(have, required, possible) -> str:
 def _screen_worker(tth, y, lib, elements, wavelength, tol,
                    prominence, min_distance, skip_names=None,
                    required="", possible="", progress=None,
-                   strict_required=False):
+                   strict_required=False, tmin=0.0):
     """后台线程：寻峰 → 对相库打分 → 返回每相的理论峰位。
 
     不碰界面控件。pymatgen 是可选依赖，缺了要保留它自己的安装提示，
@@ -149,8 +149,11 @@ def _screen_worker(tth, y, lib, elements, wavelength, tol,
     obs_t = ps.observed_peaks(
         tth, y, prominence=float(prominence),
         min_distance=float(min_distance))
+    if float(tmin) > 0:
+        obs_t = obs_t[obs_t >= float(tmin)]
     if obs_t.size < 3:
-        raise RuntimeError("观测峰少于 3 根，无法筛相（可降低显著度）")
+        raise RuntimeError("观测峰少于 3 根，无法筛相"
+                           "（可降低显著度或低角截止）")
 
     lam = float(wavelength)
     tmin, tmax = float(tth[good].min()), float(tth[good].max())
@@ -194,6 +197,16 @@ def _screen_worker(tth, y, lib, elements, wavelength, tol,
                              m.coverage, m.purity, tuple(m.extra),
                              raw_score=m.score) for m in near]
     return obs_t, rows, zero, near_rows
+
+
+def _residual_worker(tth, y, lib, main_path, zero, tol, sigma_n,
+                     min_distance, tmin=0.0):
+    """后台线程：扣主相后对剩余峰再筛（纯逻辑在 services 里）。"""
+    from xrd_toolkit.services.residual_phase_id import run_residual_screen
+    return run_residual_screen(
+        tth, y, lib, main_path, zero=zero, tol=float(tol),
+        sigma_n=float(sigma_n), min_distance=float(min_distance),
+        tmin=float(tmin), main_scale=1.0, top=8)
 
 
 class PhaseWorkbench(QWidget):
@@ -281,6 +294,9 @@ class PhaseWorkbench(QWidget):
         self.near = []
         self.table.setRowCount(0)
         self.send_btn.setEnabled(False)
+        self.cell_btn.setEnabled(False)
+        self.residual_btn.setEnabled(False)
+        self._clear_residual_note()
         self.best_label.setText("还没有筛相")
         self.best_label.setStyleSheet(HINT_CSS)
         self.near_label.clear()
@@ -445,6 +461,16 @@ class PhaseWorkbench(QWidget):
         self.min_distance.setSuffix(" °")
         self.min_distance.setToolTip("两根峰之间至少隔多少度")
         left_lay.addLayout(_labeled_row("最小峰距", self.min_distance))
+        self.tmin_spin = QDoubleSpinBox()
+        self.tmin_spin.setRange(0.0, 90.0)
+        self.tmin_spin.setDecimals(2)
+        self.tmin_spin.setSingleStep(0.5)
+        self.tmin_spin.setValue(0.0)
+        self.tmin_spin.setSuffix(" °")
+        self.tmin_spin.setToolTip(
+            "低于此 2θ 的峰不参与筛相/扣主相；实验室数据可用来去掉"
+            "低角空气散射/束流尾（默认 0 = 全用）")
+        left_lay.addLayout(_labeled_row("低角截止", self.tmin_spin))
         self.tolerance = QDoubleSpinBox()
         self.tolerance.setRange(0.02, 0.30)
         self.tolerance.setDecimals(3)
@@ -464,6 +490,12 @@ class PhaseWorkbench(QWidget):
         self.near_label.setStyleSheet(HINT_CSS)
         self.near_label.setVisible(False)
         left_lay.addWidget(self.near_label)
+        # [扣主相再筛] 的结论常驻在这里（对话框关掉后还能一眼看到）
+        self.residual_label = QLabel("")
+        self.residual_label.setWordWrap(True)
+        self.residual_label.setStyleSheet("color: #1f5fa8;")
+        self.residual_label.setVisible(False)
+        left_lay.addWidget(self.residual_label)
         self.send_btn = QPushButton("送去精修")
         self.send_btn.setEnabled(False)
         self.send_btn.setToolTip("把当前曲线和选中的 CIF 带进精修工作台")
@@ -477,6 +509,18 @@ class PhaseWorkbench(QWidget):
             "只出报告、不写回 CIF 或候选")
         self.cell_btn.clicked.connect(self._refine_selected_cell)
         left_lay.addWidget(self.cell_btn)
+        # 2026-12-03：通用的混合相工具——先扣掉选中主相的峰，再对剩余
+        # 峰筛第二相。GUI 原先只能整张谱筛一次，主相很强、第二相很弱时
+        # 第二相会被主相淹没。
+        self.residual_btn = QPushButton("扣主相再筛")
+        self.residual_btn.setObjectName("residual_screen_btn")
+        self.residual_btn.setEnabled(False)
+        self.residual_btn.setToolTip(
+            "先按选中候选的 CIF 扣掉它匹配的观测峰，再对剩余峰筛第二相；"
+            "适用于主相很强、第二相很弱的混合样品。只出报告，不写回 "
+            "CIF 或候选")
+        self.residual_btn.clicked.connect(self._start_residual_screen)
+        left_lay.addWidget(self.residual_btn)
         self.export_default_btn = QPushButton("导出到默认位置")
         self.export_default_btn.setToolTip(
             "把候选表写成 CSV，直接写到默认输出目录；先 [开始筛相] 出候选")
@@ -632,7 +676,9 @@ class PhaseWorkbench(QWidget):
             self.table.setRowCount(0)
             self.send_btn.setEnabled(False)
             self.cell_btn.setEnabled(False)
+            self.residual_btn.setEnabled(False)
             self.export_default_btn.setEnabled(True)
+            self._clear_residual_note()
             self.best_label.setText("还没有筛相")
             self.best_label.setStyleSheet(HINT_CSS)
             self.near_label.clear()
@@ -733,6 +779,9 @@ class PhaseWorkbench(QWidget):
         self.near = []
         self.table.setRowCount(0)
         self.send_btn.setEnabled(False)
+        self.cell_btn.setEnabled(False)
+        self.residual_btn.setEnabled(False)
+        self._clear_residual_note()
         self.best_label.setText("还没有筛相")
         self.best_label.setStyleSheet(HINT_CSS)
         self.near_label.clear()
@@ -750,6 +799,9 @@ class PhaseWorkbench(QWidget):
         self.near = []
         self.table.setRowCount(0)
         self.send_btn.setEnabled(False)
+        self.cell_btn.setEnabled(False)
+        self.residual_btn.setEnabled(False)
+        self._clear_residual_note()
         self.best_label.setText("还没有筛相")
         self.best_label.setStyleSheet(HINT_CSS)
         self.near_label.clear()
@@ -769,6 +821,9 @@ class PhaseWorkbench(QWidget):
         self.near = []
         self.table.setRowCount(0)
         self.send_btn.setEnabled(False)
+        self.cell_btn.setEnabled(False)
+        self.residual_btn.setEnabled(False)
+        self._clear_residual_note()
         self.best_label.setText("还没有筛相")
         self.best_label.setStyleSheet(HINT_CSS)
         self.near_label.clear()
@@ -821,7 +876,9 @@ class PhaseWorkbench(QWidget):
         self.screen_btn.setEnabled(False)
         self.send_btn.setEnabled(False)
         self.cell_btn.setEnabled(False)
+        self.residual_btn.setEnabled(False)
         self.export_default_btn.setEnabled(False)
+        self._clear_residual_note()
         self._set_status("筛相中，请稍候…")
         self._show_screen_progress(1)
         _log(self.main, f"物相筛选：{self.lib_dir} → "
@@ -875,6 +932,7 @@ class PhaseWorkbench(QWidget):
             (second,) if second else (),
             required, possible, report,
             self.strict_required_chk.isChecked(),
+            float(self.tmin_spin.value()),
             on_done=done, on_error=error)
         self._task = task
         self.main._tasks.append(task)
@@ -940,6 +998,7 @@ class PhaseWorkbench(QWidget):
             self.best_label.setStyleSheet("color: #1f5fa8; font-weight: 600;")
             self.send_btn.setEnabled(True)
             self.cell_btn.setEnabled(True)
+            self.residual_btn.setEnabled(True)
             self.export_default_btn.setEnabled(True)
             tmax = getattr(self, "_curve_tmax", None)
             range_warn = ""
@@ -964,6 +1023,7 @@ class PhaseWorkbench(QWidget):
             self.best_label.setStyleSheet(HINT_CSS)
             self.send_btn.setEnabled(False)
             self.cell_btn.setEnabled(False)
+            self.residual_btn.setEnabled(False)
             self.export_default_btn.setEnabled(True)
             self._set_status("筛相完成：没有候选相")
         self._show_near_misses(rows, near)
@@ -1120,6 +1180,133 @@ class PhaseWorkbench(QWidget):
             self._copy_table(True)
         elif chosen is act_all:
             self._copy_table(False)
+
+    # ── 扣主相再筛（混合盐认第二相）──────────────────────────
+    def _start_residual_screen(self):
+        """先扣掉选中主相的峰，再对剩余峰筛第二相（后台任务）。"""
+        row = self._selected_row()
+        if row is None:
+            self._set_status("先在候选表里选一个主相")
+            return None
+        if self.curve is None:
+            self._set_status("当前没有可用的 1D 曲线")
+            return None
+        if self._task is not None:
+            self._set_status("上一轮筛相还在跑，请稍候")
+            return None
+        # 零位由服务层用**选中的主相**重新估计：筛相的全局零位来自
+        # 第一名，如果第一名不是主相，直接拿来会一根主相峰都扣不掉。
+        zero = None
+        tth = np.asarray(self.curve[0], dtype=float)
+        y = np.asarray(self.curve[1], dtype=float)
+        self.screen_btn.setEnabled(False)
+        self.send_btn.setEnabled(False)
+        self.cell_btn.setEnabled(False)
+        self.residual_btn.setEnabled(False)
+        self.export_default_btn.setEnabled(False)
+        self._set_status("扣主相再筛中，请稍候…")
+        _log(self.main, f"扣主相再筛：{row.path.stem}（零位自动估计）")
+
+        task = None
+
+        def done(result):
+            self.main._tasks.remove(task)
+            self._task = None
+            self.screen_btn.setEnabled(True)
+            self.send_btn.setEnabled(True)
+            self.cell_btn.setEnabled(True)
+            self.residual_btn.setEnabled(True)
+            self.export_default_btn.setEnabled(True)
+            self._show_residual(result)
+            self.residual_label.setText("扣主相再筛结论：" + result.conclusion())
+            self.residual_label.setVisible(True)
+            self._set_status(result.conclusion())
+            _log(self.main, f"扣主相再筛：{result.conclusion()}")
+
+        def error(message):
+            self.main._tasks.remove(task)
+            self._task = None
+            self.screen_btn.setEnabled(True)
+            self.send_btn.setEnabled(True)
+            self.cell_btn.setEnabled(True)
+            self.residual_btn.setEnabled(True)
+            self.export_default_btn.setEnabled(True)
+            self._set_status(f"扣主相再筛失败：{message}")
+            _log(self.main, f"扣主相再筛失败：{message}")
+
+        # 残余筛相至少给 0.10° 容差：界面默认 0.04° 是同步辐射口径，
+        # 实验室 Cu 数据的零位/峰位差常有 0.1–0.2°，0.04° 会一根主相
+        # 峰都扣不掉（2026-12-03 D8 实测）。
+        residual_tol = max(float(self.tolerance.value()), 0.10)
+        task = BackgroundTask(
+            _residual_worker, tth, y, self.lib_dir, row.path, zero,
+            residual_tol, float(self.prominence.value()),
+            float(self.min_distance.value()),
+            float(self.tmin_spin.value()),
+            on_done=done, on_error=error)
+        self._task = task
+        self.main._tasks.append(task)
+        task.start()
+        return None
+
+    def _show_residual(self, result):
+        """非模态报告：结论 + 候选 + 未解释峰；可复制/保存。"""
+        old = getattr(self, "_residual_dialog", None)
+        if old is not None:
+            try:
+                old.close()
+            except Exception:                  # noqa: BLE001
+                pass
+        dlg = QDialog(self)
+        dlg.setWindowTitle(f"扣主相再筛：{result.main_name}")
+        dlg.resize(840, 620)
+        lay = QVBoxLayout(dlg)
+        summary = QLabel(result.conclusion())
+        summary.setWordWrap(True)
+        summary.setStyleSheet(HINT_CSS)
+        lay.addWidget(summary)
+        text = result.report()
+        view = QPlainTextEdit()
+        view.setReadOnly(True)
+        view.setPlainText(text)
+        lay.addWidget(view, 1)
+        buttons = QHBoxLayout()
+        buttons.addStretch(1)
+        copy = QPushButton("复制报告")
+        copy.clicked.connect(lambda: QApplication.clipboard().setText(text))
+        buttons.addWidget(copy)
+
+        def _save():
+            stamp = time.strftime("%Y%m%d-%H%M%S")
+            default = (paths.default_outputs_dir()
+                       / f"residual_phase_id_{result.main_name}_{stamp}.txt")
+            path, _ = QFileDialog.getSaveFileName(
+                dlg, "保存扣主相再筛报告", str(default), "文本 (*.txt)",
+                options=QFileDialog.DontUseNativeDialog)
+            if not path:
+                return
+            p = Path(path).expanduser()
+            if p.is_dir():
+                p = p / default.name
+            if p.suffix.lower() != ".txt":
+                p = p.with_suffix(".txt")
+            try:
+                p.parent.mkdir(parents=True, exist_ok=True)
+                p.write_text(text, encoding="utf-8")
+            except OSError as err:             # noqa: BLE001
+                QMessageBox.critical(dlg, "保存失败", user_error_text(err))
+                return
+            self._set_status(f"已保存报告：{p.name}")
+
+        save = QPushButton("保存报告…")
+        save.clicked.connect(_save)
+        buttons.addWidget(save)
+        close = QPushButton("关闭")
+        close.clicked.connect(dlg.close)
+        buttons.addWidget(close)
+        lay.addLayout(buttons)
+        self._residual_dialog = dlg
+        dlg.show()
 
     # ── 送去精修 ────────────────────────────────────────────
     def _refine_selected_cell(self):
@@ -1411,6 +1598,13 @@ class PhaseWorkbench(QWidget):
         self._export_results(
             paths.default_outputs_dir() / f"phase_screen_{stamp}.csv",
             fallback=False)
+
+    def _clear_residual_note(self):
+        """清掉上一次 [扣主相再筛] 的常驻结论（换曲线/相库/重新筛时）。"""
+        label = getattr(self, "residual_label", None)
+        if label is not None:
+            label.clear()
+            label.setVisible(False)
 
     def _set_status(self, text):
         self.status.setText(text)
