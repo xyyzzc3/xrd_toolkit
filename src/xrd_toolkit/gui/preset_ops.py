@@ -150,7 +150,8 @@ def current_preset_values(window, base_name=None) -> dict:
         "insitu_dir": str(base.get("insitu_dir") or ""),
         "insitu_mask_name": str(base.get("insitu_mask_name") or ""),
         "phase_library": (
-            "" if phase_lib is None or phase_lib == paths.structures_dir()
+            "" if phase_lib is None
+            or phase_lib == paths.phase_library_dir()
             else _portable_dir(phase_lib)),
         "processing": base.get("processing"),
         "refine_recipe": base.get("refine_recipe"),
@@ -379,7 +380,7 @@ def save_preset_dialog(window) -> None:
 
     values = current_preset_values(window)
     library = (Path(values["phase_library"]).expanduser()
-               if values["phase_library"] else paths.structures_dir())
+               if values["phase_library"] else paths.phase_library_dir())
     try:
         cifs = sorted(p.name for p in library.glob("*.cif"))
     except OSError:
@@ -401,7 +402,7 @@ def save_preset_dialog(window) -> None:
 def _fields_text(values, *, empty_library=None) -> str:
     """八项输入的摘要文本（预设与「当前设置」共用）。
 
-    empty_library：相库字段为空时显示什么。预设里空＝随包参考 CIF 目录
+    empty_library：相库字段为空时显示什么。预设里空＝内置精选相库
     （显示实际路径）；「当前设置」里空＝这次没设置过（显示「（未设置）」）。
     """
     geometry = str(values.get("geometry") or "")
@@ -409,7 +410,7 @@ def _fields_text(values, *, empty_library=None) -> str:
             if geometry else "（未设置）")
     library = values.get("phase_library") or (
         empty_library if empty_library is not None
-        else str(paths.structures_dir()))
+        else str(paths.phase_library_dir()))
     processing = values.get("processing")
     proc_text = (process.chain_label(processing)
                  if isinstance(processing, dict) else "（未设置）")
@@ -797,7 +798,7 @@ class PresetManagerDialog(QDialog):
     def _pick_library(self) -> None:
         chosen = QFileDialog.getExistingDirectory(
             self, "选择相库目录",
-            self.lib_edit.text() or str(paths.structures_dir()))
+            self.lib_edit.text() or str(paths.phase_library_dir()))
         if chosen:
             self.lib_edit.setText(chosen)
             self._refresh_second_combo(self.second_combo.currentText())
@@ -829,7 +830,7 @@ class PresetManagerDialog(QDialog):
 
     def _pick_second_phase(self) -> None:
         start = (self.lib_edit.text().strip()
-                 or str(paths.structures_dir()))
+                 or str(paths.phase_library_dir()))
         name, _ = QFileDialog.getOpenFileName(
             self, "选择第二相 CIF", start, "CIF (*.cif);;所有文件 (*)")
         if name:

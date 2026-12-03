@@ -317,18 +317,22 @@ def _score_candidates(obs_t, items, lam, tmin, tmax, zero, tol,
                 obs_t, structure, lam, tmin, tmax, zero, tol=tol)
             if result is None:
                 continue
-            peak_score, scale, coverage, purity = result
-            factor, hit, missing = chemistry_factor(structure, required)
-            if strict_required and required and hit < 1.0:
-                continue
-            score = float(peak_score * factor)
-            matches.append(PhaseMatch(
-                path, structure, score, scale, coverage, purity, extra,
-                peak_score=float(peak_score), chemistry_factor=float(factor),
-                required_hit=float(hit), missing=missing))
+        except ValueError:
+            # 某些 CIF 在窄 2θ 范围内一根反射都没有（例如 1–8° 同步辐射
+            # 扫到内置库里的高角相）；跳过这张，不让整个筛相失败。
+            continue
         finally:
             if callable(on_progress):
                 on_progress(index, total, label)
+        peak_score, scale, coverage, purity = result
+        factor, hit, missing = chemistry_factor(structure, required)
+        if strict_required and required and hit < 1.0:
+            continue
+        score = float(peak_score * factor)
+        matches.append(PhaseMatch(
+            path, structure, score, scale, coverage, purity, extra,
+            peak_score=float(peak_score), chemistry_factor=float(factor),
+            required_hit=float(hit), missing=missing))
     matches.sort(key=lambda m: -m.score)
     return matches
 

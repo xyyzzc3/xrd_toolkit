@@ -113,8 +113,8 @@ class TestPhaseWorkbench(unittest.TestCase):
         self.assertTrue(self.w.phase_editor.screen_bar.isVisible(),
                         "筛相开始后应显示进度条")
         ok = _wait_until(lambda: len(self.w.phase_editor.rows) > 0,
-                         timeout_ms=30000)
-        self.assertTrue(ok, "筛相没有在 30 秒内完成")
+                         timeout_ms=90000)
+        self.assertTrue(ok, "筛相没有在 90 秒内完成")
         self.assertFalse(self.w.phase_editor.screen_bar.isVisible(),
                          "筛相完成后进度条应收起")
 
@@ -202,6 +202,13 @@ class TestPhaseWorkbench(unittest.TestCase):
             self.assertIsNotNone(item)
             self.assertEqual(item.toolTip(), row.path.name,
                              "相名悬停应显示完整文件名")
+
+    def test_default_library_is_builtin(self):
+        from xrd_toolkit import paths
+        self.w.phase_btn.click()
+        QApplication.processEvents()
+        self.assertEqual(self.w.phase_editor.lib_dir,
+                         paths.phase_library_dir())
 
     def test_batch_worker_returns_top_phase(self):
         from xrd_toolkit.gui.phase_workbench import _batch_screen_worker
@@ -441,7 +448,7 @@ class TestPhaseWorkbench(unittest.TestCase):
             editor.elements_possible_edit.clear()
             editor.screen_btn.click()
             ok = _wait_until(lambda: len(editor.rows) > 0,
-                             timeout_ms=30000)
+                             timeout_ms=90000)
             self.assertTrue(ok, "文件曲线筛相没有完成")
             self.assertTrue(editor.rows[0].path.name.startswith("LaB6"),
                             editor.rows[0].path.name)

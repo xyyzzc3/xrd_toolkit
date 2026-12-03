@@ -31,8 +31,8 @@ from xrd_toolkit.simulation import b_iso_from_cif, load_structure  # noqa: E402
 from xrd_toolkit.simulation.gsas_profile import (  # noqa: E402
     simulate_pattern_gsas)
 
-LAB6_CIF = ROOT / "data" / "structures" / "LaB6_NIST660c.cif"
-AL_CIF = ROOT / "data" / "structures" / "Al_metal.cif"
+LAB6_CIF = ROOT / "data" / "phase_library" / "LaB6.cif"
+AL_CIF = ROOT / "data" / "phase_library" / "Al_fcc.cif"
 
 
 def setUpModule():
@@ -96,7 +96,7 @@ class TestRefineWorkbench(unittest.TestCase):
         """2026-11-11：主相原子坐标/占位可以勾选进精修参数。"""
         self._enter()
         editor = self.w.refine_editor
-        cif = ROOT / "data" / "structures" / "LiFePO4_olivine.cif"
+        cif = ROOT / "data" / "phase_library" / "LiFePO4_olivine.cif"
         idx = editor.cif_combo.findData(str(cif))
         self.assertGreaterEqual(idx, 0, "相库里应有 LiFePO4 的 CIF")
         editor.cif_combo.setCurrentIndex(idx)
@@ -438,7 +438,7 @@ class TestRefineWorkbench(unittest.TestCase):
         combo = self.w.refine_editor.cif_combo
         self.assertGreater(combo.count(), 5)
         labels = [combo.itemText(i) for i in range(combo.count())]
-        self.assertIn("LaB6_NIST660c", labels)
+        self.assertIn("LaB6", labels)
 
     def test_fit_runs_and_fills_result(self):
         self._open_panel()
@@ -621,7 +621,7 @@ class TestRefineWorkbench(unittest.TestCase):
             "params": {"zero": 0.0, "u": 0.0, "v": 0.0,
                        "w": 1.8, "x": 0.0, "y": 0.0},
             "wavelength": 0.1223,
-            "source": "LaB6_NIST660c.cif",
+            "source": "LaB6.cif",
         }, path=self._baseline_path)
 
         self.w.close()
@@ -644,7 +644,7 @@ class TestRefineWorkbench(unittest.TestCase):
             "params": {"zero": 0.0, "u": 0.1, "v": 0.0,
                        "w": 1.9, "x": 0.0, "y": 0.0},
             "wavelength": 0.1223,
-            "source": "LaB6_NIST660c.cif",
+            "source": "LaB6.cif",
         }
         self._enter()
         editor = self.w.refine_editor

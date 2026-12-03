@@ -11,14 +11,17 @@ from pathlib import Path
 
 import numpy as np
 from PySide6.QtWidgets import (
-    QComboBox, QDialog, QDoubleSpinBox, QFileDialog, QHBoxLayout, QLabel,
-    QMessageBox, QPlainTextEdit, QPushButton, QVBoxLayout)
+    QCheckBox, QComboBox, QDialog, QDoubleSpinBox, QFileDialog,
+    QHBoxLayout, QLabel, QMessageBox, QPlainTextEdit, QPushButton,
+    QVBoxLayout, QWidget)
 
-from xrd_toolkit import paths
+from xrd_toolkit import config, paths
 from xrd_toolkit.gui import sources as gui_sources
-from xrd_toolkit.gui.panel_state import _collect_geometry, _log
+from xrd_toolkit.gui.panel_state import (
+    _collect_geometry, _log, set_geometry)
 from xrd_toolkit.gui.tasks import user_error_text
-from xrd_toolkit.services.calib_1d import calibrate_curve
+from xrd_toolkit.services.calib_1d import (
+    calibrate_cif_curve, calibrate_curve, manual_calibration)
 from xrd_toolkit.services.calibrants import (
     COMMON_CALIBRANTS, DEFAULT_CALIBRANT, detect_calibrant_from_stem)
 
@@ -63,24 +66,71 @@ class Calib1DDialog(QDialog):
         super().__init__(window)
         self.window = window
         self.result = None
+        self._setting_wavelength = False
         self.entries = _curve_entries(window)
-        self.setWindowTitle("1D 2θ 校准（标样）")
-        self.setMinimumWidth(640)
+        self.setWindowTitle("1D 2θ 校准（标样 / CIF 内标 / 手动）")
+        self.setMinimumWidth(700)
         lay = QVBoxLayout(self)
         hint = QLabel(
-            "普通 1D 数据不需要 2D 束心/距离。用标样已知峰位拟合 "
-            "2θ_obs = 2θ_calc + zero + k·cosθ；标样峰按 Kα1 处理。"
-            "Kα2/Kβ 目前只记录在报告/校正曲线头里，双线模型后续再加。")
+            "普通 1D 数据不需要 2D 束心/距离。标样模式用标样已知峰位拟合 "
+            "2θ_obs = 2θ_calc + zero + k·cosθ；没有标样时可用样品里的"
+            "已知相 CIF 当内标，或直接填手动 zero。几何下拉与 2D 校准页"
+            "同一套条目；1D 校准只用到 λ，距离/束心/倾斜角不参与。"
+            "峰按 Kα1 处理；Kα2/Kβ 目前只记录在报告/校正曲线头里。")
         hint.setWordWrap(True)
         hint.setStyleSheet("color: gray;")
         lay.addWidget(hint)
 
-        row = QHBoxLayout()
-        row.addWidget(QLabel("标样曲线"))
+        geo_row = QHBoxLayout()
+        geo_row.addWidget(QLabel("几何"))
+        self.geometry_combo = QComboBox()
+        for name, entry in config.CONFIGS.items():
+            self.geometry_combo.addItem(
+                config.entry_display(name, entry), name)
+        self.geometry_combo.addItem("自定义 λ（只影响本次校准）", "__custom__")
+        current_key = str(getattr(window, "config_name", "") or "")
+        gi = self.geometry_combo.findData(current_key) if current_key else -1
+        if gi >= 0:
+            self.geometry_combo.setCurrentIndex(gi)
+        else:
+            ci = self.geometry_combo.findData("__custom__")
+            if ci >= 0:
+                self.geometry_combo.setCurrentIndex(ci)
+        self.geometry_combo.setToolTip(
+            "与 2D 校准页/参数坞顶部同一套几何条目；普通 Cu 靶选 "
+            "cu_lab_1d，同步辐射选对应几何。1D 2θ 轴校准只用到 λ，"
+            "距离/束心/倾斜角不参与；也可以选「自定义 λ」手填。")
+        geo_row.addWidget(self.geometry_combo, 1)
+        geo_row.addWidget(QLabel("波长 (Å)"))
+        self.wavelength = QDoubleSpinBox()
+        self.wavelength.setRange(0.1, 3.0)
+        self.wavelength.setDecimals(4)
+        self.wavelength.setSingleStep(0.001)
+        try:
+            lam = float(_collect_geometry(window)["wavelength_m"]) * 1e10
+        except (KeyError, TypeError, ValueError):
+            lam = 1.5406
+        self.wavelength.setValue(lam)
+        geo_row.addWidget(self.wavelength)
+        lay.addLayout(geo_row)
+
+        mode_row = QHBoxLayout()
+        mode_row.addWidget(QLabel("模式"))
+        self.mode_combo = QComboBox()
+        self.mode_combo.addItem("标样曲线（推荐）", "standard")
+        self.mode_combo.addItem("样品里的已知相（CIF 内标）", "cif")
+        self.mode_combo.addItem("手动 zero（无标样）", "manual")
+        mode_row.addWidget(self.mode_combo, 1)
+        lay.addLayout(mode_row)
+
+        self.std_row = QWidget()
+        std_lay = QHBoxLayout(self.std_row)
+        std_lay.setContentsMargins(0, 0, 0, 0)
+        std_lay.addWidget(QLabel("标样曲线"))
         self.std_combo = QComboBox()
         for label, entry in self.entries:
             self.std_combo.addItem(label, entry)
-        row.addWidget(self.std_combo, 1)
+        std_lay.addWidget(self.std_combo, 1)
         self.std_type = QComboBox()
         for name, label, _aliases in COMMON_CALIBRANTS:
             self.std_type.addItem(label, name)
@@ -94,22 +144,11 @@ class Calib1DDialog(QDialog):
             gi = self.std_type.findData(guess)
             if gi >= 0:
                 self.std_type.setCurrentIndex(gi)
-        row.addWidget(QLabel("标样"))
-        row.addWidget(self.std_type)
-        lay.addLayout(row)
+        std_lay.addWidget(QLabel("标样"))
+        std_lay.addWidget(self.std_type)
+        lay.addWidget(self.std_row)
 
         row2 = QHBoxLayout()
-        row2.addWidget(QLabel("波长 (Å)"))
-        self.wavelength = QDoubleSpinBox()
-        self.wavelength.setRange(0.1, 3.0)
-        self.wavelength.setDecimals(4)
-        self.wavelength.setSingleStep(0.001)
-        try:
-            lam = float(_collect_geometry(window)["wavelength_m"]) * 1e10
-        except (KeyError, TypeError, ValueError):
-            lam = 1.5406
-        self.wavelength.setValue(lam)
-        row2.addWidget(self.wavelength)
         row2.addWidget(QLabel("Kα2"))
         self.kalpha2 = QComboBox()
         self.kalpha2.addItem("只用 Kα1（推荐）", "k1")
@@ -120,11 +159,47 @@ class Calib1DDialog(QDialog):
         self.kbeta.addItem("已滤", True)
         self.kbeta.addItem("未滤", False)
         row2.addWidget(self.kbeta)
+        self.zero_only = QCheckBox("只校零位（k=0）")
+        self.zero_only.setToolTip(
+            "只拟合 zero，不拟合样品位移 k。历史标样只借零位、"
+            "或内标峰少时用这个；手动模式直接在下面填 k。")
+        row2.addWidget(self.zero_only)
         row2.addStretch(1)
         lay.addLayout(row2)
 
+        self.cif_row = QWidget()
+        cif_lay = QHBoxLayout(self.cif_row)
+        cif_lay.setContentsMargins(0, 0, 0, 0)
+        cif_lay.addWidget(QLabel("内标 CIF"))
+        self.cif_combo = QComboBox()
+        self._populate_cifs()
+        cif_lay.addWidget(self.cif_combo, 1)
+        self.cif_choose = QPushButton("选择 CIF…")
+        self.cif_choose.clicked.connect(self._choose_cif)
+        cif_lay.addWidget(self.cif_choose)
+        lay.addWidget(self.cif_row)
+
+        self.manual_row = QWidget()
+        manual_lay = QHBoxLayout(self.manual_row)
+        manual_lay.setContentsMargins(0, 0, 0, 0)
+        manual_lay.addWidget(QLabel("zero (°)"))
+        self.manual_zero = QDoubleSpinBox()
+        self.manual_zero.setRange(-2.0, 2.0)
+        self.manual_zero.setDecimals(5)
+        self.manual_zero.setSingleStep(0.01)
+        manual_lay.addWidget(self.manual_zero)
+        manual_lay.addWidget(QLabel("位移 k (°)"))
+        self.manual_k = QDoubleSpinBox()
+        self.manual_k.setRange(-0.5, 0.5)
+        self.manual_k.setDecimals(5)
+        self.manual_k.setSingleStep(0.005)
+        manual_lay.addWidget(self.manual_k)
+        manual_lay.addStretch(1)
+        lay.addWidget(self.manual_row)
+
         row3 = QHBoxLayout()
-        row3.addWidget(QLabel("样品曲线"))
+        self.sample_label = QLabel("样品曲线")
+        row3.addWidget(self.sample_label)
         self.sample_combo = QComboBox()
         for label, entry in self.entries:
             self.sample_combo.addItem(label, entry)
@@ -132,6 +207,13 @@ class Calib1DDialog(QDialog):
             self.sample_combo.setCurrentIndex(1)
         row3.addWidget(self.sample_combo, 1)
         lay.addLayout(row3)
+        self.geometry_combo.currentIndexChanged.connect(
+            lambda _i: self._on_geometry_changed())
+        self.wavelength.valueChanged.connect(
+            lambda _v: self._on_wavelength_edited())
+        self.mode_combo.currentIndexChanged.connect(
+            lambda _i: self._mode_changed())
+        self.zero_only.toggled.connect(lambda _b: self._reset_fit())
 
         btns = QHBoxLayout()
         self.fit_btn = QPushButton("拟合零位 + 样品位移")
@@ -171,23 +253,141 @@ class Calib1DDialog(QDialog):
             except Exception:                    # noqa: BLE001
                 tmax = 0.0
             if float(self.wavelength.value()) < 0.5 and tmax > 20.0:
+                ci = self.geometry_combo.findData("cu_lab_1d")
+                if ci >= 0:
+                    self.geometry_combo.blockSignals(True)
+                    self.geometry_combo.setCurrentIndex(ci)
+                    self.geometry_combo.blockSignals(False)
+                    try:
+                        set_geometry(self.window, "cu_lab_1d")
+                    except Exception:              # noqa: BLE001
+                        pass
+                self._setting_wavelength = True
                 self.wavelength.setValue(1.5406)
-                self._say("当前几何 λ 很短，但曲线到高角；已预填 Cu Kα "
-                          "1.5406 Å，请确认标样/波长。")
+                self._setting_wavelength = False
+                self._say("当前几何 λ 很短，但曲线到高角；已切到 Cu Kα "
+                          "1.5406 Å（几何 cu_lab_1d），请确认标样/波长。")
+        self._sync_mode()
+
+    def _populate_cifs(self):
+        self.cif_combo.clear()
+        self.cif_combo.addItem("（选择内标 CIF…）", None)
+        root = paths.phase_library_dir()
+        if root.is_dir():
+            for p in sorted(root.glob("*.cif")):
+                self.cif_combo.addItem(p.stem, str(p))
+
+    def _choose_cif(self):
+        root = paths.phase_library_dir()
+        path, _ = QFileDialog.getOpenFileName(
+            self, "选择内标 CIF", str(root) if root.is_dir() else "",
+            "CIF (*.cif);;所有文件 (*)",
+            options=QFileDialog.DontUseNativeDialog)
+        if not path:
+            return
+        idx = self.cif_combo.findData(path)
+        if idx < 0:
+            self.cif_combo.addItem(Path(path).stem, path)
+            idx = self.cif_combo.count() - 1
+        self.cif_combo.setCurrentIndex(idx)
+
+    def _on_geometry_changed(self):
+        key = str(self.geometry_combo.currentData() or "")
+        if key and key != "__custom__":
+            try:
+                set_geometry(self.window, key)
+                lam = float(
+                    _collect_geometry(self.window)["wavelength_m"]) * 1e10
+                self._setting_wavelength = True
+                self.wavelength.setValue(lam)
+                self._setting_wavelength = False
+                _log(self.window,
+                     f"1D 2θ 校准：几何切换为 {key}（λ={lam:.4f} Å）")
+            except Exception as err:              # noqa: BLE001
+                self._setting_wavelength = False
+                self._say(f"切换几何失败：{user_error_text(err)}")
+        self._reset_fit()
+
+    def _on_wavelength_edited(self):
+        """手改 λ：几何下拉切到「自定义 λ」，不改全局几何配置。"""
+        if self._setting_wavelength:
+            return
+        if str(self.geometry_combo.currentData() or "") != "__custom__":
+            self.geometry_combo.blockSignals(True)
+            ci = self.geometry_combo.findData("__custom__")
+            if ci >= 0:
+                self.geometry_combo.setCurrentIndex(ci)
+            self.geometry_combo.blockSignals(False)
+        self._reset_fit()
+
+    def _mode_changed(self):
+        # CIF 内标晶胞是固定的；样品与 CIF 有固溶/应变时 zero+k 会互相
+        # 补偿（实测 D8_2 上 k 被拉到 -0.4°）。默认只校 zero，用户可取消。
+        if str(self.mode_combo.currentData()) == "cif":
+            self.zero_only.setChecked(True)
+        self._reset_fit()
+
+    def _reset_fit(self):
+        """切换模式/只校零位后，旧拟合结果不能继续拿来生成曲线。"""
+        self.result = None
+        self.report.clear()
+        self.apply_btn.setEnabled(False)
+        self.save_btn.setEnabled(False)
+        self._sync_mode()
+
+    def _sync_mode(self):
+        mode = str(self.mode_combo.currentData())
+        self.std_row.setEnabled(mode == "standard")
+        self.cif_row.setVisible(mode == "cif")
+        self.manual_row.setVisible(mode == "manual")
+        self.zero_only.setEnabled(mode != "manual")
+        self.sample_label.setText(
+            "样品曲线（含内标）" if mode == "cif" else "样品曲线")
+        if mode == "manual":
+            self.fit_btn.setText("使用手动 zero")
+        elif self.zero_only.isChecked():
+            self.fit_btn.setText("拟合零位（只校 zero）")
+        else:
+            self.fit_btn.setText("拟合零位 + 样品位移")
 
     def _say(self, text):
         self.status.setText(text)
 
     def _fit(self):
-        entry = self.std_combo.currentData()
-        if entry is None:
-            self._say("先选一条标样 1D 曲线")
-            return
+        self.result = None
+        self.apply_btn.setEnabled(False)
+        self.save_btn.setEnabled(False)
+        self.report.clear()
+        mode = str(self.mode_combo.currentData())
         try:
-            tth, y = _load_entry(entry)
-            result = calibrate_curve(
-                str(self.std_type.currentData()), tth, y,
-                float(self.wavelength.value()))
+            if mode == "manual":
+                result = manual_calibration(
+                    float(self.manual_zero.value()),
+                    float(self.manual_k.value()),
+                    float(self.wavelength.value()))
+            elif mode == "cif":
+                cif = self.cif_combo.currentData()
+                if not cif:
+                    self._say("先选一个内标 CIF（或点 [选择 CIF…]）")
+                    return
+                entry = self.sample_combo.currentData()
+                if entry is None:
+                    self._say("先选一条含内标的样品曲线")
+                    return
+                tth, y = _load_entry(entry)
+                result = calibrate_cif_curve(
+                    cif, tth, y, float(self.wavelength.value()),
+                    only_zero=self.zero_only.isChecked())
+            else:
+                entry = self.std_combo.currentData()
+                if entry is None:
+                    self._say("先选一条标样 1D 曲线")
+                    return
+                tth, y = _load_entry(entry)
+                result = calibrate_curve(
+                    str(self.std_type.currentData()), tth, y,
+                    float(self.wavelength.value()),
+                    only_zero=self.zero_only.isChecked())
             result.kalpha2 = str(self.kalpha2.currentData())
             result.kbeta_filtered = bool(self.kbeta.currentData())
         except Exception as err:                  # noqa: BLE001
@@ -198,13 +398,17 @@ class Calib1DDialog(QDialog):
         self.apply_btn.setEnabled(True)
         self.save_btn.setEnabled(True)
         self.report.setPlainText(result.report())
-        self._say(f"zero {result.zero_deg:+.5f}°，位移 k "
-                  f"{result.displacement_deg:+.5f}°，RMS "
-                  f"{result.rms_deg:.5f}°（匹配 {len(result.matches)} 根）")
+        if result.method == "manual":
+            self._say(f"手动 zero {result.zero_deg:+.5f}°，位移 k "
+                      f"{result.displacement_deg:+.5f}°")
+        else:
+            self._say(f"zero {result.zero_deg:+.5f}°，位移 k "
+                      f"{result.displacement_deg:+.5f}°，RMS "
+                      f"{result.rms_deg:.5f}°（匹配 {len(result.matches)} 根）")
         _log(self.window,
-             f"1D 2θ 校准：{result.standard}，zero "
+             f"1D 2θ 校准（{result.method}）：{result.standard}，zero "
              f"{result.zero_deg:+.5f}°，k {result.displacement_deg:+.5f}°，"
-             f"匹配 {len(result.matches)} 根，RMS {result.rms_deg:.5f}°")
+             f"匹配 {len(result.matches)} 根")
 
     def _apply(self):
         if self.result is None:
@@ -241,7 +445,8 @@ class Calib1DDialog(QDialog):
             with open(out, "w", encoding="utf-8") as fh:
                 fh.write("# 2theta(deg)  intensity\n")
                 fh.write(f"# source: {self.sample_combo.currentText()}\n")
-                fh.write(f"# standard: {self.result.standard}; "
+                fh.write(f"# method: {self.result.method}; "
+                         f"standard: {self.result.standard}; "
                          f"wavelength_A: {self.result.wavelength_a:.6f}\n")
                 fh.write(f"# zero_deg: {self.result.zero_deg:+.6f}; "
                          f"displacement_k_deg: "

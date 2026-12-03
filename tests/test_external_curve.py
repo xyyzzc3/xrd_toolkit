@@ -202,6 +202,45 @@ class TestCalib1DRouter(unittest.TestCase):
                              "1D 对话框不是校准模式，按钮不应保持点亮")
             dlg.close()
 
+    def test_geometry_combo_and_custom_wavelength(self):
+        from xrd_toolkit.gui.calib_1d import Calib1DDialog
+        from xrd_toolkit.gui.files.importing import add_files
+        with tempfile.TemporaryDirectory() as td:
+            path = Path(td) / "curve.txt"
+            _write_curve(path)
+            add_files(self.w, [str(path)], select=True)
+            _QT_APP.processEvents()
+            dlg = Calib1DDialog(self.w)
+            idx = dlg.geometry_combo.findData("cu_lab_1d")
+            self.assertGreaterEqual(idx, 0)
+            dlg.geometry_combo.setCurrentIndex(idx)
+            _QT_APP.processEvents()
+            self.assertAlmostEqual(dlg.wavelength.value(), 1.5406, places=4)
+            self.assertEqual(self.w.config_name, "cu_lab_1d")
+            dlg.wavelength.setValue(1.5410)
+            _QT_APP.processEvents()
+            self.assertEqual(dlg.geometry_combo.currentData(), "__custom__")
+            dlg.close()
+
+    def test_manual_zero_mode(self):
+        from xrd_toolkit.gui.calib_1d import Calib1DDialog
+        from xrd_toolkit.gui.files.importing import add_files
+        with tempfile.TemporaryDirectory() as td:
+            path = Path(td) / "curve.txt"
+            _write_curve(path)
+            add_files(self.w, [str(path)], select=True)
+            _QT_APP.processEvents()
+            dlg = Calib1DDialog(self.w)
+            dlg.mode_combo.setCurrentIndex(
+                dlg.mode_combo.findData("manual"))
+            dlg.manual_zero.setValue(0.12)
+            dlg.manual_k.setValue(0.0)
+            dlg._fit()
+            self.assertIsNotNone(dlg.result)
+            self.assertEqual(dlg.result.method, "manual")
+            self.assertAlmostEqual(dlg.result.zero_deg, 0.12)
+            dlg.close()
+
     def test_fit_standard_recovers_zero_and_displacement(self):
         from xrd_toolkit.gui.calib_1d import Calib1DDialog
         from xrd_toolkit.gui.files.importing import add_files

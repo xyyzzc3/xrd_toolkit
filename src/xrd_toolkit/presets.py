@@ -55,7 +55,7 @@ DEFAULTS = {
     # 原位工作台的默认帧目录与默认 mask 文件名
     "insitu_dir": "~/Data/XRD/lmfpdata",
     "insitu_mask_name": "lmfp1_lab6_mask.npy",
-    # 相库目录；空字符串 = 用 paths.structures_dir()（随包参考 CIF）
+    # 相库目录；空字符串 = 用内置精选相库（paths.phase_library_dir()）
     "phase_library": "",
 }
 _FIELDS = tuple(DEFAULTS)
@@ -401,10 +401,11 @@ def mask_ref(path) -> str:
 
 
 def preset_phase_library(preset) -> Path:
-    """预设的相库目录；空/不存在时退回随包参考 CIF 目录。"""
+    """预设的相库目录；空/不存在时退回内置精选相库。"""
     raw = str((preset or {}).get("phase_library") or "").strip()
-    path = Path(raw).expanduser() if raw else paths.structures_dir()
-    return path if path.is_dir() else paths.structures_dir()
+    fallback = paths.phase_library_dir()
+    path = Path(raw).expanduser() if raw else fallback
+    return path if path.is_dir() else fallback
 
 
 def get_preset(name=None, path=None) -> dict:

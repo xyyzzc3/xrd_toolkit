@@ -111,11 +111,14 @@ class TestPresetService(unittest.TestCase):
         self.assertEqual(presets.active_preset_name(path),
                          presets.DEFAULT_PRESET_NAME)
 
-    def test_phase_library_falls_back_to_structures(self):
+    def test_phase_library_falls_back_to_builtin(self):
         from xrd_toolkit import paths
+        self.assertEqual(
+            presets.preset_phase_library({"phase_library": ""}),
+            paths.phase_library_dir())
         got = presets.preset_phase_library(
             {"phase_library": "/definitely/not/a/dir"})
-        self.assertEqual(got, paths.structures_dir())
+        self.assertEqual(got, paths.phase_library_dir())
 
     def test_processing_and_mask_roundtrip(self):
         """可选两项随预设存取；配方归一化但不带 created 时间戳。"""

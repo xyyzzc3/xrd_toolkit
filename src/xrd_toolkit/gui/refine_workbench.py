@@ -697,7 +697,7 @@ class RefineWorkbench(QWidget):
         self._set_status(f"已切换到「{dlg.chosen_name}」（{count} 张 CIF）")
 
     def _open_cif(self):
-        start = paths.structures_dir()
+        start = self.lib_dir
         path, _ = QFileDialog.getOpenFileName(
             self, "打开 CIF", str(start),
             "CIF (*.cif);;所有文件 (*)")
@@ -782,7 +782,7 @@ class RefineWorkbench(QWidget):
         _log(self.main, "精修：已套用当前方案的精修配方")
 
     def _choose_extra_cif(self):
-        start = paths.structures_dir()
+        start = self.lib_dir
         path, _ = QFileDialog.getOpenFileName(
             self, "加入额外相 CIF", str(start),
             "CIF (*.cif);;所有文件 (*)")

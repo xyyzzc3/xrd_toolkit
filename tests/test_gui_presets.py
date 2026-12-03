@@ -109,7 +109,7 @@ class TestPresetWindow(unittest.TestCase):
         self.assertTrue(preset_ops.apply_preset(
             self.w, presets.DEFAULT_PRESET_NAME))
         self.assertEqual(self.w.preset_name, presets.DEFAULT_PRESET_NAME)
-        self.assertEqual(phase.lib_dir, paths.structures_dir())
+        self.assertEqual(phase.lib_dir, paths.phase_library_dir())
         self.assertNotEqual(insitu.data_dir, frames)
 
         # 再切回用户预设
