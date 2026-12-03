@@ -84,7 +84,7 @@ from PySide6.QtWidgets import (
     QVBoxLayout, QWidget, QDockWidget, QApplication)
 
 from xrd_toolkit import config, paths
-from xrd_toolkit.cli import SUPPORTED_EXTS   # 文件夹导入的格式白名单（与 CLI 菜单一致）
+from xrd_toolkit.cli import CURVE_EXTS, SUPPORTED_EXTS   # 文件夹导入的格式白名单（与 CLI 菜单一致）
 from xrd_toolkit.gui.theme import apply_app_theme, brand_subwindow
 from xrd_toolkit.config import CONFIGS, DEFAULT_CONFIG, entry_display
 from xrd_toolkit.presets import (
@@ -1080,7 +1080,8 @@ def _build_toolbar(window: QMainWindow) -> None:
     # 兼容：旧名字 [校准] 开关（测试与 calib.py 都按 window.calib_btn 找）
     # 文字与提示由 _highlight_entrance 统一换（选中时变「退出校准」）
     window.calib_btn = window.entrance_buttons["校准"]
-    window.calib_btn.toggled.connect(lambda on: _on_mode(window, on))
+    window.calib_btn.toggled.connect(
+        lambda on: _on_calib_toggled(window, on))
 
     # [报告]：把当前会话的 1D / 峰表 / 拟合 / W-H / 物相 / 精修 /
     # 序列批处理汇成一份自包含 HTML（2026-11-08；v1.1 加精修/批处理）。
@@ -1215,7 +1216,8 @@ def _switch_entrance(window: QMainWindow, name: str) -> None:
 # 2026-09-26 改成坞顶常驻的 [返回分析模式] 之后丢了；这次五个入口一起给。
 # 表里两句话：没选中时的说明、选中时（"再点一下就退出"）的说明。
 _ENTRANCE_TIPS = {
-    "校准": ("进入校准工作台：标样数据定几何（束心 / 距离 / 倾斜角）",
+    "校准": ("校准：2D 原始图进校准工作台（束心 / 距离 / 倾斜角）；"
+             "1D 文本进 2θ 轴校准（零位 + 样品位移）",
              "退出校准工作台，回到分析模式"),
     "1D": ("1D 参数：积分范围 / 输出点数 / 曲线显示",
            "再点一次退出「1D」页（收起参数面板）"),
@@ -1244,6 +1246,50 @@ def _highlight_entrance(window: QMainWindow, name: str) -> None:
         off_tip, on_tip = _ENTRANCE_TIPS.get(
             key, (key, f"再点一次{_exit_text(key)}"))
         btn.setToolTip(on_tip if active else off_tip)
+
+def _calib_target_is_1d(window: QMainWindow) -> bool:
+    """[校准] 该进 1D 2θ 校准还是 2D 校准工作台。
+
+    焦点在 1D 面板上时看它的来源：外部 1D / 1D 产物 / 处理产物 → 1D；
+    由 2D 原始图积分来的 1D 面板仍走 2D 校准。焦点不是 1D 时，只有
+    勾选的全是现成 1D 曲线才走 1D；混选/原始图优先 2D。
+    """
+    key = getattr(window, "focus_panel", None)
+    if key and str(key).startswith("1D|"):
+        dock = (getattr(window, "plot_docks", {}) or {}).get(key)
+        if dock is not None:
+            src = getattr(dock, "panel_source", None)
+            if src is not None and getattr(src, "kind", None) in (
+                    gui_sources.CURVE, gui_sources.ONED, gui_sources.BG):
+                return True
+            suffix = Path(getattr(dock, "panel_file", "") or "").suffix.lower()
+            if suffix in CURVE_EXTS:
+                return True
+            return False
+    if key:
+        return False
+    checked = gui_sources.checked_sources(window)
+    if not checked:
+        return False
+    kinds = {s.kind for s in checked}
+    return bool(kinds & {gui_sources.CURVE, gui_sources.ONED,
+                         gui_sources.BG}) \
+        and not bool(kinds & {gui_sources.RAW, gui_sources.MASKED2D})
+
+
+def _on_calib_toggled(window: QMainWindow, on: bool) -> None:
+    """[校准] 按钮的唯一入口：1D 数据开 2θ 校准对话框，2D 进工作台。"""
+    if on and _calib_target_is_1d(window):
+        # 这个按钮是 checkable 的；1D 对话框不是"校准模式"，不能保持点亮。
+        window.calib_btn.blockSignals(True)
+        window.calib_btn.setChecked(False)
+        window.calib_btn.blockSignals(False)
+        from xrd_toolkit.gui.calib_1d import open_calib_1d_dialog
+        open_calib_1d_dialog(window)
+        _log(window, "进入 1D 2θ 校准（标样）")
+        return
+    _on_mode(window, on)
+
 
 def _on_mode(window: QMainWindow, calibrating: bool) -> None:
     """模式开关：勾选 = 校准工作台，弹起 = 分析工作台。

@@ -21,7 +21,9 @@ sys.path[:0] = [str(ROOT / "src"), str(ROOT)]
 
 from PySide6.QtCore import Qt  # noqa: E402
 
+from xrd_toolkit.gui import app as gui_app  # noqa: E402
 from xrd_toolkit.gui import sources as gui_sources  # noqa: E402
+from xrd_toolkit.services.calibrants import calibrant_2theta  # noqa: E402
 from xrd_toolkit.services import stage_cache  # noqa: E402
 from xrd_toolkit.services.curve_loader import load_curve_file  # noqa: E402
 
@@ -169,6 +171,61 @@ class TestCurveInFileDock(unittest.TestCase):
             lo, hi = _content(dock).axes_1d.get_xlim()
             self.assertAlmostEqual(lo, 3.0, places=2)
             self.assertAlmostEqual(hi, 9.0, places=2)
+
+
+class TestCalib1DRouter(unittest.TestCase):
+    def setUp(self):
+        from xrd_toolkit.gui.app import create_window
+        self.w = create_window()
+        self.w.show()
+        _QT_APP.processEvents()
+
+    def tearDown(self):
+        for dock in getattr(self.w, "plot_docks", {}).values():
+            dock.figure_saved = True
+        self.w.close()
+        _QT_APP.processEvents()
+
+    def test_calib_button_opens_1d_dialog_for_curve(self):
+        from xrd_toolkit.gui.files.importing import add_files
+        with tempfile.TemporaryDirectory() as td:
+            path = Path(td) / "curve.txt"
+            _write_curve(path)
+            add_files(self.w, [str(path)], select=True)
+            _QT_APP.processEvents()
+            self.assertTrue(gui_app._calib_target_is_1d(self.w))
+            gui_app._on_calib_toggled(self.w, True)
+            dlg = getattr(self.w, "_calib_1d_dialog", None)
+            self.assertIsNotNone(dlg)
+            self.assertTrue(dlg.isVisible())
+            self.assertFalse(self.w.calib_btn.isChecked(),
+                             "1D 对话框不是校准模式，按钮不应保持点亮")
+            dlg.close()
+
+    def test_fit_standard_recovers_zero_and_displacement(self):
+        from xrd_toolkit.gui.calib_1d import Calib1DDialog
+        from xrd_toolkit.gui.files.importing import add_files
+        with tempfile.TemporaryDirectory() as td:
+            path = Path(td) / "lab6_std.txt"
+            x = np.arange(5.0, 90.0, 0.02)
+            theo = calibrant_2theta("LaB6", 1.5406e-10)
+            theo = theo[(theo >= 10) & (theo <= 80)]
+            y = np.full_like(x, 50.0)
+            for t in theo:
+                tt = t + 0.12 + 0.03 * np.cos(np.radians(t) / 2.0)
+                y += 500 * np.exp(-np.log(2.0)
+                                  * ((x - tt) / 0.05) ** 2)
+            np.savetxt(path, np.column_stack([x, y]),
+                       header="2theta intensity", comments="# ")
+            add_files(self.w, [str(path)], select=True)
+            _QT_APP.processEvents()
+            dlg = Calib1DDialog(self.w)
+            dlg._fit()
+            self.assertIsNotNone(dlg.result)
+            self.assertAlmostEqual(dlg.result.zero_deg, 0.12, delta=0.02)
+            self.assertAlmostEqual(dlg.result.displacement_deg, 0.03,
+                                   delta=0.02)
+            dlg.close()
 
 
 class TestDirectPhaseAction(unittest.TestCase):
