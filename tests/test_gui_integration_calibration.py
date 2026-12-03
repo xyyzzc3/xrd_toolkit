@@ -974,6 +974,28 @@ class TestCalibration(unittest.TestCase):
         finally:
             w.close()
 
+    def test_ops_section_sits_at_the_top_under_geometry_row(self):
+        """校准页顺序：操作区在最上面（紧跟坞顶「几何」行）。
+
+        用户 2026-12-03："操作放到几何下面"——[编辑当前配置…] 动的是
+        坞顶那条几何的「当前配置」，紧挨着它才看得出在对谁动手；
+        标样文件/标样/像素确认排在其后。
+        """
+        w = create_window()
+        try:
+            page = w.calib_scroll.widget()
+            layout = page.layout()
+            names = []
+            for i in range(layout.count()):
+                wid = layout.itemAt(i).widget()
+                if isinstance(wid, QGroupBox):
+                    names.append(wid.title())
+            self.assertEqual(names[0], "操作")
+            self.assertLess(names.index("操作"), names.index("标样文件"))
+            self.assertLess(names.index("操作"), names.index("标样"))
+        finally:
+            w.close()
+
     def test_manual_section_sits_above_auto_section(self):
         """校准页顺序：手动选点在自动取点**上面**。
 

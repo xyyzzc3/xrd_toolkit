@@ -224,8 +224,10 @@ def _build_calib_form(window: QMainWindow) -> QWidget:
 
     布局（自上而下）：
       操作区  [编辑当前配置…] / [保存为配置] / [删除配置] + 条目名称
-              + **像素尺寸确认**（单独一行：校准的前置门禁，得在按钮之前
-              看得见；2026-10-01 从数据表里搬回来）
+              ——紧跟坞顶「几何」行（用户 2026-12-03："操作放到几何下面"）
+      标样文件  校准用原始图下拉 + [打开…]
+      标样    标样下拉 + 环数
+      像素确认  一行提醒（2026-10-05 起不是门禁）
       手动    选点计数 + 撤销/清空 + 用选点精修（右键点 = 选中它改环号）
       自动取点  定位束心并精修
       三列表  当前配置说明行（框顶）+ 灰字列头 + 三个槽下拉（当前配置 /
@@ -247,8 +249,8 @@ def _build_calib_form(window: QMainWindow) -> QWidget:
     出口 [返回分析模式] 与灰字几何行不在这里：两者都固定在参数坞顶部
     （app._build_param_dock 建，window.calib_exit_btn）——出口原先钉在本页
     最底部，窗口不高时要滚好几百像素才看得见（用户 2026-09-26 报"没有
-    退出校准的按钮了"）。像素确认也搬上来挨着"当前配置"那行（它确认的
-    就是那行末尾写的像素值），原先夹在「操作」组的按钮堆里。
+    退出校准的按钮了"）。像素确认也留在页面上部（标样/环数后面），
+    原先夹在「操作」组的按钮堆里。
     """
     from xrd_toolkit.gui.calib import _default_config_name, _start_auto_calib, _start_manual_calib  # 破循环
     from xrd_toolkit.gui.calib_mode import (
@@ -258,84 +260,13 @@ def _build_calib_form(window: QMainWindow) -> QWidget:
     lay.setContentsMargins(4, 4, 4, 4)
     lay.setSpacing(4)
 
-    # ── 标样文件（2026-11-11）────────────────────────────────────
-    # 这个下拉与文件栏双击互为镜像：选谁就开/换校准面板。
-    # 旧的"勾选第一张原始图"降为兜底（见 calib_panel）。
-    std_box = QGroupBox("标样文件")
-    std_row = QHBoxLayout(std_box)
-    std_row.setSpacing(4)
-    window.calib_file_combo = QComboBox()
-    window.calib_file_combo.setObjectName("calib_file_combo")
-    # 2026-11-12：不再按内容拉宽参数坞——下拉允许被压窄、长文件名省略，
-    # 页面最小宽度就能落在普通坞宽（~275 px）里，进校准不再"拉伸"。
-    window.calib_file_combo.setMinimumWidth(120)
-    window.calib_file_combo.setToolTip(
-        "校准用的标样原始图；换图立即切换校准面板")
-    window.calib_file_combo.currentIndexChanged.connect(
-        lambda i: _on_calib_file_changed(window, i))
-    std_row.addWidget(window.calib_file_combo, 1)
-    btn_std_open = QPushButton("打开…")
-    btn_std_open.setObjectName("calib_file_open_btn")
-    btn_std_open.setToolTip("选择一张不在文件栏里的标样图")
-    btn_std_open.clicked.connect(lambda: _choose_calib_file(window))
-    std_row.addWidget(btn_std_open)
-    lay.addWidget(std_box)
-
-    # ── 标样 + 环数（紧跟标样文件，2026-11-12 用户要求）──────────
-    # 这两项一起决定"理论 2θ 阶梯"：标样给 d 值，环数给用前多少条。
-    # 放在动作区之前——自动/手动/画环/指标全都吃它；换标样只清本次
-    # 会话（选点/结果），当前几何保留（距离/PONI/倾斜角是仪器属性）。
-    std_box = QGroupBox("标样")
-    std_lay = QHBoxLayout(std_box)
-    combo = QComboBox()
-    combo.setObjectName("calib_standard_combo")
-    for name, label, _aliases in COMMON_CALIBRANTS:
-        combo.addItem(label, name)
-        # 不在这里给每一项算 tooltip：那会把 18 个标样的 d 值库全部
-        # 同步加载一遍（实测建窗卡 8 秒，界面看门狗报警）。选中/同步时
-        # 只算当前这一项，见 _sync_calibrant_widgets。
-    # 下拉文字（“LaB₆（默认；SRM 660c 数值）”）很长，别让它按文字要宽度
-    # 把参数坞撑宽：水平 SizePolicy=Ignored，列宽由页面其余内容定。
-    combo.setSizePolicy(QSizePolicy.Ignored,
-                        combo.sizePolicy().verticalPolicy())
-    combo.currentIndexChanged.connect(
-        lambda _i: _on_calibrant_changed(window, _i))
-    ring_count = QSpinBox()
-    ring_count.setObjectName("calib_ring_count_spin")
-    ring_count.setRange(1, MAX_GUI_RINGS)
-    ring_count.setMaximumWidth(80)
-    ring_count.valueChanged.connect(
-        lambda v: _on_ring_count_changed(window, v))
-    std_lay.addWidget(combo, 1)
-    std_lay.addWidget(QLabel("环数"))
-    std_lay.addWidget(ring_count)
-    lay.addWidget(std_box)
-    window.calib_standard_combo = combo
-    window.calib_ring_count_spin = ring_count
-
-    # 像素尺寸确认：紧跟在标样/环数下面（确认的就是这套几何的像素值）。
-    # **2026-10-05 起它只是提醒，不是门禁**（用户："改为提醒的样式，不要求
-    # 用户必须选择了"）：没勾也照常跑/照常存，只是这行旁边常显一条橙色
-    # 提示、动作开始时日志再提醒一句（见 _warn_pixel_unchecked）。
-    chk_pix = QCheckBox("已核对像素尺寸")
-    chk_pix.setToolTip("环的位置只由 λ、像素尺寸、距离的组合决定：像素填错"
-                       "时拟合会把距离凑回来，环位偏差看着正常但报出的距离"
-                       "是错的。只在像素值变了时才清掉核对标记")
-    chk_pix.toggled.connect(lambda on: (_set_pixel_ok(window, on),
-                                        _calib_sync(window)))
-    warn_pix = QLabel("⚠ 未核对，建议先核对")
-    warn_pix.setWordWrap(True)
-    warn_pix.setStyleSheet("color: #c0392b;")
-    pix_row = QHBoxLayout()
-    pix_row.addWidget(chk_pix)
-    pix_row.addWidget(warn_pix, 1)
-    lay.addLayout(pix_row)
-    window.calib_pixel_chk = chk_pix
-    window.calib_pixel_warn = warn_pix
-
-    # ── 操作区：编辑 / 保存（2026-11-12：两个按钮并排一行，省高度）──
-    # 加载/保存 .poni、删除条目在方案管理页的几何区（和几何选择器挨着）；
-    # 校准页只留"改校准当前几何"和"存成条目"两个动作。
+    # ── 操作区：编辑 / 保存 / 删除（紧跟坞顶「几何」行）──────────
+    # 用户 2026-12-03："操作放到几何下面"——[编辑当前配置…] 动的就是
+    # 坞顶那条几何的「当前配置」，紧挨着它才看得出在对谁动手。标样文件/
+    # 标样/像素确认排在它后面（2026-11-12 曾把这两组挪到操作区上面）。
+    # 2026-11-12：三个按钮并排一行，省高度。加载/保存 .poni、删除条目
+    # 在方案管理页的几何区（和几何选择器挨着）；校准页只留"改校准当前
+    # 几何""存成条目""删当前条目"三个动作。
     ops_box = QGroupBox("操作")
     ops = QVBoxLayout(ops_box)
     btn_edit = QPushButton("编辑当前配置…")
@@ -384,6 +315,81 @@ def _build_calib_form(window: QMainWindow) -> QWidget:
         ops.addWidget(w_)
     window.calib_name_edit = name_edit
     window.calib_save_hint = save_hint
+
+    # ── 标样文件（2026-11-11）────────────────────────────────────
+    # 这个下拉与文件栏双击互为镜像：选谁就开/换校准面板。
+    # 旧的"勾选第一张原始图"降为兜底（见 calib_panel）。
+    std_box = QGroupBox("标样文件")
+    std_row = QHBoxLayout(std_box)
+    std_row.setSpacing(4)
+    window.calib_file_combo = QComboBox()
+    window.calib_file_combo.setObjectName("calib_file_combo")
+    # 2026-11-12：不再按内容拉宽参数坞——下拉允许被压窄、长文件名省略，
+    # 页面最小宽度就能落在普通坞宽（~275 px）里，进校准不再"拉伸"。
+    window.calib_file_combo.setMinimumWidth(120)
+    window.calib_file_combo.setToolTip(
+        "校准用的标样原始图；换图立即切换校准面板")
+    window.calib_file_combo.currentIndexChanged.connect(
+        lambda i: _on_calib_file_changed(window, i))
+    std_row.addWidget(window.calib_file_combo, 1)
+    btn_std_open = QPushButton("打开…")
+    btn_std_open.setObjectName("calib_file_open_btn")
+    btn_std_open.setToolTip("选择一张不在文件栏里的标样图")
+    btn_std_open.clicked.connect(lambda: _choose_calib_file(window))
+    std_row.addWidget(btn_std_open)
+    lay.addWidget(std_box)
+
+    # ── 标样 + 环数（紧跟标样文件，2026-11-12 用户要求）──────────
+    # 这两项一起决定"理论 2θ 阶梯"：标样给 d 值，环数给用前多少条。
+    # 排在自动/手动之前——画环/判环/精修/指标全都吃它；换标样只清本次
+    # 会话（选点/结果），当前几何保留（距离/PONI/倾斜角是仪器属性）。
+    std_box = QGroupBox("标样")
+    std_lay = QHBoxLayout(std_box)
+    combo = QComboBox()
+    combo.setObjectName("calib_standard_combo")
+    for name, label, _aliases in COMMON_CALIBRANTS:
+        combo.addItem(label, name)
+        # 不在这里给每一项算 tooltip：那会把 18 个标样的 d 值库全部
+        # 同步加载一遍（实测建窗卡 8 秒，界面看门狗报警）。选中/同步时
+        # 只算当前这一项，见 _sync_calibrant_widgets。
+    # 下拉文字（“LaB₆（默认；SRM 660c 数值）”）很长，别让它按文字要宽度
+    # 把参数坞撑宽：水平 SizePolicy=Ignored，列宽由页面其余内容定。
+    combo.setSizePolicy(QSizePolicy.Ignored,
+                        combo.sizePolicy().verticalPolicy())
+    combo.currentIndexChanged.connect(
+        lambda _i: _on_calibrant_changed(window, _i))
+    ring_count = QSpinBox()
+    ring_count.setObjectName("calib_ring_count_spin")
+    ring_count.setRange(1, MAX_GUI_RINGS)
+    ring_count.setMaximumWidth(80)
+    ring_count.valueChanged.connect(
+        lambda v: _on_ring_count_changed(window, v))
+    std_lay.addWidget(combo, 1)
+    std_lay.addWidget(QLabel("环数"))
+    std_lay.addWidget(ring_count)
+    lay.addWidget(std_box)
+    window.calib_standard_combo = combo
+    window.calib_ring_count_spin = ring_count
+
+    # 像素尺寸确认：紧跟在标样/环数下面（确认的就是这套几何的像素值）。
+    # **2026-10-05 起它只是提醒，不是门禁**（用户："改为提醒的样式，不要求
+    # 用户必须选择了"）：没勾也照常跑/照常存，只是这行旁边常显一条橙色
+    # 提示、动作开始时日志再提醒一句（见 _warn_pixel_unchecked）。
+    chk_pix = QCheckBox("已核对像素尺寸")
+    chk_pix.setToolTip("环的位置只由 λ、像素尺寸、距离的组合决定：像素填错"
+                       "时拟合会把距离凑回来，环位偏差看着正常但报出的距离"
+                       "是错的。只在像素值变了时才清掉核对标记")
+    chk_pix.toggled.connect(lambda on: (_set_pixel_ok(window, on),
+                                        _calib_sync(window)))
+    warn_pix = QLabel("⚠ 未核对，建议先核对")
+    warn_pix.setWordWrap(True)
+    warn_pix.setStyleSheet("color: #c0392b;")
+    pix_row = QHBoxLayout()
+    pix_row.addWidget(chk_pix)
+    pix_row.addWidget(warn_pix, 1)
+    lay.addLayout(pix_row)
+    window.calib_pixel_chk = chk_pix
+    window.calib_pixel_warn = warn_pix
 
     # 三列表的说明：讲的是下面那张表，所以跟着表走
     intro = QLabel("用标样图标定几何（束心、距离、倾斜角）；跑出的结果"

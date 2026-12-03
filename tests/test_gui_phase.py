@@ -187,6 +187,22 @@ class TestPhaseWorkbench(unittest.TestCase):
         offenders = [t for t in texts if re.search(r"[一-鿿]", t)]
         self.assertEqual(offenders, [], "物相图里不应出现中文")
 
+    def test_candidate_name_cell_shows_full_name_on_hover(self):
+        """候选表的相名被列宽截断时，悬停显示完整 CIF 文件名。
+
+        2026-12-03 用户："相的名字太长会显示不全，添加鼠标悬停显示
+        全名"——列宽按窗口等分，长名字只能省略；tooltip 里放完整
+        `path.name`（带 .cif，表里显示的是 stem）。
+        """
+        self._screen()
+        editor = self.w.phase_editor
+        self.assertGreater(len(editor.rows), 0)
+        for i, row in enumerate(editor.rows):
+            item = editor.table.item(i, 0)
+            self.assertIsNotNone(item)
+            self.assertEqual(item.toolTip(), row.path.name,
+                             "相名悬停应显示完整文件名")
+
     def test_curve_list_includes_file_bar_products(self):
         """文件栏里的 1D 产物不打开面板也能选（2026-11-02）。"""
         import types

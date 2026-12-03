@@ -1506,6 +1506,10 @@ class InSituWorkbench(QWidget):
                 if note:
                     tip += "\n" + note
                 item.setToolTip(tip)
+            elif key == "file":
+                # 2026-12-03 用户："批处理的文件名也会显示不全"——「文件」
+                # 列是 Stretch，列多/窗口窄时会被省略号截断；悬停看全名
+                item.setToolTip(str(row.get("file", "") or ""))
             elif note and key == "rwp":
                 item.setToolTip(note)
             table.setItem(i, col, item)

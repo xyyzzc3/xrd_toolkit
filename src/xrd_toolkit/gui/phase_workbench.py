@@ -915,6 +915,10 @@ class PhaseWorkbench(QWidget):
             )
             for col, (text, _v) in enumerate(values):
                 item = QTableWidgetItem(text)
+                if col == 0:
+                    # 2026-12-03 用户："相的名字太长会显示不全"——列宽跟着
+                    # 窗口走，长 CIF 名会被省略号截断；悬停显示完整文件名
+                    item.setToolTip(row.path.name)
                 if 0 < col < 6:     # 数字列右对齐；备注列左对齐
                     item.setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
                 self.table.setItem(i, col, item)

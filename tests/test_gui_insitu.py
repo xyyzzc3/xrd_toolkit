@@ -223,6 +223,25 @@ class TestInSituWorkbench(unittest.TestCase):
                 (folder / "out" / "fit_summary.txt").is_file())
             self.assertGreaterEqual(len(editor.fig.axes), 2)
 
+    def test_result_table_file_name_shows_full_name_on_hover(self):
+        """序列批处理结果表：「文件」列悬停显示完整文件名（2026-12-03）。
+
+        用户："批处理的文件名也会显示不全"——结果表列多、窗口窄时
+        「文件」列会被省略号截断；tooltip 放完整文件名。
+        """
+        self.w.insitu_btn.click()
+        QApplication.processEvents()
+        editor = self.w.insitu_editor
+        with tempfile.TemporaryDirectory() as folder:
+            self._run_fake_batch(editor, Path(folder))
+            col = editor._table_keys.index("file")
+            self.assertEqual(editor.table.rowCount(), 3)
+            for i in range(editor.table.rowCount()):
+                item = editor.table.item(i, col)
+                self.assertIsNotNone(item)
+                self.assertEqual(item.toolTip(), editor.batch.rows[i]["file"],
+                                 "文件列悬停应显示完整文件名")
+
     def _apply_lmfp(self, editor):
         """默认是通用空相表（2026-11-18）：跑批前先选 LMFP 预设。"""
         combo = editor.preset_combo
