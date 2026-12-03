@@ -49,6 +49,7 @@ from xrd_toolkit.gui.theme import HINT_CSS, section_header, set_role
 from xrd_toolkit.presets import PROJECT_PRESET, preset_phase_library
 from xrd_toolkit.services.curve_loader import (
     load_curve_file as _load_text_curve)
+from xrd_toolkit.services.phase_info import describe_cif, format_cif_info
 
 _OBS_COLOR = "#333333"
 # 多相叠加时按选中顺序轮换；与精修图的布拉格刻度同一套色系
@@ -447,6 +448,7 @@ class PhaseWorkbench(QWidget):
         self.cell_btn.setEnabled(False)
         self.residual_btn.setEnabled(False)
         self._clear_residual_note()
+        self._clear_phase_info()
         self.best_label.setText("还没有筛相")
         self.best_label.setStyleSheet(HINT_CSS)
         self.near_label.clear()
@@ -511,6 +513,7 @@ class PhaseWorkbench(QWidget):
         self.export_default_btn.setEnabled(True)
         self._clear_residual_note()
         self._clear_quality_hint()
+        self._clear_phase_info()
         self.best_label.setText("还没有筛相")
         self.best_label.setStyleSheet(HINT_CSS)
         self.near_label.clear()
@@ -788,6 +791,11 @@ class PhaseWorkbench(QWidget):
         self.quality_hint.setStyleSheet("color: #b36b00;")
         self.quality_hint.setVisible(False)
         left_lay.addWidget(self.quality_hint)
+        self.phase_info = QLabel("")
+        self.phase_info.setWordWrap(True)
+        self.phase_info.setStyleSheet("color: gray; font-size: 8.5pt;")
+        self.phase_info.setVisible(False)
+        left_lay.addWidget(self.phase_info)
         self.near_label = QLabel("")
         self.near_label.setWordWrap(True)
         self.near_label.setStyleSheet(HINT_CSS)
@@ -991,6 +999,7 @@ class PhaseWorkbench(QWidget):
             self.residual_btn.setEnabled(False)
             self.export_default_btn.setEnabled(True)
             self._clear_residual_note()
+            self._clear_phase_info()
             self.best_label.setText("还没有筛相")
             self.best_label.setStyleSheet(HINT_CSS)
             self.near_label.clear()
@@ -1097,6 +1106,7 @@ class PhaseWorkbench(QWidget):
         self.cell_btn.setEnabled(False)
         self.residual_btn.setEnabled(False)
         self._clear_residual_note()
+        self._clear_phase_info()
         self.best_label.setText("还没有筛相")
         self.best_label.setStyleSheet(HINT_CSS)
         self.near_label.clear()
@@ -1117,6 +1127,7 @@ class PhaseWorkbench(QWidget):
         self.cell_btn.setEnabled(False)
         self.residual_btn.setEnabled(False)
         self._clear_residual_note()
+        self._clear_phase_info()
         self.best_label.setText("还没有筛相")
         self.best_label.setStyleSheet(HINT_CSS)
         self.near_label.clear()
@@ -1139,6 +1150,7 @@ class PhaseWorkbench(QWidget):
         self.cell_btn.setEnabled(False)
         self.residual_btn.setEnabled(False)
         self._clear_residual_note()
+        self._clear_phase_info()
         self.best_label.setText("还没有筛相")
         self.best_label.setStyleSheet(HINT_CSS)
         self.near_label.clear()
@@ -1543,7 +1555,35 @@ class PhaseWorkbench(QWidget):
                 rows = [current]
         return rows
 
+    def _update_phase_info(self):
+        """在结果区常显当前选中的 CIF 是什么，防 Ti3AlC2/Ti3C2Al 看混。"""
+        rows = self._selected_rows()
+        if not rows:
+            self.phase_info.clear()
+            self.phase_info.setVisible(False)
+            return
+        if len(rows) > 1:
+            self.phase_info.setText(
+                f"已选 {len(rows)} 个相；图中是各自理论线叠加。")
+            self.phase_info.setVisible(True)
+            return
+        row = rows[0]
+        detail = format_cif_info(describe_cif(row.path))
+        text = f"当前相：{row.path.name}"
+        if detail:
+            text += f"\n{detail}"
+        self.phase_info.setText(text)
+        self.phase_info.setToolTip(str(row.path))
+        self.phase_info.setVisible(True)
+
+    def _clear_phase_info(self):
+        label = getattr(self, "phase_info", None)
+        if label is not None:
+            label.clear()
+            label.setVisible(False)
+
     def _draw_selected(self):
+        self._update_phase_info()
         if self.curve is None:
             return
         self._draw(self.curve, self._selected_rows())

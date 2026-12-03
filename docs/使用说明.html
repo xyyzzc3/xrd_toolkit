@@ -970,7 +970,10 @@ A：标样的衍射是<strong>斑点状</strong>——每一颗真实衍射斑�
      方向库，点下载即从本地 zip 安装）。扩展库装在用户目录
      （<code>outputs/phase_libraries</code>），不写进程序包。
      <strong>选中某个库时，下方「库内容（CIF）」会列出里面的 CIF 名称</strong>，
-     可用过滤框搜 <code>Ti3AlC2</code>、<code>NaCl</code> 等；未安装的在线库显示“未安装”。</li>
+     可用过滤框搜 <code>Ti3AlC2</code>、<code>NaCl</code> 等；未安装的在线库显示“未安装”。
+     小库还会附带化学式、晶胞 a/c 和 Cu Kα1 第一强峰/最强峰，方便区分
+     <code>Ti3AlC2</code>（MAX，c≈18.58，第一峰≈9.5°）和 <code>Ti3C2Al</code>（Al 端基
+     MXene 模板，c=25，第一峰≈7.1°）这类名字相近的 CIF。</li>
 <li><strong><code>[选目录…]</code></strong>：指向你自己的 CIF 库（完整库、课题专用库都走这里）。</li>
 <li><strong>元素过滤</strong>（可选）：点 <code>[周期表…]</code> 打开元素周期表——点一下 = <strong>一定有</strong>
    （深蓝，样品里确定的元素），再点 = <strong>可能有</strong>（浅蓝，杂质/衬底里可能
@@ -1009,7 +1012,9 @@ A：标样的衍射是<strong>斑点状</strong>——每一颗真实衍射斑�
    叠多个相（每个相一种颜色，图例里对得上号）。
    <strong>相对分 1.000 不代表识别成功</strong>：如果第一名 <code>coverage</code> 很低（&lt;15%），
    结果上方会出现橙色“低覆盖”警告，提示候选只能算疑似；峰高不参与
-   打分，某根峰异常强时还可能是择优取向/粗颗粒，不要用峰高比含量。</li>
+   打分，某根峰异常强时还可能是择优取向/粗颗粒，不要用峰高比含量。
+   结果区还会常显当前选中 CIF 的<strong>化学式、晶系、a/c、第一强峰/最强峰</strong>，
+   切换候选时先看这一行，避免把 <code>Ti3AlC2</code> 和 <code>Ti3C2Al</code> 看混。</li>
 <li><code>[峰位精修晶胞]</code>：用观测峰位对选中的 CIF 做<strong>峰位级晶胞精修</strong>，七个晶系
    都支持（立方只留 a；四方/六方留 a,c；单斜留一个非直角；三斜全放开），
    同时精修 2θ 零位。实验室几何默认勾选 <strong>「同时修样品位移 k」</strong>：模型为

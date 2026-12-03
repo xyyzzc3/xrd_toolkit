@@ -67,6 +67,20 @@ class TestTi3AlC2Reference(unittest.TestCase):
         self.assertAlmostEqual(strongest, 38.95, delta=0.15)
 
 
+class TestPhaseInfoGuard(unittest.TestCase):
+    def test_similar_mxene_names_are_disambiguated(self):
+        from xrd_toolkit.services.phase_info import describe_cif
+        mx = ROOT / "data" / "mxene_2d"
+        alc = describe_cif(mx / "Ti3AlC2_template.cif")
+        al_term = describe_cif(mx / "Ti3C2Al_template_c25.cif")
+        self.assertIn("Ti3AlC2", alc["formula"])
+        self.assertAlmostEqual(alc["c"], 18.578, places=3)
+        self.assertIn("TiAlC", al_term["formula"])
+        self.assertAlmostEqual(al_term["c"], 25.0, places=3)
+        self.assertGreater(abs(alc["first_strong_tth"]
+                               - al_term["first_strong_tth"]), 1.0)
+
+
 class TestBundledLibraryButtons(unittest.TestCase):
     def setUp(self):
         self.w = create_window()

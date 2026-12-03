@@ -16,6 +16,7 @@ from PySide6.QtWidgets import (
 from xrd_toolkit import paths
 from xrd_toolkit.gui.tasks import BackgroundTask, user_error_text
 from xrd_toolkit.services import phase_libraries as libs
+from xrd_toolkit.services.phase_info import describe_cif, format_cif_info
 
 
 class PhaseLibraryDialog(QDialog):
@@ -69,7 +70,7 @@ class PhaseLibraryDialog(QDialog):
         root.addLayout(preview_head)
         self.preview = QPlainTextEdit()
         self.preview.setReadOnly(True)
-        self.preview.setMaximumHeight(110)
+        self.preview.setMaximumHeight(150)
         root.addWidget(self.preview)
 
         row = QHBoxLayout()
@@ -135,15 +136,24 @@ class PhaseLibraryDialog(QDialog):
                 "（未安装；安装后可查看 CIF 列表）"
                 if sel.get("kind") == "remote" else "（没有 CIF 目录）")
             return
-        names = sorted(p.name for p in Path(path).glob("*.cif"))
+        paths = sorted(Path(path).glob("*.cif"), key=lambda p: p.name)
         query = self.filter_edit.text().strip().lower()
         if query:
-            names = [n for n in names if query in n.lower()]
-        if not names:
+            paths = [p for p in paths if query in p.name.lower()]
+        if not paths:
             self.preview.setPlainText("（没有匹配的 CIF）")
             return
-        self.preview.setPlainText(
-            f"# {len(names)} 张 CIF\n" + "\n".join(names))
+        # 小库直接带化学式/晶胞说明，防止 Ti3AlC2 / Ti3C2Al 这类名字看混；
+        # 大库只列文件名，避免打开管理页时解析几千张 CIF。
+        lines = [f"# {len(paths)} 张 CIF"]
+        rich = len(paths) <= 80
+        for p in paths:
+            if rich:
+                detail = format_cif_info(describe_cif(p))
+                lines.append(f"{p.name}  |  {detail}" if detail else p.name)
+            else:
+                lines.append(p.name)
+        self.preview.setPlainText("\n".join(lines))
 
     def reload(self):
         keep = self._selected()
