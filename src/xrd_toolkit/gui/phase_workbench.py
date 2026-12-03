@@ -37,11 +37,12 @@ from PySide6.QtWidgets import (
     QPushButton, QScrollArea, QSizePolicy, QSplitter, QTableWidget,
     QTableWidgetItem, QVBoxLayout, QWidget)
 
-from xrd_toolkit import paths
+from xrd_toolkit import config, paths
 from xrd_toolkit.gui import sources as gui_sources
 from xrd_toolkit.gui.files.model import CURVE_FILTER
 from xrd_toolkit.gui.files.open_figures import set_workbench_open
-from xrd_toolkit.gui.panel_state import _collect_geometry, _log
+from xrd_toolkit.gui.panel_state import (
+    _collect_geometry, _log, set_geometry)
 from xrd_toolkit.gui.periodic_table import PeriodicTableDialog, sort_elements
 from xrd_toolkit.gui.tasks import BackgroundTask, user_error_text
 from xrd_toolkit.gui.theme import HINT_CSS, section_header, set_role
@@ -325,8 +326,56 @@ class PhaseWorkbench(QWidget):
         self.lib_label.setToolTip(str(self.lib_dir))
         self._refresh_preset_hint()
 
+    def _refresh_geometry_combo(self):
+        """物相页里的几何下拉跟随 window.config_name。"""
+        combo = getattr(self, "geometry_combo", None)
+        if combo is None:
+            return
+        key = str(getattr(self.main, "config_name", "") or "")
+        combo.blockSignals(True)
+        idx = combo.findData(key) if key else -1
+        if idx >= 0 and combo.currentIndex() != idx:
+            combo.setCurrentIndex(idx)
+        combo.blockSignals(False)
+        if idx >= 0:
+            combo.setToolTip(
+                f"当前几何：{combo.itemText(idx)}\n"
+                "普通 Cu 靶选 cu_lab_1d（1.5406 Å）；同步辐射 1D 选对应几何")
+
+    def _clear_screen_results(self) -> None:
+        """几何/波长变了：旧候选按旧 λ 算的，必须清掉重筛。"""
+        self.rows = []
+        self.near = []
+        self.obs_t = None
+        self.table.setRowCount(0)
+        self.send_btn.setEnabled(False)
+        self.cell_btn.setEnabled(False)
+        self.residual_btn.setEnabled(False)
+        self.export_default_btn.setEnabled(True)
+        self._clear_residual_note()
+        self.best_label.setText("还没有筛相")
+        self.best_label.setStyleSheet(HINT_CSS)
+        self.near_label.clear()
+        self.near_label.setVisible(False)
+        if self.curve is not None:
+            self._draw(self.curve, [])
+        else:
+            self._draw_placeholder()
+
+    def _on_phase_geometry_changed(self, _index):
+        key = str(self.geometry_combo.currentData() or "")
+        if not key or key == str(getattr(self.main, "config_name", "")):
+            self._refresh_wavelength_note()
+            return
+        set_geometry(self.main, key)
+        self._refresh_wavelength_note()
+        self._clear_screen_results()
+        self._set_status(f"几何切换为 {key}；请重新筛相")
+        _log(self.main, f"物相工作台切换几何：{key}（旧候选已清空）")
+
     def _refresh_wavelength_note(self):
         """常显当前几何的波长；普通 1D 不校准，但 λ 必须选对。"""
+        self._refresh_geometry_combo()
         try:
             geom = _collect_geometry(self.main)
             lam = float(geom["wavelength_m"]) * 1e10
@@ -419,13 +468,28 @@ class PhaseWorkbench(QWidget):
         self.library_mgr_btn.clicked.connect(self._open_library_manager)
         top.addWidget(self.library_mgr_btn)
         root.addLayout(top)
-        # 普通实验室 1D 不需要 2D 校准，但必须选对波长：这里常显当前
-        # 几何的 λ，缺波长时标红提醒。否则用户很容易带着默认的同步辐射
-        # λ（0.1223 Å）去筛 Cu 靶数据，然后奇怪为什么一个相都匹配不上。
+        # 物相模式里参数坞是收起的，坞顶那行「几何」看不见；这里给一个
+        # 同样的几何下拉，普通 1D 用户不必退出工作台就能把 λ 切到
+        # cu_lab_1d。旁边常显 λ，缺波长/短 λ 高角时标色提醒。
+        geo_row = QHBoxLayout()
+        geo_row.setSpacing(6)
+        geo_row.addWidget(QLabel("几何"))
+        self.geometry_combo = QComboBox()
+        self.geometry_combo.setObjectName("phase_geometry_combo")
+        self.geometry_combo.setMinimumWidth(180)
+        self.geometry_combo.setSizePolicy(QSizePolicy.Ignored,
+                                          QSizePolicy.Preferred)
+        for name, entry in config.CONFIGS.items():
+            self.geometry_combo.addItem(
+                config.entry_display(name, entry), name)
+        self.geometry_combo.currentIndexChanged.connect(
+            self._on_phase_geometry_changed)
+        geo_row.addWidget(self.geometry_combo, 1)
         self.wavelength_label = QLabel("")
         self.wavelength_label.setWordWrap(True)
         self.wavelength_label.setStyleSheet(HINT_CSS)
-        root.addWidget(self.wavelength_label)
+        geo_row.addWidget(self.wavelength_label, 2)
+        root.addLayout(geo_row)
 
         row2 = QHBoxLayout()
         row2.setSpacing(6)

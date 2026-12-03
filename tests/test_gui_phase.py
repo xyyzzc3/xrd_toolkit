@@ -221,6 +221,22 @@ class TestPhaseWorkbench(unittest.TestCase):
         self.assertIn("cu_lab_1d", editor.wavelength_label.text())
         self.assertNotIn("确认", editor.wavelength_label.text())
 
+    def test_geometry_combo_in_workbench_switches_lambda(self):
+        """物相工作台自带几何下拉：不用退出工作台就能切 Cu 靶 λ。"""
+        self.w.phase_btn.click()
+        QApplication.processEvents()
+        editor = self.w.phase_editor
+        self.assertEqual(str(editor.geometry_combo.currentData()),
+                         str(self.w.config_name))
+        idx = editor.geometry_combo.findData("cu_lab_1d")
+        self.assertGreaterEqual(idx, 0)
+        editor.geometry_combo.setCurrentIndex(idx)
+        QApplication.processEvents()
+        self.assertEqual(self.w.config_name, "cu_lab_1d")
+        self.assertIn("1.5406", editor.wavelength_label.text())
+        self.assertEqual(editor.table.rowCount(), 0,
+                         "换几何后旧候选应清空")
+
     def test_residual_screen_button_shows_report(self):
         """扣主相再筛：选中主相后按钮可用，报告对话框弹出。"""
         from xrd_toolkit.gui import phase_workbench as gui_phase
