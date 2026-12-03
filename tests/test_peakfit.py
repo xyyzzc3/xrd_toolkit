@@ -28,6 +28,33 @@ class TestLineShapes(unittest.TestCase):
             self.assertAlmostEqual(float(half), 0.5, places=10)
 
 
+class TestKalpha2Doublet(unittest.TestCase):
+    def test_single_peak_doublet_recovers_kalpha1_center(self):
+        x = np.arange(20.0, 21.0, 0.001)
+        sep = peakfit.kalpha2_sep_deg(20.5)
+        y = (100.0
+             + 500.0 * peakfit.gaussian(x, 20.5, 0.08)
+             + 250.0 * peakfit.gaussian(x, 20.5 + sep, 0.08))
+        fit = peakfit.fit_single_peak(
+            x, y, 20.55, shape="gaussian", kalpha2_ratio=0.5)
+        self.assertAlmostEqual(fit.center, 20.5, delta=0.01)
+        self.assertEqual(fit.kalpha2_ratio, 0.5)
+
+    def test_joint_peak_doublet(self):
+        x = np.arange(19.0, 22.0, 0.002)
+        sep = peakfit.kalpha2_sep_deg(20.5)
+        y = (50.0
+             + 300.0 * peakfit.gaussian(x, 20.0, 0.06)
+             + 150.0 * peakfit.gaussian(x, 20.0 + sep, 0.06)
+             + 250.0 * peakfit.gaussian(x, 20.3, 0.06)
+             + 125.0 * peakfit.gaussian(x, 20.3 + sep, 0.06))
+        fits = peakfit.fit_joint_peaks(
+            x, y, [19.95, 20.35], shape="gaussian",
+            kalpha2_ratio=0.5)
+        self.assertAlmostEqual(fits[0].center, 20.0, delta=0.02)
+        self.assertAlmostEqual(fits[1].center, 20.3, delta=0.02)
+
+
 class TestJointPeaks(unittest.TestCase):
     def test_overlapping_gaussians(self):
         x = np.arange(19.0, 21.0, 0.002)

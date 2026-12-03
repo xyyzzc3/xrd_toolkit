@@ -355,6 +355,10 @@ def build_1d_page(window, form_1d, btns_1d):
     for text, key in (("线性", "linear"), ("无", "none"),
                       ("二次", "quadratic")):
         bg_combo.addItem(text, key)
+    k2_chk = QCheckBox("Kα2 双线（Cu）")
+    k2_chk.setToolTip(
+        "Cu 靶数据勾上：同一根峰再叠一个 Kα2 分量（比例 0.5），"
+        "峰心/峰宽报 Kα1；同步辐射数据不要勾。")
     all_chk = QCheckBox("叠加全部拟合")
     btn_select_all = QPushButton("全选")
     btn_select_all.setToolTip(
@@ -367,6 +371,7 @@ def build_1d_page(window, form_1d, btns_1d):
     window.params["拟合线型"] = shape_combo
     window.params["拟合半窗 (°)"] = half_spin
     window.params["拟合背景"] = bg_combo
+    window.params["拟合Kα2"] = k2_chk
     window.params["拟合全部叠加"] = all_chk
 
     fit_row1 = QHBoxLayout()
@@ -379,6 +384,7 @@ def build_1d_page(window, form_1d, btns_1d):
     fit_row2.setContentsMargins(0, 0, 0, 0)
     fit_row2.addWidget(QLabel("背景"))
     fit_row2.addWidget(bg_combo, 1)
+    fit_row2.addWidget(k2_chk)
     fit_row2.addWidget(all_chk)
     fit_row3 = QHBoxLayout()
     fit_row3.setContentsMargins(0, 0, 0, 0)

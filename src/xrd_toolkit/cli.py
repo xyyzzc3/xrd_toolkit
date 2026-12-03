@@ -21,7 +21,8 @@ SUPPORTED_EXTS = {
 
 # 外部 1D 文本曲线的扩展名（2026-12-02）：拖进文件栏即可，不用先积分。
 # `.xye` 是 GSAS 的三列格式（2θ, 强度, 误差），读取时只取前两列。
-CURVE_EXTS = {".txt", ".csv", ".dat", ".xy", ".chi", ".xye"}
+CURVE_EXTS = {".txt", ".csv", ".dat", ".xy", ".chi", ".xye",
+              ".uxd", ".asc", ".ras"}
 IMPORT_EXTS = SUPPORTED_EXTS | CURVE_EXTS
 
 

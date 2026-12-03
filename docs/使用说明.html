@@ -133,9 +133,11 @@
 <blockquote>
 <p>提示：<strong>双击一个原始条目 = 打开它本身的 2D（二维原始图像）</strong>（零计算、秒开）；
 要 1D / 剖面 / 瀑布就点顶部的对应按钮（见第 4、5 节）。
-<strong>外部 1D 文本曲线</strong>（<code>.txt</code> / <code>.csv</code> / <code>.dat</code> / <code>.xy</code> / <code>.chi</code> / <code>.xye</code>）
+<strong>外部 1D 文本曲线</strong>（<code>.txt</code> / <code>.csv</code> / <code>.dat</code> / <code>.xy</code> / <code>.chi</code> / <code>.xye</code>，
+以及仪器格式 <code>.uxd</code>（Bruker）/ <code>.asc</code>、<code>.ras</code>（Rigaku））
 也能直接拖入或打开：它是现成曲线，双击就出 1D 图、不积分，后续处理 /
-对比 / 寻峰 / 物相 / 精修都能直接用。</p>
+对比 / 寻峰 / 物相 / 精修都能直接用。仪器格式会自动读 2θ 轴/数据块，
+仍建议确认顶部几何的 λ。</p>
 </blockquote>
 <details>
 <summary>这一节还能做什么（点开看右键 / 导出 / 细节）</summary>
@@ -312,7 +314,8 @@
 对应）。项目方案<strong>不携带序列批处理的相表</strong>：换项目不改序列批处理页
 正在用的相方案，要换相/策略请用该页自己的「方案」下拉（或 <code>[载方案…]</code>）。</p>
 <h2 id="3b-1d-2">3b. 普通 1D 文本的 2θ 校准</h2>
-<p>普通实验室 XRD 的 <code>.txt/.csv/.xy</code> 已经有一列 2θ，不需要 2D 束心/距离，
+<p>普通实验室 XRD 的 <code>.txt/.csv/.xy</code>（或 <code>.uxd/.asc/.ras</code>）已经有 2θ 轴，
+不需要 2D 束心/距离，
 但仪器零位和样品位移仍会让峰位整体偏。用同一台仪器测的标样（LaB₆/Si/
 CeO₂）可以校一次：</p>
 <ol>
@@ -596,7 +599,7 @@ A：标样的衍射是<strong>斑点状</strong>——每一颗真实衍射斑�
      保留预设范围，避免改变旧口径。</li>
 <li>也可点 <code>[2D 自动范围]</code> 手动填一次：按当前几何与探测器尺寸估算
      2θ 上下限（只填值，不自动重算）；1D 文本曲线本身已有范围，不需要。</li>
-<li>外部 1D 文本曲线（<code>.txt/.csv/.xy</code>）焦点时，这一行的 2θ 范围、点数、
+<li>外部 1D 文本曲线（<code>.txt/.csv/.xy/.uxd/.asc/.ras</code>）焦点时，这一行的 2θ 范围、点数、
      自动范围会<strong>置灰</strong>：曲线自带 2θ，这些只对 2D 图像积分生效。</li>
 <li>自动范围是几何覆盖范围，可能包含束挡/空气散射/边缘坏区，仍建议
      按实际谱手动收窄。</li>
@@ -635,7 +638,9 @@ A：标样的衍射是<strong>斑点状</strong>——每一颗真实衍射斑�
    <strong>Ctrl/Cmd 多选</strong>（Shift 连选）。<code>[全选]</code> 选全部峰，再点
    <code>[拟合选中]</code> 就等于原来的“全部拟合”。</li>
 <li>在「峰形拟合」小节选：线型（伪 Voigt / 高斯 / 洛伦兹 / 分裂
-   Pearson VII）、半窗（默认 0.12°）、局部背景（无 / 线性 / 二次）。</li>
+   Pearson VII）、半窗（默认 0.12°）、局部背景（无 / 线性 / 二次）。
+   Cu 靶数据可勾 <strong>「Kα2 双线（Cu）」</strong>：同一根峰再叠一个 Kα2 分量
+   （比例 0.5），峰心/峰宽报 Kα1；同步辐射数据不要勾。</li>
 <li>点 <code>[拟合选中]</code>。<strong>确认</strong>：自动切到「拟合结果」标签页，图上默认叠出
    选中峰的拟合曲线（紫红虚线）；失败的行会在日志里点名。
    峰表右键还有「拟合选中（逐根）」和 <strong>「联合拟合选中（重叠峰）」</strong>：
@@ -827,9 +832,13 @@ A：标样的衍射是<strong>斑点状</strong>——每一颗真实衍射斑�
    和「处理产物」都会出现在工作台的曲线下拉里（产物不必先双击打开面板，
    选中时直接读缓存——处理后的曲线也能直接筛相，2026-11-11 起）。也可以 <code>[打开 1D…]</code> 直接读两列文本（GUI 导出的 txt 可直接用），
    不必先在 1D 页出图。</li>
-<li><strong>普通实验室 1D 文本（<code>.txt/.csv/.xy</code>）</strong>：不需要 2D 几何校准，
-     双击原始数据就是 1D 图；也可以在文件栏右键 <code>[直接筛相]</code>，直接
-     进工作台并预选这条曲线。</li>
+<li><strong>普通实验室 1D 文本（<code>.txt/.csv/.xy/.uxd/.asc/.ras</code>）</strong>：不需要
+     2D 几何校准，双击原始数据就是 1D 图；也可以在文件栏右键
+     <code>[直接筛相]</code>，直接进工作台并预选这条曲线。</li>
+<li><strong>批量筛相</strong>：点顶部 <code>[批量筛相]</code>，会对当前曲线下拉里的每一条
+     1D 曲线逐条套用同一相库/寻峰参数；完成后弹出总表，并写一张
+     <code>phase_batch_*.csv</code>（曲线、最佳相、score、coverage、purity、
+     警告/错误、前三候选）。</li>
 <li><strong>波长</strong>：工作台顶部有「几何」下拉，旁边常显
      <code>λ = … Å（几何 …）</code>；不用退出工作台。普通 Cu 靶直接选
      <code>cu_lab_1d</code>（1.5406 Å），同步辐射 1D 选对应几何。没有波长时

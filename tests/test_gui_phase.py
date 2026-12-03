@@ -203,6 +203,17 @@ class TestPhaseWorkbench(unittest.TestCase):
             self.assertEqual(item.toolTip(), row.path.name,
                              "相名悬停应显示完整文件名")
 
+    def test_batch_worker_returns_top_phase(self):
+        from xrd_toolkit.gui.phase_workbench import _batch_screen_worker
+        tth, y = _synth(None, {"wavelength_m": 0.1223e-10}, 0)
+        rows = _batch_screen_worker(
+            [("synthetic LaB6", tth, y)],
+            str(ROOT / "data" / "structures"), "", 0.1223, 0.04,
+            5.0, 0.008, 0.0)
+        self.assertEqual(len(rows), 1)
+        self.assertTrue(rows[0]["phase"].startswith("LaB6"), rows)
+        self.assertEqual(rows[0]["error"], "")
+
     def test_manual_peak_text_parsing(self):
         from xrd_toolkit.gui.phase_workbench import _parse_peak_text
         got = _parse_peak_text("14.5, 20.5；23.2  31.9")

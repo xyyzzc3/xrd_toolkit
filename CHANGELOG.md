@@ -5,6 +5,17 @@
 
 ## [0.2.4] — 未发布
 
+### Kα2 双线 / 仪器 1D 格式 / 批量筛相（2026-12-03）
+
+- 单峰与联合峰形拟合新增 Kα2 双线模型（Cu 靶，比例 0.5）：
+  1D 页勾「Kα2 双线（Cu）」，峰心/峰宽/面积报 Kα1 分量。
+- 外部 1D 导入新增 Bruker `.uxd`、Rigaku `.asc/.ras`：
+  `.uxd` 读两列数据，`.ras` 读 `*RAS_INT_START` 数据块，
+  `.asc` 用 `*START/*STEP/*COUNT` 重建 2θ 轴。
+- 物相页新增 `[批量筛相]`：对曲线下拉里的每条 1D 曲线套用同一
+  相库/寻峰参数，弹出总表并写 `phase_batch_*.csv`（curve、best_phase、
+  score、coverage、purity、warning/error、top3）。
+
 ### 认相可信度 / 相库内容 / 手动峰位（2026-12-03）
 
 - 物相页在第一名 coverage <15% 时显示橙色“低覆盖”警告，明确

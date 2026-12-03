@@ -27,7 +27,8 @@ from xrd_toolkit.simulation.peakfit import (
     split_pearson7)
 
 FIT_COLOR = "#CC79A7"          # Okabe–Ito 紫红：与曲线蓝、峰标橙都分得开
-FIT_KEYS = ("拟合线型", "拟合半窗 (°)", "拟合背景", "拟合全部叠加")
+FIT_KEYS = ("拟合线型", "拟合半窗 (°)", "拟合背景", "拟合Kα2",
+            "拟合全部叠加")
 # 5 列挤在 320 px 里，带单位的表头会被裁（实测 "FWHM (°)" 只剩 "WHM"）；
 # 单位放进表头 tooltip，列名只留短名。
 FIT_COLUMNS = ("W-H", "2θ", "FWHM", "面积", "Rwp")
@@ -62,7 +63,8 @@ def _settings(window, dock):
     shape = str(_panel_param(window, dock, "拟合线型", "pseudovoigt"))
     half = float(_panel_param(window, dock, "拟合半窗 (°)", 0.12))
     bg = str(_panel_param(window, dock, "拟合背景", "linear"))
-    return shape, half, bg
+    ratio = 0.5 if bool(_panel_param(window, dock, "拟合Kα2", False)) else 0.0
+    return shape, half, bg, ratio
 
 
 def _curve_sig(tth, intensity):
@@ -82,14 +84,16 @@ def curve_sig_for(dock):
 
 
 def fit_series(tth, intensity, centers, *, shape="pseudovoigt",
-               half_window=0.12, background="linear"):
+               half_window=0.12, background="linear",
+               kalpha2_ratio=0.0):
     """纯拟合：对一组峰位做单峰拟合，返回 (entries, failures)。"""
     entries, failures = [], []
     for center in centers:
         try:
             fit = fit_single_peak(
                 tth, intensity, float(center), shape=shape,
-                half_window=float(half_window), background=background)
+                half_window=float(half_window), background=background,
+                kalpha2_ratio=float(kalpha2_ratio))
         except Exception as err:                   # noqa: BLE001
             failures.append((float(center), str(err)))
             continue
@@ -192,9 +196,10 @@ def fit_selected_peaks(window):
     tth, y = _current_curve(window, dock)
     if tth is None:
         return 0
-    shape, half, bg = _settings(window, dock)
+    shape, half, bg, ratio = _settings(window, dock)
     entries, failures = fit_series(
-        tth, y, centers, shape=shape, half_window=half, background=bg)
+        tth, y, centers, shape=shape, half_window=half, background=bg,
+        kalpha2_ratio=ratio)
     # 按峰心合并：同一根重拟覆盖旧结果，其它保留
     old = {round(e.center0, 6): e
            for e in (getattr(dock, "fit_results", None) or [])}
@@ -241,11 +246,11 @@ def fit_selected_jointly(window):
     tth, y = _current_curve(window, dock)
     if tth is None:
         return 0
-    shape, half, bg = _settings(window, dock)
+    shape, half, bg, ratio = _settings(window, dock)
     try:
         fits = fit_joint_peaks(
             tth, y, centers, shape=shape, half_window=half,
-            background=bg)
+            background=bg, kalpha2_ratio=ratio)
     except Exception as err:                     # noqa: BLE001
         _log(window, f"联合拟合失败：{err}")
         return 0

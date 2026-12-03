@@ -235,6 +235,58 @@ def _screen_worker(tth, y, lib, elements, wavelength, tol,
     return obs_t, rows, zero, near_rows
 
 
+def _batch_screen_worker(payloads, lib, elements, wavelength, tol,
+                         prominence, min_distance, tmin,
+                         required="", possible="",
+                         strict_required=False):
+    """后台线程：对多条 1D 曲线逐条筛相，返回每条一行。"""
+    try:
+        from xrd_toolkit.simulation import phase_search as ps
+    except ImportError as err:
+        raise RuntimeError(str(err)) from err
+    lam = float(wavelength)
+    out = []
+    for label, tth, y in payloads:
+        tth = np.asarray(tth, dtype=float)
+        y = np.asarray(y, dtype=float)
+        good = np.isfinite(tth) & np.isfinite(y)
+        row = {"curve": str(label), "phase": "", "score": "",
+               "coverage": "", "purity": "", "warning": "",
+               "top3": "", "error": ""}
+        try:
+            if int(good.sum()) < 20:
+                raise RuntimeError("有效点太少")
+            obs_t = ps.observed_peaks(
+                tth, y, prominence=float(prominence),
+                min_distance=float(min_distance))
+            if float(tmin) > 0:
+                obs_t = obs_t[obs_t >= float(tmin)]
+            if obs_t.size < 3:
+                raise RuntimeError("观测峰少于 3 根")
+            lo, hi = float(tth[good].min()), float(tth[good].max())
+            matches, _near = ps.screen_phases_report(
+                obs_t, lib, lam, lo, hi, 0.0, elements=elements,
+                tol=float(tol), required=required,
+                strict_required=bool(strict_required))
+            if not matches:
+                raise RuntimeError("没有候选相能匹配观测峰")
+            best = matches[0]
+            row.update({
+                "phase": best.path.stem,
+                "score": f"{best.score:.4f}",
+                "coverage": f"{best.coverage:.3f}",
+                "purity": f"{best.purity:.3f}",
+                "warning": _confidence_note(best),
+                "top3": "; ".join(
+                    f"{m.path.stem} ({m.coverage:.2f}/{m.purity:.2f})"
+                    for m in matches[:3]),
+            })
+        except Exception as err:                  # noqa: BLE001
+            row["error"] = str(err)
+        out.append(row)
+    return out
+
+
 def _residual_worker(tth, y, lib, main_path, zero, tol, sigma_n,
                      min_distance, tmin=0.0):
     """后台线程：扣主相后对剩余峰再筛（纯逻辑在 services 里）。"""
@@ -564,6 +616,12 @@ class PhaseWorkbench(QWidget):
         self.screen_btn.setToolTip("对相库目录里的每张 CIF 打峰位匹配分")
         self.screen_btn.clicked.connect(self._start_screen)
         row2.addWidget(self.screen_btn)
+        self.batch_screen_btn = QPushButton("批量筛相")
+        self.batch_screen_btn.setToolTip(
+            "对当前曲线下拉里的每一条 1D 曲线逐条筛相，输出一行一条的"
+            " CSV/报告（曲线、最佳相、coverage、purity、警告）。")
+        self.batch_screen_btn.clicked.connect(self._batch_screen)
+        row2.addWidget(self.batch_screen_btn)
         root.addLayout(row2)
         chem_row = QHBoxLayout()
         chem_row.setSpacing(6)
@@ -878,9 +936,8 @@ class PhaseWorkbench(QWidget):
             return None
         return getattr(self.main, "plot_docks", {}).get(key)
 
-    def _selected_curve(self):
-        """当前曲线的 (2θ, 强度)：面板里的或从文本文件载入的。"""
-        key = self.curve_combo.currentData()
+    def _curve_for_key(self, key):
+        """按 combo 的 data key 取 (2θ, 强度)。"""
         if not key:
             return None
         if str(key).startswith("file:"):
@@ -898,6 +955,10 @@ class PhaseWorkbench(QWidget):
             return None
         return (np.asarray(dock.last_tth, dtype=float),
                 np.asarray(dock.last_intensity, dtype=float))
+
+    def _selected_curve(self):
+        """当前曲线的 (2θ, 强度)：面板里的或从文本文件载入的。"""
+        return self._curve_for_key(self.curve_combo.currentData())
 
     def _choose_curve_file(self):
         path, _ = QFileDialog.getOpenFileName(
@@ -1038,6 +1099,7 @@ class PhaseWorkbench(QWidget):
         self._curve_tmax = float(np.nanmax(tth))
         self.curve = (tth, y)
         self.screen_btn.setEnabled(False)
+        self.batch_screen_btn.setEnabled(False)
         self.send_btn.setEnabled(False)
         self.cell_btn.setEnabled(False)
         self.residual_btn.setEnabled(False)
@@ -1060,6 +1122,7 @@ class PhaseWorkbench(QWidget):
             self.main._tasks.remove(task)
             self._task = None
             self.screen_btn.setEnabled(True)
+            self.batch_screen_btn.setEnabled(True)
             # 进度条留到表/图都落地再收：之前先 hide 再填表，用户会看到
             # "100% 了但结果过一会才出来"（2026-11-17 反馈）。
             bar = getattr(self, "screen_bar", None)
@@ -1075,6 +1138,7 @@ class PhaseWorkbench(QWidget):
             self.main._tasks.remove(task)
             self._task = None
             self.screen_btn.setEnabled(True)
+            self.batch_screen_btn.setEnabled(True)
             self._hide_screen_progress()
             self._set_status(f"筛相失败：{message}")
             _log(self.main, f"物相筛选失败：{message}")
@@ -1102,6 +1166,131 @@ class PhaseWorkbench(QWidget):
         self._task = task
         self.main._tasks.append(task)
         task.start()
+
+    def _batch_screen(self):
+        """对下拉里的全部 1D 曲线逐条筛相，输出总 CSV/报告。"""
+        if self._task is not None:
+            self._set_status("上一轮筛相还在跑，请稍候")
+            return
+        payloads = []
+        for i in range(self.curve_combo.count()):
+            key = self.curve_combo.itemData(i)
+            curve = self._curve_for_key(key)
+            if curve is None:
+                continue
+            tth = np.asarray(curve[0], dtype=float)
+            y = np.asarray(curve[1], dtype=float)
+            if tth.size != y.size or tth.size < 20:
+                continue
+            payloads.append((self.curve_combo.itemText(i), tth.copy(),
+                             y.copy()))
+        if not payloads:
+            self._set_status("没有可批量筛相的 1D 曲线")
+            return
+        try:
+            wavelength = float(
+                _collect_geometry(self.main)["wavelength_m"] * 1e10)
+        except (KeyError, TypeError):
+            self._set_status("当前几何没有波长：先选一条几何/波长")
+            return
+        required, possible = self._element_texts()
+        self.screen_btn.setEnabled(False)
+        self.batch_screen_btn.setEnabled(False)
+        self._set_status(f"批量筛相中：{len(payloads)} 条曲线…")
+        _log(self.main, f"批量筛相：{len(payloads)} 条 → {self.lib_dir}"
+                        f"（{self.elements_summary()}）")
+        task = None
+
+        def done(rows):
+            self.main._tasks.remove(task)
+            self._task = None
+            self.screen_btn.setEnabled(True)
+            self.batch_screen_btn.setEnabled(True)
+            stamp = time.strftime("%Y%m%d-%H%M%S")
+            out = paths.default_outputs_dir() / f"phase_batch_{stamp}.csv"
+            try:
+                out.parent.mkdir(parents=True, exist_ok=True)
+                with open(out, "w", newline="", encoding="utf-8") as fh:
+                    w = csv.writer(fh)
+                    w.writerow(["curve", "best_phase", "score", "coverage",
+                                "purity", "warning", "top3", "error"])
+                    for row in rows:
+                        w.writerow([row["curve"], row["phase"],
+                                    row["score"], row["coverage"],
+                                    row["purity"], row["warning"],
+                                    row["top3"], row["error"]])
+            except OSError as err:                # noqa: BLE001
+                _log(self.main, f"批量筛相 CSV 保存失败：{err}")
+                out = None
+            self._last_batch_rows = rows
+            self._set_status(
+                f"批量筛相完成：{len(rows)} 条"
+                + (f"；总表 {out.name}" if out else ""))
+            _log(self.main, f"批量筛相完成：{len(rows)} 条"
+                            + (f" → {out}" if out else ""))
+            self._show_batch_report(rows, out)
+
+        def error(message):
+            self.main._tasks.remove(task)
+            self._task = None
+            self.screen_btn.setEnabled(True)
+            self.batch_screen_btn.setEnabled(True)
+            self._set_status(f"批量筛相失败：{message}")
+            _log(self.main, f"批量筛相失败：{message}")
+
+        task = BackgroundTask(
+            _batch_screen_worker, payloads, str(self.lib_dir),
+            self._elements_union_text(), wavelength,
+            float(self.tolerance.value()), float(self.prominence.value()),
+            float(self.min_distance.value()), float(self.tmin_spin.value()),
+            required, possible, self.strict_required_chk.isChecked(),
+            on_done=done, on_error=error)
+        self._task = task
+        self.main._tasks.append(task)
+        task.start()
+
+    def _show_batch_report(self, rows, csv_path=None):
+        """批量筛相总表：非模态文本报告，可复制/另存。"""
+        lines = ["=== Batch phase identification ===",
+                 f"library: {self.lib_dir}",
+                 f"curves: {len(rows)}",
+                 "curve\tbest_phase\tscore\tcoverage\tpurity\tnote"]
+        for row in rows:
+            note = row["error"] or row["warning"] or ""
+            lines.append(
+                f"{row['curve']}\t{row['phase'] or '-'}\t"
+                f"{row['score'] or '-'}\t{row['coverage'] or '-'}\t"
+                f"{row['purity'] or '-'}\t{note}")
+            if row["top3"]:
+                lines.append(f"  top3: {row['top3']}")
+        if csv_path is not None:
+            lines.append(f"\nCSV: {csv_path}")
+        text = "\n".join(lines)
+        old = getattr(self, "_batch_dialog", None)
+        if old is not None:
+            try:
+                old.close()
+            except Exception:                     # noqa: BLE001
+                pass
+        dlg = QDialog(self)
+        dlg.setWindowTitle("批量筛相报告")
+        dlg.resize(900, 600)
+        lay = QVBoxLayout(dlg)
+        view = QPlainTextEdit()
+        view.setReadOnly(True)
+        view.setPlainText(text)
+        lay.addWidget(view, 1)
+        buttons = QHBoxLayout()
+        buttons.addStretch(1)
+        copy = QPushButton("复制报告")
+        copy.clicked.connect(lambda: QApplication.clipboard().setText(text))
+        buttons.addWidget(copy)
+        close = QPushButton("关闭")
+        close.clicked.connect(dlg.close)
+        buttons.addWidget(close)
+        lay.addLayout(buttons)
+        self._batch_dialog = dlg
+        dlg.show()
 
     def _on_screen_done(self, obs_t, rows, zero=0.0, near=()):
         self.rows = rows
