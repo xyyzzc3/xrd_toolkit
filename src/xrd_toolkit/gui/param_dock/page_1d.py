@@ -104,7 +104,7 @@ def build_1d_page(window, form_1d, btns_1d):
     auto_range_chk.setChecked(True)
     auto_range_chk.setToolTip(
         "只对 2D 图像积分生效：探测器覆盖上限 >20° 的宽角几何，积分前"
-        "按几何自动选 2θ 范围；窄角同步辐射（如 LMFP 1–8°）保留预设"
+        "按几何自动选 2θ 范围；窄角同步辐射（如 1–8°）保留预设"
         "范围；外部 1D 曲线自带 2θ，不用这项。下方 [2D 自动范围] 可"
         "手动填一次。")
     window.params["自动范围（2D）"] = auto_range_chk

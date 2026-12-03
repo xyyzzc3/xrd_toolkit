@@ -1034,8 +1034,8 @@ class PhaseWorkbench(QWidget):
         if not required.strip():
             self.chem_hint.setStyleSheet("color: #b36b00;")
             self.chem_hint.setText(
-                "化学约束未启用：未填「一定有」元素；填 Li Mn Fe P O 等"
-                "后，缺元素的相才会降权（或严格模式删除）。")
+                "化学约束未启用：未填「一定有」元素；填上样品中确定的"
+                "元素后，缺元素的相才会降权（或严格模式删除）。")
         else:
             self.chem_hint.clear()
         task = BackgroundTask(
