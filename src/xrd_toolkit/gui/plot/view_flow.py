@@ -197,7 +197,9 @@ def _open_product_panel(window: QMainWindow, source) -> str:
         dock.params_snapshot = snap
         tail = ""
         if source.kind == gui_sources.CURVE:
-            tail = ("；曲线自带 2θ，顶部 2θ 范围/自动范围只对 2D 积分生效")
+            tail = ("；曲线自带 2θ，顶部 2θ 范围/自动范围只对 2D 积分生效；"
+                    "物相/精修前在顶部「几何」选对应波长"
+                    "（普通 Cu 靶选 cu_lab_1d）")
         _log(window, f"打开 1D 面板：{source.display}"
                      f"（{gui_sources.describe_source(source)}，直接读取，不重算"
                      + ("；面板背景扣除已置「不扣」）"

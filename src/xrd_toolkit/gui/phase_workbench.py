@@ -302,6 +302,7 @@ class PhaseWorkbench(QWidget):
         self.near_label.clear()
         self.near_label.setVisible(False)
         self._refresh_lib_label()
+        self._refresh_wavelength_note()
         status = (f"已应用预设「{preset.get('name', '')}」："
                   f"相库 {self.lib_dir.name}")
         if (requested and not Path(requested).expanduser().is_dir()):
@@ -323,6 +324,47 @@ class PhaseWorkbench(QWidget):
             self.lib_label.setText(f"{self.lib_dir}（没有 CIF）")
         self.lib_label.setToolTip(str(self.lib_dir))
         self._refresh_preset_hint()
+
+    def _refresh_wavelength_note(self):
+        """常显当前几何的波长；普通 1D 不校准，但 λ 必须选对。"""
+        try:
+            geom = _collect_geometry(self.main)
+            lam = float(geom["wavelength_m"]) * 1e10
+            if not np.isfinite(lam) or lam <= 0:
+                raise KeyError("wavelength_m")
+        except (KeyError, TypeError, ValueError):
+            self.wavelength_label.setText(
+                "⚠ 当前几何没有波长：在参数坞顶部「几何」里选一条"
+                "（普通 Cu 靶选 cu_lab_1d）")
+            self.wavelength_label.setStyleSheet("color: #c0392b;")
+            self.wavelength_label.setToolTip(
+                "外部 1D 曲线自带 2θ，但没有波长元数据；物相/精修必须"
+                "选对几何配置的 λ")
+            return
+        name = str(getattr(self.main, "config_name", "") or "—")
+        text = f"波长 λ = {lam:.4f} Å（几何 {name}）"
+        style = HINT_CSS
+        # 普通 1D 最常踩的坑：默认几何还是同步辐射 λ=0.1223 Å，却拿
+        # 5–90° 的 Cu 靶数据来筛相。短 λ + 高角范围不一定是错（高能
+        # 同步辐射也能到高角），所以只提示"确认"，不拦。
+        curve = self._selected_curve()
+        if curve is None:
+            curve = getattr(self, "curve", None)
+        tmax = None
+        if curve is not None:
+            try:
+                tmax = float(np.nanmax(np.asarray(curve[0], dtype=float)))
+            except (TypeError, ValueError):
+                tmax = None
+        if lam < 0.5 and tmax is not None and tmax > 30.0:
+            text = (f"⚠ λ = {lam:.4f} Å 很短，但曲线到 {tmax:.1f}°："
+                    "确认顶部「几何」是否选错（普通 Cu 靶选 cu_lab_1d）")
+            style = "color: #b36b00;"
+        self.wavelength_label.setText(text)
+        self.wavelength_label.setStyleSheet(style)
+        self.wavelength_label.setToolTip(
+            "物相/精修用的波长来自顶部「几何」当前条目。普通 Cu 靶选 "
+            "cu_lab_1d（1.5406 Å）；同步辐射 1D 选对应几何。")
 
     def _refresh_preset_hint(self):
         preset = self._preset()
@@ -377,6 +419,13 @@ class PhaseWorkbench(QWidget):
         self.library_mgr_btn.clicked.connect(self._open_library_manager)
         top.addWidget(self.library_mgr_btn)
         root.addLayout(top)
+        # 普通实验室 1D 不需要 2D 校准，但必须选对波长：这里常显当前
+        # 几何的 λ，缺波长时标红提醒。否则用户很容易带着默认的同步辐射
+        # λ（0.1223 Å）去筛 Cu 靶数据，然后奇怪为什么一个相都匹配不上。
+        self.wavelength_label = QLabel("")
+        self.wavelength_label.setWordWrap(True)
+        self.wavelength_label.setStyleSheet(HINT_CSS)
+        root.addWidget(self.wavelength_label)
 
         row2 = QHBoxLayout()
         row2.setSpacing(6)
@@ -639,6 +688,7 @@ class PhaseWorkbench(QWidget):
         if idx >= 0:
             self.curve_combo.setCurrentIndex(idx)
         self._on_curve_changed(clear=False)
+        self._refresh_wavelength_note()
 
     def select_source(self, source):
         """文件栏双击：把这一条 1D/处理产物设为当前曲线。"""
@@ -868,7 +918,7 @@ class PhaseWorkbench(QWidget):
             wavelength = float(
                 _collect_geometry(self.main)["wavelength_m"] * 1e10)
         except (KeyError, TypeError):
-            self._set_status("当前几何配置没有波长，先去校准页选一条配置")
+            self._set_status("当前几何没有波长：在参数坞顶部「几何」里选一条（普通 Cu 靶选 cu_lab_1d）")
             return
         self._last_wavelength = wavelength
         self._curve_tmax = float(np.nanmax(tth))
@@ -1324,7 +1374,7 @@ class PhaseWorkbench(QWidget):
                 wavelength = float(
                     _collect_geometry(self.main)["wavelength_m"] * 1e10)
             except (KeyError, TypeError):
-                self._set_status("当前几何配置没有波长，先去校准页选一条配置")
+                self._set_status("当前几何没有波长：在参数坞顶部「几何」里选一条（普通 Cu 靶选 cu_lab_1d）")
                 return None
         try:
             from xrd_toolkit.simulation import load_structure

@@ -171,6 +171,37 @@ class TestCurveInFileDock(unittest.TestCase):
             self.assertAlmostEqual(hi, 9.0, places=2)
 
 
+class TestDirectPhaseAction(unittest.TestCase):
+    def test_menu_offers_direct_phase_and_preselects_curve(self):
+        from PySide6.QtWidgets import QMenu
+        from xrd_toolkit.gui.app import create_window
+        from xrd_toolkit.gui.files import menus as gui_menus
+        from xrd_toolkit.gui.files.importing import add_files
+        w = create_window()
+        w.show()
+        _QT_APP.processEvents()
+        try:
+            with tempfile.TemporaryDirectory() as td:
+                path = Path(td) / "curve.txt"
+                _write_curve(path)
+                add_files(w, [str(path)])
+                _QT_APP.processEvents()
+                item = w.file_list.raw_group.child(0)
+                menu = QMenu(w)
+                actions = gui_menus._entry_menu_actions(menu, w, item)
+                self.assertTrue(any("直接筛相" in a.text()
+                                    for a in actions))
+                gui_menus._open_phase_for_source(
+                    w, gui_sources.source_of(item))
+                data = str(w.phase_editor.curve_combo.currentData())
+                self.assertIn("curve:", data)
+        finally:
+            for dock in getattr(w, "plot_docks", {}).values():
+                dock.figure_saved = True
+            w.close()
+            _QT_APP.processEvents()
+
+
 class TestCurveProcessingBloodline(unittest.TestCase):
     def test_proc_product_redoes_from_curve_file(self):
         with tempfile.TemporaryDirectory() as td:

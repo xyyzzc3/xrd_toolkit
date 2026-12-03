@@ -74,8 +74,11 @@ def _entry_menu_actions(menu: QMenu, window: QMainWindow, item) -> dict:
             sub = menu.addMenu(f"打开整组图（{item.childCount()} 张）")
             for name in OPEN_BULK_VIEWS:
                 actions[sub.addAction(name)] = ("open_group", name)
-    elif item.data(0, GROUP_MASKED2D_ROLE):
-        # 掩膜后的 2D 组：和原始数据一样能出 2D/1D/剖面/瀑布
+    elif is_group(item) and item.data(0, GROUP_MASKED2D_ROLE):
+        # 掩膜后的 2D 组：和原始数据一样能出 2D/1D/剖面/瀑布。
+        # 必须先判 is_group：FileItem.data 对未知角色会回一个非 0 值，
+        # 普通文件条目会误进这一支，右键菜单就只剩"删除所有缓存"。
+
         if item.childCount():
             sub = menu.addMenu(f"打开整组图（{item.childCount()} 张）")
             for name in OPEN_BULK_VIEWS:
@@ -112,12 +115,14 @@ def _entry_menu_actions(menu: QMenu, window: QMainWindow, item) -> dict:
     elif src.kind == gui_sources.CURVE:
         # 外部 1D 文本：是原始数据（有源文件），不是缓存产物——不能"删产物"
         actions[menu.addAction(f"打开 1D 图（{src.display}）")] = "open_item"
+        actions[menu.addAction("直接筛相（打开物相工作台）")] = "open_phase"
         menu.addSeparator()
         actions[menu.addAction(f"从文件栏移除（{src.display}；"
                                f"硬盘上的文件不动）")] = "remove_raw"
         actions[menu.addAction("导出这一条（txt / chi）")] = "export_item"
     else:
         actions[menu.addAction(f"打开 1D 图（{src.display}）")] = "open_item"
+        actions[menu.addAction("直接筛相（打开物相工作台）")] = "open_phase"
         menu.addSeparator()
         actions[menu.addAction(f"删除这一条产物（{src.display}）")] = "drop_item"
         # 单条导出不会生成总表（单个数据集就光一个文件）——菜单别写 CSV
@@ -173,6 +178,27 @@ def _drop_masked2d(window, paths) -> tuple:
     return masks, related
 
 
+def _open_phase_for_source(window, src) -> None:
+    """右键 [直接筛相]：进物相工作台并预选这条现成 1D 曲线。
+
+    外部 1D / 1D 产物都不需要先出图；只要曲线读得到，直接筛相。
+    """
+    if src is None:
+        return
+    btn = getattr(window, "phase_btn", None)
+    if btn is None:
+        _log(window, "物相工作台不可用")
+        return
+    if not btn.isChecked():
+        btn.click()                       # 进入物相模式（同步建工作台）
+    editor = getattr(window, "phase_editor", None)
+    if editor is None:
+        _log(window, "物相工作台没有打开")
+        return
+    if not editor.select_source(src):
+        _log(window, f"直接筛相：{src.display} 没有可用的 1D 曲线")
+
+
 def _entry_menu(window: QMainWindow, item) -> None:
     """右键文件栏：**删除与导出**，一套手势、不区分原始与处理后。
 
@@ -207,6 +233,8 @@ def _entry_menu(window: QMainWindow, item) -> None:
         _open_checked_views(window, arg or "1D")
     elif what == "open_item":
         _open_entry_view(window, item, explicit=True)   # 右键：原始条目也照开
+    elif what == "open_phase":
+        _open_phase_for_source(window, src)
     elif what == "open_group":
         _open_group_views(window, item, arg or "1D")
     elif what == "drop_group":

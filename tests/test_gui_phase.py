@@ -203,6 +203,24 @@ class TestPhaseWorkbench(unittest.TestCase):
             self.assertEqual(item.toolTip(), row.path.name,
                              "相名悬停应显示完整文件名")
 
+    def test_wavelength_note_reflects_current_geometry(self):
+        """物相页常显 λ（普通 1D 不校准，但必须选对波长）。"""
+        from xrd_toolkit.gui.panel_state import set_geometry
+        self.w.phase_btn.click()
+        QApplication.processEvents()
+        editor = self.w.phase_editor
+        self.assertIn("λ =", editor.wavelength_label.text())
+        # 短 λ + 高角范围 → 橙色“确认几何”提示（普通 Cu 数据常见坑）
+        editor.curve = (np.linspace(5.0, 90.0, 100), np.ones(100))
+        set_geometry(self.w, "lmfp1_lab6")
+        editor._refresh_wavelength_note()
+        self.assertIn("确认", editor.wavelength_label.text())
+        set_geometry(self.w, "cu_lab_1d")
+        editor.refresh_curves()
+        self.assertIn("1.5406", editor.wavelength_label.text())
+        self.assertIn("cu_lab_1d", editor.wavelength_label.text())
+        self.assertNotIn("确认", editor.wavelength_label.text())
+
     def test_residual_screen_button_shows_report(self):
         """扣主相再筛：选中主相后按钮可用，报告对话框弹出。"""
         from xrd_toolkit.gui import phase_workbench as gui_phase
