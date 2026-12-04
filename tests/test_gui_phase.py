@@ -75,6 +75,21 @@ class TestPhaseWorkbench(unittest.TestCase):
         editor.apply_preset(self.w.preset)
         self.assertNotEqual(editor.elements_edit.text(), "")
 
+    def test_geometry_dropdown_opens_down_from_top(self):
+        """几何下拉第一次打开应在下方，且能看到最上面的 Cu 条目。"""
+        from PySide6.QtCore import QPoint
+        self.w.phase_btn.click()
+        QApplication.processEvents()
+        combo = self.w.phase_editor.geometry_combo
+        combo.showPopup()
+        QApplication.processEvents()
+        popup = combo.view().window()
+        bottom = combo.mapToGlobal(QPoint(0, combo.height())).y()
+        top = popup.mapToGlobal(QPoint(0, 0)).y()
+        self.assertGreaterEqual(top, bottom)
+        self.assertEqual(combo.view().verticalScrollBar().value(), 0)
+        combo.hidePopup()
+
     def test_auto_find_does_not_refine_automatically(self):
         """自动找峰只填峰/点亮精修按钮，不能替用户直接精修。"""
         from xrd_toolkit.gui import phase_workbench as gp
