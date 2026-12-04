@@ -15,8 +15,8 @@
 """
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
-    QDialog, QGridLayout, QHBoxLayout, QLabel, QPushButton, QVBoxLayout,
-    QWidget)
+    QCheckBox, QDialog, QGridLayout, QHBoxLayout, QLabel, QPushButton,
+    QVBoxLayout, QWidget)
 
 # 118 个元素，按原子序数排列（Z 即下标 + 1）
 SYMBOLS = tuple("""
@@ -95,7 +95,7 @@ class PeriodicTableDialog(QDialog):
     """
 
     def __init__(self, selected=(), possible=(), parent=None, *,
-                 allow_screen=False):
+                 allow_screen=False, strict_required=False):
         super().__init__(parent)
         self.setWindowTitle("元素周期表")
         self.setMinimumWidth(760)
@@ -156,6 +156,14 @@ class PeriodicTableDialog(QDialog):
         self.summary.setWordWrap(True)
         self.summary.setStyleSheet("color: gray;")
         root.addWidget(self.summary)
+        self.strict_chk = QCheckBox(
+            "严格要求「一定有」元素（缺一个就排除这个相）")
+        self.strict_chk.setToolTip(
+            "默认软约束：缺「一定有」元素只降权、保留候选（衬底/杂质仍可见）。"
+            "勾选后改为硬筛：缺少任一「一定有」元素的相不参与排序。"
+            "没有选「一定有」元素时此项不可用。")
+        self.strict_chk.setChecked(bool(strict_required))
+        root.addWidget(self.strict_chk)
 
         buttons = QHBoxLayout()
         clear_btn = QPushButton("清空")
@@ -184,6 +192,17 @@ class PeriodicTableDialog(QDialog):
         self.set_selected(selected, possible)
 
     # ── 选择状态 ─────────────────────────────────────────────
+    def strict_required(self) -> bool:
+        """是否启用严格元素过滤（没有「一定有」时恒为 False）。"""
+        return bool(self.strict_chk.isChecked()
+                    and self.required_elements())
+
+    def _refresh_strict(self) -> None:
+        has_required = bool(self.required_elements())
+        self.strict_chk.setEnabled(has_required)
+        if not has_required:
+            self.strict_chk.setChecked(False)
+
     def set_selected(self, symbols, possible=()) -> None:
         """按两组符号重设状态（不认识的忽略）；`possible` 省略 = 全算一定有。"""
         required = {str(s).strip().capitalize()
@@ -198,6 +217,7 @@ class PeriodicTableDialog(QDialog):
             else:
                 self._set_state(symbol, STATE_OFF)
         self._refresh_summary()
+        self._refresh_strict()
 
     def required_elements(self) -> list:
         """「一定有」的元素，按原子序数排序（Z 顺序）。"""
@@ -217,6 +237,7 @@ class PeriodicTableDialog(QDialog):
     def _cycle(self, symbol: str) -> None:
         self._set_state(symbol, (self._states[symbol] + 1) % 3)
         self._refresh_summary()
+        self._refresh_strict()
 
     def _set_state(self, symbol: str, state: int) -> None:
         self._states[symbol] = int(state)

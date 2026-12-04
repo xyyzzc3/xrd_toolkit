@@ -724,6 +724,13 @@ class PhaseWorkbench(QWidget):
         # 从空白开始，元素筛选完全由用户当次选择。
         self.elements_edit.clear()
         self.elements_possible_edit.clear()
+        self.strict_required_chk = QCheckBox("严格")
+        self.strict_required_chk.setToolTip(
+            "严格要求「一定有」元素（缺一个就排除这个相）。"
+            "默认关闭 = 软约束：缺元素只降权、保留候选。"
+            "没有填「一定有」元素时自动关闭。详细说明在 [周期表…] 里。")
+        self.strict_required_chk.setEnabled(False)
+        row2.addWidget(self.strict_required_chk)
         self.periodic_btn = QPushButton("周期表…")
         self.periodic_btn.setToolTip(
             "打开元素周期表：点一下 = 一定有、再点 = 可能有、再点 = 取消；"
@@ -742,15 +749,8 @@ class PhaseWorkbench(QWidget):
         self.batch_screen_btn.clicked.connect(self._batch_screen)
         row2.addWidget(self.batch_screen_btn)
         root.addLayout(row2)
-        chem_row = QHBoxLayout()
-        chem_row.setSpacing(6)
-        self.strict_required_chk = QCheckBox("严格要求「一定有」元素（缺了就删）")
-        self.strict_required_chk.setToolTip(
-            "默认软约束：缺 required 元素只降权、保留候选（衬底/杂质仍可见）。"
-            "勾选后改为 Jade 式硬筛：缺少任一 required 元素的相不参与排序。")
-        chem_row.addWidget(self.strict_required_chk)
-        chem_row.addStretch(1)
-        root.addLayout(chem_row)
+        self.elements_edit.textChanged.connect(
+            self._sync_strict_availability)
         self.chem_hint = QLabel("")
         self.chem_hint.setWordWrap(True)
         self.chem_hint.setStyleSheet(HINT_CSS)
@@ -1231,10 +1231,15 @@ class PhaseWorkbench(QWidget):
         from xrd_toolkit.simulation import phase_search as ps
         required = ps._element_set(self.elements_edit.text())
         possible = ps._element_set(self.elements_possible_edit.text())
-        dlg = PeriodicTableDialog(required, possible, self, allow_screen=True)
+        dlg = PeriodicTableDialog(
+            required, possible, self, allow_screen=True,
+            strict_required=self.strict_required_chk.isChecked())
         if dlg.exec() != QDialog.Accepted:
             return
         self._apply_elements(dlg.required_elements(), dlg.possible_elements())
+        strict = getattr(dlg, "strict_required", None)
+        if callable(strict):
+            self.strict_required_chk.setChecked(bool(strict()))
         if dlg.screen_requested:
             self._start_screen()
 
@@ -1242,6 +1247,14 @@ class PhaseWorkbench(QWidget):
         """把两组元素按原子序数写回输入框（周期表与测试共用）。"""
         self.elements_edit.setText(" ".join(sort_elements(required)))
         self.elements_possible_edit.setText(" ".join(sort_elements(possible)))
+        self._sync_strict_availability()
+
+    def _sync_strict_availability(self, _text=None):
+        """没有「一定有」元素时，严格过滤没有意义，自动关掉。"""
+        has_required = bool(self.elements_edit.text().strip())
+        if not has_required:
+            self.strict_required_chk.setChecked(False)
+        self.strict_required_chk.setEnabled(has_required)
 
     # ── 筛相 ────────────────────────────────────────────────
     def _start_screen(self):

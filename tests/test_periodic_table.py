@@ -88,6 +88,21 @@ class TestPeriodicTableDialog(unittest.TestCase):
         finally:
             dlg.deleteLater()
 
+    def test_strict_requires_required_elements(self):
+        dlg = PeriodicTableDialog([], strict_required=True)
+        try:
+            self.assertFalse(dlg.strict_required())
+            self.assertFalse(dlg.strict_chk.isEnabled())
+            dlg._buttons["Fe"].click()                # 未选 → 一定有
+            self.assertTrue(dlg.strict_chk.isEnabled())
+            dlg.strict_chk.setChecked(True)
+            self.assertTrue(dlg.strict_required())
+            dlg._buttons["Fe"].click()                # 一定有 → 可能有
+            self.assertFalse(dlg.strict_required())
+            self.assertFalse(dlg.strict_chk.isEnabled())
+        finally:
+            dlg.deleteLater()
+
     def test_screen_button_requests_screening(self):
         dlg = PeriodicTableDialog(["Fe"], allow_screen=True)
         try:
@@ -115,11 +130,15 @@ class TestPhaseWorkbenchPeriodicWiring(unittest.TestCase):
 
         class _FakeDialog:
             def __init__(self, selected, possible=(), parent=None,
-                         allow_screen=False):
+                         allow_screen=False, strict_required=False):
                 self.initial = list(selected)
                 self.initial_possible = list(possible)
                 self.allow_screen = allow_screen
+                self.strict_required_value = strict_required
                 self.screen_requested = False
+
+            def strict_required(self):
+                return self.strict_required_value
 
             def exec(self):
                 return QDialog.Accepted
