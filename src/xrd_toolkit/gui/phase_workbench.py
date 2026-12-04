@@ -808,25 +808,25 @@ class PhaseWorkbench(QWidget):
         self.residual_label.setStyleSheet("color: #1f5fa8;")
         self.residual_label.setVisible(False)
         left_lay.addWidget(self.residual_label)
-        self.send_btn = QPushButton("送去精修")
-        self.send_btn.setEnabled(False)
-        self.send_btn.setToolTip("把当前曲线和选中的 CIF 带进精修工作台")
-        self.send_btn.clicked.connect(self._send_to_refine)
-        left_lay.addWidget(self.send_btn)
-        self.cell_btn = QPushButton("峰位精修晶胞")
-        self.cell_btn.setEnabled(False)
-        self.cell_btn.setToolTip(
-            "用观测峰位对选中的 CIF 做峰位级晶胞精修（七个晶系都可，"
-            "同时修 2θ 零位）；结果含 a/b/c/α/β/γ 与匹配率，"
-            "只出报告、不写回 CIF 或候选")
-        self.cell_btn.clicked.connect(self._refine_selected_cell)
-        left_lay.addWidget(self.cell_btn)
+        # 2026-12-04：候选动作按“验证当前相 → 精修晶胞 → 扣主相再筛”
+        # 排序；送去精修是另一条全谱路线，放到最后单独一组，避免和
+        # 峰位精修晶胞混在一起。
+        left_lay.addWidget(section_header("当前相验证"))
         self.auto_peak_btn = QPushButton("按选中相自动找峰")
         self.auto_peak_btn.setToolTip(
             "候选相验证：不重新排名，只在选中的 CIF 强线附近自动找局部峰，"
-            "填入手动峰位并报告匹配/缺失/精修所需峰数。")
+            "填入手动峰位并报告匹配/缺失/精修所需峰数；填完直接点下面的"
+            " [峰位精修晶胞]，不需要重新筛相。")
         self.auto_peak_btn.clicked.connect(self._auto_peaks_selected)
         left_lay.addWidget(self.auto_peak_btn)
+        self.cell_btn = QPushButton("峰位精修晶胞")
+        self.cell_btn.setEnabled(False)
+        self.cell_btn.setToolTip(
+            "用当前手动/自动峰位对选中的 CIF 做峰位级晶胞精修（七个晶系"
+            "都可，同时修 2θ 零位）；结果含 a/b/c/α/β/γ 与匹配率，"
+            "只出报告、不写回 CIF 或候选")
+        self.cell_btn.clicked.connect(self._refine_selected_cell)
+        left_lay.addWidget(self.cell_btn)
         self.refine_k_chk = QCheckBox("同时修样品位移 k")
         self.refine_k_chk.setToolTip(
             "实验室平板样品用：把 2θ 模型从 calc+zero 扩展为 "
@@ -847,6 +847,15 @@ class PhaseWorkbench(QWidget):
             "CIF 或候选")
         self.residual_btn.clicked.connect(self._start_residual_screen)
         left_lay.addWidget(self.residual_btn)
+        left_lay.addWidget(section_header("后续"))
+        self.send_btn = QPushButton("送去精修")
+        self.send_btn.setEnabled(False)
+        self.send_btn.setToolTip(
+            "把当前曲线和选中的 CIF 带进精修工作台，做全谱 Le Bail/"
+            "Rietveld；不是上面的峰位级晶胞精修。")
+        self.send_btn.clicked.connect(self._send_to_refine)
+        left_lay.addWidget(self.send_btn)
+        left_lay.addWidget(section_header("输出"))
         self.export_default_btn = QPushButton("导出到默认位置")
         self.export_default_btn.setToolTip(
             "把候选表写成 CSV，直接写到默认输出目录；先 [开始筛相] 出候选")
@@ -1980,16 +1989,21 @@ class PhaseWorkbench(QWidget):
             self.manual_peaks_edit.setText(
                 ", ".join(f"{v:.4f}" for v in found.peaks))
         self._show_auto_peaks(row, found)
-        if found.enough_k or found.enough_zero:
-            self._refine_selected_cell()
+        if found.enough_zero:
+            self.cell_btn.setEnabled(True)
+            self._set_status(
+                f"自动找峰：{row.path.stem} 找到 {len(found.found)} 根，"
+                f"达到门槛（只 zero 需 {found.min_zero} 根，"
+                f"zero+k 需 {found.min_k} 根）；可点 [峰位精修晶胞]")
         else:
+            self.cell_btn.setEnabled(False)
             self._set_status(
                 f"自动找峰：{row.path.stem} 找到 {len(found.found)} 根，"
                 f"低于精修所需峰数（只 zero 需 {found.min_zero} 根，"
                 f"zero+k 需 {found.min_k} 根）")
-            _log(self.main,
-                 f"候选验证：{row.path.stem} 找到 {len(found.found)} 根，"
-                 f"所需峰数 zero={found.min_zero}/k={found.min_k}")
+        _log(self.main,
+             f"候选验证：{row.path.stem} 找到 {len(found.found)} 根，"
+             f"所需峰数 zero={found.min_zero}/k={found.min_k}")
         return found
 
     def _show_auto_peaks(self, row, found):

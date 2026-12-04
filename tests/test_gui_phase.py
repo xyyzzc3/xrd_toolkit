@@ -75,6 +75,42 @@ class TestPhaseWorkbench(unittest.TestCase):
         editor.apply_preset(self.w.preset)
         self.assertNotEqual(editor.elements_edit.text(), "")
 
+    def test_auto_find_does_not_refine_automatically(self):
+        """自动找峰只填峰/点亮精修按钮，不能替用户直接精修。"""
+        from xrd_toolkit.gui import phase_workbench as gp
+        from xrd_toolkit.services.phase_verify import AutoPeakResult
+        import numpy as np
+        self.w.phase_btn.click()
+        QApplication.processEvents()
+        editor = self.w.phase_editor
+        row = gp.PhaseRow(
+            ROOT / "data" / "phase_library" / "LaB6.cif",
+            1.0, 1.0, 1.0, 1.0,
+            np.asarray([10.0, 20.0, 30.0]),
+            np.asarray([1.0, 1.0, 1.0]))
+        editor.rows = [row]
+        editor.table.setRowCount(1)
+        editor.table.setItem(0, 0, gp.QTableWidgetItem("LaB6"))
+        editor.table.selectRow(0)
+        editor.curve = (np.linspace(5, 90, 100), np.ones(100))
+        editor._last_wavelength = 1.5406
+        fake = AutoPeakResult(
+            found=[(10.0, 10.0, 0), (20.0, 20.0, 1),
+                   (30.0, 30.0, 2)],
+            missing=[],
+            peaks=np.asarray([10.0, 20.0, 30.0]),
+            min_zero=3, min_k=4)
+        with mock.patch.object(
+                gp, "auto_peaks_for_candidate", return_value=fake), \
+                mock.patch.object(editor, "_refine_selected_cell") as refine:
+            editor._auto_peaks_selected()
+            QApplication.processEvents()
+            refine.assert_not_called()
+            self.assertTrue(editor.cell_btn.isEnabled())
+        dlg = getattr(editor, "_auto_peak_dialog", None)
+        if dlg is not None:
+            dlg.close()
+
     def _open_panel(self):
         with mock.patch.object(gui_plot_spawn, "_compute_integration",
                                side_effect=_synth):
