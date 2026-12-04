@@ -323,6 +323,8 @@ class PhaseWorkbench(QWidget):
         self._loaded_curves = {}       # {"file:路径": {"tth", "intensity", "label"}}
         self._product_sources = {}     # {"product:ID": Source}（文件栏 1D 产物）
         self._last_wavelength = None
+        self._auto_peak_zero = None
+        self._auto_peak_row = None
         self._refine_k_user = False
         self._refine_k_setting = False
         self._tolerance_user = False
@@ -395,6 +397,11 @@ class PhaseWorkbench(QWidget):
         self._tolerance_setting = True
         self.tolerance.setValue(target)
         self._tolerance_setting = False
+
+    def _on_manual_peaks_changed(self, _text):
+        """手动峰位一变，自动找峰估的初始零位就不能再沿用。"""
+        self._auto_peak_zero = None
+        self._auto_peak_row = None
 
     def _on_refine_k_toggled(self, _on):
         if not self._refine_k_setting:
@@ -780,6 +787,8 @@ class PhaseWorkbench(QWidget):
             "手输观测峰位（2θ，度）：非空时完全替代自动寻峰，"
             "适合弱峰/宽峰/杂峰多的普通 XRD 数据。")
         left_lay.addLayout(_labeled_row("手动峰位", self.manual_peaks_edit))
+        self.manual_peaks_edit.textChanged.connect(
+            self._on_manual_peaks_changed)
 
         left_lay.addWidget(section_header("结果"))
         self.best_label = QLabel("还没有筛相")
@@ -1869,6 +1878,16 @@ class PhaseWorkbench(QWidget):
             except (KeyError, TypeError):
                 self._set_status("当前几何没有波长：在参数栏顶部「几何」里选一条（普通 Cu 靶选 cu_lab_1d）")
                 return None
+        # 自动找峰已经估过零位时，把它作为晶胞精修的初始匹配零位；
+        # 否则整体偏移 0.2–0.4° 的峰会在“粗匹配”阶段被当成没有峰。
+        zero0 = 0.0
+        if (manual.size >= 3 and self._auto_peak_zero is not None
+                and self._auto_peak_row is row):
+            zero0 = float(self._auto_peak_zero)
+        elif row.zero_deg is not None:
+            zero0 = float(row.zero_deg)
+        elif self._zero_used is not None:
+            zero0 = float(self._zero_used)
         try:
             from xrd_toolkit.simulation import load_structure
             from xrd_toolkit.simulation.cell_refine import refine_cell
@@ -1881,7 +1900,7 @@ class PhaseWorkbench(QWidget):
                 result = refine_cell(
                     structure, observed, wavelength=float(wavelength),
                     match_tol_deg=float(self.tolerance.value()), max_hkl=12,
-                    refine_displacement=refine_k)
+                    zero0=zero0, refine_displacement=refine_k)
             except Exception:
                 if not refine_k:
                     raise
@@ -1889,7 +1908,7 @@ class PhaseWorkbench(QWidget):
                 result = refine_cell(
                     structure, observed, wavelength=float(wavelength),
                     match_tol_deg=float(self.tolerance.value()), max_hkl=12,
-                    refine_displacement=False)
+                    zero0=zero0, refine_displacement=False)
                 _log(self.main,
                      "峰位精修晶胞：样品位移 k 拟合失败/峰数不足，"
                      "已自动退回只修 zero")
@@ -1988,6 +2007,11 @@ class PhaseWorkbench(QWidget):
         if found.peaks.size:
             self.manual_peaks_edit.setText(
                 ", ".join(f"{v:.4f}" for v in found.peaks))
+            self._auto_peak_zero = float(found.zero)
+            self._auto_peak_row = row
+        else:
+            self._auto_peak_zero = None
+            self._auto_peak_row = None
         self._show_auto_peaks(row, found)
         if found.enough_zero:
             self.cell_btn.setEnabled(True)

@@ -85,6 +85,17 @@ class TestRefineCell(unittest.TestCase):
         self.assertAlmostEqual(res.displacement_deg, 0.06, delta=0.01)
         self.assertGreater(len(res.matches), 3)
 
+    def test_initial_zero_helps_large_offset(self):
+        """自动找峰估出的 zero 要能带进粗匹配，否则大偏移直接报峰不足。"""
+        cell = CASES["cubic"]
+        initial = Structure(Lattice.from_parameters(*cell),
+                            ["Si"], [[0.0, 0.0, 0.0]])
+        observed = self._observed(cell, zero=0.30)
+        res = refine_cell(initial, observed, match_tol_deg=0.10,
+                          max_hkl=12, zero0=0.30)
+        self.assertAlmostEqual(res.zero_deg, 0.30, delta=0.005)
+        self.assertGreater(len(res.matches), 3)
+
     def test_too_few_peaks_raises(self):
         cell = CASES["triclinic"]
         initial = Structure(Lattice.from_parameters(*cell),

@@ -257,12 +257,19 @@ def _match(obs_t, theo_t, theo_d, theo_hkl, wavelength, tol, scale,
     return rows[keep], cols[keep], diff[rows[keep], cols[keep]]
 
 
-def _pick_scale(obs_t, theo_t, theo_d, theo_hkl, wavelength, tol):
-    """粗扫晶胞缩放：匹配最多，其次残差中位数最小。"""
+def _pick_scale(obs_t, theo_t, theo_d, theo_hkl, wavelength, tol,
+                zero=0.0):
+    """粗扫晶胞缩放：匹配最多，其次残差中位数最小。
+
+    2026-12-04：把初始 zero 一起带进粗匹配。自动找峰已经估出 zero 时，
+    观测峰整体偏移 0.2–0.4° 仍能找到足够匹配；否则晶胞精修会在
+    “没有足够的匹配峰”处提前失败。
+    """
     best = None
     for scale in np.linspace(0.90, 1.10, 41):
         rows, cols, diff = _match(
-            obs_t, theo_t, theo_d, theo_hkl, wavelength, tol, scale)
+            obs_t, theo_t, theo_d, theo_hkl, wavelength, tol, scale,
+            zero=zero)
         key = (len(rows), -float(np.median(diff)) if len(diff) else -1e9)
         if best is None or key > best[0]:
             best = (key, float(scale), rows, cols)
@@ -380,7 +387,8 @@ def refine_cell(structure, observed_deg, *, wavelength=1.5406,
     if theo_hkl.size < len(names) + 2:
         raise ValueError("理论反射太少：加大 max_hkl 或检查 2θ 范围")
     scale, rows, cols = _pick_scale(
-        obs, theo_t, theo_d, theo_hkl, lam, float(match_tol_deg))
+        obs, theo_t, theo_d, theo_hkl, lam, float(match_tol_deg),
+        zero=float(zero0))
     fit = None
     cell = cell0
     zero = float(zero0) if refine_zero else 0.0
