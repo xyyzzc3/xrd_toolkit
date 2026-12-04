@@ -16,7 +16,6 @@ from PySide6.QtWidgets import (
 from xrd_toolkit import paths
 from xrd_toolkit.gui.tasks import BackgroundTask, user_error_text
 from xrd_toolkit.services import phase_libraries as libs
-from xrd_toolkit.services.phase_info import describe_cif, format_cif_info
 
 
 class PhaseLibraryDialog(QDialog):
@@ -143,16 +142,11 @@ class PhaseLibraryDialog(QDialog):
         if not paths:
             self.preview.setPlainText("（没有匹配的 CIF）")
             return
-        # 小库直接带化学式/晶胞说明，防止 Ti3AlC2 / Ti3C2Al 这类名字看混；
-        # 大库只列文件名，避免打开管理页时解析几千张 CIF。
+        # 只列文件名：旧版为防看混，对每张 CIF 调 pymatgen + 理论峰计算，
+        # 小库第一次打开也要明显等读条。防呆移到物相页的“当前相说明”，
+        # 那里只解析选中的一张。
         lines = [f"# {len(paths)} 张 CIF"]
-        rich = len(paths) <= 80
-        for p in paths:
-            if rich:
-                detail = format_cif_info(describe_cif(p))
-                lines.append(f"{p.name}  |  {detail}" if detail else p.name)
-            else:
-                lines.append(p.name)
+        lines.extend(p.name for p in paths)
         self.preview.setPlainText("\n".join(lines))
 
     def reload(self):
