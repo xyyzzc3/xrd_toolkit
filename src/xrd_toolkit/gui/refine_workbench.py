@@ -200,6 +200,7 @@ class RefineWorkbench(QWidget):
 
         self.result = None
         self._curve_key = None
+        self._bg_window_by_curve = {}
         self._task = None
         self._cancel_event = None
         self._fit_started = 0.0
@@ -338,14 +339,23 @@ class RefineWorkbench(QWidget):
         bg_row.addWidget(self.bg_combo, 1)
         bg_row.addWidget(QLabel("窗口"))
         self.bg_window = QDoubleSpinBox()
-        self.bg_window.setRange(0.05, 2.0)
+        self.bg_window.setRange(0.05, 3.0)
         self.bg_window.setSingleStep(0.05)
         self.bg_window.setDecimals(2)
         self.bg_window.setValue(0.2)
         self.bg_window.setSuffix(" °")
-        self.bg_window.setToolTip("滑动窗口宽度：越小越贴峰底，越大越平缓")
+        self.bg_window.setToolTip(
+            "滑动窗口宽度：越小越贴峰底，越大越平缓。"
+            "宽峰/实验室数据可放宽到 1–3°；尖峰数据保持 0.2° 左右。")
+        self.bg_window.valueChanged.connect(self._remember_bg_window)
         bg_row.addWidget(self.bg_window)
         left_lay.addLayout(bg_row)
+        self.suggest_bg_btn = QPushButton("按峰宽建议窗口")
+        self.suggest_bg_btn.setToolTip(
+            "按当前曲线的峰宽建议窗口：约 8×FWHM，限制在 0.20–3.00°。"
+            "宽峰数据会给出更大窗口，避免把峰当背景扣掉。")
+        self.suggest_bg_btn.clicked.connect(self._suggest_bg_window)
+        left_lay.addWidget(self.suggest_bg_btn)
 
         left_lay.addWidget(section_header("精修选项"))
         self.chk_cell = QCheckBox("晶胞 a/b/c")
@@ -924,6 +934,66 @@ class RefineWorkbench(QWidget):
                 "和自动背景做全谱定量。")
         self._refresh_curve_qc()
 
+    def _remember_bg_window(self, value=None):
+        """记住当前曲线用过的背景窗口，换回来时恢复。"""
+        key = self.curve_combo.currentData() if hasattr(
+            self, "curve_combo") else None
+        if key:
+            self._bg_window_by_curve[str(key)] = float(
+                self.bg_window.value() if value is None else value)
+
+    def _restore_bg_window(self, key):
+        if not key:
+            return
+        value = self._bg_window_by_curve.get(str(key))
+        if value is None:
+            return
+        self.bg_window.blockSignals(True)
+        try:
+            self.bg_window.setValue(float(value))
+        finally:
+            self.bg_window.blockSignals(False)
+
+    def _suggest_bg_window(self):
+        """按当前曲线的典型峰宽给背景窗口建议。"""
+        curve = self._curve_data()
+        if curve is None:
+            self._set_status("先选一条 1D 曲线，再按峰宽建议背景窗口")
+            return None
+        tth, y = curve
+        tth = np.asarray(tth, dtype=float)
+        y = np.asarray(y, dtype=float)
+        good = np.isfinite(tth) & np.isfinite(y)
+        tth, y = tth[good], y[good]
+        if tth.size < 20:
+            self._set_status("曲线点太少，无法按峰宽建议")
+            return None
+        try:
+            from scipy.signal import find_peaks, peak_widths
+        except ImportError:
+            self._set_status("缺少 scipy，无法按峰宽建议")
+            return None
+        span = float(np.max(y) - np.min(y))
+        peaks, _ = find_peaks(
+            y, prominence=max(0.03 * span, 1e-12), distance=3)
+        if peaks.size < 2:
+            self._set_status("没有识别到足够峰，先检查曲线或手动填窗口")
+            return None
+        step = float(np.median(np.diff(tth)))
+        widths = peak_widths(y, peaks, rel_height=0.5)[0] * step
+        widths = widths[np.isfinite(widths) & (widths >= 0.02)
+                        & (widths <= 1.0)]
+        if widths.size == 0:
+            self._set_status("峰宽无法估计，先检查曲线或手动填窗口")
+            return None
+        typical = float(np.percentile(widths, 75))
+        suggested = float(np.clip(8.0 * typical, 0.20, 3.0))
+        self.bg_window.setValue(round(suggested, 2))
+        self._set_status(
+            f"按峰宽：典型 FWHM ≈ {typical:.3f}°，建议窗口 "
+            f"{suggested:.2f}°（可再手动调）")
+        return suggested
+
     def _refresh_curve_qc(self):
         """输入体检：提示 1D 曲线里疑似未掩膜的孤立热像素尖峰。
 
@@ -1006,9 +1076,13 @@ class RefineWorkbench(QWidget):
                 f"2θ {tth.min():.3f}–{tth.max():.3f}°，{tth.size} 点")
         self._refresh_lambda_label()
         key = self.curve_combo.currentData()
-        if key != getattr(self, "_curve_key", None):
+        old_key = getattr(self, "_curve_key", None)
+        if old_key and old_key != key:
+            self._remember_bg_window()
+        if key != old_key:
             # 换曲线：旧拟合结果作废，别让图和表对不上
             self._curve_key = key
+            self._restore_bg_window(key)
             self.result = None
             self._fit_meta = None
             self._fit_result_note = ""

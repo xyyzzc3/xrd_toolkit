@@ -80,6 +80,33 @@ class TestRefineWorkbench(unittest.TestCase):
         QApplication.processEvents()
         self.assertTrue(self.w._refine_active, "没进入精修模式")
 
+    def test_bg_window_suggestion_and_curve_memory(self):
+        """背景窗口可到 3°；能按峰宽建议，并按曲线记住。"""
+        self._enter()
+        editor = self.w.refine_editor
+        x = np.arange(5.0, 40.0, 0.01)
+        y = np.full_like(x, 10.0)
+        for pos in (10.0, 15.0, 20.0):
+            y += 100.0 * np.exp(
+                -4.0 * np.log(2.0) * ((x - pos) / 0.20) ** 2)
+        editor.curve_combo.blockSignals(True)
+        editor.curve_combo.addItem("synthetic", "synthetic")
+        editor.curve_combo.setCurrentIndex(editor.curve_combo.count() - 1)
+        editor.curve_combo.blockSignals(False)
+        editor._curve_data = lambda: (x, y)
+        self.assertLessEqual(editor.bg_window.maximum(), 3.0)
+        suggested = editor._suggest_bg_window()
+        self.assertIsNotNone(suggested)
+        self.assertGreaterEqual(editor.bg_window.value(), 0.2)
+        self.assertLessEqual(editor.bg_window.value(), 3.0)
+        editor.bg_window.setValue(1.25)
+        editor._remember_bg_window()
+        editor.bg_window.blockSignals(True)
+        editor.bg_window.setValue(0.2)
+        editor.bg_window.blockSignals(False)
+        editor._restore_bg_window("synthetic")
+        self.assertAlmostEqual(editor.bg_window.value(), 1.25)
+
     def _open_panel(self):
         path = "data/fake_refine.tif"
         with mock.patch.object(gui_plot_spawn, "_compute_integration",
