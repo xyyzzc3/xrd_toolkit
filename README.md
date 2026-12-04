@@ -193,8 +193,14 @@ docs/              manual, long-form notes, Chinese README
 
 ## Status
 
-**v0.2.4** (2026-12-04) is the latest release. This version adds an
-independent 1D 2θ-axis calibration flow (standard, CIF internal standard or
+**v0.2.5** (2026-12-04) is the latest release. This version moves the
+phase/refine/in-situ sidebars to the right, makes selected-phase peak search
+explicit and independent of cell refinement, moves strict element filtering
+into the periodic table, and adds a peak-width-aware, per-curve background
+window in full-pattern refinement. It also speeds up library browsing,
+stabilises workbench widths and prevents stale manual peaks after changing
+curves. Building on the v0.2.4 feature set, it adds an independent 1D
+2θ-axis calibration flow (standard, CIF internal standard or
 manual zero), common laboratory anode geometries (Cr/Fe/Co/Ni/Cu/Mo/Ag),
 target-aware Kα2 merging and peak fitting, Bruker `.uxd` and Rigaku
 `.asc/.ras` imports, batch phase identification, built-in phase-library

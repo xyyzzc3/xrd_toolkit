@@ -2076,7 +2076,7 @@ class PhaseWorkbench(QWidget):
             self.cell_btn.setEnabled(True)
             self._set_status(
                 f"自动找峰：{row.path.stem} 找到 {len(found.found)} 根，"
-                f"达到门槛（只 zero 需 {found.min_zero} 根，"
+                f"达到所需峰数（只 zero 需 {found.min_zero} 根，"
                 f"zero+k 需 {found.min_k} 根）；可点 [峰位精修晶胞]")
         else:
             self.cell_btn.setEnabled(False)
