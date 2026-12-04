@@ -75,6 +75,21 @@ class TestPhaseWorkbench(unittest.TestCase):
         editor.apply_preset(self.w.preset)
         self.assertNotEqual(editor.elements_edit.text(), "")
 
+    def test_left_panel_width_stays_fixed(self):
+        """候选/说明文字变长时，左栏不应被撑宽。"""
+        from PySide6.QtWidgets import QScrollArea
+        self.w.phase_btn.click()
+        QApplication.processEvents()
+        editor = self.w.phase_editor
+        scroll = editor.findChild(QScrollArea)
+        before = scroll.width()
+        editor.best_label.setText("最佳候选：" + "很长的相名" * 30)
+        editor.phase_info.setText("当前相：" + "很长的说明" * 30)
+        QApplication.processEvents()
+        editor.layout().activate()
+        QApplication.processEvents()
+        self.assertEqual(scroll.width(), before)
+
     def test_geometry_dropdown_opens_down_from_top(self):
         """几何下拉第一次打开应在下方，且能看到最上面的 Cu 条目。"""
         from PySide6.QtCore import QPoint

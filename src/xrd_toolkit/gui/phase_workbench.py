@@ -616,11 +616,14 @@ class PhaseWorkbench(QWidget):
         preset = self._preset()
         second = self._second_phase_cif()
         if second:
-            text = (f"当前预设「{preset.get('name', '')}」：{second} 视为"
+            name = Path(second).name
+            text = (f"当前预设「{preset.get('name', '')}」：{name} 视为"
                     "第二相，不参与主相候选，由精修工作台按额外相处理。")
+            self.preset_hint.setToolTip(second)
         else:
             text = (f"当前预设「{preset.get('name', '')}」：没有指定第二相，"
                     "相库里所有 CIF 都参与主相候选。")
+            self.preset_hint.setToolTip("")
         self.preset_hint.setText(text)
 
     # ── 界面组装 ─────────────────────────────────────────────
@@ -760,8 +763,10 @@ class PhaseWorkbench(QWidget):
         left_scroll.setWidgetResizable(True)
         left_scroll.setFrameShape(QFrame.NoFrame)
         left_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
-        left_scroll.setMinimumWidth(236)
-        left_scroll.setMaximumWidth(330)
+        # 左栏固定宽度：候选/说明文字变化时不再让 QSplitter 重新分配
+        # 宽度，避免“用着用着页面变胖”。文字仍可换行。
+        left_scroll.setFixedWidth(280)
+        left_scroll.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Expanding)
         left = QWidget()
         left_lay = QVBoxLayout(left)
         left_lay.setContentsMargins(2, 2, 8, 2)
@@ -823,22 +828,30 @@ class PhaseWorkbench(QWidget):
         left_lay.addWidget(self.best_label)
         # 相对分把第一名归一成 1.000；低覆盖时必须明确说"别当识别成功"
         self.quality_hint = QLabel("")
+        self.quality_hint.setSizePolicy(QSizePolicy.Ignored,
+                                             QSizePolicy.Preferred)
         self.quality_hint.setWordWrap(True)
         self.quality_hint.setStyleSheet("color: #b36b00;")
         self.quality_hint.setVisible(False)
         left_lay.addWidget(self.quality_hint)
         self.phase_info = QLabel("")
+        self.phase_info.setSizePolicy(QSizePolicy.Ignored,
+                                             QSizePolicy.Preferred)
         self.phase_info.setWordWrap(True)
         self.phase_info.setStyleSheet("color: gray; font-size: 8.5pt;")
         self.phase_info.setVisible(False)
         left_lay.addWidget(self.phase_info)
         self.near_label = QLabel("")
+        self.near_label.setSizePolicy(QSizePolicy.Ignored,
+                                             QSizePolicy.Preferred)
         self.near_label.setWordWrap(True)
         self.near_label.setStyleSheet(HINT_CSS)
         self.near_label.setVisible(False)
         left_lay.addWidget(self.near_label)
         # [扣主相再筛] 的结论常驻在这里（对话框关掉后还能一眼看到）
         self.residual_label = QLabel("")
+        self.residual_label.setSizePolicy(QSizePolicy.Ignored,
+                                             QSizePolicy.Preferred)
         self.residual_label.setWordWrap(True)
         self.residual_label.setStyleSheet("color: #1f5fa8;")
         self.residual_label.setVisible(False)
@@ -902,6 +915,8 @@ class PhaseWorkbench(QWidget):
         self.save_fig_btn.clicked.connect(self._save_figure)
         left_lay.addWidget(self.save_fig_btn)
         self.preset_hint = QLabel("")
+        self.preset_hint.setSizePolicy(QSizePolicy.Ignored,
+                                             QSizePolicy.Preferred)
         self.preset_hint.setWordWrap(True)
         self.preset_hint.setStyleSheet(HINT_CSS)
         left_lay.addWidget(self.preset_hint)
