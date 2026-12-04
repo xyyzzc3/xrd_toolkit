@@ -474,7 +474,7 @@ class InSituWorkbench(QWidget):
         left_scroll.setMaximumWidth(340)
         left = QWidget()
         left_lay = QVBoxLayout(left)
-        left_lay.setContentsMargins(2, 2, 8, 2)
+        left_lay.setContentsMargins(8, 2, 2, 2)
         left_lay.setSpacing(6)
 
         left_lay.addWidget(section_header("仪器", first=True))
@@ -634,7 +634,6 @@ class InSituWorkbench(QWidget):
         left_lay.addWidget(hint)
         left_lay.addStretch(1)
         left_scroll.setWidget(left)
-        split.addWidget(left_scroll)
 
         right = QSplitter(Qt.Vertical)
         self.view_tabs = QTabWidget()
@@ -699,9 +698,10 @@ class InSituWorkbench(QWidget):
         right.setStretchFactor(1, 1)
         right.setSizes([420, 220])
         split.addWidget(right)
-        split.setStretchFactor(0, 0)
-        split.setStretchFactor(1, 1)
-        split.setSizes([290, 760])
+        split.addWidget(left_scroll)
+        split.setStretchFactor(0, 1)
+        split.setStretchFactor(1, 0)
+        split.setSizes([760, 290])
 
         # 底栏：状态文字 + 帧进度条（2026-11-17 用户："原位十几分钟只有
         # 一行字"）。总帧数一开始就知道，直接给 k/n 确定进度。

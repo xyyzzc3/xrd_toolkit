@@ -309,7 +309,7 @@ class RefineWorkbench(QWidget):
         left_scroll.setMaximumWidth(330)
         left = QWidget()
         left_lay = QVBoxLayout(left)
-        left_lay.setContentsMargins(2, 2, 8, 2)
+        left_lay.setContentsMargins(8, 2, 2, 2)
         left_lay.setSpacing(6)
 
         left_lay.addWidget(section_header("数据", first=True))
@@ -467,7 +467,6 @@ class RefineWorkbench(QWidget):
         left_lay.addWidget(self.quality_hint)
         left_lay.addStretch(1)
         left_scroll.setWidget(left)
-        split.addWidget(left_scroll)
 
         right = QSplitter(Qt.Vertical)
         self.fig = Figure(figsize=(7.2, 5.2))
@@ -559,9 +558,10 @@ class RefineWorkbench(QWidget):
         # 分配的话分给下方标签页的只剩一条缝。
         right.setSizes([420, 220])
         split.addWidget(right)
-        split.setStretchFactor(0, 0)
-        split.setStretchFactor(1, 1)
-        split.setSizes([270, 760])
+        split.addWidget(left_scroll)
+        split.setStretchFactor(0, 1)
+        split.setStretchFactor(1, 0)
+        split.setSizes([760, 270])
 
         status_row = QHBoxLayout()
         status_row.setContentsMargins(0, 0, 0, 0)

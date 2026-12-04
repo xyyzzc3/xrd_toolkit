@@ -769,7 +769,7 @@ class PhaseWorkbench(QWidget):
         left_scroll.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Expanding)
         left = QWidget()
         left_lay = QVBoxLayout(left)
-        left_lay.setContentsMargins(2, 2, 8, 2)
+        left_lay.setContentsMargins(8, 2, 2, 2)
         left_lay.setSpacing(6)
 
         left_lay.addWidget(section_header("寻峰", first=True))
@@ -922,7 +922,6 @@ class PhaseWorkbench(QWidget):
         left_lay.addWidget(self.preset_hint)
         left_lay.addStretch(1)
         left_scroll.setWidget(left)
-        split.addWidget(left_scroll)
 
         right = QSplitter(Qt.Vertical)
         self.fig = Figure(figsize=(6.8, 4.2))
@@ -953,9 +952,10 @@ class PhaseWorkbench(QWidget):
         right.setStretchFactor(1, 1)
         right.setSizes([420, 200])
         split.addWidget(right)
-        split.setStretchFactor(0, 0)
-        split.setStretchFactor(1, 1)
-        split.setSizes([270, 780])
+        split.addWidget(left_scroll)
+        split.setStretchFactor(0, 1)
+        split.setStretchFactor(1, 0)
+        split.setSizes([780, 280])
 
         # 工作台底部状态行（日志坞收起时它是唯一的口信）：常驻、不自动
         # 消失，下一条状态才覆盖它。可选中/复制 + 允许换行，长句不至于

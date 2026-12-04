@@ -75,13 +75,16 @@ class TestPhaseWorkbench(unittest.TestCase):
         editor.apply_preset(self.w.preset)
         self.assertNotEqual(editor.elements_edit.text(), "")
 
-    def test_left_panel_width_stays_fixed(self):
-        """候选/说明文字变长时，左栏不应被撑宽。"""
-        from PySide6.QtWidgets import QScrollArea
+    def test_side_panel_is_on_the_right_and_width_stays_fixed(self):
+        """候选/说明文字变长时，右侧竖栏不应被撑宽。"""
+        from PySide6.QtWidgets import QScrollArea, QSplitter
         self.w.phase_btn.click()
         QApplication.processEvents()
         editor = self.w.phase_editor
         scroll = editor.findChild(QScrollArea)
+        split = editor.findChild(QSplitter)
+        self.assertIs(split.widget(1), scroll)
+        self.assertGreater(split.sizes()[0], split.sizes()[1])
         before = scroll.width()
         editor.best_label.setText("最佳候选：" + "很长的相名" * 30)
         editor.phase_info.setText("当前相：" + "很长的说明" * 30)
