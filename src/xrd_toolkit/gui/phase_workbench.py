@@ -1059,6 +1059,11 @@ class PhaseWorkbench(QWidget):
             self.rows = []
             self.near = []
             self.obs_t = None
+            # 换曲线后峰位属于上一条谱；手动峰位/自动找峰的初始零位
+            # 都要清掉，否则会拿上一张的峰去精修新曲线。
+            self.manual_peaks_edit.clear()
+            self._auto_peak_zero = None
+            self._auto_peak_row = None
             self.table.setRowCount(0)
             self.send_btn.setEnabled(False)
             self.cell_btn.setEnabled(False)

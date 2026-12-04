@@ -75,6 +75,15 @@ class TestPhaseWorkbench(unittest.TestCase):
         editor.apply_preset(self.w.preset)
         self.assertNotEqual(editor.elements_edit.text(), "")
 
+    def test_manual_peaks_clear_when_curve_changes(self):
+        """换曲线后不能把上一条谱的手动峰位带过去。"""
+        self.w.phase_btn.click()
+        QApplication.processEvents()
+        editor = self.w.phase_editor
+        editor.manual_peaks_edit.setText("31.9, 45.7, 56.7")
+        editor._on_curve_changed(clear=True)
+        self.assertEqual(editor.manual_peaks_edit.text(), "")
+
     def test_side_panel_is_on_the_right_and_width_stays_fixed(self):
         """候选/说明文字变长时，右侧竖栏不应被撑宽。"""
         from PySide6.QtWidgets import QScrollArea, QSplitter
