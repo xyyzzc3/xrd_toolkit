@@ -336,6 +336,136 @@ class TestFitModes(unittest.TestCase):
             fit_pattern(base, tth, y, background=None, weights="uniform",
                         free=("a", "b"))
 
+    def test_tetragonal_cell_refinement(self):
+        from pymatgen.core import Lattice, Structure
+        base0 = core.load_structure(STRUCT_DIR / "LaB6_1000055.cif")
+        a = base0.lattice.a
+        base = Structure(
+            Lattice.from_parameters(a, a, a * 1.02, 90, 90, 90),
+            [site.species for site in base0],
+            [site.frac_coords for site in base0])
+        scaled = Structure(
+            Lattice.from_parameters(a * 1.005, a * 1.005,
+                                    a * 1.02 * 0.995, 90, 90, 90),
+            [site.species for site in base0],
+            [site.frac_coords for site in base0])
+        tth, y, _, _ = simulate_pattern_gsas(
+            scaled, wavelength=CU_KA, two_theta_range=(10.0, 100.0),
+            step_deg=0.01, scale=1000.0, w=18.033, size_um=1e5,
+            mustrain=0.0)
+        res = fit_pattern(
+            base, tth, y, background=None, weights="uniform",
+            free=("zero", "w", "a", "c"),
+            initial={"zero": 0.0, "u": 0.0, "v": 0.0,
+                      "w": 18.033})
+        self.assertLess(res.rwp, 1.5)
+        self.assertAlmostEqual(res.params["a"], a * 1.005, delta=0.01)
+        self.assertAlmostEqual(res.params["c"], a * 1.02 * 0.995,
+                               delta=0.01)
+
+    def test_hexagonal_cell_refinement(self):
+        from pymatgen.core import Lattice, Structure
+        base = core.load_structure(STRUCT_DIR / "Al2O3_1000032.cif")
+        a, _b, c = base.lattice.abc
+        scaled = Structure(
+            Lattice.from_parameters(a * 1.004, a * 1.004, c * 0.996,
+                                    90.0, 90.0, 120.0),
+            [site.species for site in base],
+            [site.frac_coords for site in base])
+        tth, y, _, _ = simulate_pattern_gsas(
+            scaled, wavelength=CU_KA, two_theta_range=(10.0, 100.0),
+            step_deg=0.01, scale=1000.0, w=18.033, size_um=1e5,
+            mustrain=0.0)
+        res = fit_pattern(
+            base, tth, y, background=None, weights="uniform",
+            free=("zero", "w", "a", "c"),
+            initial={"zero": 0.0, "u": 0.0, "v": 0.0,
+                      "w": 18.033})
+        self.assertLess(res.rwp, 1.5)
+        self.assertAlmostEqual(res.params["a"], a * 1.004, delta=0.01)
+        self.assertAlmostEqual(res.params["c"], c * 0.996, delta=0.01)
+        with self.assertRaises(ValueError):
+            fit_pattern(base, tth, y, background=None, weights="uniform",
+                        free=("a", "b"))
+
+    def test_rhombohedral_cell_refinement(self):
+        from pymatgen.core import Lattice, Structure
+        base0 = core.load_structure(STRUCT_DIR / "LaB6_1000055.cif")
+        a = base0.lattice.a
+        base = Structure(
+            Lattice.from_parameters(a, a, a, 89.0, 89.0, 89.0),
+            [site.species for site in base0],
+            [site.frac_coords for site in base0])
+        scaled = Structure(
+            Lattice.from_parameters(a * 1.005, a * 1.005, a * 1.005,
+                                    89.3, 89.3, 89.3),
+            [site.species for site in base0],
+            [site.frac_coords for site in base0])
+        tth, y, _, _ = simulate_pattern_gsas(
+            scaled, wavelength=CU_KA, two_theta_range=(10.0, 100.0),
+            step_deg=0.01, scale=1000.0, w=18.033, size_um=1e5,
+            mustrain=0.0)
+        res = fit_pattern(
+            base, tth, y, background=None, weights="uniform",
+            free=("zero", "w", "a", "alpha"),
+            initial={"zero": 0.0, "u": 0.0, "v": 0.0,
+                      "w": 18.033})
+        self.assertLess(res.rwp, 1.5)
+        self.assertAlmostEqual(res.params["a"], a * 1.005, delta=0.01)
+        self.assertAlmostEqual(res.params["alpha"], 89.3, delta=0.05)
+
+    def test_monoclinic_cell_refinement(self):
+        from pymatgen.core import Lattice, Structure
+        base = core.load_structure(STRUCT_DIR / "Li2CO3_impurity.cif")
+        a, b, c = base.lattice.abc
+        beta = base.lattice.angles[1]
+        scaled = Structure(
+            Lattice.from_parameters(a * 1.005, b * 1.005, c * 1.005,
+                                    90.0, beta + 0.3, 90.0),
+            [site.species for site in base],
+            [site.frac_coords for site in base])
+        tth, y, _, _ = simulate_pattern_gsas(
+            scaled, wavelength=CU_KA, two_theta_range=(10.0, 100.0),
+            step_deg=0.01, scale=1000.0, w=18.033, size_um=1e5,
+            mustrain=0.0)
+        res = fit_pattern(
+            base, tth, y, background=None, weights="uniform",
+            free=("zero", "w", "a", "b", "c", "beta"),
+            initial={"zero": 0.0, "u": 0.0, "v": 0.0,
+                      "w": 18.033})
+        self.assertLess(res.rwp, 1.5)
+        self.assertAlmostEqual(res.params["a"], a * 1.005, delta=0.02)
+        self.assertAlmostEqual(res.params["b"], b * 1.005, delta=0.02)
+        self.assertAlmostEqual(res.params["c"], c * 1.005, delta=0.02)
+        self.assertAlmostEqual(res.params["beta"], beta + 0.3, delta=0.05)
+
+    def test_triclinic_cell_refinement(self):
+        from pymatgen.core import Lattice, Structure
+        base = core.load_structure(STRUCT_DIR / "FePO4_impurity.cif")
+        a, b, c = base.lattice.abc
+        alpha, beta, gamma = base.lattice.angles
+        scaled = Structure(
+            Lattice.from_parameters(a * 1.005, b * 1.005, c * 1.005,
+                                    alpha + 0.2, beta + 0.2, gamma + 0.2),
+            [site.species for site in base],
+            [site.frac_coords for site in base])
+        tth, y, _, _ = simulate_pattern_gsas(
+            scaled, wavelength=CU_KA, two_theta_range=(10.0, 100.0),
+            step_deg=0.01, scale=1000.0, w=18.033, size_um=1e5,
+            mustrain=0.0)
+        res = fit_pattern(
+            base, tth, y, background=None, weights="uniform",
+            free=("zero", "w", "a", "b", "c",
+                  "alpha", "beta", "gamma"),
+            initial={"zero": 0.0, "u": 0.0, "v": 0.0,
+                      "w": 18.033})
+        self.assertLess(res.rwp, 6.0)
+        for name, true in (("a", a * 1.005), ("b", b * 1.005),
+                           ("c", c * 1.005), ("alpha", alpha + 0.2),
+                           ("beta", beta + 0.2), ("gamma", gamma + 0.2)):
+            self.assertAlmostEqual(res.params[name], true, delta=0.05,
+                                   msg=name)
+
     def test_extra_phase_scale_recovered(self):
         main = core.load_structure(STRUCT_DIR / "LiFePO4_olivine.cif")
         al = core.load_structure(STRUCT_DIR / "Al_metal.cif")

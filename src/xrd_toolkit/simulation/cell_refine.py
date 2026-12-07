@@ -171,6 +171,25 @@ def _cell_from_params(x, system, cell0):
     return tuple(float(v) for v in x)      # triclinic
 
 
+def param_names(system):
+    """某晶系在全谱精修里允许放开的晶胞参数名（公开别名）。"""
+    return _param_names(system)
+
+
+def cell_from_params(x, system, cell0):
+    """参数向量 + 初始晶胞 → 完整 (a,b,c,α,β,γ)（公开别名）。
+
+    `x` 的顺序与 `param_names(system)` 一致；单斜的“angle”会替换初始
+    晶胞里那个非 90° 的角。
+    """
+    return _cell_from_params(x, system, cell0)
+
+
+def initial_params(cell, system):
+    """完整晶胞 → 该晶系要精修的初始参数向量（公开别名）。"""
+    return _initial_params(cell, system)
+
+
 def _initial_params(cell, system):
     a, b, c, al, be, ga = (float(v) for v in cell)
     if system == "cubic":

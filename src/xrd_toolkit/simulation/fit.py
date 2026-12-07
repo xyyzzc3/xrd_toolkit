@@ -42,6 +42,8 @@ import numpy as np
 from scipy.optimize import least_squares, lsq_linear
 
 from xrd_toolkit.simulation import core
+from xrd_toolkit.simulation.cell_refine import (
+    cell_from_params, crystal_system, d_spacing, param_names)
 from xrd_toolkit.simulation.gsas_profile import (
     polarization,
     pv_area_normalized,
@@ -77,6 +79,12 @@ DEFAULT_BOUNDS = {
     "a": (0.1, 1.0e3),
     "b": (0.1, 1.0e3),
     "c": (0.1, 1.0e3),
+    # 任意晶系的晶胞角；具体能放开哪几个由晶系约束决定（见
+    # cell_refine.param_names）。默认范围留得宽，初始值 ±15° 的紧边界
+    # 在 fit_pattern 里覆盖。
+    "alpha": (10.0, 170.0),
+    "beta": (10.0, 170.0),
+    "gamma": (10.0, 170.0),
     "x": (0.0, 1.0e4),
     "y": (0.0, 1.0e4),
     "z": (-1.0e4, 1.0e4),
@@ -92,7 +100,9 @@ DEFAULT_BOUNDS = {
 # 去"抑制"尾巴（非物理，还会把峰间底部拉低）。
 DEFAULT_STAGES = (
     ("zero", "sample_displacement", "w"),
-    ("a", "b", "c"),
+    # 晶胞长度与角度放在同一阶段：单斜/三斜里角度和长度耦合，
+    # 先修长度再修角度会把优化器锁在错的谷底（2026-12-07 实测）。
+    ("a", "b", "c", "alpha", "beta", "gamma"),
     ("u", "v", "w"),
     ("size_um", "mustrain"),
     ("x", "y"),
@@ -103,10 +113,24 @@ DEFAULT_STAGES = (
     # 锁在次优谷底，Rwp 4.65；联合后回到 4.55 且峰高比 1.005）。
     ("u", "v", "w", "x", "y"),
     # 晶胞、零点与常数宽也强耦合（立方晶胞尤其）：最后再联合收口一次。
-    ("zero", "w", "a", "b", "c"),
+    ("zero", "w", "a", "b", "c", "alpha", "beta", "gamma"),
 )
 
 _ALLOWED = set(DEFAULT_BOUNDS)
+CELL_PARAM_NAMES = ("a", "b", "c", "alpha", "beta", "gamma")
+
+
+def cell_free_names(system, cell0):
+    """某晶系在全谱精修里**实际可用**的 free 参数名。
+
+    cell_refine.param_names 给单斜返回占位名 "angle"（峰位级求解器用），
+    这里换成初始晶胞里那个非 90° 角的真实名字（alpha/beta/gamma）。
+    """
+    if system == "monoclinic":
+        angles = tuple(float(v) for v in cell0[3:6])
+        index = int(np.argmax([abs(v - 90.0) for v in angles]))
+        return ("a", "b", "c", ("alpha", "beta", "gamma")[index])
+    return tuple(param_names(system))
 
 
 @dataclass
@@ -340,6 +364,11 @@ class _PeakTable:
                  dynamic=False, md_refine=False, site_model=None):
         self.structure = structure      # 定量相分数要 Z/M/V
         self.a0, self.b0, self.c0 = (float(x) for x in structure.lattice.abc)
+        self.alpha0, self.beta0, self.gamma0 = (
+            float(x) for x in structure.lattice.angles)
+        self.cell0 = (self.a0, self.b0, self.c0,
+                      self.alpha0, self.beta0, self.gamma0)
+        self.cell_system = crystal_system(structure.lattice)
         self.cubic = (max(self.a0, self.b0, self.c0)
                       - min(self.a0, self.b0, self.c0) < 1e-4)
         self.site_model = site_model
@@ -612,16 +641,14 @@ class _Model:
                              ("zero", "sample_displacement", "u", "v", "w",
                               "x", "y", "z", "polariz", "size_mix",
                               "strain_mix") if k in p})
-            # 额外相晶胞精修：label:a/b/c 在全局 free 里，写回 em.fixed
-            # 后 em._parts 才会用新晶胞重算峰位。立方相只认 a。
-            for key in ("a", "b", "c", "b_iso", "size_um", "mustrain"):
+            # 额外相晶胞精修：label:<晶胞参数> 在全局 free 里，写回
+            # em.fixed 后 em._parts 才会用新晶胞重算峰位。绑定由
+            # em._cell() 按晶系处理（立方只认 a，六方 b=a/γ=120 等）。
+            for key in ("a", "b", "c", "alpha", "beta", "gamma",
+                        "b_iso", "size_um", "mustrain"):
                 name = f"{label}:{key}"
                 if name in p:
                     em.fixed[key] = float(p[name])
-            if getattr(em.table, "cubic", False):
-                name = f"{label}:a"
-                if name in p:
-                    em.fixed["b"] = em.fixed["c"] = float(p[name])
             if getattr(em, "lebail", False):
                 mask = getattr(em, "lebail_mask", None)
                 cols = em.peak_columns(em.fixed)
@@ -736,21 +763,47 @@ class _Model:
         p.update(dict(zip(self.free_names, vec)))
         return p
 
+    def _cell(self, p):
+        """当前参数 → 完整晶胞 (a,b,c,α,β,γ)，按晶系施加绑定。
+
+        自由参数只到该晶系允许的那几个；其余参数在 fixed/init 里带着
+        CIF 初值。立方只认 a，四方/六方 b=a，菱方 b=c=a、β=γ=α，
+        正交角度固定 90°；单斜/三斜用当前角度值。
+        """
+        table = self.table
+        a = float(p.get("a", table.a0))
+        b = float(p.get("b", table.b0))
+        c = float(p.get("c", table.c0))
+        al = float(p.get("alpha", table.alpha0))
+        be = float(p.get("beta", table.beta0))
+        ga = float(p.get("gamma", table.gamma0))
+        system = table.cell_system
+        if system == "cubic":
+            b = c = a
+            al = be = ga = 90.0
+        elif system == "tetragonal":
+            b = a
+            al = be = ga = 90.0
+        elif system == "hexagonal":
+            b = a
+            al = be = 90.0
+            ga = 120.0
+        elif system == "rhombohedral":
+            b = c = a
+            be = ga = al
+        elif system == "orthorhombic":
+            al = be = ga = 90.0
+        return (a, b, c, al, be, ga)
+
     def _parts(self, p):
         """当前非线性参数下，每条峰的 (位置, 相对强度, FWHM, η)。"""
         zero = float(p["zero"])
-        if self.table.orthorhombic:
-            a = float(p["a"])
-            b = a if self.table.cubic else float(p["b"])
-            c = a if self.table.cubic else float(p["c"])
-            h = self.table.hkl[:, 0].astype(float)
-            k = self.table.hkl[:, 1].astype(float)
-            l = self.table.hkl[:, 2].astype(float)
-            inv_d2 = h * h / (a * a) + k * k / (b * b) + l * l / (c * c)
-            d = 1.0 / np.sqrt(np.maximum(inv_d2, 1e-12))
+        if self.table.hkl is not None:
+            # 逐反射 hkl + 当前晶胞 → 任意晶系的 d 值（含非 90° 角）。
+            d = d_spacing(self.table.hkl, self._cell(p))
             sin_t = np.clip(0.5 * self.wavelength / d, 0.0, 1.0)
             centers = 2.0 * np.degrees(np.arcsin(sin_t)) + zero
-        else:                       # 非正交晶胞暂不支持精修，用固定位置
+        else:                       # 合并峰表：位置固定（没有 hkl 可重算）
             centers = self.table.tth + zero
         disp = float(p.get("sample_displacement", 0.0))
         if disp:
@@ -1166,21 +1219,25 @@ def fit_pattern(structure, tth, intensity, *, wavelength=1.5406,
                            强度乘 1 + a1·z + a2·z²（z = 归一化 2θ）。
                            吸收/消光/偏振这类平滑响应用它，比逐峰自由强度
                            更有物理约束；系数与 scale 一起线性解出。
-        cell_refine        True = 用逐反射 hkl/d 重建峰位，a/b/c 即使不在
+        cell_refine        True = 用逐反射 hkl/d 重建峰位，晶胞参数即使不在
                            free 里也按 initial 固定在该晶胞；None（默认）
-                           = 仅当 free 含 a/b/c 时启用。立方晶胞只精修
-                           a（b = c = a 绑定）。
+                           = 仅当 free 含 a/b/c/α/β/γ 时启用。七个晶系都
+                           支持，参数按晶系绑定（立方 a；四方/六方 a,c；
+                           菱方 a,α；正交 a,b,c；单斜 a,b,c + 非 90° 角；
+                           三斜六参数）。
         phase_label        主相标签（布拉格刻度行/报告用）；None = 取
                            pymatgen 的 reduced_formula（如 LaB6）。固溶体
                            的 reduced_formula 会被约简（Li2MnFe(PO4)2），
                            需要显示原始配方时显式传字符串。
         extra_phases       额外相列表（如 Al 基片）：每项 dict 支持
-                           structure（必填）、label、a/b/c、size_um、
-                           mustrain、b_iso、md、refine_intensities。
-                           默认只有 scale 是自由线性参数；refine_intensities
-                           = True 时该相改成 Le Bail 逐反射强度（织构模型
-                           不可靠的基底用这个，峰强交给数据）。仪器峰形
-                           始终跟随主相。
+                           structure（必填）、label、a/b/c、alpha/beta/
+                           gamma、size_um、mustrain、b_iso、md、
+                           refine_intensities、refine_cell。默认只有
+                           scale 是自由线性参数；refine_intensities=True
+                           时该相改成 Le Bail 逐反射强度（织构模型不可靠
+                           的基底用这个，峰强交给数据）。refine_cell 时
+                           按该相晶系放开 a/b/c/α/β/γ（与主相同一套约束）。
+                           仪器峰形始终跟随主相。
         free               要精修的参数名（zero/U/V/W/X/Y/Z/size_um/
                            mustrain/b_iso/polariz；正交晶胞可加 a/b/c；
                            分元素 B 用 b_<元素>；织构强度用 md_r，需同时
@@ -1189,8 +1246,8 @@ def fit_pattern(structure, tth, intensity, *, wavelength=1.5406,
                            等效位点绑成一组、只精修 Wyckoff 允许的方向；
                            占位率用 occ_<位点>（如 occ_Fe5，精修**总占位**，
                            混合位点的物种比例不动）；scale 与背景总是线性
-                           解出。a/b/c 只支持
-                           α=β=γ=90° 的正交晶胞（橄榄石就是）。
+                           解出。晶胞参数按晶系放开：a/b/c 以及
+                           alpha/beta/gamma（单斜只接受非 90° 的那个角）。
         stages             分阶段精修，默认 DEFAULT_STAGES 按 free 过滤
                            （坐标参数会在最后的联合收口前自动加一阶段；
                            显式给 stages 时需自己把坐标参数写进去）
@@ -1275,7 +1332,7 @@ def fit_pattern(structure, tth, intensity, *, wavelength=1.5406,
     if len(set(free)) != len(free):
         raise ValueError(f"free 里有重复参数：{free}")
     if cell_refine is None:
-        cell_refine = any(n in free for n in ("a", "b", "c"))
+        cell_refine = any(n in free for n in CELL_PARAM_NAMES)
     else:
         cell_refine = bool(cell_refine)
 
@@ -1321,16 +1378,25 @@ def fit_pattern(structure, tth, intensity, *, wavelength=1.5406,
                 continue
             abc = [float(spec.get(k, st_extra.lattice.abc[i]))
                    for i, k in enumerate(("a", "b", "c"))]
-            cubic_extra = max(abc) - min(abc) < 1e-4
-            keys = ("a",) if cubic_extra else ("a", "b", "c")
-            for key, val in zip(keys, abc):
+            angles = [float(spec.get(k, st_extra.lattice.angles[i]))
+                      for i, k in enumerate(("alpha", "beta", "gamma"))]
+            cell = (*abc, *angles)
+            system = crystal_system(st_extra.lattice)
+            for key in cell_free_names(system, cell):
                 name = f"{label}:{key}"
                 if name in free:
                     continue
                 free = free + (name,)
                 extra_cell_names.append(name)
-                extra_cell_init[name] = float(val)
-                extra_cell_bounds[name] = (val - 1.0, val + 1.0)
+                index = ("a", "b", "c", "alpha", "beta",
+                         "gamma").index(key)
+                val = float(cell[index])
+                extra_cell_init[name] = val
+                if key in ("alpha", "beta", "gamma"):
+                    extra_cell_bounds[name] = (
+                        max(10.0, val - 15.0), min(170.0, val + 15.0))
+                else:
+                    extra_cell_bounds[name] = (val - 1.0, val + 1.0)
 
     # ── 分元素 B / 可精修织构（动态强度） ─────────────────────────
     elem_names = [n[2:] for n in free
@@ -1433,8 +1499,14 @@ def fit_pattern(structure, tth, intensity, *, wavelength=1.5406,
             raise ValueError("Le Bail 模式下 intensity_poly 没有意义")
     if int(intensity_poly) < 0 or int(intensity_poly) > 4:
         raise ValueError("intensity_poly 取 0–4")
-    if cell_refine and not table.orthorhombic:
-        raise ValueError("a/b/c 精修目前只支持正交晶胞（α=β=γ=90°）")
+    allowed_cell = set(cell_free_names(table.cell_system, table.cell0))
+    bad_cell = [name for name in free
+                if name in CELL_PARAM_NAMES and name not in allowed_cell]
+    if bad_cell:
+        raise ValueError(
+            f"{table.cell_system} 晶胞只允许精修 "
+            f"{', '.join(cell_free_names(table.cell_system, table.cell0))}；"
+            f"不接受 {', '.join(bad_cell)}")
     auto_zero, auto_u, auto_v, auto_w = _estimate_initial_profile(
         tth, y_target, table)
     init = {
@@ -1446,6 +1518,9 @@ def fit_pattern(structure, tth, intensity, *, wavelength=1.5406,
         "a": table.a0,
         "b": table.b0,
         "c": table.c0,
+        "alpha": table.alpha0,
+        "beta": table.beta0,
+        "gamma": table.gamma0,
         # X/Y 不精修时必须保持 0（否则等于偷偷给模型加 Lorentzian 尾巴）；
         # 精修时给一个小非零起点，避免停在"几乎没有尾巴"的局部极小。
         "x": 0.1 if "x" in free else 0.0,
@@ -1486,6 +1561,12 @@ def fit_pattern(structure, tth, intensity, *, wavelength=1.5406,
         "a": (table.a0 - 1.0, table.a0 + 1.0),
         "b": (table.b0 - 1.0, table.b0 + 1.0),
         "c": (table.c0 - 1.0, table.c0 + 1.0),
+        "alpha": (max(10.0, table.alpha0 - 15.0),
+                  min(170.0, table.alpha0 + 15.0)),
+        "beta": (max(10.0, table.beta0 - 15.0),
+                 min(170.0, table.beta0 + 15.0)),
+        "gamma": (max(10.0, table.gamma0 - 15.0),
+                  min(170.0, table.gamma0 + 15.0)),
     }
     bounds = {**DEFAULT_BOUNDS, **cell_bounds, **extra_cell_bounds,
               **user_bounds}
@@ -1565,6 +1646,9 @@ def fit_pattern(structure, tth, intensity, *, wavelength=1.5406,
             "a": float(spec.get("a", extra_table.a0)),
             "b": float(spec.get("b", extra_table.b0)),
             "c": float(spec.get("c", extra_table.c0)),
+            "alpha": float(spec.get("alpha", extra_table.alpha0)),
+            "beta": float(spec.get("beta", extra_table.beta0)),
+            "gamma": float(spec.get("gamma", extra_table.gamma0)),
             "size_um": float(spec.get("size_um", 1e4)),
             "mustrain": float(spec.get("mustrain", 0.0)),
             "b_iso": (0.0 if b_extra is None or isinstance(b_extra, dict)

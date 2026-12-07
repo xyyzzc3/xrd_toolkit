@@ -677,6 +677,24 @@ class TestRefineWorkbench(unittest.TestCase):
         self.assertIn("仪器基线：", editor.instrument_label.text())
         self.assertTrue(editor.chk_fix_instrument.isEnabled())
 
+    def test_cell_free_by_system(self):
+        """界面按晶系只放开允许的晶胞参数（2026-12-07）。"""
+        from xrd_toolkit.simulation import core
+        from xrd_toolkit.gui.refine_workbench import _cell_free
+        hexa = core.load_structure(
+            str(ROOT / "data" / "structures" / "Al2O3_1000032.cif"))
+        free, note = _cell_free(hexa, ["zero", "a", "b", "c"])
+        self.assertIn("a", free)
+        self.assertIn("c", free)
+        self.assertNotIn("b", free)
+        self.assertIn("hexagonal", note)
+        mono = core.load_structure(
+            str(ROOT / "data" / "structures" / "Li2CO3_impurity.cif"))
+        free, _note = _cell_free(
+            mono, ["zero", "a", "b", "c", "alpha", "beta", "gamma"])
+        self.assertEqual([n for n in free if n != "zero"],
+                         ["a", "b", "c", "beta"])
+
     def test_switch_named_baseline_updates_current(self):
         """多份命名基线：下拉切换立即改窗口/W-H 用的那一份。"""
         from xrd_toolkit.services.instrument_baseline import (

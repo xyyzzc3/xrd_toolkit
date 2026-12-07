@@ -77,25 +77,30 @@ def _fmt(value):
 
 
 def _cell_free(structure, free):
-    """按晶系裁剪晶胞参数：立方只留 a；非正交晶系不精修晶胞。
+    """按晶系裁剪晶胞参数（2026-12-07 起支持全部七个晶系）。
 
-    返回 (新的 free 列表, 给用户看的说明或 None)。引擎只支持
-    正交（a/b/c）与立方（a）两种；六方/单斜等直接跳过，不然
-    fit_pattern 会抛错。
+    立方只留 a；四方/六方 a,c；菱方 a,α；正交 a,b,c；单斜
+    a,b,c + 那个非 90° 角；三斜六参数。返回 (新的 free 列表,
+    给用户看的说明或 None)。
     """
-    if not any(name in free for name in ("a", "b", "c")):
+    from xrd_toolkit.simulation.cell_refine import crystal_system
+    from xrd_toolkit.simulation.fit import (
+        CELL_PARAM_NAMES, cell_free_names)
+    if not any(name in free for name in CELL_PARAM_NAMES):
         return list(free), None
-    rest = [name for name in free if name not in ("a", "b", "c")]
     lat = structure.lattice
-    ortho = all(abs(float(ang) - 90.0) < 1e-3
-                for ang in (lat.alpha, lat.beta, lat.gamma))
-    if not ortho:
-        return rest, "该晶系不支持晶胞精修，已跳过 a/b/c"
-    same = (abs(float(lat.a) - float(lat.b)) < 1e-3
-            and abs(float(lat.b) - float(lat.c)) < 1e-3)
-    if same:
-        return rest + ["a"], "立方晶胞只精修 a（b = c = a）"
-    return list(free), None
+    cell0 = (*[float(v) for v in lat.abc], *[float(v) for v in lat.angles])
+    system = crystal_system(lat)
+    allowed = list(cell_free_names(system, cell0))
+    rest = [name for name in free if name not in CELL_PARAM_NAMES]
+    kept = [name for name in free if name in allowed]
+    dropped = [name for name in free
+               if name in CELL_PARAM_NAMES and name not in allowed]
+    note = None
+    if dropped:
+        note = (f"{system} 晶胞只精修 {'、'.join(allowed)}；"
+                f"已跳过 {'、'.join(dropped)}")
+    return rest + kept, note
 
 
 def _quality_line(result, processed):
@@ -364,9 +369,11 @@ class RefineWorkbench(QWidget):
         left_lay.addWidget(self.suggest_bg_btn)
 
         left_lay.addWidget(section_header("精修选项"))
-        self.chk_cell = QCheckBox("晶胞 a/b/c")
+        self.chk_cell = QCheckBox("晶胞（按晶系）")
         self.chk_cell.setChecked(True)
-        self.chk_cell.setToolTip("只对正交或立方晶胞开放；其他晶系请关掉")
+        self.chk_cell.setToolTip(
+            "按 CIF 晶系放开允许的晶胞参数：立方 a；四方/六方 a,c；"
+            "菱方 a,α；正交 a,b,c；单斜 a,b,c + 非 90° 角；三斜六参数")
         self.chk_instr = QCheckBox("仪器峰形 U/V/W/X/Y")
         # 默认仍放开峰形：没有 LaB₆ 基线时，峰宽主要靠它解释；有匹配
         # 基线时下面会自动勾「固定仪器」，_start_fit 会把 U/V/W/X/Y
@@ -1345,7 +1352,25 @@ class RefineWorkbench(QWidget):
         if self.chk_instr.isChecked():
             free += ["u", "v", "w", "x", "y"]
         if self.chk_cell.isChecked():
-            free += ["a", "b", "c"]
+            # 按当前 CIF 的晶系只放开允许的参数（立方 a；六方 a,c；
+            # 单斜 a,b,c,β；三斜六参数……）。读 CIF 只在这一下，开销很小；
+            # 失败就退回旧口径，让 _fit_worker 的 _cell_free 再裁。
+            names = ["a", "b", "c"]
+            cif = self.cif_combo.currentData()
+            if cif:
+                try:
+                    from xrd_toolkit.simulation import load_structure
+                    from xrd_toolkit.simulation.cell_refine import (
+                        crystal_system)
+                    from xrd_toolkit.simulation.fit import cell_free_names
+                    lat = load_structure(str(cif)).lattice
+                    cell0 = (*[float(v) for v in lat.abc],
+                             *[float(v) for v in lat.angles])
+                    names = list(cell_free_names(
+                        crystal_system(lat), cell0))
+                except Exception:                     # noqa: BLE001
+                    pass
+            free += names
         if self.chk_micro.isChecked():
             free += ["size_um", "mustrain"]
         if self.chk_b.isChecked() and not self.chk_lebail.isChecked():
