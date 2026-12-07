@@ -36,6 +36,23 @@ class TestManifest(unittest.TestCase):
         self.assertTrue(data["libraries"][0]["_url"].startswith("file:"))
 
 
+class TestUpdateReason(unittest.TestCase):
+    def test_version_preferred_over_count(self):
+        from xrd_toolkit.gui.phase_library import _remote_update_reason
+        self.assertEqual(
+            _remote_update_reason({"version": "1.0", "cif_count": 10},
+                                  {"version": "1.1", "cif_count": 10}),
+            "版本 1.0 → 1.1")
+
+    def test_count_fallback_when_no_version(self):
+        from xrd_toolkit.gui.phase_library import _remote_update_reason
+        self.assertEqual(
+            _remote_update_reason({"cif_count": 10}, {"cif_count": 12}),
+            "已装 10 张 → 远端 12 张 CIF")
+        self.assertEqual(
+            _remote_update_reason({"cif_count": 10}, {"cif_count": 10}), "")
+
+
 class TestInstall(unittest.TestCase):
     def setUp(self):
         self._td = tempfile.TemporaryDirectory()

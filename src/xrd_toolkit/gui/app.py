@@ -415,6 +415,12 @@ def _show_about(window: QMainWindow) -> None:
     elif box.clickedButton() is lic_btn:
         _open_notices(window)
 
+def _check_updates(window: QMainWindow) -> None:
+    """[帮助 → 检查更新…]：按需联网，不后台轮询。"""
+    from xrd_toolkit.gui.update_dialog import check_for_updates
+    check_for_updates(window)
+
+
 def _build_menu(window: QMainWindow) -> None:
     """菜单栏：帮助 → 使用说明 / 关于（2026-10-03，按桌面软件惯例）。
 
@@ -431,6 +437,8 @@ def _build_menu(window: QMainWindow) -> None:
     窗口上保底，离屏实测过）。
     """
     help_menu = window.menuBar().addMenu("帮助")
+    act_update = help_menu.addAction("检查更新…")
+    act_update.triggered.connect(lambda: _check_updates(window))
     act_manual = help_menu.addAction("使用说明")
     act_manual.setShortcut(QKeySequence.HelpContents)      # F1
     act_manual.triggered.connect(lambda: _open_manual(window))
@@ -438,7 +446,8 @@ def _build_menu(window: QMainWindow) -> None:
     # macOS：这句让系统把它挪进应用菜单的「关于」位（原生惯例）
     act_about.setMenuRole(QAction.AboutRole)
     act_about.triggered.connect(lambda: _show_about(window))
-    window.menu_actions = {"manual": act_manual, "about": act_about}
+    window.menu_actions = {"update": act_update,
+                           "manual": act_manual, "about": act_about}
     if sys.platform != "darwin":
         window.menuBar().setVisible(False)
         # F1 保底：动作既在（隐藏的）菜单里、也在 [帮助▾] 菜单里，这里再
@@ -1134,6 +1143,8 @@ def _build_toolbar(window: QMainWindow) -> None:
     btn_help.setObjectName("help_btn")
     btn_help.setToolTip("使用说明（F1）与关于本软件")
     help_menu = QMenu(btn_help)
+    help_menu.addAction(window.menu_actions["update"])
+    help_menu.addSeparator()
     help_menu.addAction(window.menu_actions["manual"])
     help_menu.addAction(window.menu_actions["about"])
     btn_help.setMenu(help_menu)       # 单击即弹菜单（按钮带一个小三角）

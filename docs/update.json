@@ -1,0 +1,7 @@
+{
+  "schema": 1,
+  "latest": "0.2.5",
+  "released": "2026-12-04",
+  "notes": "当前版本。发布新版本时更新 latest、released、notes 和 assets（每项含 url、size、sha256）。",
+  "assets": {}
+}

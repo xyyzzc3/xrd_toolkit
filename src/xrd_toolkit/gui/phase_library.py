@@ -18,6 +18,27 @@ from xrd_toolkit.gui.tasks import BackgroundTask, user_error_text
 from xrd_toolkit.services import phase_libraries as libs
 
 
+def _remote_update_reason(local, entry) -> str:
+    """已安装库 → 远端条目：需要更新时返回一句原因，否则空串。
+
+    优先比 `version`（发布新库时应递增）；老 manifest 没有版本号时
+    退回比较 CIF 数量，避免旧流程失效。
+    """
+    local_version = str(local.get("version") or "").strip()
+    remote_version = str(entry.get("version") or "").strip()
+    if local_version and remote_version and local_version != remote_version:
+        return f"版本 {local_version} → {remote_version}"
+    local_count = local.get("cif_count")
+    remote_count = entry.get("cif_count")
+    try:
+        if (local_count is not None and remote_count is not None
+                and int(local_count) != int(remote_count)):
+            return f"已装 {local_count} 张 → 远端 {remote_count} 张 CIF"
+    except (TypeError, ValueError):
+        pass
+    return ""
+
+
 class PhaseLibraryDialog(QDialog):
     """选择/安装/删除相库；选中后由调用方切换 lib_dir。"""
 
@@ -73,6 +94,11 @@ class PhaseLibraryDialog(QDialog):
         root.addWidget(self.preview)
 
         row = QHBoxLayout()
+        self.btn_refresh = QPushButton("刷新列表")
+        self.btn_refresh.setToolTip(
+            "重新读取在线 manifest；我们发布新库后，点这里就能看到")
+        self.btn_refresh.clicked.connect(self._fetch_remote)
+        row.addWidget(self.btn_refresh)
         self.btn_download = QPushButton("下载并安装")
         self.btn_download.clicked.connect(self._download)
         self.btn_import = QPushButton("从文件安装…")
@@ -171,16 +197,12 @@ class PhaseLibraryDialog(QDialog):
         for lid, entry in self._remote.items():
             local = installed_info.get(lid)
             if local is not None:
-                remote_count = entry.get("cif_count")
-                changed = (remote_count is not None
-                           and int(remote_count) != int(local["cif_count"]))
-                if changed:
+                reason = _remote_update_reason(local, entry)
+                if reason:
                     self._add_row(
                         f"{entry.get('name') or lid}（可更新）",
                         "、".join(entry.get("materials") or []) or "扩展",
-                        "可更新",
-                        f"已装 {local['cif_count']} 张 → 远端 "
-                        f"{remote_count} 张 CIF",
+                        "可更新", reason,
                         kind="remote", lib_id=lid)
                 continue
             size = entry.get("size")
@@ -204,12 +226,21 @@ class PhaseLibraryDialog(QDialog):
         if self._manifest_task is not None:
             return
         self._status.setText("正在检查在线相库更新…")
+        if hasattr(self, "btn_refresh"):
+            self.btn_refresh.setEnabled(False)
 
         def done(data):
             self._manifest_task = None
+            if hasattr(self, "btn_refresh"):
+                self.btn_refresh.setEnabled(True)
             entries = data.get("libraries") if isinstance(data, dict) else None
             self._remote = {str(e.get("id")): e for e in (entries or [])
                             if e.get("id")}
+            installed = {info["id"]: info
+                         for info in libs.installed_libraries()}
+            updates = sum(1 for lid, entry in self._remote.items()
+                          if lid in installed
+                          and _remote_update_reason(installed[lid], entry))
             self.reload()
             if self._remote and data.get("_offline"):
                 self._status.setText(
@@ -217,12 +248,15 @@ class PhaseLibraryDialog(QDialog):
                     f"{len(self._remote)} 个可安装（也可用 [从文件安装…]）")
             elif self._remote:
                 self._status.setText(
-                    f"在线列表：{len(self._remote)} 个扩展库可下载")
+                    f"在线列表：{len(self._remote)} 个扩展库可下载"
+                    + (f"，{updates} 个可更新" if updates else ""))
             else:
                 self._status.setText("在线列表为空；仍可从文件安装。")
 
         def error(msg):
             self._manifest_task = None
+            if hasattr(self, "btn_refresh"):
+                self.btn_refresh.setEnabled(True)
             self._status.setText(
                 "在线列表读取失败：" + msg + "（已用随包离线库 / "
                 "仍可从文件安装 zip）")

@@ -84,8 +84,9 @@ class TestHelpMenu(unittest.TestCase):
         self.assertEqual(btn.text(), "帮助")
         self.assertIsNotNone(btn.menu(), "该带弹出菜单")
         acts = btn.menu().actions()
-        self.assertIs(acts[0], self.w.menu_actions["manual"])
-        self.assertIs(acts[1], self.w.menu_actions["about"])
+        for name in ("update", "manual", "about"):
+            self.assertIn(self.w.menu_actions[name], acts)
+        self.assertIs(acts[0], self.w.menu_actions["update"])
         # 确实挂在工具栏上、在 [日志] 开关的右边
         from PySide6.QtWidgets import QToolBar
         tb = self.w.findChild(QToolBar)
