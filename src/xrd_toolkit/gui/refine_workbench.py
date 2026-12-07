@@ -383,7 +383,8 @@ class RefineWorkbench(QWidget):
         # 从 free 里移除（2026-12-02 稳定策略）。
         self.chk_instr.setChecked(True)
         self.chk_instr.setToolTip(
-            "Caglioti 与 Lorentzian 峰宽项；有标样基线时用「固定仪器」更稳")
+            "Caglioti 与 Lorentzian 峰宽项；关闭后仍会精修常数峰宽 W。"
+            "要完全固定峰形，请用标样基线 +「固定仪器」")
         self.chk_micro = QCheckBox("样品微结构 Size/Mustrain")
         self.chk_micro.setChecked(True)
         self.chk_b = QCheckBox("温度因子 B")
@@ -1477,6 +1478,11 @@ class RefineWorkbench(QWidget):
             free.append("sample_displacement")
         if self.chk_instr.isChecked():
             free += ["u", "v", "w", "x", "y"]
+        else:
+            # 不修整套仪器峰形时，至少放开常数峰宽 W；完全固定峰形请用
+            # 标样基线 + 「固定仪器」。否则窄峰/宽峰数据会因初始 W 估计
+            # 不准而出现“晶胞对、Rwp 高”（2026-12-07 手测）。
+            free.append("w")
         if self.chk_cell.isChecked():
             # 按当前 CIF 的晶系只放开允许的参数（立方 a；六方 a,c；
             # 单斜 a,b,c,β；三斜六参数……）。读 CIF 只在这一下，开销很小；

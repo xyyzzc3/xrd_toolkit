@@ -677,6 +677,19 @@ class TestRefineWorkbench(unittest.TestCase):
         self.assertIn("仪器基线：", editor.instrument_label.text())
         self.assertTrue(editor.chk_fix_instrument.isEnabled())
 
+    def test_instrument_off_still_refines_constant_width(self):
+        """关整套仪器峰形时仍修常数 W，避免窄峰固定初值导致 Rwp 虚高。"""
+        self._enter()
+        editor = self.w.refine_editor
+        editor.chk_instr.setChecked(False)
+        free = editor._free_params()
+        self.assertIn("w", free)
+        self.assertNotIn("u", free)
+        editor.chk_instr.setChecked(True)
+        free = editor._free_params()
+        for name in ("u", "v", "w", "x", "y"):
+            self.assertIn(name, free)
+
     def test_cell_free_by_system(self):
         """界面按晶系只放开允许的晶胞参数（2026-12-07）。"""
         from xrd_toolkit.simulation import core
