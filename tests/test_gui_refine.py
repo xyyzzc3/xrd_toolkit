@@ -108,6 +108,31 @@ class TestRefineWorkbench(unittest.TestCase):
         editor._restore_bg_window("synthetic")
         self.assertAlmostEqual(editor.bg_window.value(), 1.25)
 
+    def test_width_only_fit_does_not_get_stuck(self):
+        """只放开 W 时，U/V 不能留在联合外推值，否则密集峰会卡宽峰。"""
+        from pymatgen.core import Lattice, Structure
+        from xrd_toolkit.simulation import core
+        from xrd_toolkit.simulation.gsas_profile import simulate_pattern_gsas
+        base = core.load_structure(
+            ROOT / "data" / "structures" / "LiFePO4_olivine.cif")
+        a, b, c = base.lattice.abc
+        scaled = Structure(
+            Lattice.from_parameters(a * 1.005, b * 1.005, c * 1.005,
+                                    *base.lattice.angles),
+            [site.species for site in base],
+            [site.frac_coords for site in base])
+        tth, y, _, _ = simulate_pattern_gsas(
+            scaled, wavelength=1.5406, two_theta_range=(10.0, 100.0),
+            step_deg=0.02, scale=1000.0, w=18.033, size_um=1e5,
+            mustrain=0.0)
+        y = y + 50.0
+        cif = str(ROOT / "data" / "structures" / "LiFePO4_olivine.cif")
+        res, _ = refine_mod._fit_worker(
+            cif, tth, y, 1.5406, ["zero", "w", "a", "b", "c"],
+            False, 1.5, 300)
+        self.assertLess(res.rwp, 3.0)
+        self.assertLess(res.params["w"], 40.0)
+
     def test_bg_window_floor_for_sharp_wide_range(self):
         """宽 2θ + 极尖峰：建议窗口至少有 1.5°，避免峰位背景鼓起。"""
         import numpy as np

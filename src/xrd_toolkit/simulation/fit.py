@@ -545,6 +545,25 @@ def _measure_observed_fwhm(tth, y, center, span):
     return right - left
 
 
+def _estimate_initial_zero(tth, y, table, search_deg=0.5, max_peaks=20):
+    """用多条强峰的中位平移估 2θ 零位。
+
+    只拿最强一根峰容易被邻近峰/峰尾带偏（密集谱实测偏 -0.19°，
+    足以让后续整数峰位/峰宽优化掉进局部极小）。取前若干条反射的
+    局部最大平移，中位数对个别重叠峰更稳。
+    """
+    shifts = []
+    for idx in np.argsort(table.inten)[::-1][:max_peaks]:
+        c0 = float(table.tth[idx])
+        m = (tth > c0 - search_deg) & (tth < c0 + search_deg)
+        if not m.any():
+            continue
+        shifts.append(float(tth[m][int(np.argmax(y[m]))] - c0))
+    if not shifts:
+        return 0.0
+    return float(np.median(shifts))
+
+
 def _estimate_initial_profile(tth, y, table):
     """从观测谱自动估 (zero, U, V, W) 初值。
 
@@ -553,13 +572,7 @@ def _estimate_initial_profile(tth, y, table):
     做一次加权线性最小二乘。这是给非线性优化一个物理上靠谱的起点；
     洛伦兹项（X/Y）仍从 0 起，后面单独一阶段放开。
     """
-    zero = 0.0
-    if len(table.tth):
-        idx = int(np.argmax(table.inten))
-        c0 = table.tth[idx]
-        m = (tth > c0 - 0.5) & (tth < c0 + 0.5)
-        if m.any():
-            zero = float(tth[m][int(np.argmax(y[m]))] - c0)
+    zero = _estimate_initial_zero(tth, y, table)
     rows = []
     for idx in np.argsort(table.inten)[::-1][:20]:
         c = table.tth[idx] + zero
@@ -584,6 +597,36 @@ def _estimate_initial_profile(tth, y, table):
             w = max(0.01, float(np.median(f2)) * 0.7)
         return zero, max(u, 0.0), v, w
     return zero, 0.0, 0.0, _estimate_initial_w(tth, y)
+
+
+def _estimate_w_from_peaks(tth, y, table, zero=0.0):
+    """只用峰表里最容易分辨的若干峰估常数 W（centideg²）。
+
+    与 `_estimate_initial_profile` 的 U/V/W 联合外推不同：这里不让
+    U/V 吸收低角趋势，直接取各峰 FWHM² 的中位数。只放开 W 时用它，
+    避免密集峰下初值被外推到很宽的峰。
+    """
+    try:
+        tth = np.asarray(tth, dtype=float)
+        y = np.asarray(y, dtype=float)
+    except (TypeError, ValueError):
+        return 1.0
+    rows = []
+    for idx in np.argsort(table.inten)[::-1][:20]:
+        c = table.tth[idx] + float(zero)
+        if len(table.tth) > 1:
+            dist = np.abs(table.tth - table.tth[idx])
+            dist[idx] = np.inf
+            span = min(0.5, max(0.05, 0.45 * float(np.min(dist))))
+        else:
+            span = 0.5
+        fw = _measure_observed_fwhm(tth, y, c, span)
+        if fw is not None:
+            rows.append(float(fw))
+    if rows:
+        vals = [(fw * 100.0 / 2.3548200450309493) ** 2 for fw in rows]
+        return max(0.01, float(np.median(vals)))
+    return _estimate_initial_w(tth, y)
 
 
 def _estimate_initial_w(tth, y):
@@ -1509,6 +1552,15 @@ def fit_pattern(structure, tth, intensity, *, wavelength=1.5406,
             f"不接受 {', '.join(bad_cell)}")
     auto_zero, auto_u, auto_v, auto_w = _estimate_initial_profile(
         tth, y_target, table)
+    # 只放开常数 W（不放开 U/V）时，U/V/W 联合外推得到的 W 初值可能远
+    # 高于真值（密集峰/低角数据实测 163 vs 18），优化器容易停在宽峰的
+    # 局部极小。此时直接用最强峰的 FWHM 估 W，更接近真实常宽。
+    if "w" in free and not ({"u", "v"} & set(free)):
+        auto_w = _estimate_w_from_peaks(tth, y_target, table, auto_zero)
+        # U/V 不自由时保持 0。否则会带进 U/V/W 联合外推的 U/V（如
+        # 630/-498），在 W 单独精修时把峰形拉歪（实测 W 冲到大值）。
+        auto_u = 0.0
+        auto_v = 0.0
     init = {
         "zero": auto_zero,
         "sample_displacement": 0.0,
@@ -1692,6 +1744,10 @@ def fit_pattern(structure, tth, intensity, *, wavelength=1.5406,
         model.free_names = names
         model.fixed = {k: v for k, v in values.items() if k not in names}
         starts = [None]
+        if default_stages and "zero" in names:
+            # 密集峰/晶胞初值有偏差时，自动零位可能被峰位错配带偏；
+            # 额外从 zero=0 起一次，取代价更小的。只影响首阶段，代价小。
+            starts.append({"zero": 0.0})
         if default_stages and set(names) <= {"x", "y"}:
             starts += [{k: v for k, v in s.items() if k in names}
                        for s in _XY_STARTS]
