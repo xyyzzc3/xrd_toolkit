@@ -618,7 +618,7 @@ class PhaseWorkbench(QWidget):
         if second:
             name = Path(second).name
             text = (f"当前预设「{preset.get('name', '')}」：{name} 视为"
-                    "第二相，不参与主相候选，由精修工作台按额外相处理。")
+                    "第二相，不参与主相候选，由精修工作台按其他相（多相）处理。")
             self.preset_hint.setToolTip(second)
         else:
             text = (f"当前预设「{preset.get('name', '')}」：没有指定第二相，"

@@ -44,8 +44,9 @@ engine drives a PySide6 desktop app and a set of CLI scripts.
   Ti₃C₂Tₓ MXene peak-position template pack, incl. Ti₃AlC₂ and Ti₃C₂Al)
   and offline zip install; user libraries live outside the app bundle.
 - **Full-pattern fitting** — Thompson–Cox–Hastings pseudo-Voigt with
-  Caglioti/Lorentzian widths, Le Bail or structural refinement, extra phases,
-  atom coordinates/occupancy, instrument baselines and crystalline wt%.
+  Caglioti/Lorentzian widths, Le Bail or structural refinement, other phases
+  (multi-phase), atom coordinates/occupancy, instrument baselines and
+  crystalline wt%.
 - **Sequence batch processing** — the batch page is a generic phase table
   (any CIF list, roles, structure-factor/Le Bail, fraction denominator);
   in-situ, heating and synthesis frame series all use the same page, and

@@ -375,7 +375,7 @@ class InsituPhaseTable(QTableWidget):
         bfree = QCheckBox()
         bfree.setChecked(bool(spec.get("free_extra")))
         bfree.setToolTip(
-            "额外相自己的 B/尺寸/应变也参与精修；默认固定（更快、更稳）")
+            "其他相自己的 B/尺寸/应变也参与精修；默认固定（更快、更稳）")
         bfree.toggled.connect(self._mark_dirty)
         self.setCellWidget(row, 5, bfree)
 

@@ -243,9 +243,9 @@ def _refine_snapshot(window):
         ("自由参数", "、".join(free) if free else "—"),
         ("背景", (f"自动基线 {float(meta.get('bg_window') or 0):g}°"
                   if meta.get("bg_mode") == "auto" else "无")),
-        ("额外相", "、".join(Path(path).name for path in extra_paths)
+        ("其他相（多相）", "、".join(Path(path).name for path in extra_paths)
          or "无"),
-        ("额外相强度", ("逐反射自由（Le Bail）"
+        ("其他相强度", ("逐反射自由（Le Bail）"
                        if meta.get("extra_lebail") else "结构因子")),
         ("仪器", ("固定标样基线" if meta.get("fixed")
                   else "精修 zero/U/V/W/X/Y")),

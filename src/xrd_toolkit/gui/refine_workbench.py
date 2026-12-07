@@ -410,7 +410,7 @@ class RefineWorkbench(QWidget):
             left_lay.addWidget(widget)
         self.recipe_btn = QPushButton("套用方案配方")
         self.recipe_btn.setToolTip(
-            "读取当前方案里的 refine_recipe：额外相、强度多项式、"
+            "读取当前方案里的 refine_recipe：其他相、强度多项式、"
             "固定仪器与自由参数；没有配方的方案不会改动任何选项")
         self.recipe_btn.clicked.connect(self._apply_preset_recipe)
         left_lay.addWidget(self.recipe_btn)
@@ -460,9 +460,10 @@ class RefineWorkbench(QWidget):
             "精修主相 CIF 的原子坐标/占位；坐标按空间群只放开允许的方向")
         self.site_btn.clicked.connect(self._show_site_page)
         left_lay.addWidget(self.site_btn)
-        self.extra_btn = QPushButton("额外相…")
+        self.extra_btn = QPushButton("其他相（多相）…")
         self.extra_btn.setToolTip(
-            "额外相（如基片/集流体）：峰位与峰形跟随主相，强度默认逐反射自由")
+            "多相精修：加入其他相 CIF；每相可选结构因子/Le Bail、"
+            "晶胞、峰形、B")
         self.extra_btn.clicked.connect(self._show_extra_page)
         left_lay.addWidget(self.extra_btn)
 
@@ -561,14 +562,14 @@ class RefineWorkbench(QWidget):
         self.site_dialog.hide()
 
         self.extra_dialog = QDialog(self)
-        self.extra_dialog.setWindowTitle("额外相")
+        self.extra_dialog.setWindowTitle("其他相（多相）")
         self.extra_dialog.resize(460, 320)
         extra_lay = QVBoxLayout(self.extra_dialog)
         extra_lay.setContentsMargins(8, 8, 8, 8)
         extra_lay.setSpacing(4)
         self.extra_list = QListWidget()
-        self.extra_list.setToolTip("额外相（如基片/集流体）：峰位与峰形跟随"
-                                   "主相，强度默认逐反射自由")
+        self.extra_list.setToolTip("其他相（多相）：可逐相选择结构因子/"
+                                   "Le Bail、晶胞、峰形、B")
         extra_lay.addWidget(self.extra_list, 1)
         extra_row = QHBoxLayout()
         extra_row.setSpacing(4)
@@ -585,12 +586,12 @@ class RefineWorkbench(QWidget):
         extra_row.addWidget(self.remove_extra_btn, 1)
         extra_row.addWidget(self.extra_options_btn)
         extra_lay.addLayout(extra_row)
-        self.chk_extra_lebail = QCheckBox("额外相默认强度自由（Le Bail）")
+        self.chk_extra_lebail = QCheckBox("其他相默认强度自由（Le Bail）")
         self.chk_extra_lebail.setChecked(True)
         self.chk_extra_lebail.setToolTip(
-            "没有单独设置的额外相：峰强交给数据逐反射解出（适合基片/箔材）")
+            "没有单独设置的其他相：峰强交给数据逐反射解出（适合基片/箔材）")
         extra_lay.addWidget(self.chk_extra_lebail)
-        extra_hint = QLabel("额外相可选结构因子/Le Bail、晶胞、峰形、B；"
+        extra_hint = QLabel("其他相可选结构因子/Le Bail、晶胞、峰形、B；"
                             "原子坐标/占位仍只精修主相")
         extra_hint.setWordWrap(True)
         extra_hint.setStyleSheet(HINT_CSS)
@@ -762,7 +763,7 @@ class RefineWorkbench(QWidget):
 
     # ── 额外相与仪器基线 ────────────────────────────────────
     def add_extra_phase(self, path):
-        """加入一张额外相 CIF（如 Al 集流体）；重复加入返回 False。"""
+        """加入一张其他相 CIF（多相）；重复加入返回 False。"""
         path = Path(path)
         if path in self._extra_phase_paths:
             return False
@@ -771,13 +772,13 @@ class RefineWorkbench(QWidget):
         item = self.extra_list.item(self.extra_list.count() - 1)
         item.setToolTip(str(path))
         self._update_extra_button()
-        self._set_status(f"已加入额外相 {path.stem}")
+        self._set_status(f"已加入其他相 {path.stem}")
         return True
 
     def _update_extra_button(self):
         count = self.extra_list.count()
         self.extra_btn.setText(
-            f"额外相（{count}）…" if count else "额外相…")
+            f"其他相（多相 {count}）…" if count else "其他相（多相）…")
 
     def _apply_preset_recipe(self):
         """套用当前方案里的精修配方（2026-12-02，通用，不绑定材料）。
@@ -816,7 +817,7 @@ class RefineWorkbench(QWidget):
             if not path.is_absolute():
                 path = paths.structures_dir() / name
             if not path.is_file():
-                _log(self.main, f"精修配方：找不到额外相 {path}")
+                _log(self.main, f"精修配方：找不到其他相 {path}")
                 continue
             if self.add_extra_phase(path):
                 opts = (recipe.get("extra_options") or {}).get(
@@ -832,7 +833,7 @@ class RefineWorkbench(QWidget):
     def _choose_extra_cif(self):
         start = self.lib_dir
         path, _ = QFileDialog.getOpenFileName(
-            self, "加入额外相 CIF", str(start),
+            self, "加入其他相 CIF", str(start),
             "CIF (*.cif);;所有文件 (*)")
         if path:
             self.add_extra_phase(path)
@@ -850,12 +851,12 @@ class RefineWorkbench(QWidget):
         """逐相设置：结构因子/Le Bail、晶胞、峰形、B（多相 Rietveld 入口）。"""
         row = self.extra_list.currentRow()
         if row < 0 or row >= len(self._extra_phase_paths):
-            self._set_status("先在列表里选中一个额外相，再点 [选项…]")
+            self._set_status("先在列表里选中一个其他相，再点 [选项…]")
             return
         path = self._extra_phase_paths[row]
         opts = dict(self._extra_options.get(str(path)) or {})
         dlg = QDialog(self.extra_dialog)
-        dlg.setWindowTitle(f"额外相选项：{path.stem}")
+        dlg.setWindowTitle(f"其他相选项：{path.stem}")
         lay = QVBoxLayout(dlg)
         lay.setContentsMargins(10, 10, 10, 10)
         lay.setSpacing(6)
@@ -879,7 +880,7 @@ class RefineWorkbench(QWidget):
         chk_b.setChecked("b_iso" in free)
         for widget in (chk_size, chk_mustrain, chk_b):
             lay.addWidget(widget)
-        hint = QLabel("原子坐标/占位：额外相暂不支持；主相在 [结构参数] 里改。"
+        hint = QLabel("原子坐标/占位：其他相暂不支持；主相在 [结构参数] 里改。"
                       "多相定量会自动出现在 wt% 表。")
         hint.setWordWrap(True)
         hint.setStyleSheet(HINT_CSS)
@@ -908,7 +909,7 @@ class RefineWorkbench(QWidget):
         values["free"] = new_free
         self._extra_options[str(path)] = values
         self._set_status(
-            f"额外相 {path.stem}："
+            f"其他相 {path.stem}："
             f"{'Le Bail' if values['refine_intensities'] else '结构因子'}"
             + ("；精修晶胞" if values["refine_cell"] else "")
             + (f"；自由参数 {'/'.join(new_free)}" if new_free else ""))
@@ -1422,6 +1423,54 @@ class RefineWorkbench(QWidget):
             self.site_hint.setText("切到本页时列出这张 CIF 可精修的位点")
 
     # ── 精修 ────────────────────────────────────────────────
+    def _cell_angle_warning(self, cif_path, tth, y, wavelength) -> str:
+        """低对称晶胞的角度可辨识性提示（2026-12-07）。
+
+        单斜/三斜/菱方的角度靠高角反射约束；2θ 范围太短或可辨认峰
+        太少时，角度容易和 zero/样品位移/峰宽相关，修出“好看但不可信”
+        的值。这里只提示，不阻止拟合。
+        """
+        try:
+            from xrd_toolkit.services.peak_finding import find_peaks_1d
+            from xrd_toolkit.simulation import load_structure
+            from xrd_toolkit.simulation.cell_refine import (
+                crystal_system, peak_budget)
+            structure = load_structure(str(cif_path))
+            system = crystal_system(structure.lattice)
+            if system not in ("monoclinic", "triclinic", "rhombohedral"):
+                return ""
+            t = np.asarray(tth, dtype=float)
+            counts = np.asarray(y, dtype=float)
+            good = np.isfinite(t) & np.isfinite(counts)
+            t, counts = t[good], counts[good]
+            if t.size < 10:
+                return ""
+            q_max = (4.0 * np.pi * np.sin(np.radians(float(t.max()) / 2.0))
+                     / float(wavelength))
+            limit = {"monoclinic": 3.5, "triclinic": 4.0,
+                     "rhombohedral": 3.0}[system]
+            reasons = []
+            if q_max < limit:
+                reasons.append(f"最高 q≈{q_max:.1f} Å⁻¹，高角反射不足")
+            try:
+                n_peaks = len(find_peaks_1d(t, counts, max_peaks=500))
+            except (TypeError, ValueError):
+                n_peaks = None
+            need = peak_budget(structure, refine_zero=True)
+            if n_peaks is not None and n_peaks < need:
+                reasons.append(
+                    f"可辨认峰 {n_peaks} 根，少于晶胞精修所需 {need} 根")
+            if not reasons:
+                return ""
+            name = {"monoclinic": "单斜", "triclinic": "三斜",
+                    "rhombohedral": "菱方"}[system]
+            return (f"{name}晶胞的角度可能不可辨识（" + "；".join(reasons)
+                    + "）。如果角度 esd 很大或 Rwp 不合理，建议先关闭"
+                    "「晶胞」只做峰形/背景，或先用物相工作台的 "
+                    "[峰位精修晶胞] 确认峰位。")
+        except Exception:                            # noqa: BLE001
+            return ""
+
     def _free_params(self):
         free = ["zero"]
         if self.chk_displacement.isChecked():
@@ -1544,6 +1593,9 @@ class RefineWorkbench(QWidget):
         extra_options = dict(getattr(self, "_extra_options", {}))
         b_iso_override = getattr(self, "_recipe_b_iso", None)
         processed = bool(getattr(self, "_processed_curve", False))
+        cell_warning = (self._cell_angle_warning(
+            cif_path, tth, y, wavelength)
+            if self.chk_cell.isChecked() else "")
         meta = {
             "curve_key": self.curve_combo.currentData(),
             "curve_title": self.curve_combo.currentText(),
@@ -1557,6 +1609,7 @@ class RefineWorkbench(QWidget):
             "intensity_poly": int(intensity_poly),
             "fixed": bool(fixed),
             "processed": processed,
+            "cell_warning": cell_warning,
             "wavelength": float(wavelength),
         }
 
@@ -1622,10 +1675,19 @@ class RefineWorkbench(QWidget):
         report = result.report()
         if note:
             report += "\n\n【数据来源提示】" + str(note)
+        cell_warning = str((meta or {}).get("cell_warning") or "")
+        if cell_warning:
+            report += "\n\n【晶胞提示】" + cell_warning
         self.report_view.setPlainText(report)
         processed = bool((meta or {}).get("processed"))
         self.rwp_label.setText(_quality_line(result, processed))
         self._update_quality_hint(result, processed)
+        if cell_warning:
+            _log(self.main, "晶胞提示：" + cell_warning)
+            if not self.quality_hint.isVisible():
+                self.quality_hint.setText(cell_warning)
+                self.quality_hint.setStyleSheet("color: #b35c00;")
+                self.quality_hint.setVisible(True)
         self.save_btn.setEnabled(True)
         self.copy_btn.setEnabled(True)
         # 用户自己选标样（LaB₆/CeO₂/Si 等）；不按文件名猜。
@@ -1641,6 +1703,7 @@ class RefineWorkbench(QWidget):
     def _reset_quality_hint(self):
         self.rwp_label.setStyleSheet(
             "font-size: 15px; font-weight: 600;")
+        self.quality_hint.setStyleSheet("color: #c0392b;")
         self.quality_hint.clear()
         self.quality_hint.setVisible(False)
 
@@ -1660,8 +1723,9 @@ class RefineWorkbench(QWidget):
                     "低 Rwp 时，请改用同一条数据的 1D 产物（原始计数）重新"
                     "精修；必要时补第二相、检查背景。")
         else:
-            text = ("Rwp 偏高：检查背景、第二相（如集流体/基片）和晶胞初值"
+            text = ("Rwp 偏高：检查背景、其他相（如集流体/基片）和晶胞初值"
                     "是否合适。")
+        self.quality_hint.setStyleSheet("color: #c0392b;")
         self.quality_hint.setText(text)
         self.quality_hint.setVisible(True)
 

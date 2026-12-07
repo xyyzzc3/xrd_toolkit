@@ -442,7 +442,7 @@ class TestRefineWorkbench(unittest.TestCase):
         self.assertIn("1D 产物", editor.quality_hint.text())
         self.assertIn("#c0392b", editor.rwp_label.styleSheet())
         editor._update_quality_hint(bad, False)
-        self.assertIn("第二相", editor.quality_hint.text())
+        self.assertIn("其他相", editor.quality_hint.text())
         good = types.SimpleNamespace(rwp=9.7, rp=3.6, reduced_chi2=5.8)
         editor._update_quality_hint(good, False)
         self.assertTrue(editor.quality_hint.isHidden())
@@ -744,6 +744,25 @@ class TestRefineWorkbench(unittest.TestCase):
         self.assertAlmostEqual(editor._instrument["params"]["w"], 1.0)
         self.assertEqual(self.w.instrument_baseline_name, "A")
         self.assertAlmostEqual(load_baseline()["params"]["w"], 1.0)
+
+    def test_cell_angle_warning_for_narrow_low_symmetry(self):
+        """单斜/三斜窄 2θ：提示角度可能不可辨识；高对称不提示。"""
+        import numpy as np
+        from xrd_toolkit.simulation import core
+        self._enter()
+        editor = self.w.refine_editor
+        mono = ROOT / "data" / "structures" / "Li2CO3_impurity.cif"
+        cubic = ROOT / "data" / "structures" / "LaB6_1000055.cif"
+        tth = np.linspace(10.0, 25.0, 301)
+        y = (100.0
+             + 500.0 * np.exp(-0.5 * ((tth - 12.0) / 0.05) ** 2)
+             + 400.0 * np.exp(-0.5 * ((tth - 18.0) / 0.05) ** 2))
+        warning = editor._cell_angle_warning(str(mono), tth, y, 1.5406)
+        self.assertIn("角度可能不可辨识", warning)
+        self.assertEqual(
+            editor._cell_angle_warning(str(cubic), tth, y, 1.5406), "")
+        self.assertIn("其他相", editor.extra_btn.text())
+        self.assertNotIn("额外相", editor.extra_btn.text())
 
     def test_window_baseline_reaches_workbench(self):
         """窗口属性里的基线（启动读回/别的窗口）在进工作台时显示出来。"""
