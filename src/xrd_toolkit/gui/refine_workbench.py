@@ -163,6 +163,9 @@ def _fit_worker(cif_path, tth, y, wavelength, free, lebail, bg_window,
         }
         if "refine_intensities" in opts:
             item["refine_intensities"] = bool(opts["refine_intensities"])
+        item["refine_cell"] = bool(opts.get("refine_cell", False))
+        if opts.get("free"):
+            item["free"] = tuple(opts["free"])
         for key in ("size_um", "mustrain", "b_iso"):
             if key in opts:
                 item[key] = float(opts[key])
@@ -573,15 +576,22 @@ class RefineWorkbench(QWidget):
         self.add_extra_btn.clicked.connect(self._choose_extra_cif)
         self.remove_extra_btn = QPushButton("移除")
         self.remove_extra_btn.clicked.connect(self._remove_extra_cif)
+        self.extra_options_btn = QPushButton("选项…")
+        self.extra_options_btn.setToolTip(
+            "逐相选择：结构因子 / Le Bail、精修晶胞、峰形（Size/Mustrain）、"
+            "温度因子 B")
+        self.extra_options_btn.clicked.connect(self._edit_extra_options)
         extra_row.addWidget(self.add_extra_btn, 1)
         extra_row.addWidget(self.remove_extra_btn, 1)
+        extra_row.addWidget(self.extra_options_btn)
         extra_lay.addLayout(extra_row)
-        self.chk_extra_lebail = QCheckBox("额外相强度自由（Le Bail）")
+        self.chk_extra_lebail = QCheckBox("额外相默认强度自由（Le Bail）")
         self.chk_extra_lebail.setChecked(True)
         self.chk_extra_lebail.setToolTip(
-            "第二相（如箔材/基片）织构强时，峰强交给数据逐反射解出")
+            "没有单独设置的额外相：峰强交给数据逐反射解出（适合基片/箔材）")
         extra_lay.addWidget(self.chk_extra_lebail)
-        extra_hint = QLabel("额外相只精修比例与峰强，不精修原子位置/占位")
+        extra_hint = QLabel("额外相可选结构因子/Le Bail、晶胞、峰形、B；"
+                            "原子坐标/占位仍只精修主相")
         extra_hint.setWordWrap(True)
         extra_hint.setStyleSheet(HINT_CSS)
         extra_lay.addWidget(extra_hint)
@@ -835,6 +845,73 @@ class RefineWorkbench(QWidget):
         path = self._extra_phase_paths.pop(row)
         self._extra_options.pop(str(path), None)
         self._update_extra_button()
+
+    def _edit_extra_options(self):
+        """逐相设置：结构因子/Le Bail、晶胞、峰形、B（多相 Rietveld 入口）。"""
+        row = self.extra_list.currentRow()
+        if row < 0 or row >= len(self._extra_phase_paths):
+            self._set_status("先在列表里选中一个额外相，再点 [选项…]")
+            return
+        path = self._extra_phase_paths[row]
+        opts = dict(self._extra_options.get(str(path)) or {})
+        dlg = QDialog(self.extra_dialog)
+        dlg.setWindowTitle(f"额外相选项：{path.stem}")
+        lay = QVBoxLayout(dlg)
+        lay.setContentsMargins(10, 10, 10, 10)
+        lay.setSpacing(6)
+        lay.addWidget(QLabel("强度来源"))
+        kind = QComboBox()
+        kind.addItem("结构因子（Rietveld）", False)
+        kind.addItem("Le Bail（逐反射强度）", True)
+        current_kind = bool(opts.get(
+            "refine_intensities", self.chk_extra_lebail.isChecked()))
+        kind.setCurrentIndex(1 if current_kind else 0)
+        lay.addWidget(kind)
+        chk_cell = QCheckBox("精修晶胞（按晶系放开允许参数）")
+        chk_cell.setChecked(bool(opts.get("refine_cell", False)))
+        lay.addWidget(chk_cell)
+        free = set(opts.get("free") or ())
+        chk_size = QCheckBox("精修峰形 Size")
+        chk_mustrain = QCheckBox("精修峰形 Mustrain")
+        chk_b = QCheckBox("精修温度因子 B")
+        chk_size.setChecked("size_um" in free)
+        chk_mustrain.setChecked("mustrain" in free)
+        chk_b.setChecked("b_iso" in free)
+        for widget in (chk_size, chk_mustrain, chk_b):
+            lay.addWidget(widget)
+        hint = QLabel("原子坐标/占位：额外相暂不支持；主相在 [结构参数] 里改。"
+                      "多相定量会自动出现在 wt% 表。")
+        hint.setWordWrap(True)
+        hint.setStyleSheet(HINT_CSS)
+        lay.addWidget(hint)
+        row_btn = QHBoxLayout()
+        row_btn.addStretch(1)
+        ok = QPushButton("确定")
+        ok.clicked.connect(dlg.accept)
+        cancel = QPushButton("取消")
+        cancel.clicked.connect(dlg.reject)
+        row_btn.addWidget(ok)
+        row_btn.addWidget(cancel)
+        lay.addLayout(row_btn)
+        if dlg.exec() != QDialog.Accepted:
+            return
+        values = dict(opts)
+        values["refine_intensities"] = bool(kind.currentData())
+        values["refine_cell"] = bool(chk_cell.isChecked())
+        new_free = []
+        if chk_size.isChecked():
+            new_free.append("size_um")
+        if chk_mustrain.isChecked():
+            new_free.append("mustrain")
+        if chk_b.isChecked():
+            new_free.append("b_iso")
+        values["free"] = new_free
+        self._extra_options[str(path)] = values
+        self._set_status(
+            f"额外相 {path.stem}："
+            f"{'Le Bail' if values['refine_intensities'] else '结构因子'}"
+            + ("；精修晶胞" if values["refine_cell"] else "")
+            + (f"；自由参数 {'/'.join(new_free)}" if new_free else ""))
 
     def _refresh_baseline_combo(self, select=None):
         """重建基线下拉：不使用 + 已保存的命名基线。"""
@@ -1729,9 +1806,6 @@ class RefineWorkbench(QWidget):
         rows = []
         for name, value in result.params.items():
             if name in skip or name.startswith("intensity_a"):
-                continue
-            # 额外相只保留 scale（Al:scale）；逐反射强度/微结构不进表
-            if ":" in name and not name.endswith(":scale"):
                 continue
             rows.append((name, value))
         for row in (getattr(result, "phase_weights", None) or []):

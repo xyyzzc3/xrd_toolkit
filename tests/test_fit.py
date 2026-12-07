@@ -739,6 +739,28 @@ class TestExtraPhaseLebailAndBackgroundSmooth(unittest.TestCase):
         self.assertLess(res.rwp, 0.5)
         self.assertAlmostEqual(res.params["Al:a"], self.al_a, delta=0.005)
 
+    def test_extra_phase_structure_mode_refines_cell(self):
+        """多相 Rietveld 第一阶段：额外相走结构因子并精修晶胞。"""
+        tth, y, true_bg, _sticks, _i = _synth_two_phase(
+            self.st, self.al, factor=1.0)
+        res = fit_pattern(
+            self.st, tth, y, wavelength=CU_KA, background=true_bg,
+            weights="uniform",
+            extra_phases=[{
+                "structure": self.al, "label": "Al",
+                "a": self.al_a + 0.02, "b": self.al_a + 0.02,
+                "c": self.al_a + 0.02, "size_um": 1e5,
+                "mustrain": 0.0, "refine_cell": True,
+                "refine_intensities": False,
+            }],
+            free=("zero", "u", "v", "w", "x", "y"),
+            initial={"Al:a": self.al_a + 0.02},
+            stages=[("zero", "w", "Al:a"), ("u", "v", "w"),
+                    ("x", "y")])
+        self.assertIn("Al:a", res.params)
+        self.assertAlmostEqual(res.params["Al:a"], self.al_a, delta=0.005)
+        self.assertLess(res.rwp, 2.0)
+
     def test_background_smoothness_penalty(self):
         sticks, inten, _, _ = core.pattern_from_structure(
             self.st, wavelength=CU_KA, two_theta_range=(10.0, 80.0),

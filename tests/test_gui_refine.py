@@ -695,6 +695,25 @@ class TestRefineWorkbench(unittest.TestCase):
         self.assertEqual([n for n in free if n != "zero"],
                          ["a", "b", "c", "beta"])
 
+    def test_extra_options_dialog_roundtrip(self):
+        """额外相选项：结构因子/晶胞/Size/B 能存回 _extra_options。"""
+        self._enter()
+        editor = self.w.refine_editor
+        self.assertTrue(editor.add_extra_phase(AL_CIF))
+        editor.extra_list.setCurrentRow(0)
+        editor._extra_options[str(AL_CIF)] = {
+            "refine_intensities": False,
+            "refine_cell": True,
+            "free": ["size_um", "b_iso"],
+        }
+        with mock.patch.object(refine_mod.QDialog, "exec",
+                               return_value=refine_mod.QDialog.Accepted):
+            editor._edit_extra_options()
+        opts = editor._extra_options[str(AL_CIF)]
+        self.assertFalse(opts["refine_intensities"])
+        self.assertTrue(opts["refine_cell"])
+        self.assertEqual(opts["free"], ["size_um", "b_iso"])
+
     def test_switch_named_baseline_updates_current(self):
         """多份命名基线：下拉切换立即改窗口/W-H 用的那一份。"""
         from xrd_toolkit.services.instrument_baseline import (

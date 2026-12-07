@@ -191,7 +191,7 @@ class FitResult:
         ]
         for name in self.params:
             if name in ("scale", "size_mix", "strain_mix") or \
-                    name.startswith("intensity_a") or ":" in name:
+                    name.startswith("intensity_a"):
                 continue
             init = self.initial.get(name, float("nan"))
             esd = self.stderr.get(name, float("nan"))
