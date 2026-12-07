@@ -609,6 +609,36 @@ class TestRefineWorkbench(unittest.TestCase):
         self.assertEqual(editor._fit_meta["bg_mode"], "auto_flat")
         self.assertLess(editor.result.rwp, 15.0)
 
+    def test_geometry_combo_updates_lambda_and_clears_result(self):
+        self._open_panel()
+        self._enter()
+        editor = self.w.refine_editor
+        old_key = str(self.w.config_name)
+        idx = editor.cif_combo.findData(str(LAB6_CIF))
+        editor.cif_combo.setCurrentIndex(idx)
+        editor.run_btn.click()
+        self.assertTrue(
+            _wait_until(lambda: editor.result is not None, timeout_ms=30000),
+            "先要有一轮精修结果")
+        other = "co_lab_1d" if old_key != "co_lab_1d" else "fe_lab_1d"
+        try:
+            target = editor.geometry_combo.findData(other)
+            self.assertGreaterEqual(target, 0)
+            editor.geometry_combo.setCurrentIndex(target)
+            QApplication.processEvents()
+            from xrd_toolkit import config
+            lam = (float(config.CONFIGS[other]["geometry"]["wavelength_m"])
+                   * 1e10)
+            self.assertIn(f"{lam:.4f}", editor.lambda_label.text())
+            self.assertEqual(self.w.config_name, other)
+            self.assertIsNone(editor.result, "换 λ 后旧结果应清空")
+            self.assertEqual(editor.param_table.rowCount(), 0)
+        finally:
+            back = editor.geometry_combo.findData(old_key)
+            if back >= 0:
+                editor.geometry_combo.setCurrentIndex(back)
+                QApplication.processEvents()
+
     def test_copy_parameter_table(self):
         self._open_panel()
         self._enter()

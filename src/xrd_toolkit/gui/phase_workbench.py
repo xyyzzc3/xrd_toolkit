@@ -45,6 +45,7 @@ from xrd_toolkit.gui.files.model import CURVE_FILTER
 from xrd_toolkit.gui.files.open_figures import set_workbench_open
 from xrd_toolkit.gui.panel_state import (
     _collect_geometry, _log, set_geometry)
+from xrd_toolkit.gui.panel_widgets import _ElideLabel
 from xrd_toolkit.gui.periodic_table import PeriodicTableDialog, sort_elements
 from xrd_toolkit.gui.tasks import BackgroundTask, user_error_text
 from xrd_toolkit.gui.theme import HINT_CSS, section_header, set_role
@@ -507,11 +508,11 @@ class PhaseWorkbench(QWidget):
             second = self._second_phase_cif()
             tail = (f"，第二相 {second} 排除"
                     if second and any(p.name == second for p in cifs) else "")
-            self.lib_label.setText(
-                f"{self.lib_dir.name}（{len(cifs)} 张 CIF{tail}）")
+            text = f"{self.lib_dir.name}（{len(cifs)} 张 CIF{tail}）"
         else:
-            self.lib_label.setText(f"{self.lib_dir}（没有 CIF）")
-        self.lib_label.setToolTip(str(self.lib_dir))
+            text = f"{self.lib_dir}（没有 CIF）"
+        self.lib_label.setText(text)
+        self.lib_label.setToolTip(f"{text}\n{self.lib_dir}")
         try:
             builtin = (Path(self.lib_dir).resolve()
                        == paths.phase_library_dir().resolve())
@@ -652,24 +653,33 @@ class PhaseWorkbench(QWidget):
         self.open_curve_btn.clicked.connect(self._choose_curve_file)
         top.addWidget(self.open_curve_btn)
         top.addSpacing(10)
-        top.addWidget(QLabel("相库"))
-        self.lib_label = QLabel("")
+        # 相库名称和三个按钮放进一个紧凑组：名称不再用 stretch 顶到
+        # 行首，避免名字在左、按钮在右、中间空一大截（2026-12-07）。
+        lib_row = QHBoxLayout()
+        lib_row.setSpacing(4)
+        lib_row.addWidget(QLabel("相库"))
+        self.lib_label = _ElideLabel("", Qt.ElideMiddle, min_cap=200)
         self.lib_label.setStyleSheet(HINT_CSS)
-        top.addWidget(self.lib_label, 1)
+        self.lib_label.setMinimumWidth(120)
+        self.lib_label.setMaximumWidth(240)
+        self.lib_label.setSizePolicy(
+            QSizePolicy.Preferred, QSizePolicy.Preferred)
+        lib_row.addWidget(self.lib_label)
         self.lib_btn = QPushButton("选目录…")
         self.lib_btn.clicked.connect(self._choose_lib)
-        top.addWidget(self.lib_btn)
+        lib_row.addWidget(self.lib_btn)
         self.bundled_lib_btn = QPushButton("内置相库")
         self.bundled_lib_btn.setToolTip(
             "软件自带的精选相库（常见无机物/电池材料，约 41 张 CIF）；"
             "自己的相库用 [选目录…]")
         self.bundled_lib_btn.clicked.connect(self._use_bundled_library)
-        top.addWidget(self.bundled_lib_btn)
+        lib_row.addWidget(self.bundled_lib_btn)
         self.library_mgr_btn = QPushButton("相库…")
         self.library_mgr_btn.setToolTip(
             "管理相库：内置精选库、已安装的扩展库、在线下载与 zip 导入")
         self.library_mgr_btn.clicked.connect(self._open_library_manager)
-        top.addWidget(self.library_mgr_btn)
+        lib_row.addWidget(self.library_mgr_btn)
+        top.addLayout(lib_row)
         root.addLayout(top)
         self.lib_hint = QLabel(
             "内置库是通用精选；专业方向相（如 MXene/MAX、盐类）"

@@ -7,7 +7,8 @@
 
 布局：
 
-    顶部  曲线 [下拉] [用当前图]   结构 [下拉] [打开 CIF…]   λ
+       顶部  曲线 [下拉] [用当前图]   结构 [下拉] [打开 CIF…] [内置相库] [相库…]
+         几何 [下拉]   λ = … Å（几何可在这里直接切换；旧结果会提示重做）
     ┌──────────────┬────────────────────────────────────┐
     │ 精修选项      │ 观测 / 计算 / 背景                │
     │ 背景          │ obs − calc 差值                    │
@@ -40,12 +41,12 @@ from PySide6.QtWidgets import (
     QSplitter, QTabWidget, QTableWidget, QTableWidgetItem, QVBoxLayout,
     QWidget)
 
-from xrd_toolkit import paths
+from xrd_toolkit import config, paths
 from xrd_toolkit.gui import sources as gui_sources
 from xrd_toolkit.gui.files.open_figures import set_workbench_open
 from xrd_toolkit.gui.figure_appearance import (
     apply_figure_appearance, edit_figure_appearance)
-from xrd_toolkit.gui.panel_state import _collect_geometry, _log
+from xrd_toolkit.gui.panel_state import _collect_geometry, _log, set_geometry
 from xrd_toolkit.gui.plot_export import save_figure_with_options
 from xrd_toolkit.gui.theme import HINT_CSS, section_header, set_role
 from xrd_toolkit.gui.tasks import BackgroundTask, user_error_text
@@ -282,17 +283,17 @@ class RefineWorkbench(QWidget):
         top.setSpacing(6)
         top.addWidget(QLabel("曲线"))
         self.curve_combo = QComboBox()
-        self.curve_combo.setMinimumWidth(220)
+        self.curve_combo.setMinimumWidth(150)
         self.curve_combo.currentIndexChanged.connect(self._on_curve_changed)
         top.addWidget(self.curve_combo, 1)
         self.use_focus_btn = QPushButton("用当前图")
         self.use_focus_btn.setToolTip("把焦点所在的 1D 图选进左边的曲线框")
         self.use_focus_btn.clicked.connect(self._use_focus_curve)
         top.addWidget(self.use_focus_btn)
-        top.addSpacing(12)
+        top.addSpacing(10)
         top.addWidget(QLabel("结构"))
         self.cif_combo = QComboBox()
-        self.cif_combo.setMinimumWidth(220)
+        self.cif_combo.setMinimumWidth(160)
         self.cif_combo.currentIndexChanged.connect(self._refresh_sites)
         top.addWidget(self.cif_combo, 1)
         self.open_cif_btn = QPushButton("打开 CIF…")
@@ -309,10 +310,31 @@ class RefineWorkbench(QWidget):
             "管理相库：内置精选库、已安装的扩展库、在线下载与 zip 导入")
         self.library_mgr_btn.clicked.connect(self._open_library_manager)
         top.addWidget(self.library_mgr_btn)
-        self.lambda_label = QLabel("λ")
-        self.lambda_label.setToolTip("波长取参数面板顶部选中的几何配置")
-        top.addWidget(self.lambda_label)
         root.addLayout(top)
+
+        # 几何单独一行：精修模式里参数坞收起了，不能逼用户退出去改几何。
+        # 换几何可能换 λ；旧精修结果按旧 λ 算，必须提示/清空。
+        geo_row = QHBoxLayout()
+        geo_row.setSpacing(6)
+        geo_row.addWidget(QLabel("几何"))
+        self.geometry_combo = QComboBox()
+        self.geometry_combo.setMinimumWidth(200)
+        self.geometry_combo.setSizePolicy(QSizePolicy.Ignored,
+                                          QSizePolicy.Preferred)
+        for name, entry in config.CONFIGS.items():
+            self.geometry_combo.addItem(
+                config.entry_display(name, entry), name)
+        self.geometry_combo.currentIndexChanged.connect(
+            self._on_geometry_changed)
+        geo_row.addWidget(self.geometry_combo, 1)
+        self.lambda_label = QLabel("λ")
+        self.lambda_label.setWordWrap(True)
+        self.lambda_label.setStyleSheet(HINT_CSS)
+        self.lambda_label.setToolTip(
+            "波长跟随第二行「几何」；换几何后旧精修结果会失效")
+        geo_row.addWidget(self.lambda_label, 1)
+        root.addLayout(geo_row)
+        self._refresh_geometry_combo()
 
         split = QSplitter(Qt.Horizontal)
         root.addWidget(split, 1)
@@ -1322,6 +1344,7 @@ class RefineWorkbench(QWidget):
         return False
 
     def _on_curve_changed(self):
+        self.curve_combo.setToolTip(self.curve_combo.currentText())
         # 文件栏蓝点 = 当前曲线这张图开着（2026-11-12）
         set_workbench_open(
             self.main,
@@ -1373,6 +1396,7 @@ class RefineWorkbench(QWidget):
 
     def _refresh_sites(self):
         """换 CIF：丢掉旧位点表；结构参数窗口开着就立刻重列。"""
+        self.cif_combo.setToolTip(self.cif_combo.currentText())
         self._site_model = None
         self._site_cif = None
         self._site_rows = {}
@@ -1653,6 +1677,7 @@ class RefineWorkbench(QWidget):
         }
 
         self.run_btn.setEnabled(False)
+        self.geometry_combo.setEnabled(False)
         self.fit_progress.setRange(0, 0)   # 忙碌条：引擎暂无回调，先给反馈
         self.fit_progress.setFormat("精修中… 0s")
         self.fit_progress.setVisible(True)
@@ -1676,6 +1701,7 @@ class RefineWorkbench(QWidget):
             self._fit_timer.stop()
             self.stop_fit_btn.setVisible(False)
             self.run_btn.setEnabled(True)
+            self.geometry_combo.setEnabled(True)
             self.fit_progress.setVisible(False)
             result, note = payload
             self._on_fit_done(result, note, meta)
@@ -1687,6 +1713,7 @@ class RefineWorkbench(QWidget):
             self._fit_timer.stop()
             self.stop_fit_btn.setVisible(False)
             self.run_btn.setEnabled(True)
+            self.geometry_combo.setEnabled(True)
             self.fit_progress.setVisible(False)
             if cancel_event is not None and cancel_event.is_set():
                 self._set_status("精修已停止；本轮结果已丢弃")
@@ -1806,14 +1833,83 @@ class RefineWorkbench(QWidget):
             self._draw_observed()
         self.canvas.draw()
 
+    def _refresh_geometry_combo(self):
+        """精修页几何下拉跟随 window.config_name。"""
+        combo = getattr(self, "geometry_combo", None)
+        if combo is None:
+            return
+        key = str(getattr(self.main, "config_name", "") or "")
+        combo.blockSignals(True)
+        idx = combo.findData(key) if key else -1
+        if idx >= 0 and combo.currentIndex() != idx:
+            combo.setCurrentIndex(idx)
+        combo.blockSignals(False)
+        if idx >= 0:
+            combo.setToolTip(
+                f"当前几何：{combo.itemText(idx)}\n"
+                "换几何会更新波长；旧精修结果按旧 λ 算，需重新精修")
+
     def _refresh_lambda_label(self):
         """按当前几何刷新 λ 标签（换曲线、重新显示工作台时都走这里）。"""
+        self._refresh_geometry_combo()
         try:
             wavelength = _collect_geometry(self.main)["wavelength_m"] * 1e10
             self.lambda_label.setText(f"λ = {wavelength:.4f} Å")
             self._last_wavelength = float(wavelength)
         except (KeyError, TypeError, ValueError):
             self.lambda_label.setText("λ")
+
+    def _clear_fit_result_for_geometry(self):
+        """换几何后旧结果按旧 λ 算，清掉结果区，避免拿旧数字继续看。"""
+        self.result = None
+        self._fit_meta = {}
+        self._fit_result_note = ""
+        self.param_table.setRowCount(0)
+        self.report_view.clear()
+        self.rwp_label.setText("Rwp = —")
+        self._reset_quality_hint()
+        self.save_btn.setEnabled(False)
+        self.copy_btn.setEnabled(False)
+        self.save_instrument_btn.setEnabled(False)
+        self.tabs.setCurrentIndex(0)
+        self._draw_observed()
+
+    def _on_geometry_changed(self, _index=0):
+        """精修页里直接换几何：同步 λ、基线和旧结果。"""
+        key = str(self.geometry_combo.currentData() or "")
+        current = str(getattr(self.main, "config_name", "") or "")
+        if not key or key == current:
+            self._refresh_lambda_label()
+            return
+        if self._task is not None:
+            self._set_status("精修进行中，先停止再切换几何")
+            self._refresh_geometry_combo()
+            return
+        try:
+            old_lambda = float(
+                _collect_geometry(self.main)["wavelength_m"] * 1e10)
+        except (KeyError, TypeError, ValueError):
+            old_lambda = None
+        set_geometry(self.main, key)
+        self._refresh_lambda_label()
+        self._sync_fix_instrument()
+        new_lambda = self._last_wavelength
+        changed_lambda = (old_lambda is None or new_lambda is None
+                          or abs(old_lambda - new_lambda) > 1e-6)
+        lam_text = (f"{new_lambda:.4f}" if new_lambda is not None else "—")
+        if self.result is not None and changed_lambda:
+            self._clear_fit_result_for_geometry()
+            self._set_status(
+                f"几何切换为 {key}（λ {lam_text} Å）：旧精修结果已清空，"
+                "请重新精修；若这条 1D 来自 2D 积分，请先回 1D 页按新几何"
+                "重算（精修页不会自动重积分）")
+            _log(self.main,
+                 f"精修工作台切换几何：{key}（λ {lam_text} Å），"
+                 "旧结果已清空")
+        else:
+            self._set_status(f"几何切换为 {key}（λ {lam_text} Å）")
+            _log(self.main,
+                 f"精修工作台切换几何：{key}（λ {lam_text} Å）")
 
     def _sync_fix_instrument(self):
         """几何变了就重新判断基线 λ；不匹配时自动取消勾选，匹配时恢复。"""

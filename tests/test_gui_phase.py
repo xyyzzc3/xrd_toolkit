@@ -104,6 +104,20 @@ class TestPhaseWorkbench(unittest.TestCase):
         QApplication.processEvents()
         self.assertEqual(scroll.width(), before)
 
+    def test_library_name_stays_next_to_buttons(self):
+        """相库名称与三个按钮同一紧凑组，不再隔着一大片空白。"""
+        self.w.phase_btn.click()
+        QApplication.processEvents()
+        editor = self.w.phase_editor
+        editor.lib_label.setText("非常长的相库名称" * 20)
+        QApplication.processEvents()
+        editor.layout().activate()
+        QApplication.processEvents()
+        gap = (editor.lib_btn.geometry().left()
+               - editor.lib_label.geometry().right())
+        self.assertLessEqual(gap, 8, "相库名称到第一个按钮的间距过大")
+        self.assertLessEqual(editor.lib_label.width(), 240)
+
     def test_geometry_dropdown_opens_down_from_top(self):
         """几何下拉第一次打开应在下方，且能看到最上面的 Cu 条目。"""
         from PySide6.QtCore import QPoint
