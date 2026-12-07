@@ -120,7 +120,7 @@ def _quality_line(result, processed):
 
 
 def _data_check_lines(tth, y, cif_path=None, wavelength=None):
-    """只读数据体检：返回给用户看的若干行，不修改任何精修选项。
+    """只读数据检查：返回给用户看的若干行，不修改任何精修选项。
 
     这里刻意只做能说清证据的事：
       - 峰数、2θ 覆盖、显著峰的 FWHM 中位与随角度的趋势；
@@ -134,11 +134,11 @@ def _data_check_lines(tth, y, cif_path=None, wavelength=None):
     good = np.isfinite(tth) & np.isfinite(y)
     tth, y = tth[good], y[good]
     if tth.size < 20:
-        return ["曲线点太少，无法体检。"]
+        return ["曲线点太少，无法检查。"]
     try:
         from scipy.signal import find_peaks, peak_widths
     except ImportError:
-        return ["缺少 scipy，无法做峰宽体检。"]
+        return ["缺少 scipy，无法做峰宽检查。"]
     span_y = float(np.max(y) - np.min(y))
     peaks, props = find_peaks(
         y, prominence=max(0.03 * span_y, 1e-12), distance=3)
@@ -189,7 +189,7 @@ def _data_check_lines(tth, y, cif_path=None, wavelength=None):
             hint = "常数峰宽 W 通常够用；不要把 U/V/W/X/Y 和 size/strain 全开"
         lines.append(
             f"FWHM：中位 {med:.3f}°，趋势{trend}"
-            f"（斜率 {slope:+.4f}°/°）。提示：{hint}（中置信度）。")
+            f"（斜率 {slope:+.4f}°/°）。解读：{hint}（中置信度）。")
     else:
         lines.append("FWHM：可用的孤立峰太少，趋势无法可靠估计。")
 
@@ -260,14 +260,14 @@ def _data_check_lines(tth, y, cif_path=None, wavelength=None):
                             lines.append(
                                 f"CIF 对照：晶胞尺度差约 "
                                 f"{scale_off * 100:.1f}%（最佳缩放 "
-                                f"{best_scale:.4f}）——先在精修里勾晶胞"
-                                "（中高置信度）；这会把整片峰一起挪动，"
-                                "不要误当成杂相。")
+                                f"{best_scale:.4f}）——这是晶胞初值差，"
+                                "晶胞精修通常会吸收；若晶胞未勾选则再考虑勾选。"
+                                "不要把这整片峰误当成杂相。")
                         if n_un >= 2 and frac >= 0.5:
                             lines.append(
                                 f"CIF 对照：{n_match}/{obs.size} 根对上，"
                                 f"{n_un} 根显著观测峰未匹配——可能含未选相/"
-                                "杂相（中置信度）；先检查其他相，不要直接开 Biso。")
+                                "杂相（中置信度）；先检查其他相，峰高归因需等精修残差。")
                         elif scale_off <= 0.003:
                             lines.append(
                                 f"CIF 对照：{n_match}/{obs.size} 根显著峰对上，"
@@ -277,10 +277,12 @@ def _data_check_lines(tth, y, cif_path=None, wavelength=None):
                         corr = float(np.corrcoef(matched_obs, sh)[0, 1])
                         if abs(corr) >= 0.55:
                             if corr > 0:
+                                found = True
                                 lines.append(
                                     "峰位残差随 2θ 增大：常见原因是晶胞/波长；"
                                     "先确认 λ 和晶胞初值（中置信度）。")
                             else:
+                                found = True
                                 lines.append(
                                     "峰位残差随 2θ 减小：常见于样品位移；"
                                     "可尝试「样品位移 k」（中置信度）。")
@@ -289,6 +291,180 @@ def _data_check_lines(tth, y, cif_path=None, wavelength=None):
     lines.append(
         "无法判断：峰高异常可能来自 Biso、占位、择优取向或背景，"
         "单张谱不能唯一归因。")
+    return lines
+
+
+def _result_diag_lines(result):
+    """精修后只读诊断：看本次结果的残差、峰对照和 esd。
+
+    只做能说清证据的结论；峰高异常不自动归因（Biso/占位/择优取向
+    单谱无法唯一区分）。调用方只在 result 存在时显示这张卡。
+    """
+    lines = []
+    try:
+        rwp = float(getattr(result, "rwp", float("nan")))
+        rp = float(getattr(result, "rp", float("nan")))
+        gof = float(getattr(result, "reduced_chi2", float("nan")))
+        n_obs = int(getattr(result, "n_obs", 0) or 0)
+        n_par = int(getattr(result, "n_params", 0) or 0)
+        lines.append(
+            f"本次结果：Rwp {rwp:.3f}% / Rp {rp:.3f}% / GoF {gof:.3g}；"
+            f"{n_obs} 点、{n_par} 参数。")
+        found = False
+        if not bool(getattr(result, "success", True)):
+            found = True
+            lines.append(
+                f"拟合未完全收敛：{getattr(result, 'message', '')}。"
+                "先不要加参数，先看初值/边界/背景。")
+        tth = np.asarray(getattr(result, "tth", []), dtype=float)
+        obs = np.asarray(getattr(result, "y_obs", []), dtype=float)
+        calc = np.asarray(getattr(result, "y_calc", []), dtype=float)
+        good = (np.isfinite(tth) & np.isfinite(obs) & np.isfinite(calc))
+        if good.sum() < 20:
+            lines.append("有效数据点太少，无法做残差诊断。")
+            return lines
+        tth, obs, calc = tth[good], obs[good], calc[good]
+        z = (obs - calc) / np.sqrt(np.maximum(obs, 1.0))
+        z = z[np.isfinite(z)]
+        if z.size:
+            rms = float(np.sqrt(np.mean(z ** 2)))
+            frac3 = float(np.mean(np.abs(z) > 3.0) * 100.0)
+            lines.append(
+                f"残差强度：RMS z≈{rms:.2f}，|z|>3 占 {frac3:.1f}%。")
+
+        # 按 2θ 分箱看同号残差：比单点 z 稳，能区分“整段背景/峰形问题”
+        edges = np.linspace(float(tth.min()), float(tth.max()), 21)
+        which = np.digitize(tth, edges) - 1
+        bins = []
+        for i in range(20):
+            sel = which == i
+            if int(sel.sum()) >= 20:
+                mean = float(np.mean(z[sel]))
+                if abs(mean) >= 2.0:
+                    lo, hi = edges[i], edges[i + 1]
+                    bins.append((abs(mean), lo, hi, mean))
+        bins.sort(reverse=True)
+        for _amp, lo, hi, mean in bins[:2]:
+            found = True
+            side = "偏高" if mean > 0 else "偏低"
+            lines.append(
+                f"系统残差：2θ {lo:.1f}–{hi:.1f}° 平均{side}"
+                f"（z={mean:+.1f}）——先看背景/峰形/晶胞，别急着加参数。")
+
+        # 残差峰：是落在已有峰位，还是完全新的峰位
+        new_peaks = []
+        old_peaks = []
+        try:
+            from scipy.signal import find_peaks, peak_widths
+            absz = np.abs(z)
+            rpks, rprops = find_peaks(
+                absz, prominence=3.0, distance=max(3, int(z.size / 200)))
+            if rpks.size:
+                heights = np.asarray(rprops.get("prominences", []),
+                                     dtype=float)
+                take = rpks[np.argsort(heights)[::-1][:6]]
+                obs_span = float(np.max(obs) - np.min(obs))
+                opks, _ = find_peaks(
+                    obs, prominence=max(0.03 * obs_span, 1e-12), distance=3)
+                for p in take:
+                    nearest = (float(np.min(np.abs(tth[opks] - tth[p])))
+                               if opks.size else float("inf"))
+                    (old_peaks if nearest <= 0.30 else new_peaks).append(
+                        float(tth[p]))
+            if new_peaks:
+                found = True
+                shown = ", ".join(f"{v:.2f}°" for v in sorted(new_peaks)[:4])
+                lines.append(
+                    f"残余峰不在已有峰位：{shown}——可能含未选相/杂相"
+                    "（中置信度）；先检查其他相。")
+            if old_peaks:
+                found = True
+                shown = ", ".join(f"{v:.2f}°" for v in sorted(old_peaks)[:4])
+                lines.append(
+                    f"残余峰集中在已有峰位：{shown}——峰位/峰宽/背景模型"
+                    "还没完全对上（中置信度），不要用它判断峰高/占位。")
+
+            # 观测峰与计算峰的峰位/峰宽对照
+            obs_span = float(np.max(obs) - np.min(obs))
+            opks, _ = find_peaks(
+                obs, prominence=max(0.03 * obs_span, 1e-12), distance=3)
+            cpks, _ = find_peaks(
+                calc, prominence=max(0.03 * obs_span, 1e-12), distance=3)
+            if opks.size >= 4 and cpks.size >= 4:
+                ow = peak_widths(obs, opks, rel_height=0.5)[0]
+                cw = peak_widths(calc, cpks, rel_height=0.5)[0]
+                pairs = []
+                for oi, p in enumerate(opks):
+                    j = int(np.argmin(np.abs(tth[cpks] - tth[p])))
+                    if abs(float(tth[cpks[j]] - tth[p])) <= 0.30:
+                        pairs.append((oi, j))
+                if len(pairs) >= 4:
+                    ox = np.asarray([tth[opks[i]] for i, _ in pairs])
+                    dx = np.asarray([tth[opks[i]] - tth[cpks[j]]
+                                     for i, j in pairs])
+                    if float(np.ptp(dx)) > 0.03 and np.std(dx) > 0:
+                        corr = float(np.corrcoef(ox, dx)[0, 1])
+                        if abs(corr) >= 0.5:
+                            if corr > 0:
+                                found = True
+                                lines.append(
+                                    "峰位残差随 2θ 增大：优先检查晶胞/波长"
+                                    "（中置信度）。")
+                            else:
+                                found = True
+                                lines.append(
+                                    "峰位残差随 2θ 减小：可尝试样品位移 k"
+                                    "（中置信度）。")
+                    ratios = np.asarray(
+                        [cw[j] / ow[i] for i, j in pairs
+                         if ow[i] > 0 and np.isfinite(cw[j])], dtype=float)
+                    ratios = ratios[np.isfinite(ratios) & (ratios > 0)]
+                    if ratios.size >= 4:
+                        med = float(np.median(ratios))
+                        if med < 0.85:
+                            found = True
+                            lines.append(
+                                "计算峰宽比观测窄约 "
+                                f"{(1 - med) * 100:.0f}%——峰宽模型可能不足"
+                                "（中置信度）；有标样先固定仪器。")
+                        elif med > 1.15:
+                            found = True
+                            lines.append(
+                                "计算峰宽比观测宽约 "
+                                f"{(med - 1) * 100:.0f}%——峰宽模型或背景"
+                                "可能过宽（中置信度）。")
+        except Exception:                     # noqa: BLE001
+            pass
+
+        # 参数 esd：远大于数值的参数基本没有可辨识性
+        bad = []
+        for name, value in (getattr(result, "params", {}) or {}).items():
+            esd = (getattr(result, "stderr", {}) or {}).get(name)
+            if esd is None or not np.isfinite(esd) or not np.isfinite(value):
+                continue
+            # 跳过“参数本身接近 0”的情况：zero≈0 时相对 esd 再大也没有
+            # 实际意义，别制造假警告。
+            if (abs(float(value)) > 1e-3
+                    and abs(float(esd)) > 1e-3
+                    and abs(float(esd)) > 0.5 * abs(float(value))):
+                bad.append(str(name))
+        if bad:
+            found = True
+            lines.append(
+                "esd 较大，以下参数可能没有可辨识性：" +
+                "、".join(bad[:5]) +
+                ("…" if len(bad) > 5 else "") +
+                "（中置信度）；考虑固定或减少相关参数。")
+
+        if not found:
+            lines.append(
+                "未发现明显的单参数证据；看差值图确认没有成片残差后，"
+                "不建议继续加参数。")
+        lines.append(
+            "注意：峰高类残差仍可能来自 Biso/占位/择优取向/背景，"
+            "单张谱不能唯一归因。")
+    except Exception as exc:                  # noqa: BLE001
+        return [f"精修诊断失败：{type(exc).__name__}: {exc}"]
     return lines
 
 
@@ -542,11 +718,11 @@ class RefineWorkbench(QWidget):
         self.qc_label.setStyleSheet(HINT_CSS)
         left_lay.addWidget(self.qc_label)
 
-        left_lay.addWidget(section_header("数据体检"))
-        self.diag_btn = QPushButton("体检（只读）")
+        left_lay.addWidget(section_header("数据检查"))
+        self.diag_btn = QPushButton("检查（只读）")
         self.diag_btn.setToolTip(
             "看峰数、2θ 覆盖、FWHM 趋势和当前 CIF 的峰位对照；"
-            "只给证据和置信度，不自动改精修选项")
+            "只给数据和证据，不自动改精修选项")
         self.diag_btn.clicked.connect(self._run_data_check)
         left_lay.addWidget(self.diag_btn)
         self.diag_label = QLabel("选曲线后点一下；只读，不改选项。")
@@ -554,6 +730,17 @@ class RefineWorkbench(QWidget):
         self.diag_label.setStyleSheet(HINT_CSS)
         self.diag_label.setTextInteractionFlags(Qt.TextSelectableByMouse)
         left_lay.addWidget(self.diag_label)
+        # 精修后诊断：没有结果时整段隐藏，避免把“数据事实”误当成
+        # “精修结论”。结果出来后自动出现（内联，不弹模态框）。
+        self.result_diag_header = section_header("精修诊断")
+        self.result_diag_header.setVisible(False)
+        left_lay.addWidget(self.result_diag_header)
+        self.result_diag_label = QLabel("")
+        self.result_diag_label.setWordWrap(True)
+        self.result_diag_label.setStyleSheet(HINT_CSS)
+        self.result_diag_label.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        self.result_diag_label.setVisible(False)
+        left_lay.addWidget(self.result_diag_label)
 
         left_lay.addWidget(section_header("背景"))
         bg_row = QHBoxLayout()
@@ -673,7 +860,7 @@ class RefineWorkbench(QWidget):
 
         # 左侧只放高频控件（2026-11-18 用户 1+2+4；2026-11-19 用户：
         # "宽度是问题、长度可以"——"更多"折叠取消，按钮直接排出来）：
-        # 结构参数/额外相用非模态窗口，其余按钮直接放在左栏。
+        # 结构参数/额外相用非模态窗口，其余按钮直接放在右侧栏。
         left_lay.addWidget(section_header("进阶"))
         self.site_btn = QPushButton("结构参数（坐标/占位）…")
         self.site_btn.setToolTip(
@@ -1465,11 +1652,23 @@ class RefineWorkbench(QWidget):
                 f"{suggested:.2f}°（可再手动调；峰位背景异常时加大窗口）")
         return suggested
 
+    def _update_result_diagnosis(self, result):
+        """精修诊断卡：只在有结果时显示，内联，不弹模态框。"""
+        if result is None:
+            self.result_diag_header.setVisible(False)
+            self.result_diag_label.clear()
+            self.result_diag_label.setVisible(False)
+            return
+        lines = _result_diag_lines(result)
+        self.result_diag_label.setText("\n".join(lines))
+        self.result_diag_header.setVisible(True)
+        self.result_diag_label.setVisible(True)
+
     def _run_data_check(self):
-        """只读数据体检：在左栏显示证据，不改任何勾选/参数。"""
+        """只读数据检查：在右栏显示证据，不改任何勾选/参数。"""
         curve = self._curve_data()
         if curve is None:
-            self._set_status("先选一条 1D 曲线，再做数据体检")
+            self._set_status("先选一条 1D 曲线，再做数据检查")
             return
         tth, y = curve
         wavelength = getattr(self, "_last_wavelength", None)
@@ -1484,9 +1683,9 @@ class RefineWorkbench(QWidget):
             lines = _data_check_lines(
                 tth, y, cif_path=cif_path, wavelength=wavelength)
         except Exception as exc:          # noqa: BLE001
-            lines = [f"体检失败：{type(exc).__name__}: {exc}"]
+            lines = [f"检查失败：{type(exc).__name__}: {exc}"]
         self.diag_label.setText("\n".join(lines))
-        self._set_status("数据体检完成（只读提示，选项未改）")
+        self._set_status("数据检查完成（只读提示，选项未改）")
 
     def _refresh_curve_qc(self):
         """输入体检：提示 1D 曲线里疑似未掩膜的孤立热像素尖峰。
@@ -1557,7 +1756,7 @@ class RefineWorkbench(QWidget):
     def _on_curve_changed(self):
         self.curve_combo.setToolTip(self.curve_combo.currentText())
         if hasattr(self, "diag_label"):
-            self.diag_label.setText("曲线已换，重新点 [体检（只读）]。")
+            self.diag_label.setText("曲线已换，重新点 [检查（只读）]。")
         # 文件栏蓝点 = 当前曲线这张图开着（2026-11-12）
         set_workbench_open(
             self.main,
@@ -1589,6 +1788,7 @@ class RefineWorkbench(QWidget):
             self.param_table.setRowCount(0)
             self.save_btn.setEnabled(False)
             self.copy_btn.setEnabled(False)
+            self._update_result_diagnosis(None)
         self.appearance_btn.setEnabled(curve is not None)
         self._update_curve_mode()
         if self.result is None:
@@ -1611,7 +1811,7 @@ class RefineWorkbench(QWidget):
         """换 CIF：丢掉旧位点表；结构参数窗口开着就立刻重列。"""
         self.cif_combo.setToolTip(self.cif_combo.currentText())
         if hasattr(self, "diag_label"):
-            self.diag_label.setText("结构已换，重新点 [体检（只读）]。")
+            self.diag_label.setText("结构已换，重新点 [检查（只读）]。")
         self._site_model = None
         self._site_cif = None
         self._site_rows = {}
@@ -1902,6 +2102,7 @@ class RefineWorkbench(QWidget):
         self._fit_started = time.monotonic()
         self._fit_timer.start()
         self._set_status("精修中，请稍候…（可点停止）")
+        self._update_result_diagnosis(None)
         _log(self.main, f"精修：{Path(cif_path).name} → "
                         f"{self.curve_combo.currentText()}")
 
@@ -1974,6 +2175,7 @@ class RefineWorkbench(QWidget):
         # 用户自己选标样（LaB₆/CeO₂/Si 等）；不按文件名猜。
         self.save_instrument_btn.setEnabled(bool(self.cif_combo.currentData()))
         self.tabs.setCurrentIndex(0)
+        self._update_result_diagnosis(result)
         suffix = f"；{note}" if note else ""
         self._set_status(
             f"精修完成：{result.n_obs} 点 / {result.n_params} 参数"
@@ -2087,6 +2289,7 @@ class RefineWorkbench(QWidget):
         self.copy_btn.setEnabled(False)
         self.save_instrument_btn.setEnabled(False)
         self.tabs.setCurrentIndex(0)
+        self._update_result_diagnosis(None)
         self._draw_observed()
 
     def _on_geometry_changed(self, _index=0):
@@ -2109,7 +2312,7 @@ class RefineWorkbench(QWidget):
         self._refresh_lambda_label()
         self._sync_fix_instrument()
         if hasattr(self, "diag_label"):
-            self.diag_label.setText("几何已换，重新点 [体检（只读）]。")
+            self.diag_label.setText("几何已换，重新点 [检查（只读）]。")
         new_lambda = self._last_wavelength
         changed_lambda = (old_lambda is None or new_lambda is None
                           or abs(old_lambda - new_lambda) > 1e-6)
@@ -2155,8 +2358,10 @@ class RefineWorkbench(QWidget):
         self._refresh_lambda_label()
         self._sync_fix_instrument()
         if getattr(self, "result", None) is not None:
+            self._update_result_diagnosis(self.result)
             self._draw(self.result)
         else:
+            self._update_result_diagnosis(None)
             self._draw_observed()
 
     def hideEvent(self, event):

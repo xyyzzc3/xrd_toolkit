@@ -603,11 +603,16 @@ class TestRefineWorkbench(unittest.TestCase):
         flat = editor.bg_combo.findData("auto_flat")
         self.assertGreaterEqual(flat, 0)
         editor.bg_combo.setCurrentIndex(flat)
+        self.assertTrue(editor.result_diag_label.isHidden(),
+                        "没有结果时精修诊断不该出现")
         editor.run_btn.click()
         ok = _wait_until(lambda: editor.result is not None, timeout_ms=30000)
         self.assertTrue(ok, "仅基线模式精修没有完成")
         self.assertEqual(editor._fit_meta["bg_mode"], "auto_flat")
         self.assertLess(editor.result.rwp, 15.0)
+        self.assertFalse(editor.result_diag_label.isHidden(),
+                         "精修完成后应出现精修诊断")
+        self.assertIn("本次结果", editor.result_diag_label.text())
 
     def test_geometry_combo_updates_lambda_and_clears_result(self):
         self._open_panel()
