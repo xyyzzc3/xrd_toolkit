@@ -15,12 +15,16 @@ from xrd_toolkit.services.data_loader import load_diffraction_image
 _CONTRAST_FALLBACK = (1.0, 100000.0)   # 没有焦点图时的自动对比度占位默认
 _YLIM_FALLBACK = (1.0, 100000.0)   # 曲线无有效数值时的纵轴占位（任意但安全）
 
-def _auto_y_range(intensity, log_scale: bool) -> tuple:
-    """1D 曲线自动纵轴范围：取 1%/99.9% 分位，掐掉极端强/弱值。
+def _auto_y_range(intensity, log_scale: bool, robust: bool = True) -> tuple:
+    """曲线/热图自动强度范围。
 
-    与自动对比度同一套路（见 _auto_contrast_values），只是对象从
-    图像像素换成曲线强度。对数纵轴时只取正值参与分位（对数轴画
-    不出 ≤0 的范围）；没有有效数值时回退占位默认。
+    `robust=True`（默认，热图/对比度）取 1%/99.9% 分位，掐掉极端
+    强/弱值；`robust=False`（1D 曲线纵轴）取全 min/max——1D 谱点
+    多、尖峰只占很少点数时，99.9% 会把峰顶截掉（2026-12-07 手测：
+    9001 点、最高峰 983，99.9% 只有 624）。
+
+    对数纵轴时只取正值参与（对数轴画不出 ≤0）；没有有效数值时
+    回退占位默认。
     """
     arr = np.asarray(intensity, dtype=float)
     finite = arr[np.isfinite(arr)]
@@ -28,7 +32,10 @@ def _auto_y_range(intensity, log_scale: bool) -> tuple:
         finite = finite[finite > 0]
     if finite.size == 0:
         return _YLIM_FALLBACK
-    return float(np.percentile(finite, 1.0)), float(np.percentile(finite, 99.9))
+    if robust:
+        return (float(np.percentile(finite, 1.0)),
+                float(np.percentile(finite, 99.9)))
+    return float(finite.min()), float(finite.max())
 
 def _auto_contrast_values(image) -> tuple:
     """自动对比度：取全体像素的 1%/99.9% 分位，掐掉极端亮暗值。
@@ -119,17 +126,19 @@ def _apply_auto_ylim(window: QMainWindow, silent: bool = False) -> None:
                 _, shown, _ = _proc_curve(window, dock,
                                           getattr(dock, "panel_file", None),
                                           dock.last_tth, dock.last_intensity)
-                ylo, yhi = _auto_y_range(shown, log_y)
+                ylo, yhi = _auto_y_range(shown, log_y, robust=False)
                 loaded = True
             elif view == "对比" and getattr(dock, "compare_data", None):
                 # 用 ref（不跑背景/平滑的那份）定范围：调背景时框不动
                 refs = [c[4] for c in _compare_shown_curves(window, dock)]
                 if refs:
-                    ylo, yhi = _auto_y_range(np.concatenate(refs), log_y)
+                    ylo, yhi = _auto_y_range(
+                        np.concatenate(refs), log_y, robust=False)
                     loaded = True
             elif view == "剖面" and getattr(dock, "last_profile_t",
                                             None) is not None:
-                ylo, yhi = _auto_y_range(dock.last_profile_intensity, log_y)
+                ylo, yhi = _auto_y_range(
+                    dock.last_profile_intensity, log_y, robust=False)
                 loaded = True
     # 回填挂旗标（同 _apply_auto_contrast/_apply_auto_heatlim，见本文件
     # 2026-10-08 的旗标说明）：裸 setValue 会触发即改即画钩子、抢在

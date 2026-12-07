@@ -206,7 +206,7 @@ def _draw_1d(window: QMainWindow, dock, tth, intensity) -> None:
         eff_log = (scale == "log")
         if scale != "linear":
             ax.set_yscale(scale)
-        # 纵轴范围：自动 = 按曲线 1%/99.9% 分位；手动 = 手填上下限。
+        # 纵轴范围：自动 = 曲线全 min/max（含最高峰）；手动 = 手填上下限。
         # 对数轴画不出 ≤0 的范围，手动值也兜底抬高。自动模式把算出的
         # 区间填进置灰输入框（只读展示"程序正在用的区间"）——只有画的
         # 正是焦点面板才填：否则会覆盖用户正在看的别面板参数
@@ -225,18 +225,18 @@ def _draw_1d(window: QMainWindow, dock, tth, intensity) -> None:
             cut = _proc_params(window, dock, path).get("cut_ranges")
             if cut:
                 ref = process.cut_ranges(tth, ref, cut)
-            ylo, yhi = _auto_y_range(ref, eff_log)
+            ylo, yhi = _auto_y_range(ref, eff_log, robust=False)
             if base is not None:
-                _, hi_proc = _auto_y_range(np.asarray(intensity, dtype=float),
-                                           eff_log)
+                _, hi_proc = _auto_y_range(
+                    np.asarray(intensity, dtype=float), eff_log,
+                    robust=False)
                 yhi = max(yhi, hi_proc)
                 if not eff_log:
                     ylo = min(ylo, -0.02 * abs(yhi))
             if _panel_param(window, dock, "显示峰位", False):
-                # 给峰位标签留头顶空间（2026-10-24）：自动范围按 99.9%
-                # 分位算，窄而高的峰可能整个在框外（实测 LMFP 2.98° 峰
-                # 2407 counts、99.9% 只到 ~2020）——先把最高点抬进来，
-                # 再加 18% 给标签。否则最高的那根永远没有标签。
+                # 给峰位标签留头顶空间（2026-10-24）：自动范围已包含
+                # 最高点，这里再加 18% 给标签。否则最高的那根永远没有
+                # 标签。
                 finite = np.asarray(ref, dtype=float)
                 finite = finite[np.isfinite(finite)]
                 if finite.size:
@@ -429,7 +429,7 @@ def _draw_profile(window: QMainWindow, dock, t, intensity) -> None:
         if scale != "linear":
             ax.set_yscale(scale)
         if _panel_param(window, dock, "纵轴自动", True):
-            ylo, yhi = _auto_y_range(intensity, eff_log)
+            ylo, yhi = _auto_y_range(intensity, eff_log, robust=False)
             if window.plot_docks.get(window.focus_panel) is dock:
                 # 同 _draw_1d：程序回填挂旗标，否则触发即改即画钩子重入本函数
                 _param_box_set(window, "纵轴下限", ylo)

@@ -168,7 +168,8 @@ def _redraw_compare(window: QMainWindow, key: str) -> None:
                     # _compare_shown_curves）：调背景时框不动、只有曲线
                     # 在框里往下走
                     ylo, yhi = _auto_y_range(
-                        np.concatenate([c[4] for c in curves]), eff_log)
+                        np.concatenate([c[4] for c in curves]), eff_log,
+                        robust=False)
                     # 但又得给"扣完的那份"留地方：扣了背景/平滑/裁剪时
                     # 下界兜到 0 附近（留 2% 框高），否则曲线的基线贴在
                     # 框底外面（同 1D 面板的兜法）；对数轴画不出 ≤0，不兜

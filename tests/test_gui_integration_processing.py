@@ -1877,16 +1877,14 @@ class Test1dDisplay(unittest.TestCase):
         finally:
             w.close()
 
-    def test_auto_ylim_uses_percentiles(self):
-        """默认自动 → 纵轴范围 = 曲线强度的 1%/99.9% 分位。"""
+    def test_auto_ylim_includes_full_curve(self):
+        """默认自动 → 1D 纵轴覆盖曲线全 min/max，峰顶不被 99.9% 截掉。"""
         w = create_window()
         try:
             ax = self._plot_fake_b(w)   # 假强度 [1.0, 2.0, 3.0]
             ylo, yhi = ax.get_ylim()
-            self.assertAlmostEqual(
-                ylo, float(np.percentile([1.0, 2.0, 3.0], 1.0)), places=2)
-            self.assertAlmostEqual(
-                yhi, float(np.percentile([1.0, 2.0, 3.0], 99.9)), places=2)
+            self.assertLessEqual(ylo, 1.0)
+            self.assertGreaterEqual(yhi, 3.0)
             # 自动模式下输入框置灰（只读展示正在用的区间）
             self.assertFalse(w.params["纵轴下限"].isEnabled())
         finally:

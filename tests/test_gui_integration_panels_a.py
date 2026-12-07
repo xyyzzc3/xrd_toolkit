@@ -733,7 +733,7 @@ class TestImageDisplayLive(unittest.TestCase):
         w = create_window()
         try:
             # fake_b 数据 = [10, 20, 30]（_fake_compare_compute）→ 自动
-            # 区间是它的 1%/99.9% 分位，不是占位默认
+            # 区间按它的全 min/max，不是占位默认
             with mock.patch.object(gui_plot_spawn, "_compute_integration",
                                    side_effect=_fake_compare_compute):
                 add_checked(w, ["data/fake_b.tif"])

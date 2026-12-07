@@ -30,10 +30,11 @@
     （校准工作台保存新条目后调用，保存即选中生效）；
   - _collect_geometry：从参数坞收集积分几何（像素/波长/距离 +
     配置条目的 PONI/倾斜角）；
-  - 自动显示区间：_auto_y_range / _auto_contrast_values（1%/99.9%
-    分位）/ _apply_auto_contrast / _apply_auto_ylim（按焦点面板
-    重算填回置灰输入框）/ _compare_shown_curves（对比面板实际画
-    上去的归一化后曲线——画图与自动纵轴共用同一份口径）。
+  - 自动显示区间：_auto_y_range（1D 用全 min/max；热图/对比度用
+    1%/99.9% 分位）/ _auto_contrast_values / _apply_auto_contrast /
+    _apply_auto_ylim（按焦点面板重算填回置灰输入框）/
+    _compare_shown_curves（对比面板实际画上去的归一化后曲线——画图
+    与自动纵轴共用同一份口径）。
 """
 import numpy as np
 from PySide6.QtCore import Qt, QTimer
