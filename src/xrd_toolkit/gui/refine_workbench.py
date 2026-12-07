@@ -1150,6 +1150,17 @@ class RefineWorkbench(QWidget):
             self.source_mode_label.setText(
                 "处理产物：已扣过背景/可能平滑过。本次不再次扣背景、"
                 "用等权；Rwp/esd/wt% 只作相对参考，定量请选 1D 产物。")
+        elif source is not None and source.kind == gui_sources.CURVE:
+            self.bg_combo.setEnabled(True)
+            self.bg_window.setEnabled(True)
+            if self.bg_combo.currentData() == "none":
+                idx = self.bg_combo.findData("auto")
+                if idx >= 0:
+                    self.bg_combo.setCurrentIndex(idx)
+            self.source_mode_label.setStyleSheet("color: #b35c00;")
+            self.source_mode_label.setText(
+                "外部 1D 曲线：无法确认是否已扣背景/平滑过。若已处理，"
+                "Rwp/esd/wt% 只能作相对参考；定量请用原始 1D 产物。")
         else:
             self.bg_combo.setEnabled(True)
             self.bg_window.setEnabled(True)
