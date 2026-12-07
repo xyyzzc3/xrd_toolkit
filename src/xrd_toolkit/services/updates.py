@@ -43,8 +43,13 @@ from pathlib import Path
 
 from xrd_toolkit import paths
 
+# 0.2.6 起更新清单作为 Release 附件自动生成：
+# https://github.com/.../releases/latest/download/update.json
+# 这样发版 workflow 不用再手动提交 Pages 文件；测试/内网镜像仍可用
+# XRD_UPDATE_MANIFEST 覆盖。
 DEFAULT_MANIFEST_URL = (
-    "https://xyyzzc3.github.io/xrd_toolkit/update.json")
+    "https://github.com/xyyzzc3/xrd_toolkit/"
+    "releases/latest/download/update.json")
 RELEASES_URL = "https://github.com/xyyzzc3/xrd_toolkit/releases/latest"
 MANIFEST_ENV = "XRD_UPDATE_MANIFEST"
 _CHUNK = 64 * 1024

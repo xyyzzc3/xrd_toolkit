@@ -5,13 +5,14 @@
 """
 from __future__ import annotations
 
+import shutil
 from pathlib import Path
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QAbstractItemView, QDialog, QFileDialog, QHBoxLayout, QHeaderView,
-    QLabel, QLineEdit, QMessageBox, QPlainTextEdit, QPushButton,
-    QTableWidget, QTableWidgetItem, QVBoxLayout)
+    QLabel, QLineEdit, QMessageBox, QPlainTextEdit, QProgressBar,
+    QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout)
 
 from xrd_toolkit import paths
 from xrd_toolkit.gui.tasks import BackgroundTask, user_error_text
@@ -21,18 +22,24 @@ from xrd_toolkit.services import phase_libraries as libs
 def _remote_update_reason(local, entry) -> str:
     """已安装库 → 远端条目：需要更新时返回一句原因，否则空串。
 
-    优先比 `version`（发布新库时应递增）；老 manifest 没有版本号时
-    退回比较 CIF 数量，避免旧流程失效。
+    只有**远端比本地新**才算可更新（semver 数字段比较）；本地更新或
+    同版本不提示。老 manifest 没有版本号时退回 CIF 数量，同样只在
+    远端更多时提示。
     """
+    from xrd_toolkit.services.updates import is_newer
     local_version = str(local.get("version") or "").strip()
     remote_version = str(entry.get("version") or "").strip()
-    if local_version and remote_version and local_version != remote_version:
-        return f"版本 {local_version} → {remote_version}"
+    if remote_version:
+        if not local_version:
+            return f"版本 → {remote_version}"
+        if is_newer(remote_version, local_version):
+            return f"版本 {local_version} → {remote_version}"
+        return ""
     local_count = local.get("cif_count")
     remote_count = entry.get("cif_count")
     try:
         if (local_count is not None and remote_count is not None
-                and int(local_count) != int(remote_count)):
+                and int(remote_count) > int(local_count)):
             return f"已装 {local_count} 张 → 远端 {remote_count} 张 CIF"
     except (TypeError, ValueError):
         pass
@@ -116,6 +123,10 @@ class PhaseLibraryDialog(QDialog):
         row.addWidget(self.btn_use)
         row.addWidget(close)
         root.addLayout(row)
+        self.progress = QProgressBar()
+        self.progress.setRange(0, 0)
+        self.progress.setVisible(False)
+        root.addWidget(self.progress)
         root.addWidget(self._status)
         # 先把随包离线库摆上（在线超时也能立刻装），后台再查在线更新
         bundled = libs.bundled_manifest()
@@ -314,17 +325,35 @@ class PhaseLibraryDialog(QDialog):
             QMessageBox.Yes | QMessageBox.No, QMessageBox.Yes)
         if answer != QMessageBox.Yes:
             return
+        need = entry.get("size")
+        if isinstance(need, (int, float)) and need > 0:
+            probe = libs.libraries_root()
+            while not probe.exists() and probe != probe.parent:
+                probe = probe.parent
+            try:
+                free = shutil.disk_usage(probe).free
+            except OSError:
+                free = None
+            if free is not None and free < int(need) + 20 * 1024 * 1024:
+                QMessageBox.warning(
+                    self, "磁盘空间不足",
+                    f"安装这个库需要约 {int(need) / 1024 ** 2:.1f} MB，"
+                    f"当前磁盘剩余约 {free / 1024 ** 2:.1f} MB。")
+                return
         self._status.setText(f"正在下载「{entry.get('name') or sel['id']}」…")
         self.btn_download.setEnabled(False)
+        self.progress.setVisible(True)
 
         def done(info):
             self._download_task = None
+            self.progress.setVisible(False)
             self.reload()
             self._status.setText(
                 f"已安装「{info['name']}」（{info['cif_count']} 张 CIF）")
 
         def error(msg):
             self._download_task = None
+            self.progress.setVisible(False)
             self.reload()
             self._status.setText("下载失败：" + msg)
             QMessageBox.critical(self, "下载相库失败", msg)

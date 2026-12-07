@@ -127,11 +127,21 @@ jobs:
           merge-multiple: true
       - name: 说明书摆成英文资产名（发布页"先看说明书"直链用，2026-10-08）
         run: cp "docs/使用说明.html" "XRD-Toolkit-manual-zh.html"
+      - name: 生成更新清单（Release 附件，2026-12-07）
+        run: |
+          python scripts/build_update_manifest.py \
+            --version "${GITHUB_REF_NAME}" \
+            --notes-file docs/RELEASE_NOTES.md \
+            --asset windows=assets/XRD-Toolkit-windows.zip \
+            --asset macos-arm64=assets/XRD-Toolkit-macos-apple-silicon.zip \
+            --asset macos-x86_64=assets/XRD-Toolkit-macos-intel.zip \
+            --out update.json
       - name: 建 Release 并挂附件
         uses: softprops/action-gh-release@v2
         with:
           files: |
             assets/*
+            update.json
             XRD-Toolkit-manual-zh.html
           # 试用版说明（中文，给试用同事看的：怎么装、怎么用、出问题怎么办）
           body_path: docs/RELEASE_NOTES.md

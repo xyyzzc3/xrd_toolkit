@@ -169,9 +169,22 @@ def install_from_zip(zip_path, *, root=None, replace=True) -> dict:
         dest = root / lid
         if dest.exists() and not replace:
             raise FileExistsError(f"相库已存在：{info['id']}")
+        # 更新时先给旧目录改名备份，新目录成功落位后再删除备份；
+        # move 失败则恢复旧目录，避免“更到一半旧库没了”。
+        backup = None
         if dest.exists():
-            shutil.rmtree(dest)
-        shutil.move(str(folder), str(dest))
+            backup = root / f".{lid}.old-{os.getpid()}-{int(time.time() * 1000)}"
+            os.replace(dest, backup)
+        try:
+            shutil.move(str(folder), str(dest))
+        except Exception:
+            if backup is not None and backup.exists():
+                shutil.rmtree(dest, ignore_errors=True)
+                os.replace(backup, dest)
+            raise
+        else:
+            if backup is not None:
+                shutil.rmtree(backup, ignore_errors=True)
         info = _read_info(dest, fallback_id=info["id"])
         return info
     finally:
@@ -183,6 +196,10 @@ def download_library(entry, *, root=None, progress=None, replace=True) -> dict:
     url = str(entry.get("_url") or entry.get("url") or "")
     if not url:
         raise ValueError(f"相库 {entry.get('id')} 没有下载地址")
+    want = str(entry.get("sha256") or "").strip().lower()
+    if not want:
+        raise ValueError(
+            f"相库 {entry.get('id')} 缺少 SHA256，拒绝下载未校验的文件")
     root = Path(root or libraries_root())
     root.mkdir(parents=True, exist_ok=True)
     fd, tmp_name = tempfile.mkstemp(prefix="xrd_lib_", suffix=".zip",
@@ -202,8 +219,7 @@ def download_library(entry, *, root=None, progress=None, replace=True) -> dict:
                 done += len(chunk)
                 if progress is not None:
                     progress(done, total)
-        want = str(entry.get("sha256") or "").lower()
-        if want and _sha256(tmp) != want:
+        if _sha256(tmp) != want:
             raise ValueError(f"相库 {entry.get('id')} 的 SHA256 校验失败")
         return install_from_zip(tmp, root=root, replace=replace)
     finally:
@@ -216,7 +232,8 @@ def installed_libraries(root=None) -> list:
     if not base.is_dir():
         return []
     out = []
-    for folder in sorted(p for p in base.iterdir() if p.is_dir()):
+    for folder in sorted(p for p in base.iterdir()
+                         if p.is_dir() and not p.name.startswith(".")):
         if not any(folder.glob("*.cif")):
             continue
         out.append(_read_info(folder))

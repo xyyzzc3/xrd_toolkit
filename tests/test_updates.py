@@ -31,6 +31,9 @@ class TestVersion(unittest.TestCase):
 
 
 class TestManifestAndDownload(unittest.TestCase):
+    def test_default_manifest_is_release_asset(self):
+        self.assertIn("releases/latest/download/update.json",
+                      updates.DEFAULT_MANIFEST_URL)
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self._tmp.cleanup)

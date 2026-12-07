@@ -44,6 +44,15 @@ class TestUpdateReason(unittest.TestCase):
                                   {"version": "1.1", "cif_count": 10}),
             "版本 1.0 → 1.1")
 
+    def test_only_remote_newer_counts(self):
+        from xrd_toolkit.gui.phase_library import _remote_update_reason
+        self.assertEqual(
+            _remote_update_reason({"version": "1.0"}, {"version": "1.0"}),
+            "")
+        self.assertEqual(
+            _remote_update_reason({"version": "1.1"}, {"version": "1.0"}),
+            "")
+
     def test_count_fallback_when_no_version(self):
         from xrd_toolkit.gui.phase_library import _remote_update_reason
         self.assertEqual(
@@ -51,6 +60,8 @@ class TestUpdateReason(unittest.TestCase):
             "已装 10 张 → 远端 12 张 CIF")
         self.assertEqual(
             _remote_update_reason({"cif_count": 10}, {"cif_count": 10}), "")
+        self.assertEqual(
+            _remote_update_reason({"cif_count": 12}, {"cif_count": 10}), "")
 
 
 class TestInstall(unittest.TestCase):
@@ -129,6 +140,43 @@ class TestInstall(unittest.TestCase):
         entry["sha256"] = "0" * 64
         with self.assertRaises(ValueError):
             libs.download_library(entry, root=self.root)
+
+    def test_missing_sha_is_rejected(self):
+        entry = {"id": "no-sha", "url": "file:///tmp/nope.zip",
+                 "sha256": ""}
+        with self.assertRaises(ValueError):
+            libs.download_library(entry, root=self.root)
+
+    def test_hidden_backup_dirs_are_not_listed(self):
+        hidden = self.root / ".stale-backup"
+        hidden.mkdir(parents=True)
+        (hidden / "x.cif").write_text("data_x\n", encoding="utf-8")
+        self.assertEqual(libs.installed_libraries(self.root), [])
+
+    def test_failed_update_restores_old_library(self):
+        """更新库时 move 失败：旧目录必须恢复，不能只剩半成品。"""
+        from unittest import mock
+
+        def make_zip(path, marker):
+            with zipfile.ZipFile(path, "w") as zf:
+                zf.writestr("test-lib/library.json",
+                            json.dumps({"id": "test-lib", "name": "T"}))
+                zf.writestr(f"test-lib/{marker}.cif", "data_x\n")
+
+        old = Path(self._td.name) / "old.zip"
+        new = Path(self._td.name) / "new.zip"
+        make_zip(old, "old")
+        make_zip(new, "new")
+        libs.install_from_zip(old, root=self.root)
+        self.assertTrue((self.root / "test-lib" / "old.cif").is_file())
+        with mock.patch.object(libs.shutil, "move",
+                               side_effect=OSError("disk full")):
+            with self.assertRaises(OSError):
+                libs.install_from_zip(new, root=self.root)
+        self.assertTrue((self.root / "test-lib" / "old.cif").is_file())
+        self.assertFalse((self.root / "test-lib" / "new.cif").exists())
+        installed = libs.installed_libraries(self.root)
+        self.assertEqual([item["id"] for item in installed], ["test-lib"])
 
 
 if __name__ == "__main__":

@@ -46,5 +46,8 @@ src/xrd_toolkit/mask_params.json
 build/
 dist/
 
+# 发布时生成的更新清单（Release 附件，由 release workflow 生成，不进仓库）
+/update.json
+
 # Claude Code 本机设置（含完成提醒 hook），不进仓库
 .claude/settings.local.json

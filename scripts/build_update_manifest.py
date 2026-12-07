@@ -12,10 +12,14 @@
 
 每个 `--asset 平台=文件` 会算 SHA256 与大小，URL 默认指向
 `https://github.com/xyyzzc3/xrd_toolkit/releases/download/v<version>/<文件名>`。
-输出 `docs/update.json`（GitHub Pages 的固定地址）。
+输出默认是仓库根的 `update.json`；release workflow 会把它作为 Release
+附件上传，App 从
+`https://github.com/xyyzzc3/xrd_toolkit/releases/latest/download/update.json`
+读取。
 
-发布流程：打 tag 前先跑这个脚本并提交 `docs/update.json`，再把同一批
-zip 挂到 Release。这样用户点「检查更新」就能看到新版本。
+发布流程：CI 收齐三个 zip 后跑这个脚本，把 `update.json` 和 zip 一起挂
+Release——不再需要手动提交 Pages 文件。测试/内网镜像可用
+`XRD_UPDATE_MANIFEST` 指向别的 manifest。
 """
 import argparse
 import hashlib
@@ -25,7 +29,7 @@ from datetime import date
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_OUT = ROOT / "docs" / "update.json"
+DEFAULT_OUT = ROOT / "update.json"
 REPO = "xyyzzc3/xrd_toolkit"
 
 
