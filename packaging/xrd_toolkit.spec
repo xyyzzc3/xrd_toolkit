@@ -44,6 +44,35 @@ VERSION = re.search(r'__version__ = "([^"]+)"',
                     (ROOT / "src" / "xrd_toolkit" / "__init__.py")
                     .read_text(encoding="utf-8")).group(1)
 
+# Windows exe 的版本资源（SignPath 要求 ProductName/ProductVersion 等元数据）。
+# 只对非 macOS 生效；macOS 的 Info.plist 已经由 BUNDLE 处理。
+version_arg = None
+if not MAC:
+    parts = [int(x) for x in re.findall(r"\d+", VERSION)][:4]
+    parts = (parts + [0, 0, 0, 0])[:4]
+    version_arg = str(Path(workpath) / "version_info.txt")
+    Path(version_arg).parent.mkdir(parents=True, exist_ok=True)
+    Path(version_arg).write_text(
+        "VSVersionInfo(\n"
+        f"  ffi=FixedFileInfo(filevers={tuple(parts)}, "
+        f"prodvers={tuple(parts)}, mask=0x3f, flags=0x0, "
+        "OS=0x40004, fileType=0x1, subtype=0x0, date=(0,0)),\n"
+        "  kids=[\n"
+        "    StringFileInfo([StringTable('040904B0', [\n"
+        "      StringStruct('CompanyName', 'BIAN Chenze'),\n"
+        "      StringStruct('FileDescription', 'XRD Toolkit'),\n"
+        f"      StringStruct('FileVersion', '{VERSION}'),\n"
+        "      StringStruct('InternalName', 'XRD Toolkit'),\n"
+        "      StringStruct('LegalCopyright', "
+        "'MIT License (c) 2026 BIAN Chenze'),\n"
+        "      StringStruct('OriginalFilename', 'XRD Toolkit.exe'),\n"
+        "      StringStruct('ProductName', 'XRD Toolkit'),\n"
+        f"      StringStruct('ProductVersion', '{VERSION}')])]),\n"
+        "    VarFileInfo([VarStruct('Translation', [1033, 1200])])\n"
+        "  ]\n"
+        ")\n",
+        encoding="utf-8")
+
 datas = []
 # ① pyFAI 的整棵 resources/（≈1.8 MB，全收不亏）：
 #    calibration/  LaB₆ 等标样理论环（校准页的命根子）
@@ -198,6 +227,7 @@ exe = EXE(
     upx=False,               # UPX 压出来的 exe 是杀毒误报重灾区，别开
     console=False,           # 双击不弹黑窗口
     icon=icon,
+    version=version_arg,     # Windows 版本资源；macOS 为 None
 )
 coll = COLLECT(
     exe, a.binaries, a.datas,
