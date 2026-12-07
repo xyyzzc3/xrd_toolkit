@@ -3,8 +3,35 @@
 2026-10-21 从 panels.py 原样搬出（只改结构，不动逻辑）。
 panels 再导出，plot_panels 与 app 照旧经 gui_panels 取用。
 """
-from PySide6.QtCore import QSize, Qt
-from PySide6.QtWidgets import QLabel, QSizePolicy
+from PySide6.QtCore import QPoint, QSize, Qt
+from PySide6.QtWidgets import (
+    QApplication, QComboBox, QLabel, QSizePolicy)
+
+
+class _BelowCombo(QComboBox):
+    """下拉列表固定往下方展开，并回到列表顶部。
+
+    几何下拉当前选中条目靠后时，Qt 会把弹出列表放到组合框上方；
+    用户第一次点开看到的不是最上面的条目，容易以为选不中。这里
+    统一放到下方，展开后滚到顶部，常用条目第一眼可见。
+    """
+
+    def showPopup(self):
+        super().showPopup()
+        popup = self.view().window()
+        if popup is None:
+            return
+        pos = self.mapToGlobal(QPoint(0, self.height()))
+        screen = self.screen() or QApplication.primaryScreen()
+        if screen is not None:
+            area = screen.availableGeometry()
+            width = max(self.width(), popup.width())
+            height = min(popup.height(), max(80, area.bottom() - pos.y()))
+            popup.resize(width, height)
+            if pos.x() + width > area.right():
+                pos.setX(max(area.left(), area.right() - width))
+        popup.move(pos)
+        self.view().scrollToTop()
 
 
 _COORD_MIN_W = 50

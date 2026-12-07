@@ -47,6 +47,7 @@ from xrd_toolkit.gui.files.open_figures import set_workbench_open
 from xrd_toolkit.gui.figure_appearance import (
     apply_figure_appearance, edit_figure_appearance)
 from xrd_toolkit.gui.panel_state import _collect_geometry, _log, set_geometry
+from xrd_toolkit.gui.panel_widgets import _BelowCombo
 from xrd_toolkit.gui.plot_export import save_figure_with_options
 from xrd_toolkit.gui.theme import HINT_CSS, section_header, set_role
 from xrd_toolkit.gui.tasks import BackgroundTask, user_error_text
@@ -490,7 +491,8 @@ class RefineWorkbench(QWidget):
         geo_row = QHBoxLayout()
         geo_row.setSpacing(6)
         geo_row.addWidget(QLabel("几何"))
-        self.geometry_combo = QComboBox()
+        self.geometry_combo = _BelowCombo()
+        self.geometry_combo.setObjectName("refine_geometry_combo")
         self.geometry_combo.setMinimumWidth(200)
         self.geometry_combo.setSizePolicy(QSizePolicy.Ignored,
                                           QSizePolicy.Preferred)

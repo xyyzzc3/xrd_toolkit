@@ -45,7 +45,7 @@ from xrd_toolkit.gui.files.model import CURVE_FILTER
 from xrd_toolkit.gui.files.open_figures import set_workbench_open
 from xrd_toolkit.gui.panel_state import (
     _collect_geometry, _log, set_geometry)
-from xrd_toolkit.gui.panel_widgets import _ElideLabel
+from xrd_toolkit.gui.panel_widgets import _BelowCombo, _ElideLabel
 from xrd_toolkit.gui.periodic_table import PeriodicTableDialog, sort_elements
 from xrd_toolkit.gui.tasks import BackgroundTask, user_error_text
 from xrd_toolkit.gui.theme import HINT_CSS, section_header, set_role
@@ -54,32 +54,6 @@ from xrd_toolkit.services.curve_loader import (
     load_curve_file as _load_text_curve)
 from xrd_toolkit.services.phase_info import describe_cif, format_cif_info
 from xrd_toolkit.services.phase_verify import auto_peaks_for_candidate
-
-class _BelowCombo(QComboBox):
-    """下拉列表固定往下方展开，并回到列表顶部。
-
-    物相页几何下拉当前选中的条目靠后时，Qt 会把弹出列表放到组合框上方；
-    用户第一次点开看到的不是最上面的 Cu 条目，容易以为选不中。这里
-    统一放到下方，展开后滚到顶部，Cu 等常用条目第一眼可见。
-    """
-
-    def showPopup(self):
-        super().showPopup()
-        popup = self.view().window()
-        if popup is None:
-            return
-        pos = self.mapToGlobal(QPoint(0, self.height()))
-        screen = self.screen() or QApplication.primaryScreen()
-        if screen is not None:
-            area = screen.availableGeometry()
-            width = max(self.width(), popup.width())
-            height = min(popup.height(), max(80, area.bottom() - pos.y()))
-            popup.resize(width, height)
-            if pos.x() + width > area.right():
-                pos.setX(max(area.left(), area.right() - width))
-        popup.move(pos)
-        self.view().scrollToTop()
-
 
 _OBS_COLOR = "#333333"
 # 多相叠加时按选中顺序轮换；与精修图的布拉格刻度同一套色系

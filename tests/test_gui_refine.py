@@ -639,6 +639,20 @@ class TestRefineWorkbench(unittest.TestCase):
                 editor.geometry_combo.setCurrentIndex(back)
                 QApplication.processEvents()
 
+    def test_geometry_dropdown_opens_down_from_top(self):
+        """几何下拉当前项靠后时也固定向下展开，并回到列表顶部。"""
+        from PySide6.QtCore import QPoint
+        self._enter()
+        combo = self.w.refine_editor.geometry_combo
+        combo.showPopup()
+        QApplication.processEvents()
+        popup = combo.view().window()
+        bottom = combo.mapToGlobal(QPoint(0, combo.height())).y()
+        top = popup.mapToGlobal(QPoint(0, 0)).y()
+        self.assertGreaterEqual(top, bottom)
+        self.assertEqual(combo.view().verticalScrollBar().value(), 0)
+        combo.hidePopup()
+
     def test_data_check_card_is_read_only(self):
         self._open_panel()
         self._enter()
