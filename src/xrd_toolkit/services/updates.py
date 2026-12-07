@@ -1,7 +1,9 @@
 """软件更新检查与更新包下载（2026-12-07）。
 
 默认离线、按需联网：只有用户点「检查更新」时才发请求，不做后台轮询，
-也没有任何遥测。manifest 是放在 GitHub Pages 上的静态 JSON：
+也没有任何遥测。manifest 默认是 Release 附件
+（`releases/latest/download/update.json`，由 release workflow 生成），
+也可以是测试/内网的静态 JSON：
 
     {
       "schema": 1,

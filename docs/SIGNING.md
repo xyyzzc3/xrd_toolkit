@@ -25,8 +25,9 @@
       `XRD Toolkit/XRD Toolkit.exe`。
 - [x] 仓库里有代码签名策略：[`docs/CODE_SIGNING_POLICY.md`](CODE_SIGNING_POLICY.md)，
       并在 README 首页挂了 “Code signing policy” 链接。
-- [ ] 给 Windows exe 写 **ProductName / ProductVersion** 元数据
-      （SignPath 要求；PyInstaller 打包时用 version 资源文件，接 CI 前补）。
+- [x] 给 Windows exe 写 **ProductName / ProductVersion** 元数据
+      （SignPath 要求；PyInstaller 打包时用 version 资源文件，已在
+      `packaging/xrd_toolkit.spec` 里生成）。
 - [ ] GitHub 账号开启 **MFA**（SignPath 条款要求）；以后 SignPath 账号也要开。
 
 > SignPath 条款：OSI 许可、无商业双许可、无专有组件、持续维护、已有
@@ -242,7 +243,7 @@ macOS 不受影响：仍按 `docs/使用说明` 的首次打开步骤放行。
 | 签名请求一直 waiting | 人工批准还没点；去 app.signpath.io 批准，或调大 timeout |
 | 提示 MFA 未开启 | 在 SignPath 账号设置里开 MFA；GitHub 也要开 |
 | 申请被拒 | 常见原因：没有 code signing policy、没有正式 release、构建不在 GitHub-hosted runner、项目不够“已发布/有文档”、或维护者身份不可核实；补齐后重新申请 |
-| exe 没有 ProductName/ProductVersion | SignPath 要求文件元数据；PyInstaller 用 `version=` 资源文件补上（接 CI 前做） |
+| exe 没有 ProductName/ProductVersion | SignPath 要求文件元数据；当前 spec 已生成 version 资源，下一次 Windows 构建会带上 |
 | 签名后 SmartScreen 仍警告 | OV 证书信誉需积累；不是签名失败。EV/付费证书才可能立刻建立信誉 |
 
 ---
@@ -254,6 +255,7 @@ macOS 不受影响：仍按 `docs/使用说明` 的首次打开步骤放行。
 - `docs/CODE_SIGNING_POLICY.md`（含 SignPath 要求的原文声明、角色、隐私）；
 - README 首页 “Code signing policy” 链接；
 - 本教程与申请表单建议值；
+- Windows exe 的 ProductName/ProductVersion 元数据（spec 自动生成）；
 - 现有 GitHub Actions 发布流程（Windows zip、selftest）。
 
 待做：
@@ -261,8 +263,7 @@ macOS 不受影响：仍按 `docs/使用说明` 的首次打开步骤放行。
 1. 你本人到 <https://signpath.org/apply> 提交申请（我无法替你开账号/同意条款）。
 2. 审核通过后，把 Organization ID / project / policy / artifact config 的
    slug 和 API token 给我，我接 CI。
-3. 接 CI 前补 Windows exe 的 ProductName/ProductVersion 元数据，并做一次
-   未签名 → 签名 → 验证的 dry run。
+3. 接 CI 后做一次未签名 → 签名 → 验证的 dry run。
 
 参考链接：
 
