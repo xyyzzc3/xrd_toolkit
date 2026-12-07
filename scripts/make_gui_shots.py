@@ -77,7 +77,8 @@ _EXPORT_DEMO = Path(tempfile.mkdtemp(prefix="xrd_export_demo_", dir="/tmp"))
 from unittest import mock                                  # noqa: E402
 
 from PySide6.QtCore import QItemSelectionModel, Qt          # noqa: E402
-from PySide6.QtWidgets import QApplication, QPushButton    # noqa: E402
+from PySide6.QtWidgets import (                             # noqa: E402
+    QApplication, QInputDialog, QPushButton)
 
 from xrd_toolkit.gui import panel_state as gui_state       # noqa: E402
 from xrd_toolkit.gui.app import create_window              # noqa: E402
@@ -884,12 +885,17 @@ def shot_refine(window) -> None:
     _hide_side_docks(window)
     editor = window.refine_editor
     _select_cif(editor.cif_combo, LAB6_CIF)
+    editor.diag_btn.click()          # 展示图里显示数据检查结果
+    wait_for(lambda: editor.diag_btn.isEnabled(), timeout_s=90)
     # LaB₆ 标样没有 Al 基片；标样精修用 Le Bail（与 §5.6 一致）。
     editor.chk_lebail.setChecked(True)
     editor.run_btn.click()
     wait_for(lambda: editor.result is not None and editor._task is None,
              timeout_s=180)
-    editor.save_instrument_btn.click()
+    # 保存基线默认会弹 QInputDialog；离屏截图里不能让它阻塞。
+    with mock.patch.object(QInputDialog, "getText",
+                           return_value=("LaB6 (λ 1.5406 Å)", True)):
+        editor.save_instrument_btn.click()
     settle(400)
     # 截图里别露出临时目录的基线路径（真实窗口仍显示完整路径）
     if hasattr(editor, "_set_status"):

@@ -696,7 +696,10 @@ class TestRefineWorkbench(unittest.TestCase):
         editor.cif_combo.setCurrentIndex(idx)
         before = list(editor._free_params())
         editor.diag_btn.click()
-        QApplication.processEvents()
+        ok = _wait_until(
+            lambda: editor.diag_btn.isEnabled()
+            and "检查中" not in editor.diag_label.text(), timeout_ms=60000)
+        self.assertTrue(ok, "数据检查没在 60 秒内完成")
         text = editor.diag_label.text()
         self.assertIn("峰：", text)
         self.assertIn("FWHM", text)

@@ -618,6 +618,8 @@ class RefineWorkbench(QWidget):
         self._curve_key = None
         self._bg_window_by_curve = {}
         self._task = None
+        self._diag_task = None
+        self._diag_seq = 0
         self._cancel_event = None
         self._fit_started = 0.0
         self._fit_timer = QTimer(self)
@@ -1730,7 +1732,10 @@ class RefineWorkbench(QWidget):
         self.result_diag_label.setVisible(True)
 
     def _run_data_check(self):
-        """只读数据检查：在右栏显示证据，不改任何勾选/参数。"""
+        """只读数据检查：后台算，右栏显示证据，不改任何勾选/参数。"""
+        if self._diag_task is not None:
+            self._set_status("数据检查还在跑，请稍候")
+            return
         curve = self._curve_data()
         if curve is None:
             self._set_status("先选一条 1D 曲线，再做数据检查")
@@ -1744,13 +1749,36 @@ class RefineWorkbench(QWidget):
             except (KeyError, TypeError, ValueError):
                 wavelength = None
         cif_path = self.cif_combo.currentData()
-        try:
-            lines = _data_check_lines(
-                tth, y, cif_path=cif_path, wavelength=wavelength)
-        except Exception as exc:          # noqa: BLE001
-            lines = [f"检查失败：{type(exc).__name__}: {exc}"]
-        self.diag_label.setText("\n".join(lines))
-        self._set_status("数据检查完成（只读提示，选项未改）")
+        self._diag_seq += 1
+        seq = self._diag_seq
+        self.diag_btn.setEnabled(False)
+        self.diag_label.setText("检查中…（后台计算，不阻塞界面）")
+        task = None
+
+        def done(lines):
+            self.main._tasks.remove(task)
+            if self._diag_task is task:
+                self._diag_task = None
+                self.diag_btn.setEnabled(True)
+            if seq == self._diag_seq:
+                self.diag_label.setText("\n".join(lines))
+                self._set_status("数据检查完成（只读提示，选项未改）")
+
+        def error(message):
+            self.main._tasks.remove(task)
+            if self._diag_task is task:
+                self._diag_task = None
+                self.diag_btn.setEnabled(True)
+            if seq == self._diag_seq:
+                self.diag_label.setText(f"检查失败：{message}")
+                self._set_status(f"数据检查失败：{message}")
+
+        task = BackgroundTask(
+            _data_check_lines, tth, y, cif_path, wavelength,
+            on_done=done, on_error=error)
+        self._diag_task = task
+        self.main._tasks.append(task)
+        task.start()
 
     def _refresh_curve_qc(self):
         """输入体检：提示 1D 曲线里疑似未掩膜的孤立热像素尖峰。
@@ -1820,6 +1848,7 @@ class RefineWorkbench(QWidget):
 
     def _on_curve_changed(self):
         self.curve_combo.setToolTip(self.curve_combo.currentText())
+        self._diag_seq += 1
         if hasattr(self, "diag_label"):
             self.diag_label.setText("曲线已换，重新点 [检查（只读）]。")
         # 文件栏蓝点 = 当前曲线这张图开着（2026-11-12）
@@ -1875,6 +1904,7 @@ class RefineWorkbench(QWidget):
     def _refresh_sites(self):
         """换 CIF：丢掉旧位点表；结构参数窗口开着就立刻重列。"""
         self.cif_combo.setToolTip(self.cif_combo.currentText())
+        self._diag_seq += 1
         if hasattr(self, "diag_label"):
             self.diag_label.setText("结构已换，重新点 [检查（只读）]。")
         self._site_model = None
@@ -2394,6 +2424,7 @@ class RefineWorkbench(QWidget):
         set_geometry(self.main, key)
         self._refresh_lambda_label()
         self._sync_fix_instrument()
+        self._diag_seq += 1
         if hasattr(self, "diag_label"):
             self.diag_label.setText("几何已换，重新点 [检查（只读）]。")
         new_lambda = self._last_wavelength

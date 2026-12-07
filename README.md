@@ -83,7 +83,7 @@ Unzip → double-click. The builds are unsigned, so the system blocks the first
 launch once: Windows *More info → Run anyway*; macOS *right-click → Open*.
 Step-by-step instructions (Chinese, illustrated): [使用说明](docs/使用说明.html)
 (also shipped in the zip and under Help → 使用说明, F1). Requires macOS 13+ /
-Windows 10+; about 150 MB download, 340 MB installed.
+Windows 10+; about 100–150 MB download, 240–300 MB installed (platform-dependent).
 
 ## Quick start
 
@@ -194,27 +194,24 @@ docs/              manual, long-form notes, Chinese README
 
 ## Status
 
-**v0.2.5** (2026-12-04) is the latest release. This version moves the
-phase/refine/in-situ sidebars to the right, makes selected-phase peak search
-explicit and independent of cell refinement, moves strict element filtering
-into the periodic table, and adds a peak-width-aware, per-curve background
-window in full-pattern refinement. It also speeds up library browsing,
-stabilises workbench widths and prevents stale manual peaks after changing
-curves. Building on the v0.2.4 feature set, it adds an independent 1D
-2θ-axis calibration flow (standard, CIF internal standard or
-manual zero), common laboratory anode geometries (Cr/Fe/Co/Ni/Cu/Mo/Ag),
-target-aware Kα2 merging and peak fitting, Bruker `.uxd` and Rigaku
-`.asc/.ras` imports, batch phase identification, built-in phase-library
-defaults, lower-coverage confidence warnings, a phase-library CIF browser,
-manual peak positions, joint overlapping-peak fits, selected-phase
-verification with automatic global peak matching, and CIF metadata hints that
-keep similarly named phases distinct. Clicking
-[calibration] without data now prompts for a file instead of opening the
-2D dock. Next: agent/MCP access, in-app themes, configurable sequence-batch
-cell-axis and peak-window views, deeper structural options and ML-assisted
-phase/peak classification (deliberately last). Experimental validation is
-covered by the synchrotron LaB₆ + LMFP work; laboratory-source and
-Si-standard data remain a separate dataset task.
+**v0.2.6** (2026-12-07) is the latest release. It extends whole-pattern
+refinement to all seven crystal systems (cubic, tetragonal, hexagonal,
+rhombohedral, orthorhombic, monoclinic, triclinic), adds the first
+multi-phase Rietveld stage (structure-factor/Le Bail intensities, cell,
+size/mustrain and B for additional phases), named instrument baselines, and
+session v2 restore of phase/refine/sequence-batch results. The refine
+workbench now has a geometry selector next to λ, a two-row layout, a
+baseline-only background mode, a stage-based progress bar, and separate
+read-only pre-fit data checks and post-fit diagnostics. The 1D page restores
+numeric view-range controls and auto-y now includes the full peak range;
+the phase workbench gains a figure-appearance dialog. On the distribution
+side, package slimming, opt-in online update checks with SHA256 verification,
+atomic phase-library downloads/updates, and an automated release update
+manifest are included. Next: agent/MCP access, in-app themes, and deeper
+structural options (ML-assisted phase/peak classification remains
+deliberately last). Experimental validation is covered by the synchrotron
+LaB₆ + LMFP work; laboratory-source and Si-standard data remain a separate
+dataset task.
 
 ## Data, privacy & compliance
 

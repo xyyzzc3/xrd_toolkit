@@ -76,7 +76,7 @@ def main() -> int:
     figure("manual_insitu_phases.png", "gui_insitu.png", width=1100,
            crop=(300, 15, 1590, 335))
     figure("manual_refine_steps.png", "gui_refine.png", width=600,
-           crop=(1300, 80, 1600, 790))
+           crop=(1200, 75, 1600, 930))
     figure("manual_wh_card.png", "gui_wh.png", width=620,
            crop=(1288, 640, 1600, 910))
     return 0
