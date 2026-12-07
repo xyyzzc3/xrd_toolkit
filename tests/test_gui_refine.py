@@ -639,6 +639,22 @@ class TestRefineWorkbench(unittest.TestCase):
                 editor.geometry_combo.setCurrentIndex(back)
                 QApplication.processEvents()
 
+    def test_data_check_card_is_read_only(self):
+        self._open_panel()
+        self._enter()
+        editor = self.w.refine_editor
+        idx = editor.cif_combo.findData(str(LAB6_CIF))
+        editor.cif_combo.setCurrentIndex(idx)
+        before = list(editor._free_params())
+        editor.diag_btn.click()
+        QApplication.processEvents()
+        text = editor.diag_label.text()
+        self.assertIn("峰：", text)
+        self.assertIn("FWHM", text)
+        self.assertIn("CIF 对照", text)
+        self.assertEqual(list(editor._free_params()), before,
+                         "数据体检不许改精修选项")
+
     def test_copy_parameter_table(self):
         self._open_panel()
         self._enter()

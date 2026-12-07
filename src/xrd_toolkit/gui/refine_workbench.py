@@ -118,6 +118,179 @@ def _quality_line(result, processed):
     return line + f"   GoF = {result.reduced_chi2:.3g}"
 
 
+def _data_check_lines(tth, y, cif_path=None, wavelength=None):
+    """只读数据体检：返回给用户看的若干行，不修改任何精修选项。
+
+    这里刻意只做能说清证据的事：
+      - 峰数、2θ 覆盖、显著峰的 FWHM 中位与随角度的趋势；
+      - 当前 CIF 的强峰与观测峰对照，报告“大部分对不上”或“少数未匹配”；
+      - 明确写出无法从单谱唯一判断的项（Biso/占位/择优取向）。
+    不做“自动帮你勾参数”：本征参数相关，自动建议很容易把 Rwp 调低
+    却把物理量带偏（2026-12-07 讨论）。
+    """
+    tth = np.asarray(tth, dtype=float)
+    y = np.asarray(y, dtype=float)
+    good = np.isfinite(tth) & np.isfinite(y)
+    tth, y = tth[good], y[good]
+    if tth.size < 20:
+        return ["曲线点太少，无法体检。"]
+    try:
+        from scipy.signal import find_peaks, peak_widths
+    except ImportError:
+        return ["缺少 scipy，无法做峰宽体检。"]
+    span_y = float(np.max(y) - np.min(y))
+    peaks, props = find_peaks(
+        y, prominence=max(0.03 * span_y, 1e-12), distance=3)
+    if peaks.size == 0:
+        return ["没有识别到显著峰。"]
+    prominences = np.asarray(props.get("prominences", []), dtype=float)
+    step = float(np.median(np.diff(tth)))
+    widths = peak_widths(y, peaks, rel_height=0.5)[0] * step
+    good_w = np.isfinite(widths) & (widths >= 0.01) & (widths <= 3.0)
+    # 只用最显著的若干根做 FWHM 趋势，避免弱噪声峰把统计拉偏
+    order = np.argsort(prominences)[::-1][: min(30, peaks.size)]
+    use = np.array([good_w[i] for i in order], dtype=bool)
+    sel = order[use]
+    tth_span = float(tth.max() - tth.min())
+    lines = [
+        f"峰：{peaks.size} 根显著峰；2θ {tth.min():.2f}–"
+        f"{tth.max():.2f}°（跨度 {tth_span:.1f}°）。"
+    ]
+    if peaks.size < 6:
+        lines.append(
+            "低置信度：显著峰少于 6 根，峰宽/强度类判断都不可靠。")
+    if tth_span < 15.0:
+        lines.append(
+            "低置信度：2θ 跨度太小，zero、样品位移和晶胞彼此很难分开。")
+    if tth.max() < 60.0:
+        lines.append(
+            "数据不足：最高 2θ <60°，不建议把 size/strain/Biso 当主结论；"
+            "它们和 W/背景容易互相替代。")
+    else:
+        lines.append(
+            "角度覆盖：有 60° 以上数据，size/strain/Biso 才具备可辨识性；"
+            "仍建议一次只加 1–2 个并看 esd。")
+
+    if sel.size >= 3:
+        tsel = tth[peaks[sel]]
+        wsel = widths[sel]
+        med = float(np.median(wsel))
+        slope = float(np.polyfit(tsel, wsel, 1)[0])
+        if slope > 0.001:
+            trend = "随 2θ 增大"
+            hint = ("常见于微应变或仪器峰形；有标样基线时先固定仪器，"
+                    "再试 size/strain")
+        elif slope < -0.001:
+            trend = "随 2θ 减小"
+            hint = ("常见于晶粒尺寸宽化；没有高角数据时不要和 W 一起放开")
+        else:
+            trend = "基本不变"
+            hint = "常数峰宽 W 通常够用；不要把 U/V/W/X/Y 和 size/strain 全开"
+        lines.append(
+            f"FWHM：中位 {med:.3f}°，趋势{trend}"
+            f"（斜率 {slope:+.4f}°/°）。提示：{hint}（中置信度）。")
+    else:
+        lines.append("FWHM：可用的孤立峰太少，趋势无法可靠估计。")
+
+    # 用当前 CIF 的强峰做保守对照：只报“多数对不上”或“少数未匹配”，
+    # 不做 Biso/占位/择优取向的自动归因。
+    if not cif_path or wavelength is None:
+        lines.append("未选 CIF 或波长：无法做峰位/缺相对照。")
+    else:
+        try:
+            from xrd_toolkit.simulation import load_structure
+            from xrd_toolkit.simulation import phase_search as ps
+            structure = load_structure(str(cif_path))
+            lam = float(wavelength)
+            d0, inten = ps.reflection_data(structure, lam,
+                                           float(tth.min()), float(tth.max()))
+            # 峰位匹配用**全部**理论峰（包括弱线）；只拿强线会把观测到的
+            # 弱峰误报成“未解释峰”（拉曼式的假阳性）。
+            if d0.size < 3:
+                lines.append("当前 CIF 在这个 2θ 范围内没有足够峰，"
+                             "无法对照。")
+            else:
+                # 只拿显著峰做匹配，容差固定为 0.15°；先在 0.96–1.04
+                # 扫一次晶胞尺度——CIF 晶胞和数据略有差异时，直接用
+                # scale=1 会把整片高角峰误报成“未解释峰”。
+                obs = tth[peaks]
+                keep = prominences >= max(0.05 * span_y, 1e-12)
+                obs = obs[keep]
+                if obs.size:
+                    tol = 0.15
+                    best = None
+                    for scale in np.linspace(0.96, 1.04, 81):
+                        zero = ps.estimate_zero(
+                            obs, structure, lam,
+                            float(tth.min()), float(tth.max()),
+                            scale=float(scale))
+                        th_scan, _ = ps.scaled_positions(
+                            d0, inten, lam, float(scale), zero)
+                        residuals = []
+                        for t in obs:
+                            j = int(np.argmin(np.abs(th_scan - t)))
+                            d = abs(float(th_scan[j] - t))
+                            if d <= tol:
+                                residuals.append(d)
+                        mean = (float(np.mean(residuals))
+                                if residuals else float("inf"))
+                        score = (len(residuals), -mean)
+                        if best is None or score > best[0]:
+                            best = (score, float(scale), zero, th_scan)
+                    _, best_scale, zero, th_t = best
+                    matched_obs = []
+                    shifts = []
+                    for t in obs:
+                        j = int(np.argmin(np.abs(th_t - t)))
+                        if abs(th_t[j] - t) <= tol:
+                            matched_obs.append(float(t))
+                            shifts.append(float(t - th_t[j]))
+                    n_match = len(matched_obs)
+                    n_un = int(obs.size - n_match)
+                    frac = n_match / float(obs.size)
+                    scale_off = abs(best_scale - 1.0)
+                    if n_match < 4 or frac < 0.4:
+                        lines.append(
+                            f"CIF 对照：{n_match}/{obs.size} 根显著峰能对上；"
+                            "多数峰对不上，先确认结构、晶胞和几何 λ，"
+                            "暂不能据此判断杂相。")
+                    else:
+                        if scale_off > 0.003:
+                            lines.append(
+                                f"CIF 对照：晶胞尺度差约 "
+                                f"{scale_off * 100:.1f}%（最佳缩放 "
+                                f"{best_scale:.4f}）——先在精修里勾晶胞"
+                                "（中高置信度）；这会把整片峰一起挪动，"
+                                "不要误当成杂相。")
+                        if n_un >= 2 and frac >= 0.5:
+                            lines.append(
+                                f"CIF 对照：{n_match}/{obs.size} 根对上，"
+                                f"{n_un} 根显著观测峰未匹配——可能含未选相/"
+                                "杂相（中置信度）；先检查其他相，不要直接开 Biso。")
+                        elif scale_off <= 0.003:
+                            lines.append(
+                                f"CIF 对照：{n_match}/{obs.size} 根显著峰对上，"
+                                "未见明显未解释峰。")
+                    if len(shifts) >= 4 and scale_off <= 0.003:
+                        sh = np.asarray(shifts, dtype=float)
+                        corr = float(np.corrcoef(matched_obs, sh)[0, 1])
+                        if abs(corr) >= 0.55:
+                            if corr > 0:
+                                lines.append(
+                                    "峰位残差随 2θ 增大：常见原因是晶胞/波长；"
+                                    "先确认 λ 和晶胞初值（中置信度）。")
+                            else:
+                                lines.append(
+                                    "峰位残差随 2θ 减小：常见于样品位移；"
+                                    "可尝试「样品位移 k」（中置信度）。")
+        except Exception as exc:          # noqa: BLE001
+            lines.append(f"CIF 对照未完成：{type(exc).__name__}: {exc}")
+    lines.append(
+        "无法判断：峰高异常可能来自 Biso、占位、择优取向或背景，"
+        "单张谱不能唯一归因。")
+    return lines
+
+
 def _fit_worker(cif_path, tth, y, wavelength, free, lebail, bg_window,
                 max_nfev, extra_paths=(), extra_lebail=True,
                 instrument=None, processed=False, cancel_event=None,
@@ -366,6 +539,19 @@ class RefineWorkbench(QWidget):
         self.qc_label.setWordWrap(True)
         self.qc_label.setStyleSheet(HINT_CSS)
         left_lay.addWidget(self.qc_label)
+
+        left_lay.addWidget(section_header("数据体检"))
+        self.diag_btn = QPushButton("体检（只读）")
+        self.diag_btn.setToolTip(
+            "看峰数、2θ 覆盖、FWHM 趋势和当前 CIF 的峰位对照；"
+            "只给证据和置信度，不自动改精修选项")
+        self.diag_btn.clicked.connect(self._run_data_check)
+        left_lay.addWidget(self.diag_btn)
+        self.diag_label = QLabel("选曲线后点一下；只读，不改选项。")
+        self.diag_label.setWordWrap(True)
+        self.diag_label.setStyleSheet(HINT_CSS)
+        self.diag_label.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        left_lay.addWidget(self.diag_label)
 
         left_lay.addWidget(section_header("背景"))
         bg_row = QHBoxLayout()
@@ -1277,6 +1463,29 @@ class RefineWorkbench(QWidget):
                 f"{suggested:.2f}°（可再手动调；峰位背景异常时加大窗口）")
         return suggested
 
+    def _run_data_check(self):
+        """只读数据体检：在左栏显示证据，不改任何勾选/参数。"""
+        curve = self._curve_data()
+        if curve is None:
+            self._set_status("先选一条 1D 曲线，再做数据体检")
+            return
+        tth, y = curve
+        wavelength = getattr(self, "_last_wavelength", None)
+        if wavelength is None:
+            try:
+                wavelength = float(
+                    _collect_geometry(self.main)["wavelength_m"] * 1e10)
+            except (KeyError, TypeError, ValueError):
+                wavelength = None
+        cif_path = self.cif_combo.currentData()
+        try:
+            lines = _data_check_lines(
+                tth, y, cif_path=cif_path, wavelength=wavelength)
+        except Exception as exc:          # noqa: BLE001
+            lines = [f"体检失败：{type(exc).__name__}: {exc}"]
+        self.diag_label.setText("\n".join(lines))
+        self._set_status("数据体检完成（只读提示，选项未改）")
+
     def _refresh_curve_qc(self):
         """输入体检：提示 1D 曲线里疑似未掩膜的孤立热像素尖峰。
 
@@ -1345,6 +1554,8 @@ class RefineWorkbench(QWidget):
 
     def _on_curve_changed(self):
         self.curve_combo.setToolTip(self.curve_combo.currentText())
+        if hasattr(self, "diag_label"):
+            self.diag_label.setText("曲线已换，重新点 [体检（只读）]。")
         # 文件栏蓝点 = 当前曲线这张图开着（2026-11-12）
         set_workbench_open(
             self.main,
@@ -1397,6 +1608,8 @@ class RefineWorkbench(QWidget):
     def _refresh_sites(self):
         """换 CIF：丢掉旧位点表；结构参数窗口开着就立刻重列。"""
         self.cif_combo.setToolTip(self.cif_combo.currentText())
+        if hasattr(self, "diag_label"):
+            self.diag_label.setText("结构已换，重新点 [体检（只读）]。")
         self._site_model = None
         self._site_cif = None
         self._site_rows = {}
@@ -1893,6 +2106,8 @@ class RefineWorkbench(QWidget):
         set_geometry(self.main, key)
         self._refresh_lambda_label()
         self._sync_fix_instrument()
+        if hasattr(self, "diag_label"):
+            self.diag_label.setText("几何已换，重新点 [体检（只读）]。")
         new_lambda = self._last_wavelength
         changed_lambda = (old_lambda is None or new_lambda is None
                           or abs(old_lambda - new_lambda) > 1e-6)
