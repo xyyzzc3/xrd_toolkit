@@ -168,6 +168,21 @@ def run() -> int:
     except Exception as err:                            # noqa: BLE001
         _report(False, "分析工作台模块（精修/物相/序列批处理/W-H/报告）", repr(err))
 
+    # ⑩ 主窗口可创建（2026-12-07 包体瘦身后加：裁掉未用 Qt 框架/
+    #    插件后，光 import 模块不够，真的建一次窗口才能验证平台插件、
+    #    QtSvg、matplotlib 后端都还在）。offscreen 不弹窗，CI 也能跑。
+    try:
+        os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+        from PySide6.QtWidgets import QApplication
+        from xrd_toolkit.gui.app import create_window
+        app = QApplication.instance() or QApplication([])
+        window = create_window()
+        window.close()
+        app.processEvents()
+        _report(True, "主窗口可创建（Qt 平台插件/框架）")
+    except Exception as err:                            # noqa: BLE001
+        _report(False, "主窗口可创建（Qt 平台插件/框架）", repr(err))
+
     return _finish()
 
 

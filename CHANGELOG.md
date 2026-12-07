@@ -19,6 +19,14 @@
 - 旧版单份 `instrument_baseline.json` 自动当成一份基线读入；第一次
   保存时升级为 v2 多基线格式。
 
+### 打包与体积
+
+- PyInstaller 不再整包收集 pymatgen，排除 app 不用的 pandas/plotly/
+  sympy/lxml/hdf5plugin 和未使用 Qt 框架；本机 macOS `.app`
+  347→235 MB，未压缩 zip 约 103 MB。
+- 打包自检新增「主窗口可创建」，验证裁剪后的 Qt 平台插件/
+  matplotlib 后端仍完整（共 13 项）。
+
 ### 联网更新与相库
 
 - `帮助 → 检查更新…`：按需读取官网静态更新清单；发现新版本可下载并

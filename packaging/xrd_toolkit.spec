@@ -83,7 +83,19 @@ hiddenimports = []
 hiddenimports += collect_submodules("fabio")        # 动态注册的格式表
 hiddenimports += collect_submodules("pyFAI.ext")    # cython 加速模块
 hiddenimports += ["silx.image.marchingsquares"]     # pyFAI.goniometer 的硬依赖
-hiddenimports += collect_submodules("pymatgen")     # CIF / 对称群 / 元素数据
+# pymatgen（2026-12-07 瘦身）：只钉我们真的用到的子模块，不再
+# collect_submodules 整包——整包会把 pandas/plotly/sympy 一起拖进来。
+# 实测（2026-12-07）：CIF 读取、SpacegroupAnalyzer、XRDCalculator 在
+# 阻断 pandas/plotly/lxml/sympy 的进程里仍能跑。
+hiddenimports += [
+    "pymatgen.core",
+    "pymatgen.core.periodic_table",
+    "pymatgen.symmetry.analyzer",
+    "pymatgen.symmetry.groups",
+    "pymatgen.analysis.diffraction.xrd",
+    "pymatgen.io",
+    "pymatgen.io.cif",
+]
 hiddenimports += collect_submodules("spglib")
 # 函数内延迟导入的新工作台（显式钉住，别指望静态分析全收）
 hiddenimports += ["xrd_toolkit.gui.refine_workbench",
@@ -98,8 +110,24 @@ hiddenimports += ["xrd_toolkit.gui.refine_workbench",
 
 # 明确不要的：装不下也用不到的大件/开发件（tkinter 是 PyInstaller 经典
 # 误收项；tkagg 后端我们不选——matplotlib.use("qtagg") 钉死了）
+# 2026-12-07 包体瘦身（实测：CIF/对称/XRDCalculator/fabio 读 TIFF 不需要
+# 下列 Python 包；pyFAI.ext 必须保留，否则积分会静默退回 numpy 慢路径）。
+# Qt 侧 app 只用 QtCore/QtGui/QtWidgets；PySide6 hook 会把 Qml/Quick/
+# Pdf/OpenGL/Network 等整棵收进来，这里显式排掉（验收：selftest + 真数据）。
 excludes = ["tkinter", "PyQt5", "PyQt6", "PySide2", "IPython",
-            "matplotlib.backends._backend_tk"]
+            "matplotlib.backends._backend_tk",
+            "pandas", "plotly", "sympy", "hdf5plugin", "lxml",
+            "PySide6.QtQml", "PySide6.QtQuick", "PySide6.QtQuickWidgets",
+            "PySide6.QtQuickControls2", "PySide6.QtPdf",
+            "PySide6.QtPdfWidgets", "PySide6.QtOpenGL",
+            "PySide6.QtOpenGLWidgets", "PySide6.QtNetwork",
+            "PySide6.QtDBus", "PySide6.QtTest", "PySide6.QtUiTools",
+            "PySide6.QtPrintSupport", "PySide6.QtMultimedia",
+            "PySide6.QtCharts", "PySide6.QtDataVisualization",
+            "PySide6.QtPositioning", "PySide6.QtSerialPort",
+            "PySide6.QtBluetooth", "PySide6.QtNfc", "PySide6.QtHelp",
+            "PySide6.QtDesigner", "PySide6.QtVirtualKeyboard",
+            "PySide6.QtSpatialAudio"]
 
 a = Analysis(
     [str(HERE / "launcher.py")],
@@ -110,6 +138,54 @@ a = Analysis(
     excludes=excludes,
     noarchive=False,
 )
+
+# 2026-12-07 瘦身：PySide6 的 hook 会把整棵 Qt 框架收进来，excludes 只能
+# 去掉 Python 模块，去不掉 .framework。这里按目标路径过滤——app 只用
+# QtCore/QtGui/QtWidgets；QtGui 在 macOS 上还链接 QtDBus，保留它。
+# 验收：selftest + 真数据探针；缺了 QtGui/QtWidgets 会在启动时立刻炸。
+_DROP_QT = (
+    "QtQml", "QtQmlMeta", "QtQmlModels", "QtQmlWorkerScript",
+    "QtQuick", "QtQuickControls2", "QtQuickWidgets",
+    "QtPdf", "QtPdfWidgets", "QtOpenGL", "QtOpenGLWidgets",
+    "QtNetwork", "QtPrintSupport",
+    "QtTest", "QtUiTools", "QtVirtualKeyboard", "QtVirtualKeyboardQml",
+    "QtMultimedia", "QtMultimediaWidgets", "QtCharts",
+    "QtDataVisualization", "QtPositioning", "QtSerialPort",
+    "QtBluetooth", "QtNfc", "QtHelp", "QtDesigner", "QtSpatialAudio",
+)
+
+
+# Windows 的 PySide6 把 Qt 库直接放成 PySide6/Qt6Pdf.dll，插件在
+# PySide6/plugins/<目录>；这些目录只有 Qml/虚拟键盘/数据库等用得到。
+_DROP_QT_PLUGIN_DIRS = {
+    "qmltooling", "virtualkeyboard", "sqldrivers", "designer",
+    "renderers", "assetimporters", "sceneparsers", "geometryloaders",
+    "position", "canbus", "tls", "multimedia",
+}
+
+
+def _qt_stem(name) -> str:
+    stem = str(name).split(".")[0]
+    if stem.startswith("Qt6"):
+        stem = stem[3:]          # Qt6Pdf.dll → Pdf
+    return stem
+
+
+def _is_dropped_qt(entry) -> bool:
+    dest = str(entry[0]).replace("\\", "/")
+    parts = dest.split("/")
+    if len(parts) >= 4 and parts[:3] == ["PySide6", "Qt", "lib"]:
+        return _qt_stem(parts[3]) in _DROP_QT
+    if (len(parts) >= 3 and parts[0] == "PySide6"
+            and parts[1] == "plugins" and parts[2] in _DROP_QT_PLUGIN_DIRS):
+        return True
+    # Resources 下的顶层同名符号链接 / Windows 的 Qt6Xxx.dll
+    return bool(parts) and _qt_stem(parts[0]) in _DROP_QT
+
+
+a.binaries = [entry for entry in a.binaries if not _is_dropped_qt(entry)]
+a.datas = [entry for entry in a.datas if not _is_dropped_qt(entry)]
+
 pyz = PYZ(a.pure)
 
 icon = str(HERE / ("icon.icns" if MAC else "icon.ico"))
