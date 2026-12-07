@@ -72,7 +72,9 @@ class TestPhaseWorkbench(unittest.TestCase):
         self.assertEqual(editor.elements_edit.text(), "")
         self.assertEqual(editor.elements_possible_edit.text(), "")
         # 主动切换方案时仍会用方案里的元素填（显式动作，允许）
-        editor.apply_preset(self.w.preset)
+        from xrd_toolkit import presets
+        editor.apply_preset(
+            presets.get_preset(presets.DEFAULT_PRESET_NAME))
         self.assertNotEqual(editor.elements_edit.text(), "")
 
     def test_manual_peaks_clear_when_curve_changes(self):

@@ -57,12 +57,15 @@ class TestPresetWindow(unittest.TestCase):
         presets.USER_PRESETS_PATH = self._old_presets_path
         self._tmp.cleanup()
 
-    def test_default_preset_applied_at_startup(self):
-        self.assertEqual(self.w.preset_name, presets.DEFAULT_PRESET_NAME)
+    def test_no_preset_selected_at_startup(self):
+        """启动不自动选内置 LMFP 方案；几何仍用应用层默认条目。"""
+        self.assertEqual(self.w.preset_name, "")
         self.assertEqual(self.w.config_name, "lmfp1_lab6")
         self.assertGreaterEqual(self.w.preset_combo.count(), 1)
         self.assertEqual(self.w.preset_combo.currentText(),
-                         presets.DEFAULT_PRESET_NAME)
+                         preset_ops.NO_PRESET_TEXT)
+        self.assertGreaterEqual(
+            self.w.preset_combo.findData(presets.DEFAULT_PRESET_NAME), 0)
 
     def test_create_window_does_not_migrate_legacy_recipes(self):
         """迁移只在 main() 跑：测试/脚本调 create_window 不许改用户文件。"""
@@ -88,6 +91,7 @@ class TestPresetWindow(unittest.TestCase):
         QApplication.processEvents()
         insitu = self.w.insitu_editor
         insitu.data_dir = frames
+        insitu._data_dir_set = True
         insitu.mask_path = None
         insitu._refresh_data_label()
 
@@ -277,6 +281,8 @@ class TestPresetWindow(unittest.TestCase):
 
     def test_geometry_drift_shows_current_item_and_recovers(self):
         """手动换了几何 → 灰字标「未写进方案」→ 点回方案可恢复。"""
+        self.assertTrue(preset_ops.apply_preset(
+            self.w, presets.DEFAULT_PRESET_NAME))
         CONFIGS["_test_drift_config"] = {
             "label": "漂移测试",
             "geometry": dict(pixel_size_m=150e-6, wavelength_m=0.15e-10,
@@ -315,6 +321,8 @@ class TestPresetWindow(unittest.TestCase):
         self.assertNotIn("未写进方案", self.w.geom_label.text())
 
     def test_hint_geometry_outside_preset(self):
+        self.assertTrue(preset_ops.apply_preset(
+            self.w, presets.DEFAULT_PRESET_NAME))
         self.w.config_name = "_not_in_preset"
         with mock.patch.object(preset_ops, "_log") as log:
             self.assertTrue(preset_ops.hint_geometry_outside_preset(self.w))

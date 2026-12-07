@@ -28,6 +28,7 @@ except ModuleNotFoundError:  # 直接运行本文件
     from tests._gui_integration_support import *  # noqa: F401,F403
 
 from xrd_toolkit.gui import app as gui_app  # noqa: E402
+from xrd_toolkit.gui import refine_workbench as refine_mod  # noqa: E402
 from xrd_toolkit.simulation import b_iso_from_cif, load_structure  # noqa: E402
 from xrd_toolkit.simulation.gsas_profile import (  # noqa: E402
     simulate_pattern_gsas)
@@ -594,6 +595,10 @@ class TestRefineWorkbench(unittest.TestCase):
 
     def test_production_recipe_sets_generic_options(self):
         """方案配方：晶胞/微结构/B + 强度多项式，不假设任何额外相。"""
+        from xrd_toolkit import presets
+        from xrd_toolkit.gui import preset_ops
+        self.assertTrue(preset_ops.apply_preset(
+            self.w, presets.DEFAULT_PRESET_NAME))
         self._enter()
         editor = self.w.refine_editor
         editor.recipe_btn.click()
@@ -617,9 +622,13 @@ class TestRefineWorkbench(unittest.TestCase):
         self.assertTrue(ok, "第一轮精修没有完成")
         self.assertTrue(editor.save_instrument_btn.isEnabled())
 
-        editor.save_instrument_btn.click()
+        with mock.patch.object(refine_mod.QInputDialog, "getText",
+                               return_value=("LaB6 test", True)):
+            editor.save_instrument_btn.click()
         QApplication.processEvents()
         self.assertIsNotNone(editor._instrument)
+        self.assertEqual(editor._instrument_name, "LaB6 test")
+        self.assertEqual(self.w.instrument_baseline_name, "LaB6 test")
         self.assertTrue(editor.chk_fix_instrument.isEnabled())
         self.assertTrue(editor.chk_fix_instrument.isChecked())
         baseline = dict(editor._instrument["params"])
@@ -667,6 +676,37 @@ class TestRefineWorkbench(unittest.TestCase):
         self.assertIsNotNone(editor._instrument)
         self.assertIn("仪器基线：", editor.instrument_label.text())
         self.assertTrue(editor.chk_fix_instrument.isEnabled())
+
+    def test_switch_named_baseline_updates_current(self):
+        """多份命名基线：下拉切换立即改窗口/W-H 用的那一份。"""
+        from xrd_toolkit.services.instrument_baseline import (
+            load_baseline, save_named_baseline)
+        save_named_baseline("A", {
+            "params": {"zero": 0.0, "u": 0.0, "v": 0.0,
+                       "w": 1.0, "x": 0.0, "y": 0.0},
+            "wavelength": 0.1223, "source": "a.cif",
+        }, path=self._baseline_path)
+        save_named_baseline("B", {
+            "params": {"zero": 0.0, "u": 0.0, "v": 0.0,
+                       "w": 2.0, "x": 0.0, "y": 0.0},
+            "wavelength": 0.1223, "source": "b.cif",
+        }, path=self._baseline_path)
+        self.w.close()
+        QApplication.processEvents()
+        self.w = create_window()
+        self.w.show()
+        QApplication.processEvents()
+        self.assertEqual(self.w.instrument_baseline_name, "B")
+        self._enter()
+        editor = self.w.refine_editor
+        idx = editor.baseline_combo.findData("A")
+        self.assertGreaterEqual(idx, 0)
+        editor.baseline_combo.setCurrentIndex(idx)
+        QApplication.processEvents()
+        self.assertEqual(editor._instrument_name, "A")
+        self.assertAlmostEqual(editor._instrument["params"]["w"], 1.0)
+        self.assertEqual(self.w.instrument_baseline_name, "A")
+        self.assertAlmostEqual(load_baseline()["params"]["w"], 1.0)
 
     def test_window_baseline_reaches_workbench(self):
         """窗口属性里的基线（启动读回/别的窗口）在进工作台时显示出来。"""

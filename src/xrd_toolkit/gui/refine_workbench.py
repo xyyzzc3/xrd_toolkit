@@ -35,9 +35,10 @@ from PySide6.QtCore import Qt, QTimer
 from PySide6.QtWidgets import (
     QAbstractItemView, QApplication, QCheckBox, QComboBox, QDialog,
     QDoubleSpinBox, QFileDialog, QFrame, QHBoxLayout, QHeaderView, QLabel,
-    QListWidget, QMdiSubWindow, QMenu, QPlainTextEdit, QProgressBar,
-    QPushButton, QScrollArea, QSizePolicy, QSplitter, QTabWidget,
-    QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
+    QInputDialog, QListWidget, QMdiSubWindow, QMenu, QMessageBox,
+    QPlainTextEdit, QProgressBar, QPushButton, QScrollArea, QSizePolicy,
+    QSplitter, QTabWidget, QTableWidget, QTableWidgetItem, QVBoxLayout,
+    QWidget)
 
 from xrd_toolkit import paths
 from xrd_toolkit.gui import sources as gui_sources
@@ -51,7 +52,9 @@ from xrd_toolkit.gui.tasks import BackgroundTask, user_error_text
 from xrd_toolkit.services.background import estimate_baseline_sliding
 from xrd_toolkit.services.curve_qc import find_isolated_spikes
 from xrd_toolkit.presets import PROJECT_PRESET, preset_phase_library
-from xrd_toolkit.services.instrument_baseline import save_baseline
+from xrd_toolkit.services.instrument_baseline import (
+    baseline_names, baseline_record, remove_named_baseline,
+    save_named_baseline, set_active_baseline, suggested_name)
 
 # 拟合图本身改由 simulation.plots.draw_fit 画（配色/标注都在那边），
 # 这里只留"拟合前观测曲线"用的灰色。
@@ -223,6 +226,8 @@ class RefineWorkbench(QWidget):
         # （app.create_window 的 window.instrument_baseline），保存时再
         # 写回磁盘；W-H 页读同一份。
         self._instrument = getattr(main_window, "instrument_baseline", None)
+        self._instrument_name = str(
+            getattr(main_window, "instrument_baseline_name", "") or "")
         self._last_wavelength = None
         self._fix_auto_unchecked = False
         # 拟合开始那一刻的参数快照：报告用（拟合完再改下拉框也不会写错）
@@ -233,6 +238,7 @@ class RefineWorkbench(QWidget):
             getattr(main_window, "preset", None) or PROJECT_PRESET)
 
         self._build_ui()
+        self._refresh_baseline_combo()
         baseline_matches = False
         if self._instrument is not None:
             self._update_instrument_label()
@@ -400,6 +406,21 @@ class RefineWorkbench(QWidget):
         left_lay.addWidget(self.recipe_btn)
 
         left_lay.addWidget(section_header("仪器"))
+        baseline_row = QHBoxLayout()
+        baseline_row.setSpacing(4)
+        self.baseline_combo = QComboBox()
+        self.baseline_combo.setMinimumWidth(150)
+        self.baseline_combo.setToolTip(
+            "已保存的仪器基线（多台仪器/多个波长各存一份）；"
+            "选中即用于本次精修与 1D 页 W-H")
+        self.baseline_combo.currentIndexChanged.connect(
+            self._on_baseline_selected)
+        baseline_row.addWidget(self.baseline_combo, 1)
+        self.baseline_delete_btn = QPushButton("删除")
+        self.baseline_delete_btn.setToolTip("删除选中的已保存基线")
+        self.baseline_delete_btn.clicked.connect(self._delete_baseline)
+        baseline_row.addWidget(self.baseline_delete_btn)
+        left_lay.addLayout(baseline_row)
         self.chk_fix_instrument = QCheckBox("固定仪器（标样基线）")
         self.chk_fix_instrument.setEnabled(False)
         self.chk_fix_instrument.setToolTip(
@@ -808,13 +829,106 @@ class RefineWorkbench(QWidget):
         self._extra_options.pop(str(path), None)
         self._update_extra_button()
 
+    def _refresh_baseline_combo(self, select=None):
+        """重建基线下拉：不使用 + 已保存的命名基线。"""
+        combo = getattr(self, "baseline_combo", None)
+        if combo is None:
+            return
+        current = (str(select) if select is not None
+                   else str(getattr(self, "_instrument_name", "") or ""))
+        combo.blockSignals(True)
+        combo.clear()
+        combo.addItem("（不使用已保存基线）", "")
+        for name in baseline_names():
+            combo.addItem(name, name)
+        idx = combo.findData(current) if current else 0
+        combo.setCurrentIndex(idx if idx >= 0 else 0)
+        combo.blockSignals(False)
+        if hasattr(self, "baseline_delete_btn"):
+            self.baseline_delete_btn.setEnabled(bool(combo.currentData()))
+
+    def _on_baseline_selected(self, _index):
+        """下拉换基线：立即用于本次精修与 1D 页 W-H；空项 = 不使用。"""
+        combo = getattr(self, "baseline_combo", None)
+        name = str((combo.itemData(combo.currentIndex())
+                    if combo is not None else "") or "")
+        self._instrument_name = name
+        if not name:
+            self._instrument = None
+            self.main.instrument_baseline = None
+            self.main.instrument_baseline_name = ""
+            self.chk_fix_instrument.setChecked(False)
+            self.chk_fix_instrument.setEnabled(False)
+            self._update_instrument_label()
+            try:
+                set_active_baseline("")
+            except (OSError, ValueError) as err:
+                _log(self.main, f"保存基线选择失败：{user_error_text(err)}")
+            self._set_status("仪器基线：不使用已保存基线")
+            self._refresh_baseline_combo()
+            return
+        record = baseline_record(name)
+        if record is None:
+            self._set_status(f"仪器基线「{name}」已不存在")
+            self._instrument_name = ""
+            self._refresh_baseline_combo()
+            return
+        self._instrument = record
+        self.main.instrument_baseline = record
+        self.main.instrument_baseline_name = name
+        self.chk_fix_instrument.setEnabled(True)
+        self._update_instrument_label()
+        # 波长和当前几何一致才自动勾「固定仪器」；不一致时留给用户决定
+        try:
+            lam = float(_collect_geometry(self.main)["wavelength_m"] * 1e10)
+            stored = float(record.get("wavelength") or 0.0)
+            self.chk_fix_instrument.setChecked(
+                bool(stored) and abs(stored - lam) <= 0.02)
+        except (KeyError, TypeError, ValueError):
+            self.chk_fix_instrument.setChecked(False)
+        try:
+            set_active_baseline(name)
+        except (OSError, ValueError) as err:
+            _log(self.main, f"保存基线选择失败：{user_error_text(err)}")
+        self._set_status(f"仪器基线：{name}")
+        self._refresh_baseline_combo(select=name)
+
+    def _delete_baseline(self):
+        """删除当前下拉选中的命名基线。"""
+        combo = getattr(self, "baseline_combo", None)
+        name = str((combo.currentData() if combo is not None else "") or "")
+        if not name:
+            return
+        answer = QMessageBox.question(
+            self, "删除仪器基线", f"删除已保存的仪器基线「{name}」？",
+            QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
+        if answer != QMessageBox.Yes:
+            return
+        try:
+            removed = remove_named_baseline(name)
+        except OSError as err:
+            self._set_status(f"删除失败：{user_error_text(err)}")
+            return
+        if not removed:
+            self._set_status(f"仪器基线「{name}」已不存在")
+        if self._instrument_name == name:
+            self._instrument_name = ""
+            self._instrument = None
+            self.main.instrument_baseline = None
+            self.main.instrument_baseline_name = ""
+            self.chk_fix_instrument.setChecked(False)
+            self.chk_fix_instrument.setEnabled(False)
+            self._update_instrument_label()
+        self._refresh_baseline_combo()
+        self._set_status(f"仪器基线已删除：{name}")
+
     def _update_instrument_label(self):
         if self._instrument is None:
             self.instrument_label.setText("仪器基线：未保存")
             self.instrument_label.setToolTip("")
             return
         p = self._instrument["params"]
-        self.instrument_label.setText(
+        text = (
             "仪器基线：zero {zero:.4f}°，U {u:.3g}，V {v:.3g}，"
             "W {w:.3g}，X {x:.3g}，Y {y:.3g}（λ {lam:.4f} Å）".format(
                 zero=p.get("zero", float("nan")),
@@ -824,8 +938,13 @@ class RefineWorkbench(QWidget):
                 x=p.get("x", float("nan")),
                 y=p.get("y", float("nan")),
                 lam=self._instrument.get("wavelength", 0.0)))
-        # 落盘的基线带来源/时间；悬停看全，免得挤在状态行里
+        if self._instrument_name:
+            text += f"（{self._instrument_name}）"
+        self.instrument_label.setText(text)
+        # 落盘的基线带名称/来源/时间；悬停看全，免得挤在状态行里
         bits = []
+        if self._instrument_name:
+            bits.append(f"名称：{self._instrument_name}")
         if self._instrument.get("source"):
             bits.append(f"来源：{self._instrument['source']}")
         if self._instrument.get("saved_at"):
@@ -833,10 +952,10 @@ class RefineWorkbench(QWidget):
         self.instrument_label.setToolTip("\n".join(bits))
 
     def _save_instrument_baseline(self):
-        """把这次标样精修的仪器峰形参数存成基线。
+        """把这次标样精修的仪器峰形参数存成一份命名基线。
 
         不强制文件名含 lab6：LaB₆/CeO₂/Si 等标样都可以；用户自己
-        负责选一张峰形稳定的标样。
+        负责选一张峰形稳定的标样。默认名字按来源/波长起，可改。
         """
         if self.result is None:
             self._set_status("先精修一张标样再存仪器基线")
@@ -853,21 +972,45 @@ class RefineWorkbench(QWidget):
             "wavelength": float(self._last_wavelength or 0.0),
             "source": Path(cif).name,
         }
-        # 1D 页的 W-H 也读这份基线（工作台关掉后窗口属性还在）
-        self._instrument = record
-        self.main.instrument_baseline = record
+        default = suggested_name(record)
+        name, ok = QInputDialog.getText(
+            self, "保存仪器基线", "基线名称（多台仪器/多个波长各存一份）：",
+            text=default)
+        name = str(name or "").strip()
+        if not ok or not name:
+            return
+        if name in baseline_names() and name != self._instrument_name:
+            answer = QMessageBox.question(
+                self, "覆盖仪器基线",
+                f"已存在同名仪器基线「{name}」，覆盖它？",
+                QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
+            if answer != QMessageBox.Yes:
+                return
+        try:
+            saved_name = save_named_baseline(name, record)
+        except (OSError, ValueError) as err:
+            # 写失败不影响本次运行，但要在状态行说清楚，不能假装保存成功
+            self._instrument = record
+            self._instrument_name = name
+            self.main.instrument_baseline = record
+            self.main.instrument_baseline_name = name
+            self._update_instrument_label()
+            self.chk_fix_instrument.setEnabled(True)
+            self.chk_fix_instrument.setChecked(True)
+            self._refresh_baseline_combo(select=name)
+            self._set_status(
+                f"仪器基线已用于本次运行，但写入失败：{user_error_text(err)}")
+            return
+        stored = baseline_record(saved_name) or record
+        self._instrument = stored
+        self._instrument_name = saved_name
+        self.main.instrument_baseline = stored
+        self.main.instrument_baseline_name = saved_name
         self._update_instrument_label()
         self.chk_fix_instrument.setEnabled(True)
         self.chk_fix_instrument.setChecked(True)
-        # 落盘：下一次启动自动读回；写失败不影响本次运行，但要在
-        # 状态行说清楚，不能假装保存成功。
-        try:
-            saved = save_baseline(record)
-        except (OSError, ValueError) as err:
-            self._set_status(
-                f"仪器基线已用于本次运行，但写入失败：{user_error_text(err)}")
-        else:
-            self._set_status(f"仪器基线已保存：{saved}")
+        self._refresh_baseline_combo(select=saved_name)
+        self._set_status(f"仪器基线已保存：{saved_name}")
 
     def _fixed_instrument(self, wavelength):
         """勾了「固定仪器」就返回参数字典；波长不符返回 "mismatch"。"""

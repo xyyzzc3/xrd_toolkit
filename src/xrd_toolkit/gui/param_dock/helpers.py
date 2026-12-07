@@ -187,8 +187,9 @@ def _save_processing_to_preset_dialog(window: QMainWindow) -> None:
     from xrd_toolkit.presets import (
         DEFAULT_PRESET_NAME, get_preset, is_builtin, preset_names,
         save_user_preset)
-    current = str(getattr(window, "preset_name", DEFAULT_PRESET_NAME))
-    default = current if not is_builtin(current) else f"{current} 副本"
+    current = str(getattr(window, "preset_name", "") or "")
+    default = (current if not is_builtin(current) else f"{current} 副本")
+    default = default or "我的方案"
     name, ok = QInputDialog.getText(
         window, "存进方案",
         "方案名称（处理设置只写进这一份方案；几何/相库等保持原值）：",

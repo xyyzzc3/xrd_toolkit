@@ -144,7 +144,8 @@ from xrd_toolkit.gui.plot_views import (
 from xrd_toolkit.gui import sources as gui_sources
 from xrd_toolkit.gui.files.open_figures import set_workbench_open
 from xrd_toolkit.gui import watchdog
-from xrd_toolkit.services.instrument_baseline import load_baseline
+from xrd_toolkit.services.instrument_baseline import (
+    active_baseline_name, load_baseline)
 # 自动基线窗口的**默认值**（0.2°，见 background 里的来历）：控件初始值、
 # 悬停提示都读它，免得"引擎默认 / 面板默认 / 恢复默认 / 控件初始值"四处
 # 各写一个字面量、改一个漏一个（2026-09-28 之前控件就是写死的 1.0）
@@ -1496,10 +1497,12 @@ def create_window() -> QMainWindow:
     window.phase_dock = None
     window.insitu_editor = None
     window.insitu_dock = None
-    # LaB₆ 仪器基线（2026-11-05 起落盘）：精修工作台保存时写 JSON，
-    # 启动时读回。W-H 页和精修工作台都读这份窗口属性；文件不存在/
-    # 损坏时 load_baseline() 返回 None，按"还没存过基线"处理。
+    # LaB₆ 仪器基线（2026-11-05 起落盘，2026-12-07 起多份命名基线）：
+    # 精修工作台保存时写 JSON，启动时读回当前选中的那一份。W-H 页和
+    # 精修工作台都读这份窗口属性；文件不存在/损坏时返回 None，按
+    # "还没存过基线"处理。
     window.instrument_baseline = load_baseline()
+    window.instrument_baseline_name = active_baseline_name()
 
     # 背景扣除的窗级数据（不是快照参数，所以不随面板走、免疫面板
     # 弹出/收回——panels.py 的 _PANEL_ATTRS 白名单只搬少量 dock 属性）：

@@ -55,17 +55,35 @@ class TestPresetService(unittest.TestCase):
         presets.set_active_preset("我的项目", path)
         self.assertEqual(presets.active_preset_name(path), "我的项目")
 
-    def test_missing_fields_fill_defaults(self):
+    def test_missing_fields_stay_empty(self):
+        """缺字段 = 未设置：不再补 LMFP 的几何/目录/掩膜。"""
         path = _tmp_path()
         presets.save_user_preset("稀疏预设",
                                  {"geometry": "lmfp1_lab6"}, path=path)
         preset = presets.get_preset("稀疏预设", path)
-        for key, value in presets.DEFAULTS.items():
-            self.assertEqual(preset[key], value, key)
+        self.assertEqual(preset["geometry"], "lmfp1_lab6")
+        self.assertEqual(preset["second_phase_cif"], "")
+        self.assertEqual(preset["insitu_dir"], "")
+        self.assertEqual(preset["insitu_mask_name"], "")
+        self.assertEqual(preset["phase_library"], "")
         # 旧预设/没写这一项 = 不筛，不能被补成 LMFP 的元素表
         self.assertEqual(preset["sample_elements"], "")
         self.assertIsNone(preset["processing"])
         self.assertEqual(preset["mask_recipe"], "")
+
+    def test_no_preset_selected_returns_blank(self):
+        """没有选择方案时所有字段为空，几何也不落到 LMFP 条目。"""
+        preset = presets.get_preset(None)
+        self.assertEqual(preset["name"], "")
+        for key in ("geometry", "second_phase_cif", "insitu_dir",
+                    "insitu_mask_name", "phase_library", "sample_elements"):
+            self.assertEqual(preset[key], "", key)
+        self.assertEqual(preset["warnings"], [])
+
+    def test_empty_geometry_is_not_a_warning(self):
+        preset = presets.resolve_preset({"name": "空几何"})
+        self.assertEqual(preset["geometry"], "")
+        self.assertEqual(preset["warnings"], [])
 
     def test_bad_geometry_falls_back_with_warning(self):
         preset = presets.resolve_preset(
@@ -81,14 +99,13 @@ class TestPresetService(unittest.TestCase):
         with self.assertRaises(ValueError):
             presets.remove_user_preset(presets.DEFAULT_PRESET_NAME, path=path)
 
-    def test_remove_active_falls_back_to_default(self):
+    def test_remove_active_clears_selection(self):
         path = _tmp_path()
         presets.save_user_preset("临时", {"geometry": "lmfp1_lab6"},
                                  path=path)
         presets.set_active_preset("临时", path)
         self.assertTrue(presets.remove_user_preset("临时", path=path))
-        self.assertEqual(presets.active_preset_name(path),
-                         presets.DEFAULT_PRESET_NAME)
+        self.assertEqual(presets.active_preset_name(path), "")
 
     def test_corrupt_file_ignored_with_warning(self):
         path = _tmp_path()
@@ -97,7 +114,7 @@ class TestPresetService(unittest.TestCase):
             names = presets.preset_names(path)
             active = presets.active_preset_name(path)
         self.assertEqual(names, [presets.DEFAULT_PRESET_NAME])
-        self.assertEqual(active, presets.DEFAULT_PRESET_NAME)
+        self.assertEqual(active, "")
         self.assertIn("读取失败", buf.getvalue())
 
     def test_legacy_plain_dict_file(self):
@@ -108,8 +125,7 @@ class TestPresetService(unittest.TestCase):
         self.assertIn("旧预设", presets.preset_names(path))
         self.assertEqual(presets.get_preset("旧预设", path)["insitu_dir"],
                          "~/old")
-        self.assertEqual(presets.active_preset_name(path),
-                         presets.DEFAULT_PRESET_NAME)
+        self.assertEqual(presets.active_preset_name(path), "")
 
     def test_phase_library_falls_back_to_builtin(self):
         from xrd_toolkit import paths

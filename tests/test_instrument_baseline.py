@@ -27,15 +27,17 @@ class TestInstrumentBaseline(unittest.TestCase):
         self.assertEqual(saved, self.path)
         self.assertTrue(self.path.is_file())
         raw = json.loads(self.path.read_text(encoding="utf-8"))
-        self.assertEqual(raw["version"], 1)
-        self.assertTrue(raw["saved_at"])
-        self.assertEqual(raw["source"], "LaB6_NIST660c.cif")
+        self.assertEqual(raw["version"], 2)
+        self.assertEqual(raw["active"], "LaB6_NIST660c (λ 0.1223 Å)")
+        record = raw["baselines"][raw["active"]]
+        self.assertTrue(record["saved_at"])
+        self.assertEqual(record["source"], "LaB6_NIST660c.cif")
 
         loaded = ib.load_baseline(self.path)
         self.assertIsNotNone(loaded)
         self.assertAlmostEqual(loaded["wavelength"], 0.1223)
         self.assertEqual(loaded["source"], "LaB6_NIST660c.cif")
-        for name, value in raw["params"].items():
+        for name, value in record["params"].items():
             self.assertAlmostEqual(loaded["params"][name], value)
 
     def test_missing_file_is_none(self):
@@ -89,6 +91,50 @@ class TestInstrumentBaseline(unittest.TestCase):
         with mock.patch.dict(
                 os.environ, {"XRD_INSTRUMENT_BASELINE": str(self.path)}):
             self.assertEqual(ib.baseline_path(), self.path)
+
+    def test_multiple_named_baselines_and_active(self):
+        ib.save_named_baseline("LaB6 660c", {
+            "params": {"w": 1.0}, "wavelength": 0.1223,
+            "source": "LaB6.cif"}, path=self.path)
+        ib.save_named_baseline("Cu 1D", {
+            "params": {"w": 2.0}, "wavelength": 1.5406,
+            "source": "Cu.cif"}, path=self.path)
+        self.assertEqual(ib.baseline_names(self.path), ["Cu 1D", "LaB6 660c"])
+        self.assertEqual(ib.active_baseline_name(self.path), "Cu 1D")
+        self.assertAlmostEqual(
+            ib.load_baseline(self.path)["wavelength"], 1.5406)
+        ib.set_active_baseline("LaB6 660c", path=self.path)
+        self.assertAlmostEqual(
+            ib.load_baseline(self.path)["wavelength"], 0.1223)
+        self.assertAlmostEqual(
+            ib.baseline_record("Cu 1D", self.path)["params"]["w"], 2.0)
+        self.assertTrue(ib.remove_named_baseline("LaB6 660c", self.path))
+        self.assertEqual(ib.active_baseline_name(self.path), "Cu 1D")
+        self.assertFalse(ib.remove_named_baseline("nope", self.path))
+        with self.assertRaises(ValueError):
+            ib.set_active_baseline("nope", self.path)
+        with self.assertRaises(ValueError):
+            ib.save_named_baseline("", {"params": {"w": 1}}, path=self.path)
+
+    def test_legacy_single_record_is_migrated_read_only(self):
+        self.path.parent.mkdir(parents=True)
+        self.path.write_text(json.dumps({
+            "version": 1,
+            "source": "LaB6.cif",
+            "wavelength": 0.1223,
+            "params": {"zero": 0.0, "w": 1.5},
+        }), encoding="utf-8")
+        legacy_name = "LaB6 (λ 0.1223 Å)"
+        state = ib.load_baselines(self.path)
+        self.assertEqual(state["active"], legacy_name)
+        self.assertIn(legacy_name, state["baselines"])
+        self.assertAlmostEqual(ib.load_baseline(self.path)["params"]["w"], 1.5)
+        # 读取不写盘：文件仍是旧版，第一次保存才升 v2
+        raw = json.loads(self.path.read_text(encoding="utf-8"))
+        self.assertEqual(raw["version"], 1)
+        ib.set_active_baseline(legacy_name, path=self.path)
+        raw = json.loads(self.path.read_text(encoding="utf-8"))
+        self.assertEqual(raw["version"], 2)
 
 
 if __name__ == "__main__":

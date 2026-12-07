@@ -44,8 +44,8 @@ from xrd_toolkit.gui.periodic_table import PeriodicTableDialog, sort_elements
 from xrd_toolkit.gui.tasks import user_error_text
 from xrd_toolkit.gui.theme import set_role
 from xrd_toolkit.presets import (
-    DEFAULT_PRESET_NAME, get_preset, is_builtin, mask_ref, preset_names,
-    preset_phase_library, remove_user_preset, resolve_mask_ref,
+    DEFAULT_PRESET_NAME, blank_preset, get_preset, is_builtin, mask_ref,
+    preset_names, preset_phase_library, remove_user_preset, resolve_mask_ref,
     save_user_preset, set_active_preset)
 from xrd_toolkit.services import process, recipes
 from xrd_toolkit.services.mask import RECIPE_SUFFIX, is_recipe
@@ -53,6 +53,8 @@ from xrd_toolkit.services.mask import RECIPE_SUFFIX, is_recipe
 
 # 预设下拉里的虚拟项：当前几何已经偏离预设时显示，只作状态提示，不可"应用"。
 CURRENT_PRESET_TEXT = "（当前设置）"
+# 没有任何方案被选中/上次使用的方案被删掉时的占位项。
+NO_PRESET_TEXT = "（未选择方案）"
 
 
 def preset_geometry_matches(window) -> bool:
@@ -204,9 +206,8 @@ def refresh_preset_combo(window, select=None) -> None:
     if combo is None:
         return
     select = str(select) if select else ""
-    current = select or str(getattr(window, "preset_name",
-                                    DEFAULT_PRESET_NAME))
-    dirty = not select and not preset_geometry_matches(window)
+    current = select or str(getattr(window, "preset_name", "") or "")
+    dirty = not select and bool(current) and not preset_geometry_matches(window)
     combo.blockSignals(True)
     combo.clear()
     if dirty:
@@ -215,9 +216,15 @@ def refresh_preset_combo(window, select=None) -> None:
         combo.setItemData(
             0,
             f"当前几何 {getattr(window, 'config_name', '')} 不在预设"
-            f"「{getattr(window, 'preset_name', DEFAULT_PRESET_NAME)}」里"
+            f"「{getattr(window, 'preset_name', '')}」里"
             f"（预设是 {preset.get('geometry', '')}）；"
             "选中一个预设可切回",
+            Qt.ToolTipRole)
+    elif not current:
+        combo.addItem(NO_PRESET_TEXT)
+        combo.setItemData(
+            0, "没有选中方案：所有字段保持未设置；从下面选一份，"
+               "或点 [保存…] 把当前设置存成新方案",
             Qt.ToolTipRole)
     for name in preset_names():
         combo.addItem(name, name)
@@ -225,7 +232,7 @@ def refresh_preset_combo(window, select=None) -> None:
             combo.count() - 1,
             "内置预设（不可删除）" if is_builtin(name) else "用户预设",
             Qt.ToolTipRole)
-    if dirty:
+    if dirty or not current:
         combo.setCurrentIndex(0)
     else:
         idx = combo.findData(current)
@@ -247,7 +254,7 @@ def apply_preset(window, name, *, persist=True) -> bool:
             "、".join(busy) + " 工作台还有任务在跑。\n"
             "等它结束（或先停止）再切换预设。")
         return False
-    if preset["geometry"] not in CONFIGS:
+    if preset["geometry"] and preset["geometry"] not in CONFIGS:
         QMessageBox.warning(
             window, "方案",
             f"预设「{preset['name']}」里的几何配置 "
@@ -256,7 +263,12 @@ def apply_preset(window, name, *, persist=True) -> bool:
 
     window.preset_name = preset["name"]
     window.preset = preset
-    set_geometry(window, preset["geometry"])
+    if preset["geometry"]:
+        set_geometry(window, preset["geometry"])
+        geometry_text = preset["geometry"]
+    else:
+        # 空就是空：方案没指定几何时保持当前几何，不借用默认条目
+        geometry_text = f"保持当前 {getattr(window, 'config_name', '') or '—'}"
     for attr, method in (("phase_editor", "apply_preset"),
                          ("refine_editor", "apply_preset"),
                          ("insitu_editor", "apply_preset"),
@@ -286,7 +298,7 @@ def apply_preset(window, name, *, persist=True) -> bool:
                       + ("" if mask_path.is_file() else "（未找到）"))
     tail = f"；{'；'.join(extras)}" if extras else ""
     _log(window, f"已应用方案：{preset['name']}"
-                 f"（几何 {preset['geometry']}{tail}）")
+                 f"（几何 {geometry_text}{tail}）")
     return True
 
 
@@ -684,7 +696,7 @@ class PresetManagerDialog(QDialog):
 
     def _refresh(self, select=None):
         current = (select
-                   or getattr(self.window, "preset_name", DEFAULT_PRESET_NAME))
+                   or getattr(self.window, "preset_name", "") or "")
         self.list.blockSignals(True)
         self.list.clear()
         for name in preset_names():
@@ -909,13 +921,15 @@ class PresetManagerDialog(QDialog):
             select_key = combo.currentData()
         combo.blockSignals(True)
         combo.clear()
+        if not select_key:
+            combo.addItem("（未设置）", "")
         for name, entry in CONFIGS.items():
             combo.addItem(entry_display(name, entry), name)
             tip = entry["label"]
             if "residual_deg" in entry:
                 tip += f"（残差 {entry['residual_deg']:.4f}°）"
             combo.setItemData(combo.count() - 1, tip, Qt.ToolTipRole)
-        idx = combo.findData(select_key) if select_key else -1
+        idx = combo.findData(select_key) if select_key else 0
         if idx < 0:
             idx = 0
         combo.setCurrentIndex(idx)
@@ -1019,7 +1033,10 @@ class PresetManagerDialog(QDialog):
             return
         _log(self.window, f"方案已删除：{name}")
         if getattr(self.window, "preset_name", None) == name:
-            apply_preset(self.window, DEFAULT_PRESET_NAME)
+            # 删的是当前方案：回到"未选择方案"，几何保持当前不变
+            self.window.preset_name = ""
+            self.window.preset = blank_preset()
+            refresh_preset_combo(self.window)
         self._refresh()
 
     def _save_current(self):

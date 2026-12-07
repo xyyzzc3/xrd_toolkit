@@ -45,16 +45,17 @@ from xrd_toolkit.services import recipes
 
 DEFAULT_PRESET_NAME = "LMFP 三相"
 
-# 预设字段的默认值（缺字段的旧文件/手写文件按这里补齐）
+# 预设字段的默认值：**空就是空**，不再给缺字段补 LMFP 专用值。
+# 新建/手写方案没写某项 = 未设置；应用空几何时保持当前几何不变。
+# 内置「LMFP 三相」是显式示例（见 BUILTIN_PRESETS），不是全局默认。
 DEFAULTS = {
-    # 几何配置 key（config.CONFIGS 的条目）
-    "geometry": "lmfp1_lab6",
-    # 物相筛选时视为"第二相"、不参与主相候选的 CIF 文件名；
-    # 默认空 = 不做任何材料假设，由方案/用户显式选择。
+    # 几何配置 key（config.CONFIGS 的条目）；空 = 本方案不指定几何
+    "geometry": "",
+    # 物相筛选时视为"第二相"、不参与主相候选的 CIF 文件名
     "second_phase_cif": "",
-    # 原位工作台的默认帧目录与默认 mask 文件名
-    "insitu_dir": "~/Data/XRD/lmfpdata",
-    "insitu_mask_name": "lmfp1_lab6_mask.npy",
+    # 原位工作台的帧目录与 mask 文件名；空 = 未设置
+    "insitu_dir": "",
+    "insitu_mask_name": "",
     # 相库目录；空字符串 = 用内置精选相库（paths.phase_library_dir()）
     "phase_library": "",
 }
@@ -78,21 +79,29 @@ OPTIONAL_DEFAULTS = {
 }
 
 BUILTIN_PRESETS = {
-    DEFAULT_PRESET_NAME: {"name": DEFAULT_PRESET_NAME, **DEFAULTS,
-                          **OPTIONAL_DEFAULTS,
-                          # 配方是方案数据，不是核心代码里的材料分支；
-                          # 这里只放通用精修选项，额外相/晶胞由用户加。
-                          "refine_recipe": {
-                              "intensity_poly": 2,
-                              "b_iso": 0.5,
-                              "fixed_instrument": True,
-                              "free": {"cell": True, "micro": True,
-                                       "b": True},
-                              "bg_mode": "auto",
-                          },
-                          "sample_elements": "Li Mn Fe P O",
-                          "sample_elements_required": "Li Mn Fe P O",
-                          "sample_elements_possible": ""},
+    # 显式示例：LMFP 数据的一套完整输入。它**不会**作为全局默认自动
+    # 选中；用户不选方案时，方案字段保持未设置（空就是空）。
+    DEFAULT_PRESET_NAME: {
+        "name": DEFAULT_PRESET_NAME,
+        "geometry": "lmfp1_lab6",
+        "second_phase_cif": "",
+        "insitu_dir": "~/Data/XRD/lmfpdata",
+        "insitu_mask_name": "lmfp1_lab6_mask.npy",
+        "phase_library": "",
+        **OPTIONAL_DEFAULTS,
+        # 配方是方案数据，不是核心代码里的材料分支；
+        # 这里只放通用精修选项，额外相/晶胞由用户加。
+        "refine_recipe": {
+            "intensity_poly": 2,
+            "b_iso": 0.5,
+            "fixed_instrument": True,
+            "free": {"cell": True, "micro": True, "b": True},
+            "bg_mode": "auto",
+        },
+        "sample_elements": "Li Mn Fe P O",
+        "sample_elements_required": "Li Mn Fe P O",
+        "sample_elements_possible": "",
+    },
 }
 # 旧代码直接读 PROJECT_PRESET；保留为内置预设的副本（不随用户选择变化）
 PROJECT_PRESET = dict(BUILTIN_PRESETS[DEFAULT_PRESET_NAME])
@@ -239,7 +248,7 @@ def _read_state(path=None) -> dict:
     旧式"顶层直接是 {名字: 预设}"的文件（没有 active，按内置默认）。
     """
     path = Path(path) if path is not None else USER_PRESETS_PATH
-    empty = {"active": DEFAULT_PRESET_NAME, "presets": {},
+    empty = {"active": "", "presets": {},
              "legacy_recipes_imported": False}
     if not path.is_file():
         return empty
@@ -256,11 +265,11 @@ def _read_state(path=None) -> dict:
 
     if isinstance(raw.get("presets"), dict):
         presets_raw = raw["presets"]
-        active = str(raw.get("active") or DEFAULT_PRESET_NAME).strip()
+        active = str(raw.get("active") or "").strip()
     else:
-        # 旧式/手写格式：顶层就是名字 → 预设
+        # 旧式/手写格式：顶层就是名字 → 预设；没有"上次使用"记录
         presets_raw = raw
-        active = DEFAULT_PRESET_NAME
+        active = ""
 
     presets = {}
     for name, item in presets_raw.items():
@@ -280,7 +289,8 @@ def _read_state(path=None) -> dict:
             continue
         presets[key] = preset
     if active not in presets and active not in BUILTIN_PRESETS:
-        active = DEFAULT_PRESET_NAME
+        # 没有"上次使用"或它已被删掉 = 不自动选任何方案（内置示例也不算）
+        active = ""
     return {"active": active, "presets": presets,
             "legacy_recipes_imported": bool(
                 raw.get("legacy_recipes_imported"))}
@@ -291,7 +301,7 @@ def _write_state(state, path=None) -> None:
     path = Path(path) if path is not None else USER_PRESETS_PATH
     payload = {
         "version": 2,
-        "active": str(state.get("active") or DEFAULT_PRESET_NAME),
+        "active": str(state.get("active") or ""),
         "legacy_recipes_imported": bool(
             state.get("legacy_recipes_imported")),
         "presets": {
@@ -339,16 +349,32 @@ def raw_preset(name, path=None):
     return _read_state(path)["presets"].get(name)
 
 
+def blank_preset() -> dict:
+    """未选择方案时的空预设：所有字段都是"未设置"，不借用材料默认值。"""
+    return {
+        "name": "",
+        **{key: DEFAULTS[key] for key in _FIELDS},
+        "processing": None,
+        "refine_recipe": None,
+        "mask_recipe": "",
+        "sample_elements": "",
+        "sample_elements_required": "",
+        "sample_elements_possible": "",
+        "warnings": [],
+    }
+
+
 def resolve_preset(raw) -> dict:
     """补齐默认值并把几何 key 校验成 CONFIGS 里存在的条目。
 
-    返回的 dict 带 `warnings`（运行时提示，不写回文件）；几何不存在时
-    退回 DEFAULT_CONFIG，避免一个删掉的配置条目让预设整体不可用。
+    返回的 dict 带 `warnings`（运行时提示，不写回文件）。几何为空 =
+    本方案不指定几何（保持当前几何）；非空但不存在时退回 DEFAULT_CONFIG，
+    避免一个删掉的配置条目让预设整体不可用。
     """
     from xrd_toolkit.config import CONFIGS, DEFAULT_CONFIG
     preset = _clean_preset(raw)
     warnings = []
-    if preset["geometry"] not in CONFIGS:
+    if preset["geometry"] and preset["geometry"] not in CONFIGS:
         fallback = (DEFAULT_CONFIG if DEFAULT_CONFIG in CONFIGS
                     else next(iter(CONFIGS), DEFAULT_CONFIG))
         warnings.append(
@@ -409,16 +435,22 @@ def preset_phase_library(preset) -> Path:
 
 
 def get_preset(name=None, path=None) -> dict:
-    """按名字取规范化后的预设；名字不存在时退回内置默认。"""
+    """按名字取规范化后的预设。
+
+    空名字 = 没有选择方案 → 返回空预设（所有字段未设置）；名字存在但
+    找不到（被删/手写错）时退回内置示例，保持旧调用的兜底行为。
+    """
     target = str(name or "").strip()
-    raw = raw_preset(target, path) if target else None
+    if not target:
+        return blank_preset()
+    raw = raw_preset(target, path)
     if raw is None:
         raw = dict(BUILTIN_PRESETS[DEFAULT_PRESET_NAME])
     return resolve_preset(raw)
 
 
 def active_preset_name(path=None) -> str:
-    """上次使用的预设名；文件不存在/记录失效时退回内置默认。"""
+    """上次使用的预设名；没有记录/记录失效时返回空串（不自动选方案）。"""
     return _read_state(path)["active"]
 
 
@@ -464,7 +496,7 @@ def remove_user_preset(name, path=None) -> bool:
         return False
     del state["presets"][name]
     if state["active"] == name:
-        state["active"] = DEFAULT_PRESET_NAME
+        state["active"] = ""
     _write_state(state, path)
     return True
 

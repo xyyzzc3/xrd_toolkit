@@ -199,6 +199,7 @@ class TestInSituWorkbench(unittest.TestCase):
                 (data / f"frame_{i:03d}.tif").write_bytes(b"")
             self._apply_lmfp(editor)
             editor.data_dir = data
+            editor._data_dir_set = True
             editor.outdir = folder / "out"
             editor.limit.setValue(3)
             editor._refresh_data_label()
@@ -259,6 +260,7 @@ class TestInSituWorkbench(unittest.TestCase):
             (data / f"frame_{i:03d}.tif").write_bytes(b"")
         self._apply_lmfp(editor)
         editor.data_dir = data
+        editor._data_dir_set = True
         editor.outdir = folder / "out"
         editor.limit.setValue(3)
         editor._refresh_data_label()
@@ -352,6 +354,7 @@ class TestInSituWorkbench(unittest.TestCase):
                 (data / f"frame_{i:03d}.tif").write_bytes(b"")
             self._apply_lmfp(editor)
             editor.data_dir = data
+            editor._data_dir_set = True
             editor.outdir = folder / "out"
             editor.limit.setValue(3)
             editor._refresh_data_label()

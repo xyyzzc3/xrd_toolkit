@@ -1,24 +1,31 @@
-"""LaB₆ 仪器基线的落盘（2026-11-05）。
+"""仪器基线的落盘：多份命名基线 + 当前选择（2026-12-07 扩展）。
 
-精修工作台的 [存为仪器基线] 原来只写窗口内存，关程序就没了；1D 页
-W-H 的「LaB₆ 基线」也因此只能在本次运行内用。这里把同一份参数写成
-一个小 JSON，下次启动自动读回。
+2026-11-05 的第一版只有一个 `instrument_baseline.json`，存一份参数；
+再存就覆盖前一份。现在同一个文件里存多份命名基线：
+
+    {
+      "version": 2,
+      "active": "LaB6_NIST660c",
+      "baselines": {
+        "LaB6_NIST660c": {
+          "saved_at": "...",
+          "source": "LaB6_NIST660c.cif",
+          "params": {"zero": ..., "u": ..., ...},
+          "wavelength": 0.1223
+        }
+      }
+    }
+
+旧版单条记录文件（顶层直接是 params/source/wavelength）读进来会自动
+当成一份基线（只读迁移；第一次保存时写成 v2）。`load_baseline()` /
+`save_baseline()` 保留为兼容包装：读/写"当前基线"。
 
 文件默认放在 `config_user.json` 旁边（开发模式 = `src/xrd_toolkit/`，
 打包后 = 用户数据目录）；测试/脚本可用 `XRD_INSTRUMENT_BASELINE`
 整体指到临时文件（与 `XRD_OUTPUTS` / `XRD_USER_CONFIG` 同一套规矩）。
 
-格式：
-{
-  "version": 1,
-  "saved_at": "2026-11-05T18:00:00",
-  "source": "LaB6_NIST660c.cif",
-  "params": {"zero": ..., "u": ..., "v": ..., "w": ..., "x": ..., "y": ...},
-  "wavelength": 0.1223
-}
-
 只认六个参数（zero/U/V/W/X/Y）；缺的/非有限的丢掉——一条坏数据
-不该让整份基线失效。读不出来时返回 None，调用方按"没有基线"处理。
+不该让整份基线失效。读不出来时返回 None/空表，调用方按"没有基线"处理。
 """
 import json
 import math
@@ -30,7 +37,8 @@ from pathlib import Path
 from xrd_toolkit import config
 
 PARAM_NAMES = ("zero", "u", "v", "w", "x", "y")
-_VERSION = 1
+_VERSION = 2
+LEGACY_NAME = "默认基线"
 
 
 def baseline_path() -> Path:
@@ -56,13 +64,9 @@ def _clean_params(raw) -> dict:
     return out
 
 
-def save_baseline(record, path: Path = None) -> Path:
-    """把一份基线原子写盘，返回实际路径。
-
-    record 至少要有 `params`；`wavelength` / `source` 可选。写失败抛
-    OSError，参数为空抛 ValueError——调用方负责转成状态行提示。
-    """
-    record = record or {}
+def _clean_record(raw) -> dict:
+    """一份基线记录 → 规范 dict；没有可用参数时抛 ValueError。"""
+    record = raw or {}
     params = _clean_params(record.get("params"))
     if not params:
         raise ValueError("仪器基线没有可用的峰形参数")
@@ -72,55 +76,166 @@ def save_baseline(record, path: Path = None) -> Path:
         wavelength = 0.0
     if not math.isfinite(wavelength):
         wavelength = 0.0
-
-    path = Path(path) if path is not None else baseline_path()
-    data = {
-        "version": _VERSION,
-        "saved_at": datetime.now().isoformat(timespec="seconds"),
+    return {
+        "saved_at": str(record.get("saved_at") or ""),
         "source": str(record.get("source") or ""),
         "params": params,
         "wavelength": wavelength,
+    }
+
+
+def _empty_state() -> dict:
+    return {"version": _VERSION, "active": "", "baselines": {}}
+
+
+def suggested_name(record) -> str:
+    """按来源/波长起一个可读的名字（GUI 保存对话框的预填）。"""
+    source = Path(str((record or {}).get("source") or "")).stem
+    try:
+        wavelength = float((record or {}).get("wavelength", 0.0) or 0.0)
+    except (TypeError, ValueError):
+        wavelength = 0.0
+    if source and math.isfinite(wavelength) and wavelength > 0:
+        return f"{source} (λ {wavelength:.4f} Å)"
+    if source:
+        return source
+    if math.isfinite(wavelength) and wavelength > 0:
+        return f"λ {wavelength:.4f} Å"
+    return LEGACY_NAME
+
+
+def _read_state(path=None) -> dict:
+    """读基线文件 → v2 state；旧版单条记录自动包成一份基线。"""
+    path = Path(path) if path is not None else baseline_path()
+    state = _empty_state()
+    if not path.is_file():
+        return state
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as err:
+        print(f"警告：仪器基线 {path} 读取失败，已忽略（{err}）",
+              file=sys.stderr)
+        return state
+    if not isinstance(raw, dict):
+        return state
+    baselines_raw = raw.get("baselines")
+    if isinstance(baselines_raw, dict):
+        for name, item in baselines_raw.items():
+            key = str(name).strip()
+            if not key:
+                continue
+            try:
+                state["baselines"][key] = _clean_record(item)
+            except ValueError:
+                continue
+        active = str(raw.get("active") or "").strip()
+        state["active"] = (active if active in state["baselines"]
+                           else next(iter(state["baselines"]), ""))
+        return state
+    # 旧版：顶层直接是 {params, wavelength, source, saved_at}
+    try:
+        record = _clean_record(raw)
+    except ValueError:
+        return state
+    name = suggested_name(record)
+    state["baselines"][name] = record
+    state["active"] = name
+    return state
+
+
+def _write_state(state, path=None) -> None:
+    """原子写入基线文件（先写临时文件再替换，断电不留半截）。"""
+    path = Path(path) if path is not None else baseline_path()
+    payload = {
+        "version": _VERSION,
+        "active": str(state.get("active") or ""),
+        "baselines": {
+            str(name): _clean_record(record)
+            for name, record in (state.get("baselines") or {}).items()
+        },
     }
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(path.suffix + ".tmp")
     try:
         tmp.write_text(
-            json.dumps(data, ensure_ascii=False, indent=2),
+            json.dumps(payload, ensure_ascii=False, indent=2),
             encoding="utf-8")
-        os.replace(tmp, path)          # 同目录原子替换，断电不留半截
+        os.replace(tmp, path)
     finally:
         tmp.unlink(missing_ok=True)
-    return path
 
 
-def load_baseline(path: Path = None):
-    """读回基线；文件不存在/损坏/没有有效参数 → None。"""
+def load_baselines(path=None) -> dict:
+    """读全部命名基线 → {"version", "active", "baselines"}。"""
+    return _read_state(path)
+
+
+def baseline_names(path=None) -> list:
+    """已保存的基线名（按名字排序，GUI 下拉用）。"""
+    return sorted(_read_state(path)["baselines"])
+
+
+def active_baseline_name(path=None) -> str:
+    """当前选中的基线名；没有/失效时返回空串。"""
+    return _read_state(path)["active"]
+
+
+def baseline_record(name, path=None):
+    """按名字取一份基线记录；不存在返回 None。"""
+    return _read_state(path)["baselines"].get(str(name or "").strip())
+
+
+def load_baseline(path=None):
+    """兼容包装：读当前选中的基线；没有返回 None。"""
+    state = _read_state(path)
+    return state["baselines"].get(state["active"])
+
+
+def set_active_baseline(name, path=None) -> None:
+    """设置当前基线；空串 = 清空选择。名字不存在时抛 ValueError。"""
+    name = str(name or "").strip()
+    state = _read_state(path)
+    if name and name not in state["baselines"]:
+        raise ValueError(f"仪器基线 {name!r} 不存在")
+    state["active"] = name
+    _write_state(state, path)
+
+
+def save_named_baseline(name, record, path=None) -> str:
+    """保存/覆盖一份命名基线并设为当前；返回规范名。"""
+    name = str(name or "").strip()
+    if not name:
+        raise ValueError("仪器基线名称不能为空")
+    clean = _clean_record(record)
+    clean["saved_at"] = clean["saved_at"] or datetime.now().isoformat(
+        timespec="seconds")
+    state = _read_state(path)
+    state["baselines"][name] = clean
+    state["active"] = name
+    _write_state(state, path)
+    return name
+
+
+def remove_named_baseline(name, path=None) -> bool:
+    """删除一份命名基线；删的是当前基线时自动选第一份/清空。"""
+    name = str(name or "").strip()
+    state = _read_state(path)
+    if name not in state["baselines"]:
+        return False
+    del state["baselines"][name]
+    if state["active"] == name:
+        state["active"] = next(iter(state["baselines"]), "")
+    _write_state(state, path)
+    return True
+
+
+def save_baseline(record, path: Path = None) -> Path:
+    """兼容包装：按来源/波长自动命名保存，并设为当前；返回文件路径。
+
+    2026-12-07 起 GUI 改用 `save_named_baseline`（可自己起名）；
+    这个包装保留给脚本/旧测试，行为是"同来源同波长覆盖同一份"。
+    """
     path = Path(path) if path is not None else baseline_path()
-    if not path.is_file():
-        return None
-    try:
-        raw = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError) as err:
-        # JSONDecodeError 与 UnicodeDecodeError 都是 ValueError 的子类：
-        # 坏文件/二进制文件都不该让程序启动失败。
-        print(f"警告：仪器基线 {path} 读取失败，已忽略（{err}）",
-              file=sys.stderr)
-        return None
-    if not isinstance(raw, dict):
-        return None
-    params = _clean_params(raw.get("params"))
-    if not params:
-        return None
-    try:
-        wavelength = float(raw.get("wavelength", 0.0) or 0.0)
-    except (TypeError, ValueError):
-        wavelength = 0.0
-    if not math.isfinite(wavelength):
-        wavelength = 0.0
-    return {
-        "version": raw.get("version", _VERSION),
-        "saved_at": str(raw.get("saved_at") or ""),
-        "source": str(raw.get("source") or ""),
-        "params": params,
-        "wavelength": wavelength,
-    }
+    name = suggested_name(record)
+    save_named_baseline(name, record, path=path)
+    return path
