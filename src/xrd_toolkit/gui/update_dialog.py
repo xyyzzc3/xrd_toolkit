@@ -167,6 +167,10 @@ class UpdateDialog(QDialog):
         task = None
 
         def done(path):
+            try:
+                self.window._tasks.remove(task)
+            except ValueError:
+                pass
             self._task = None
             self.progress.setVisible(False)
             self.btn_close.setEnabled(True)
@@ -176,6 +180,10 @@ class UpdateDialog(QDialog):
             self.accept()
 
         def error(message):
+            try:
+                self.window._tasks.remove(task)
+            except ValueError:
+                pass
             self._task = None
             self.progress.setVisible(False)
             self.btn_download.setEnabled(True)
