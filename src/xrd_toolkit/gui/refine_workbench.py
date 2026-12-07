@@ -1216,11 +1216,16 @@ class RefineWorkbench(QWidget):
             self._set_status("峰宽无法估计，先检查曲线或手动填窗口")
             return None
         typical = float(np.percentile(widths, 75))
-        suggested = float(np.clip(8.0 * typical, 0.20, 3.0))
+        # 宽 2θ 范围 + 极尖峰：8×FWHM 可能只有 0.8°，峰尾/邻近峰会让
+        # 自动基线在个别峰位鼓起或下凹；给一个 1.5° 下限。窄范围数据
+        # 保留原来的 8×FWHM，避免窗口大到吃掉低角背景。
+        tth_span = float(tth.max() - tth.min())
+        floor = 1.5 if tth_span >= 30.0 else 0.20
+        suggested = float(np.clip(max(8.0 * typical, floor), 0.20, 3.0))
         self.bg_window.setValue(round(suggested, 2))
         self._set_status(
             f"按峰宽：典型 FWHM ≈ {typical:.3f}°，建议窗口 "
-            f"{suggested:.2f}°（可再手动调）")
+            f"{suggested:.2f}°（可再手动调；峰位背景异常时加大窗口）")
         return suggested
 
     def _refresh_curve_qc(self):

@@ -108,6 +108,20 @@ class TestRefineWorkbench(unittest.TestCase):
         editor._restore_bg_window("synthetic")
         self.assertAlmostEqual(editor.bg_window.value(), 1.25)
 
+    def test_bg_window_floor_for_sharp_wide_range(self):
+        """宽 2θ + 极尖峰：建议窗口至少有 1.5°，避免峰位背景鼓起。"""
+        import numpy as np
+        self._enter()
+        editor = self.w.refine_editor
+        x = np.arange(10.0, 100.0, 0.01)
+        y = np.full_like(x, 50.0)
+        for pos in (20.0, 35.0, 50.0, 71.0, 85.0):
+            y += 500.0 * np.exp(-0.5 * ((x - pos) / 0.02) ** 2)
+        editor._curve_data = lambda: (x, y)
+        suggested = editor._suggest_bg_window()
+        self.assertIsNotNone(suggested)
+        self.assertGreaterEqual(editor.bg_window.value(), 1.5)
+
     def _open_panel(self):
         path = "data/fake_refine.tif"
         with mock.patch.object(gui_plot_spawn, "_compute_integration",
