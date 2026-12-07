@@ -146,6 +146,8 @@ class TestRefineWorkbench(unittest.TestCase):
         suggested = editor._suggest_bg_window()
         self.assertIsNotNone(suggested)
         self.assertGreaterEqual(editor.bg_window.value(), 1.5)
+        # 状态要说明这是“下限”，别让人以为按峰宽永远只会给 1.5
+        self.assertIn("下限", editor.status.text())
 
     def _open_panel(self):
         path = "data/fake_refine.tif"

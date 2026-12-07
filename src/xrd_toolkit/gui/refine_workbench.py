@@ -1232,11 +1232,18 @@ class RefineWorkbench(QWidget):
         # 保留原来的 8×FWHM，避免窗口大到吃掉低角背景。
         tth_span = float(tth.max() - tth.min())
         floor = 1.5 if tth_span >= 30.0 else 0.20
-        suggested = float(np.clip(max(8.0 * typical, floor), 0.20, 3.0))
+        raw = 8.0 * typical
+        suggested = float(np.clip(max(raw, floor), 0.20, 3.0))
         self.bg_window.setValue(round(suggested, 2))
-        self._set_status(
-            f"按峰宽：典型 FWHM ≈ {typical:.3f}°，建议窗口 "
-            f"{suggested:.2f}°（可再手动调；峰位背景异常时加大窗口）")
+        if tth_span >= 30.0 and raw < floor:
+            self._set_status(
+                f"按峰宽：典型 FWHM ≈ {typical:.3f}°，8×FWHM ≈ "
+                f"{raw:.2f}°；宽角曲线防基线鼓包，窗口下限取 "
+                f"{floor:.2f}°（可手动调小，峰位背景异常时再加大）")
+        else:
+            self._set_status(
+                f"按峰宽：典型 FWHM ≈ {typical:.3f}°，建议窗口 "
+                f"{suggested:.2f}°（可再手动调；峰位背景异常时加大窗口）")
         return suggested
 
     def _refresh_curve_qc(self):
