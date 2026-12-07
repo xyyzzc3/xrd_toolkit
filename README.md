@@ -39,10 +39,13 @@ engine drives a PySide6 desktop app and a set of CLI scripts.
 - **Phase screening and cell refinement** — score observed peaks against a
   bundled 41-phase library or your own CIF folder, filter by the periodic
   table, overlay candidates, and refine the cell for all seven crystal systems
-  plus the 2θ zero. Downloadable material-specific libraries (battery
-  cathodes, anodes/electrolytes, metals/collectors, oxides/ceramics and a
-  Ti₃C₂Tₓ MXene peak-position template pack, incl. Ti₃AlC₂ and Ti₃C₂Al)
-  and offline zip install; user libraries live outside the app bundle.
+  plus the 2θ zero. **Extended phase libraries can be added/updated online
+  inside the app**: open `[相库…]` → `[刷新列表]` in the phase workbench,
+  then download a material pack (battery cathodes, anodes/electrolytes,
+  metals/collectors, oxides/ceramics, and a Ti₃C₂Tₓ MXene peak-position
+  template pack, incl. Ti₃AlC₂ and Ti₃C₂Al). Newly published packs appear as
+  “downloadable / update available”; no app reinstall is needed. Offline zip
+  install also works; user libraries live outside the app bundle.
 - **Full-pattern fitting** — Thompson–Cox–Hastings pseudo-Voigt with
   Caglioti/Lorentzian widths, Le Bail or structural refinement, other phases
   (multi-phase), atom coordinates/occupancy, instrument baselines and
@@ -206,8 +209,9 @@ read-only pre-fit data checks and post-fit diagnostics. The 1D page restores
 numeric view-range controls and auto-y now includes the full peak range;
 the phase workbench gains a figure-appearance dialog. On the distribution
 side, package slimming, opt-in online update checks with SHA256 verification,
-atomic phase-library downloads/updates, and an automated release update
-manifest are included. Next: agent/MCP access, in-app themes, and deeper
+in-app online phase-library add/update (refresh the manager, download new
+packs, no reinstall), atomic phase-library installs, and an automated release
+update manifest are included. Next: agent/MCP access, in-app themes, and deeper
 structural options (ML-assisted phase/peak classification remains
 deliberately last). Experimental validation is covered by the synchrotron
 LaB₆ + LMFP work; laboratory-source and Si-standard data remain a separate

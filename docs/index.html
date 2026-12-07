@@ -407,7 +407,7 @@
     <a class="brand" href="#top">
       <img src="assets/icon-128.png" alt="" width="30" height="30">
       <span>XRD Toolkit</span>
-      <span class="ver">v0.2.5</span>
+      <span class="ver">v0.2.6</span>
     </a>
     <div class="nav-links">
       <a href="#workflow">流程</a>
@@ -432,7 +432,7 @@
   </svg>
   <div class="wrap hero-inner">
     <div>
-      <div class="hero-badge"><span class="dot"></span> v0.2.5 · Open source · MIT · Python 3.9+</div>
+      <div class="hero-badge"><span class="dot"></span> v0.2.6 · Open source · MIT · Python 3.9+</div>
       <h1><span class="grad">XRD</span> Toolkit</h1>
       <p class="hero-lead">把二维 XRD 图像变成可分析的一维粉末谱：几何校准、掩膜、方位角积分、背景扣除、寻峰、峰形拟合与全谱精修。</p>
       <p class="hero-lead-en">2D X-ray diffraction images to calibrated 1D powder patterns: calibration, masking, integration, peak finding, profile fitting and full-pattern refinement.</p>
@@ -537,6 +537,11 @@
           <p>观测峰位与内置 41 张精选相库或自选 CIF 目录逐相打分；选中候选后可自动找峰、报告命中/缺失，再把峰位传进晶胞精修。周期表点选元素，严格过滤可在同一对话框设置；七晶系峰位晶胞精修含 2θ 零位，工作台控制栏统一在右侧。扩展相库按材料方向下载（锂电正极、负极/电解质、金属集流体、氧化物陶瓷、MXene/Ti₃C₂Tₓ 峰位模板），也支持 zip 离线安装。</p>
         </div>
         <div class="feature reveal">
+          <div class="ico"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 3v12M7 8l5-5 5 5"/><path d="M4 14v5a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5"/></svg></div>
+          <h3>相库可联网添加和更新</h3>
+          <p>物相工作台点 <code>[相库…]</code> → <code>[刷新列表]</code>，即可看到我们在线发布的扩展相库；点下载就在软件内安装。我们发布新库或新版本后刷新即可看到「可下载 / 可更新」，不必重新下载整个软件；无网时仍可用 zip 离线安装。</p>
+        </div>
+        <div class="feature reveal">
           <div class="ico"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M3 18c3 0 4-10 7-10s3 7 5 7 3-4 6-4"/><path d="M3 21h18" opacity=".45"/></svg></div>
           <h3>全谱拟合</h3>
           <p>Thompson–Cox–Hastings 峰形，Le Bail 或结构精修，支持其他相（多相）、原子坐标与位点占位精修、仪器基线与 wt%；背景窗口可到 3°，可按峰宽建议并逐曲线记忆。序列批处理页是通用多相页面（原位/加热/合成，LMFP 是内置方案）：背景模型 / 仪器来源可选、结果表紧凑列、方案可存可载，趋势 / 汇总 / 单帧拟合 / 峰窗跟踪四视图。</p>
@@ -622,7 +627,7 @@
       <div class="section-head reveal">
         <div class="kicker">Download</div>
         <h2>下载即用</h2>
-        <p>不用装 Python，解压后双击。链接始终指向最新版本，当前为 v0.2.5（2026-12-04）。</p>
+        <p>不用装 Python，解压后双击。链接始终指向最新版本，当前为 v0.2.6（2026-12-07）。</p>
       </div>
       <div class="downloads reveal">
         <a class="dl" href="https://github.com/xyyzzc3/xrd_toolkit/releases/latest/download/XRD-Toolkit-windows.zip">
@@ -642,7 +647,7 @@
           <span><strong>使用说明（HTML）</strong><span>在线查看，可打印 PDF</span></span>
         </a>
       </div>
-      <p class="note"><b>首次打开提示：</b>应用未做系统签名，第一次打开会被系统拦截一次。Windows 点「更多信息 → 仍要运行」；macOS 右键 →「打开」。下载约 150 MB，解压约 340 MB，包含完整计算环境。如果无法访问 GitHub，请直接联系把本页发给你的人获取安装包。</p>
+      <p class="note"><b>首次打开提示：</b>应用未做系统签名，第一次打开会被系统拦截一次。Windows 点「更多信息 → 仍要运行」；macOS 右键 →「打开」。下载约 100–150 MB，解压约 240–350 MB（视平台），包含完整计算环境。如果无法访问 GitHub，请直接联系把本页发给你的人获取安装包。</p>
       <p class="note"><b>扩展相库：</b>
         <a href="phase_libraries/battery-cathodes.zip">锂电正极</a> ·
         <a href="phase_libraries/battery-anodes-electrolytes.zip">负极与电解质</a> ·
@@ -650,7 +655,7 @@
         <a href="phase_libraries/oxides-ceramics.zip">氧化物与陶瓷</a> ·
         <a href="phase_libraries/mxene-2d.zip">MXene / Ti₃C₂Tₓ</a>
         —— 下载 zip 后在软件里打开 <code>[相库…]</code> → <code>[从文件安装…]</code>；
-        也可以直接在软件内下载。</p>
+        也可以直接在软件内下载。<strong>软件内打开 <code>[相库…]</code> → <code>[刷新列表]</code>，我们发布新库后会显示「可下载 / 可更新」，无需重装软件。</strong></p>
     </div>
   </section>
 
@@ -704,7 +709,7 @@
     </div>
     <div class="footer-note">
       <span>BIAN Chenze · City University of Hong Kong</span>
-      <span>MIT License · 数据不出本机 · v0.2.5</span>
+      <span>MIT License · 数据不出本机 · v0.2.6</span>
     </div>
   </div>
 </footer>
