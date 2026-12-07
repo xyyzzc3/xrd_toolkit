@@ -62,6 +62,57 @@ from xrd_toolkit.services.instrument_baseline import (
 # 这里只留"拟合前观测曲线"用的灰色。
 _OBS_COLOR = "#333333"
 
+
+def _stage_label(names) -> str:
+    """参数名元组 → 用户看得懂的阶段名（只用于进度条文字）。"""
+    labels = []
+    for name in names or ():
+        if name == "zero":
+            label = "零位"
+        elif name in ("u", "v", "w", "x", "y"):
+            label = "峰宽"
+        elif name in ("a", "b", "c", "alpha", "beta", "gamma"):
+            label = "晶胞"
+        elif name in ("size_um", "mustrain"):
+            label = "微结构"
+        elif name == "b_iso" or str(name).startswith("b_"):
+            label = "温度因子"
+        elif str(name).startswith("coord_"):
+            label = "原子坐标"
+        elif str(name).startswith("occ_"):
+            label = "占位"
+        elif str(name).startswith("intensity_a"):
+            label = "强度多项式"
+        elif name == "md_r":
+            label = "织构"
+        elif ":" in str(name):
+            label = "其他相"
+        else:
+            label = str(name)
+        if label not in labels:
+            labels.append(label)
+    return "+".join(labels) or "收口"
+
+
+class _FitProgress:
+    """后台拟合 → GUI 的线程安全进度快照（只存数字/参数名）。"""
+
+    def __init__(self):
+        self._lock = threading.Lock()
+        self._done = 0
+        self._total = 0
+        self._names = ()
+
+    def update(self, done, total, names):
+        with self._lock:
+            self._done = int(done)
+            self._total = int(total)
+            self._names = tuple(names or ())
+
+    def snapshot(self):
+        with self._lock:
+            return self._done, self._total, self._names
+
 # 拟合质量提示阈值（Rwp %）：超过就把数字标红并给下一步建议（2026-11-18）。
 # 15% 是"真实数据里明显不对劲"的量级——GUI 的 LMFP 快精修约 10%，
 # 校准标样约 4%，处理产物则普遍在几十个百分点。
@@ -472,7 +523,7 @@ def _fit_worker(cif_path, tth, y, wavelength, free, lebail, bg_window,
                 max_nfev, extra_paths=(), extra_lebail=True,
                 instrument=None, processed=False, cancel_event=None,
                 intensity_poly=0, extra_options=None, b_iso_override=None,
-                bg_mode="auto"):
+                bg_mode="auto", progress=None):
     """后台线程里的纯计算：读 CIF → 估背景 → 全谱最小二乘。
 
     不能碰任何界面控件（见 gui.tasks 的线程规则）。pymatgen 属可选
@@ -547,6 +598,8 @@ def _fit_worker(cif_path, tth, y, wavelength, free, lebail, bg_window,
     if lebail:
         # Le Bail 下晶胞不参与非线性优化，但要按 initial 的晶胞重建峰位
         kwargs["cell_refine"] = True
+    if progress is not None:
+        kwargs["progress_callback"] = progress.update
     if processed:
         note = (note + "；" if note else "") + (
             "处理产物：不再扣背景、等权权重；Rwp/esd/wt%/χ² 仅供相对比较")
@@ -2006,7 +2059,22 @@ class RefineWorkbench(QWidget):
         elapsed = max(0, int(time.monotonic() - self._fit_started))
         if self._cancel_event is not None and self._cancel_event.is_set():
             self.fit_progress.setFormat(f"正在停止… {elapsed}s")
+            return
+        state = getattr(self, "_fit_progress_state", None)
+        done, total, names = state.snapshot() if state is not None else (0, 0, ())
+        if total > 0:
+            done = max(0, min(int(done), int(total)))
+            self.fit_progress.setRange(0, int(total))
+            self.fit_progress.setValue(done)
+            if done >= total:
+                label = "完成"
+                shown = total
+            else:
+                label = _stage_label(names)
+                shown = min(done + 1, total)
+            self.fit_progress.setFormat(f"{label} {shown}/{total} · {elapsed}s")
         else:
+            self.fit_progress.setRange(0, 0)
             self.fit_progress.setFormat(f"精修中… {elapsed}s")
 
     def _cancel_fit(self):
@@ -2105,8 +2173,10 @@ class RefineWorkbench(QWidget):
 
         self.run_btn.setEnabled(False)
         self.geometry_combo.setEnabled(False)
-        self.fit_progress.setRange(0, 0)   # 忙碌条：引擎暂无回调，先给反馈
-        self.fit_progress.setFormat("精修中… 0s")
+        self._fit_progress_state = _FitProgress()
+        self.fit_progress.setRange(0, 1)
+        self.fit_progress.setValue(0)
+        self.fit_progress.setFormat("准备精修… 0s")
         self.fit_progress.setVisible(True)
         self.stop_fit_btn.setEnabled(True)
         self.stop_fit_btn.setVisible(True)
@@ -2154,7 +2224,8 @@ class RefineWorkbench(QWidget):
             _fit_worker, cif_path, tth, y, wavelength, free, lebail,
             bg_window, 300, extra_paths, extra_lebail, fixed, processed,
             cancel_event, intensity_poly, extra_options, b_iso_override,
-            bg_mode, on_done=done, on_error=error)
+            bg_mode, self._fit_progress_state,
+            on_done=done, on_error=error)
         self._task = task
         self.main._tasks.append(task)
         task.start()

@@ -644,6 +644,23 @@ class TestRefineWorkbench(unittest.TestCase):
                 editor.geometry_combo.setCurrentIndex(back)
                 QApplication.processEvents()
 
+    def test_progress_bar_shows_stage_and_run_count(self):
+        import time
+        self._enter()
+        editor = self.w.refine_editor
+        editor._fit_progress_state = refine_mod._FitProgress()
+        editor._fit_progress_state.update(2, 5, ("a", "b"))
+        editor._fit_started = time.monotonic()
+        editor._task = object()   # 仅让 timer 不提前返回
+        try:
+            editor._tick_fit_timer()
+            self.assertEqual(editor.fit_progress.maximum(), 5)
+            self.assertEqual(editor.fit_progress.value(), 2)
+            self.assertIn("晶胞 3/5", editor.fit_progress.format())
+        finally:
+            editor._task = None
+            editor._fit_timer.stop()
+
     def test_right_panel_width_is_stable(self):
         self._enter()
         editor = self.w.refine_editor

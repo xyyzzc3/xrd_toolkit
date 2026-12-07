@@ -118,6 +118,23 @@ class TestFitRecovery(unittest.TestCase):
                                    delta=max(0.02 * abs(expected), 0.01))
         self.assertTrue(np.isfinite(res.stderr["w"]))
 
+    def test_progress_callback_reports_stage_runs(self):
+        """进度回调按“阶段 × 起跑点”报数；首尾覆盖 0→total。"""
+        tth, y = _synth(self.st, step=0.02)
+        events = []
+        res = fit_pattern(
+            self.st, tth, y, background=2, weights="uniform",
+            free=("zero", "w"), initial={"zero": 0.01, "w": 18.0},
+            stages=[("zero", "w")], max_nfev=50,
+            progress_callback=lambda d, t, n: events.append(
+                (d, t, tuple(n))))
+        self.assertIsNotNone(res)
+        self.assertTrue(events)
+        self.assertEqual(events[0][0], 0)
+        self.assertEqual(events[-1][0], events[-1][1])
+        self.assertEqual(events[-1][1], 1)
+        self.assertIn("zero", events[0][2])
+
     def test_linear_covariance_gives_scale_esd(self):
         """最终线性块要给出 name→cov，scale/背景的方差非负。"""
         tth, y = _synth(self.st, zero_deg=0.012, u=20.0, v=-5.0,

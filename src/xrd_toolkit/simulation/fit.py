@@ -1229,7 +1229,7 @@ def fit_pattern(structure, tth, intensity, *, wavelength=1.5406,
                 size_mix=1.0, strain_mix=1.0,
                 phase_label=None, max_nfev=2000, site_symprec=1e-3,
                 xtol=1e-12, ftol=1e-12, gtol=1e-12,
-                cancel_event=None):
+                cancel_event=None, progress_callback=None):
     """用 GSAS-II 口径的全谱模型拟合一条 1D 谱。
 
     参数：
@@ -1301,6 +1301,10 @@ def fit_pattern(structure, tth, intensity, *, wavelength=1.5406,
         xtol/ftol/gtol    `least_squares` 收敛容差；默认 1e-12（开发期
                           精度）。原位批量传 1e-6：帧间变化远大于这个
                           量级，能少跑多次 Jacobian，结果与严格解一致。
+        cancel_event      可选的取消事件；在阶段/残差入口检查。
+        progress_callback 可选回调 `fn(done_runs, total_runs, names)`，
+                          在每次“阶段 × 起跑点”开始/结束时调用，用于
+                          诚实的分阶段进度；不得在回调里碰 Qt 控件。
 
     返回 `FitResult`。拟合在**观测点**上逐点比较，不做插值。
     """
@@ -1735,14 +1739,14 @@ def fit_pattern(structure, tth, intensity, *, wavelength=1.5406,
     values = dict(init)
     result = None
     used_stages = []
+
+    # 先排好所有“阶段 × 起跑点”的运行计划：进度条的最大值是真正的
+    # 优化器运行次数，不会按时间或迭代数编一个假百分比。
+    plan = []
     for stage in stages:
-        _check_cancel(cancel_event)
         names = [n for n in free if n in stage]
         if not names:
             continue
-        used_stages.append(tuple(names))
-        model.free_names = names
-        model.fixed = {k: v for k, v in values.items() if k not in names}
         starts = [None]
         if default_stages and "zero" in names:
             # 密集峰/晶胞初值有偏差时，自动零位可能被峰位错配带偏；
@@ -1751,6 +1755,23 @@ def fit_pattern(structure, tth, intensity, *, wavelength=1.5406,
         if default_stages and set(names) <= {"x", "y"}:
             starts += [{k: v for k, v in s.items() if k in names}
                        for s in _XY_STARTS]
+        plan.append((names, starts))
+    total_runs = sum(len(starts) for _names, starts in plan)
+    done_runs = 0
+
+    def _report_progress(names):
+        if progress_callback is not None:
+            try:
+                progress_callback(done_runs, total_runs, tuple(names))
+            except Exception:                 # noqa: BLE001
+                pass                          # 进度显示不能影响拟合
+
+    _report_progress(plan[0][0] if plan else ())
+    for names, starts in plan:
+        _check_cancel(cancel_event)
+        used_stages.append(tuple(names))
+        model.free_names = names
+        model.fixed = {k: v for k, v in values.items() if k not in names}
         lo = np.array([bounds[n][0] for n in names], dtype=float)
         hi = np.array([bounds[n][1] for n in names], dtype=float)
         best = None
@@ -1766,6 +1787,8 @@ def fit_pattern(structure, tth, intensity, *, wavelength=1.5406,
                 max_nfev=max_nfev, xtol=xtol, ftol=ftol, gtol=gtol)
             if best is None or cand.cost < best.cost:
                 best = cand
+            done_runs += 1
+            _report_progress(names)
         result = best
         values.update(dict(zip(names, result.x)))
 
