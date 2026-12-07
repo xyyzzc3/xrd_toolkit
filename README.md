@@ -83,7 +83,7 @@ Unzip → double-click. The builds are unsigned, so the system blocks the first
 launch once: Windows *More info → Run anyway*; macOS *right-click → Open*.
 Step-by-step instructions (Chinese, illustrated): [使用说明](docs/使用说明.html)
 (also shipped in the zip and under Help → 使用说明, F1). Requires macOS 13+ /
-Windows 10+; about 100–150 MB download, 240–300 MB installed (platform-dependent).
+Windows 10+; about 100–150 MB download, 240–350 MB installed (platform-dependent).
 
 ## Quick start
 
