@@ -39,6 +39,8 @@ from PySide6.QtWidgets import (
 
 from xrd_toolkit import config, paths
 from xrd_toolkit.gui import sources as gui_sources
+from xrd_toolkit.gui.figure_appearance import (
+    apply_figure_appearance, edit_figure_appearance)
 from xrd_toolkit.gui.files.model import CURVE_FILTER
 from xrd_toolkit.gui.files.open_figures import set_workbench_open
 from xrd_toolkit.gui.panel_state import (
@@ -351,6 +353,7 @@ class PhaseWorkbench(QWidget):
         self._last_wavelength = None
         self._auto_peak_zero = None
         self._auto_peak_row = None
+        self._appearance = {}          # 工作台图外观（图外观…）
         self._refine_k_user = False
         self._refine_k_setting = False
         self._tolerance_user = False
@@ -914,6 +917,12 @@ class PhaseWorkbench(QWidget):
             "把当前候选叠加图存成 PNG/TIF/PDF/SVG；矢量格式可再编辑")
         self.save_fig_btn.clicked.connect(self._save_figure)
         left_lay.addWidget(self.save_fig_btn)
+        self.appearance_btn = QPushButton("图外观…")
+        self.appearance_btn.setToolTip(
+            "改标题/轴标签/Y 轴对数/网格/范围；重画和保存都保留")
+        self.appearance_btn.setEnabled(False)
+        self.appearance_btn.clicked.connect(self._edit_appearance)
+        left_lay.addWidget(self.appearance_btn)
         self.preset_hint = QLabel("")
         self.preset_hint.setSizePolicy(QSizePolicy.Ignored,
                                              QSizePolicy.Preferred)
@@ -1091,6 +1100,7 @@ class PhaseWorkbench(QWidget):
             else:
                 self.curve = None
                 self._draw_placeholder()
+        self.appearance_btn.setEnabled(self.curve is not None)
 
     def showEvent(self, event):
         """重新显示时补一次绘制（MDI 隐藏期间 draw_idle 可能被吞）。"""
@@ -1748,8 +1758,19 @@ class PhaseWorkbench(QWidget):
         ax.tick_params(labelsize=7)
         ax.grid(alpha=0.25, linestyle=":")
         ax.legend(fontsize=8, loc="best")
+        apply_figure_appearance(self.fig, self._appearance)
         self.fig.subplots_adjust(left=0.10, right=0.98, top=0.93, bottom=0.12)
         self.canvas.draw_idle()
+
+    def _edit_appearance(self):
+        if self.curve is None:
+            return
+        opts = edit_figure_appearance(self, self.fig, self._appearance)
+        if opts is None:
+            return
+        self._appearance = opts
+        self._draw_selected()
+        self._set_status("图外观已应用（保存图片也用这套外观）")
 
     # ── 候选表复制 ──────────────────────────────────────────
     def _table_tsv(self, selected_only=False):
