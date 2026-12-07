@@ -231,6 +231,8 @@ def _snapshot_refine(window):
         "curve_key": str(editor.curve_combo.currentData() or ""),
         "cif": str(editor.cif_combo.currentData() or ""),
         "extra_paths": [str(path) for path in editor._extra_phase_paths],
+        "extra_options": _jsonable(
+            getattr(editor, "_extra_options", {}) or {}),
         "options": options,
         "bg_mode": str(editor.bg_combo.currentData() or ""),
         "bg_window": float(editor.bg_window.value()),
@@ -483,6 +485,11 @@ def _restore_refine(window, state) -> bool:
     for path in state.get("extra_paths") or []:
         if Path(str(path)).is_file():
             editor.add_extra_phase(path)
+    extra_options = state.get("extra_options") or {}
+    if isinstance(extra_options, dict):
+        editor._extra_options = {
+            str(key): dict(value) for key, value in extra_options.items()
+            if isinstance(value, dict)}
     options = state.get("options") or {}
     for name, value in options.items():
         widget = getattr(editor, name, None)

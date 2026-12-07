@@ -227,6 +227,9 @@ class TestSession(unittest.TestCase):
             editor._fit_meta = {"processed": False, "wavelength": 1.5406,
                                 "cif": "", "free": ["a"]}
             editor._fit_result_note = ""
+            editor._extra_options = {
+                "/tmp/second_phase.cif": {"refine_cell": True,
+                                          "free": ["size_um"]}}
             editor._fill_params(result)
             session.save_session(w)
         finally:
@@ -242,6 +245,10 @@ class TestSession(unittest.TestCase):
             self.assertIsNotNone(w2.refine_editor.result)
             self.assertAlmostEqual(w2.refine_editor.result.rwp, 5.0)
             self.assertEqual(w2.refine_editor.param_table.rowCount(), 1)
+            self.assertEqual(
+                w2.refine_editor._extra_options,
+                {"/tmp/second_phase.cif": {"refine_cell": True,
+                                           "free": ["size_um"]}})
         finally:
             w2.hide()
             w2.close()
