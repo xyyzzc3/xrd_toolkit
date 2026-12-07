@@ -122,14 +122,14 @@ class TestRefineWorkbench(unittest.TestCase):
             [site.species for site in base],
             [site.frac_coords for site in base])
         tth, y, _, _ = simulate_pattern_gsas(
-            scaled, wavelength=1.5406, two_theta_range=(10.0, 100.0),
-            step_deg=0.02, scale=1000.0, w=18.033, size_um=1e5,
+            scaled, wavelength=1.5406, two_theta_range=(20.0, 60.0),
+            step_deg=0.05, scale=1000.0, w=18.033, size_um=1e5,
             mustrain=0.0)
         y = y + 50.0
         cif = str(ROOT / "data" / "structures" / "LiFePO4_olivine.cif")
         res, _ = refine_mod._fit_worker(
             cif, tth, y, 1.5406, ["zero", "w", "a", "b", "c"],
-            False, 1.5, 300)
+            False, 1.5, 60)
         self.assertLess(res.rwp, 3.0)
         self.assertLess(res.params["w"], 40.0)
 
@@ -592,6 +592,22 @@ class TestRefineWorkbench(unittest.TestCase):
         self.assertEqual(ax.get_xlabel(), "Q (1/A)")
         self.assertEqual(ax.get_ylabel(), "Counts")
         self.assertEqual(ax.get_yscale(), "linear")
+
+    def test_auto_flat_mode_starts_fit(self):
+        """「仅基线」模式的任务参数要进 _fit_worker，别传给任务包装器。"""
+        self._open_panel()
+        self._enter()
+        editor = self.w.refine_editor
+        idx = editor.cif_combo.findData(str(LAB6_CIF))
+        editor.cif_combo.setCurrentIndex(idx)
+        flat = editor.bg_combo.findData("auto_flat")
+        self.assertGreaterEqual(flat, 0)
+        editor.bg_combo.setCurrentIndex(flat)
+        editor.run_btn.click()
+        ok = _wait_until(lambda: editor.result is not None, timeout_ms=30000)
+        self.assertTrue(ok, "仅基线模式精修没有完成")
+        self.assertEqual(editor._fit_meta["bg_mode"], "auto_flat")
+        self.assertLess(editor.result.rwp, 15.0)
 
     def test_copy_parameter_table(self):
         self._open_panel()

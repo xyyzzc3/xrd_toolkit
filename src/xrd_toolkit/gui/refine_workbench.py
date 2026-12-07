@@ -1699,7 +1699,7 @@ class RefineWorkbench(QWidget):
             _fit_worker, cif_path, tth, y, wavelength, free, lebail,
             bg_window, 300, extra_paths, extra_lebail, fixed, processed,
             cancel_event, intensity_poly, extra_options, b_iso_override,
-            bg_mode=bg_mode, on_done=done, on_error=error)
+            bg_mode, on_done=done, on_error=error)
         self._task = task
         self.main._tasks.append(task)
         task.start()
