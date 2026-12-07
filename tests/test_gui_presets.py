@@ -375,6 +375,27 @@ class TestPresetWindow(unittest.TestCase):
         self.assertEqual(self.w.config_name, "_test_scheme_geom",
                          "活动方案保存后应立即用新几何")
 
+    def test_manager_can_keep_geometry_unset(self):
+        """几何可以留「（未设置）」：保存后应用时保持当前几何。"""
+        presets.save_user_preset("空几何", {
+            "geometry": "", "second_phase_cif": "",
+            "insitu_dir": "", "insitu_mask_name": "", "phase_library": "",
+        })
+        self.addCleanup(presets.remove_user_preset, "空几何")
+        dialog = preset_ops.PresetManagerDialog(self.w)
+        try:
+            for i in range(dialog.list.count()):
+                if dialog.list.item(i).data(Qt.UserRole) == "空几何":
+                    dialog.list.setCurrentRow(i)
+                    break
+            self.assertEqual(dialog.geom_combo.currentData(), "")
+            dialog.save_scheme_btn.click()
+        finally:
+            dialog.close()
+        self.assertEqual(presets.get_preset("空几何")["geometry"], "")
+        self.assertEqual(self.w.config_name, "lmfp1_lab6",
+                         "应用空几何方案不应改当前几何")
+
     def test_manager_edits_all_fields(self):
         """2026-11-17：管理页八项都能手动选，[保存方案] 一次写入。"""
         presets.save_user_preset("全字段", {

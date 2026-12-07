@@ -165,5 +165,129 @@ class TestSession(unittest.TestCase):
             w2.close()
 
 
+    def test_phase_workbench_results_are_restored(self):
+        """v2：物相候选表 + 观测峰随 session 恢复，不重跑筛相。"""
+        from xrd_toolkit.gui.phase_workbench import PhaseRow
+        w = create_window()
+        try:
+            w.add_files([str(self.curve)], skip_duplicates=True)
+            w.phase_btn.click()
+            QApplication.processEvents()
+            editor = w.phase_editor
+            editor.manual_peaks_edit.setText("2.5, 3.5")
+            editor._last_wavelength = 0.1223
+            row = PhaseRow(
+                path=ROOT / "data" / "phase_library" / "LaB6.cif",
+                score=1.0, scale=1.0, coverage=0.8, purity=0.7,
+                tth=np.array([2.0, 3.0]), intensity=np.array([1.0, 0.5]),
+                raw_score=0.8)
+            editor._on_screen_done(np.array([2.0, 3.0]), [row], 0.01, [])
+            session.save_session(w)
+        finally:
+            w.hide()
+            w.close()
+            _APP.processEvents()
+        data = session.load_session()
+        self.assertEqual(data["open_workbench"], "phase")
+        w2 = create_window()
+        try:
+            summary = session.restore_session(w2, data)
+            self.assertEqual(summary["workbench"], "phase")
+            self.assertIsNotNone(w2.phase_editor)
+            self.assertEqual(len(w2.phase_editor.rows), 1)
+            self.assertEqual(w2.phase_editor.table.rowCount(), 1)
+            self.assertEqual(w2.phase_editor.rows[0].path.name, "LaB6.cif")
+            self.assertEqual(w2.phase_editor.manual_peaks_edit.text(),
+                             "2.5, 3.5")
+            self.assertAlmostEqual(w2.phase_editor._last_wavelength, 0.1223)
+        finally:
+            w2.hide()
+            w2.close()
+            _APP.processEvents()
+
+    def test_refine_workbench_result_is_restored(self):
+        """v2：完整 FitResult（曲线 + 参数表）随 session 恢复。"""
+        from xrd_toolkit.simulation.fit import FitResult
+        w = create_window()
+        try:
+            w.add_files([str(self.curve)], skip_duplicates=True)
+            w.refine_btn.click()
+            QApplication.processEvents()
+            editor = w.refine_editor
+            tth = np.linspace(2.0, 8.0, 50)
+            y = np.linspace(100.0, 50.0, 50)
+            result = FitResult(
+                params={"a": 4.15}, stderr={"a": 0.01}, rwp=5.0, rp=4.0,
+                chi2=1.0, reduced_chi2=1.0, n_obs=50, n_params=1,
+                success=True, message="ok", tth=tth, y_obs=y,
+                y_calc=y * 0.99, residual=y - y * 0.99,
+                background=np.full_like(y, 10.0), scale=1.0,
+                initial={"a": 4.0}, phase_label="LaB6")
+            editor.result = result
+            editor._fit_meta = {"processed": False, "wavelength": 1.5406,
+                                "cif": "", "free": ["a"]}
+            editor._fit_result_note = ""
+            editor._fill_params(result)
+            session.save_session(w)
+        finally:
+            w.hide()
+            w.close()
+            _APP.processEvents()
+        data = session.load_session()
+        self.assertEqual(data["open_workbench"], "refine")
+        w2 = create_window()
+        try:
+            summary = session.restore_session(w2, data)
+            self.assertEqual(summary["workbench"], "refine")
+            self.assertIsNotNone(w2.refine_editor.result)
+            self.assertAlmostEqual(w2.refine_editor.result.rwp, 5.0)
+            self.assertEqual(w2.refine_editor.param_table.rowCount(), 1)
+        finally:
+            w2.hide()
+            w2.close()
+            _APP.processEvents()
+
+    def test_insitu_results_are_restored(self):
+        """v2：批处理 PhaseSet + 逐帧行 + 表格随 session 恢复。"""
+        from types import SimpleNamespace
+        from xrd_toolkit.simulation.phase_set import generic_phase_set
+        pset = generic_phase_set(
+            [str(ROOT / "data" / "phase_library" / "LaB6.cif")],
+            name="测试批处理")
+        rows = [{"frame": 1, "file": "f1.tif", "status": "ok",
+                 "usable": True, "rwp": 2.0}]
+        w = create_window()
+        try:
+            w.insitu_btn.click()
+            QApplication.processEvents()
+            editor = w.insitu_editor
+            editor.batch = SimpleNamespace(
+                phase_set=pset, rows=list(rows), instrument={"w": 1.0})
+            editor._scheme_name = pset.name
+            editor._scheme_views = pset.views
+            editor._scheme_instrument = pset.instrument
+            editor._batch_meta = {"data_dir": "", "source": "folder"}
+            editor.frames = []
+            editor._use_checked = False
+            editor._data_dir_set = False
+            session.save_session(w)
+        finally:
+            w.hide()
+            w.close()
+            _APP.processEvents()
+        data = session.load_session()
+        self.assertEqual(data["open_workbench"], "insitu")
+        w2 = create_window()
+        try:
+            summary = session.restore_session(w2, data)
+            self.assertEqual(summary["workbench"], "insitu")
+            self.assertEqual(len(w2.insitu_editor.batch.rows), 1)
+            self.assertEqual(w2.insitu_editor.table.rowCount(), 1)
+        finally:
+            w2.hide()
+            w2.close()
+            _APP.processEvents()
+
+
 if __name__ == "__main__":
     unittest.main()

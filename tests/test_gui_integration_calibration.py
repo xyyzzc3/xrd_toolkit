@@ -1591,6 +1591,8 @@ class TestSaveCalibConfig(unittest.TestCase):
         w = create_window()
         try:
             w.show()
+            from xrd_toolkit import presets
+            gui_preset_ops.apply_preset(w, presets.DEFAULT_PRESET_NAME)
             self._auto_calib(w)
             w.calib_name_edit.setText("lmfp2_lab6")
             w.calib_save_btn.click()

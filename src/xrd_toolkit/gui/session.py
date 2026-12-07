@@ -1,4 +1,4 @@
-"""工作区续接（2026-12-02）：关窗存一份 session.json，下次启动可继续。
+"""工作区续接（2026-12-02 起，2026-12-07 扩到 v2）：关窗存 session.json。
 
 v1 存"能重建界面"的东西，不存像素/缓存：
 
@@ -7,10 +7,18 @@ v1 存"能重建界面"的东西，不存像素/缓存：
   * 当前分析页、参数面板各控件值、裁剪清单、锚点、空扫曲线；
   * 已打开的图面板（视图 + 条目身份 + 位置），最多恢复 12 张。
 
-产物条目由文件栏按缓存/台账自动重建，不单独存；物相/精修/批处理工作台
-的相表和运行状态 v1 不恢复（避免启动时重跑/半状态）。session 只由真正
-的 `main()` 入口写（`window._session_enabled`），测试/脚本调 create_window
-不会碰用户文件。
+v2 追加工作台结果（2026-12-07）：
+
+  * 物相：当前曲线、相库/元素/手动峰位 + 候选表（PhaseRow）与观测峰；
+  * 精修：当前曲线/CIF/额外相/选项 + 完整 FitResult（曲线数组 + 参数表）
+    和报告文字；
+  * 序列批处理：PhaseSet（CIF 路径重建）、逐帧结果行、表格列、四视图
+    外观；单帧拟合曲线不存（双击某帧仍会提示"没有拟合结果"）。
+
+工作台结果只做**显示恢复**，启动时不重跑任何拟合/筛相；CIF 或曲线文件
+不在时跳过对应部分并写日志。产物条目由文件栏按缓存/台账自动重建，不
+单独存。session 只由真正的 `main()` 入口写（`window._session_enabled`），
+测试/脚本调 create_window 不会碰用户文件。
 """
 from __future__ import annotations
 
@@ -31,9 +39,11 @@ from xrd_toolkit.gui.files.selection import (
     _refresh_file_label, _sync_current_to_checks, _sync_group_states,
     _sync_select_label)
 
-SESSION_VERSION = 1
+SESSION_VERSION = 2
 MAX_RESTORE_PANELS = 12
 _RAW_KINDS = (gui_sources.RAW, gui_sources.CURVE)
+_WORKBENCH_LABELS = {"phase": "物相", "refine": "精修",
+                     "insitu": "序列批处理"}
 
 
 def session_path() -> Path:
@@ -53,6 +63,249 @@ def _jsonable(value):
     if isinstance(value, (list, tuple)):
         return [_jsonable(v) for v in value]
     return value
+
+
+def _active_workbench(window) -> str:
+    """当前打开的工作台名（phase/refine/insitu）；没有返回空串。"""
+    for attr, name in (("_phase_active", "phase"),
+                       ("_refine_active", "refine"),
+                       ("_insitu_active", "insitu")):
+        if getattr(window, attr, False):
+            return name
+    return ""
+
+
+# ── 物相工作台快照 ──────────────────────────────────────────
+def _phase_row_to_dict(row) -> dict:
+    return {
+        "path": str(row.path),
+        "score": float(row.score),
+        "scale": float(row.scale),
+        "coverage": float(row.coverage),
+        "purity": float(row.purity),
+        "tth": _jsonable(row.tth),
+        "intensity": _jsonable(row.intensity),
+        "zero_deg": row.zero_deg,
+        "raw_score": float(row.raw_score),
+        "chemistry_factor": float(row.chemistry_factor),
+        "required_hit": float(row.required_hit),
+        "required_total": int(row.required_total),
+        "missing": list(row.missing or ()),
+        "refined_tth": (None if row.refined_tth is None
+                        else _jsonable(row.refined_tth)),
+        "refined_intensity": (None if row.refined_intensity is None
+                              else _jsonable(row.refined_intensity)),
+        "refined_note": str(row.refined_note or ""),
+        "note": str(row.note or ""),
+    }
+
+
+def _phase_row_from_dict(data):
+    from xrd_toolkit.gui.phase_workbench import PhaseRow
+    return PhaseRow(
+        path=Path(str(data.get("path") or "")),
+        score=float(data.get("score") or 0.0),
+        scale=float(data.get("scale") or 1.0),
+        coverage=float(data.get("coverage") or 0.0),
+        purity=float(data.get("purity") or 0.0),
+        tth=np.asarray(data.get("tth") or [], dtype=float),
+        intensity=np.asarray(data.get("intensity") or [], dtype=float),
+        zero_deg=data.get("zero_deg"),
+        raw_score=float(data.get("raw_score") or 0.0),
+        chemistry_factor=float(data.get("chemistry_factor") or 1.0),
+        required_hit=float(data.get("required_hit") or 1.0),
+        required_total=int(data.get("required_total") or 0),
+        missing=tuple(data.get("missing") or ()),
+        refined_tth=(None if data.get("refined_tth") is None
+                     else np.asarray(data["refined_tth"], dtype=float)),
+        refined_intensity=(None if data.get("refined_intensity") is None
+                           else np.asarray(data["refined_intensity"],
+                                           dtype=float)),
+        refined_note=str(data.get("refined_note") or ""),
+        note=str(data.get("note") or ""),
+    )
+
+
+def _near_row_to_dict(row) -> dict:
+    return {
+        "name": str(row.name),
+        "score": float(row.score),
+        "coverage": float(row.coverage),
+        "purity": float(row.purity),
+        "extra": list(row.extra or ()),
+        "raw_score": float(row.raw_score),
+    }
+
+
+def _near_row_from_dict(data):
+    from xrd_toolkit.gui.phase_workbench import NearMissRow
+    return NearMissRow(
+        name=str(data.get("name") or ""),
+        score=float(data.get("score") or 0.0),
+        coverage=float(data.get("coverage") or 0.0),
+        purity=float(data.get("purity") or 0.0),
+        extra=tuple(data.get("extra") or ()),
+        raw_score=float(data.get("raw_score") or 0.0),
+    )
+
+
+def _snapshot_phase(window):
+    editor = getattr(window, "phase_editor", None)
+    if editor is None:
+        return None
+    return {
+        "curve_key": str(editor.curve_combo.currentData() or ""),
+        "lib_dir": str(getattr(editor, "lib_dir", "") or ""),
+        "elements_required": editor.elements_edit.text(),
+        "elements_possible": editor.elements_possible_edit.text(),
+        "manual_peaks": editor.manual_peaks_edit.text(),
+        "zero": editor._zero_used,
+        "last_wavelength": editor._last_wavelength,
+        "obs_t": _jsonable(editor.obs_t),
+        "rows": [_phase_row_to_dict(row) for row in (editor.rows or [])],
+        "near": [_near_row_to_dict(row) for row in (editor.near or [])],
+        "selected_row": int(editor.table.currentRow()),
+    }
+
+
+# ── 精修工作台快照 ──────────────────────────────────────────
+_FIT_ARRAY_FIELDS = ("tth", "y_obs", "y_calc", "residual", "background",
+                     "background_coeffs", "peak_intensities",
+                     "peak_table_intensities", "peak_tth", "linear_cov")
+
+
+def _fit_result_to_dict(result) -> dict:
+    out = {}
+    for name in result.__dataclass_fields__:
+        value = getattr(result, name)
+        if name == "phase_weights":
+            out[name] = ([dict(weight.__dict__) for weight in value]
+                         if value else None)
+        else:
+            out[name] = _jsonable(value)
+    return out
+
+
+def _fit_result_from_dict(data):
+    from xrd_toolkit.simulation.fit import FitResult
+    from xrd_toolkit.simulation.quantitative import PhaseWeight
+    kwargs = {}
+    for name in FitResult.__dataclass_fields__:
+        if name not in data:
+            continue
+        value = data[name]
+        if name in _FIT_ARRAY_FIELDS and value is not None:
+            value = np.asarray(value, dtype=float)
+        elif name == "extra_peak_tth" and isinstance(value, dict):
+            value = {str(k): np.asarray(v, dtype=float)
+                     for k, v in value.items()}
+        elif name == "extra_lebail" and isinstance(value, dict):
+            value = {
+                str(label): {
+                    key: (np.asarray(item, dtype=float)
+                          if isinstance(item, list) else item)
+                    for key, item in (entry or {}).items()}
+                for label, entry in value.items()}
+        elif name == "phase_weights" and value:
+            value = [PhaseWeight(**item) for item in value]
+        elif name == "stages" and value:
+            value = tuple(tuple(stage) for stage in value)
+        elif name == "site_coords" and isinstance(value, dict):
+            value = {str(k): tuple(v) for k, v in value.items()}
+        kwargs[name] = value
+    return FitResult(**kwargs)
+
+
+def _snapshot_refine(window):
+    editor = getattr(window, "refine_editor", None)
+    if editor is None:
+        return None
+    options = {}
+    for name in ("chk_cell", "chk_instr", "chk_micro", "chk_b",
+                 "chk_lebail", "chk_intensity_poly", "chk_displacement",
+                 "chk_fix_instrument", "chk_extra_lebail"):
+        widget = getattr(editor, name, None)
+        if widget is not None:
+            options[name] = bool(widget.isChecked())
+    return {
+        "curve_key": str(editor.curve_combo.currentData() or ""),
+        "cif": str(editor.cif_combo.currentData() or ""),
+        "extra_paths": [str(path) for path in editor._extra_phase_paths],
+        "options": options,
+        "bg_mode": str(editor.bg_combo.currentData() or ""),
+        "bg_window": float(editor.bg_window.value()),
+        "result": (_fit_result_to_dict(editor.result)
+                   if editor.result is not None else None),
+        "meta": _jsonable(editor._fit_meta),
+        "note": str(getattr(editor, "_fit_result_note", "") or ""),
+        "report": editor.report_view.toPlainText(),
+        "last_wavelength": editor._last_wavelength,
+    }
+
+
+# ── 序列批处理快照 ──────────────────────────────────────────
+def _snapshot_insitu(window):
+    editor = getattr(window, "insitu_editor", None)
+    if editor is None:
+        return None
+    batch = getattr(editor, "batch", None)
+    phase_set = (getattr(batch, "phase_set", None)
+                 if batch is not None else
+                 getattr(editor, "_preview_phase_set", None))
+    state = {
+        "phase_set": None,
+        "scheme_name": str(getattr(editor, "_scheme_name", "") or ""),
+        "scheme_adapter": str(getattr(editor, "_scheme_adapter", "") or ""),
+        "views": _jsonable(_asdict(editor._scheme_views)),
+        "instrument_spec": _jsonable(_asdict(editor._scheme_instrument)),
+        "rows": _jsonable(getattr(batch, "rows", []) or []),
+        "instrument": _jsonable(getattr(batch, "instrument", {}) or {}),
+        "batch_meta": _jsonable(editor._batch_meta),
+        "appearances": _jsonable(getattr(editor, "_appearances", [])),
+        "frames": [str(path) for path in (editor.frames or [])],
+        "use_checked": bool(editor._use_checked),
+        "data_dir": (str(editor.data_dir)
+                     if getattr(editor, "_data_dir_set", False) else ""),
+        "mask": str(editor.mask_path) if editor.mask_path else "",
+        "lab6": str(editor.lab6_path) if editor.lab6_path else "",
+        "outdir": str(editor.outdir),
+        "limit": int(editor.limit.value()),
+    }
+    if phase_set is not None:
+        try:
+            from xrd_toolkit.simulation.phase_set import phase_set_to_dict
+            state["phase_set"] = phase_set_to_dict(phase_set)
+        except (TypeError, ValueError):
+            pass
+    return state
+
+
+def _asdict(value):
+    if value is None:
+        return None
+    from dataclasses import asdict
+    return asdict(value)
+
+
+class _RestoredBatch:
+    """只供显示恢复的批处理壳：已有 rows/phase_set，不重新拟合。"""
+
+    def __init__(self, phase_set, rows, instrument):
+        from xrd_toolkit.simulation.insitu_generic import GenericBatch
+        self._columns = GenericBatch.columns
+        self.phase_set = phase_set
+        self.phases = list(phase_set.phases) if phase_set else []
+        self.policy = phase_set.policy if phase_set else None
+        self.views = getattr(phase_set, "views", None)
+        self.windows = list(getattr(self.views, "peak_windows", []) or [])
+        self.instrument = dict(instrument or {})
+        self.rows = list(rows or [])
+        self.fitted = []
+        self.mask = None
+        self.outdir = None
+
+    def columns(self):
+        return self._columns(self)
 
 
 def save_session(window, path=None) -> Path:
@@ -82,6 +335,7 @@ def save_session(window, path=None) -> Path:
                        "title": dock.windowTitle(),
                        "geometry": [int(x) for x in rect],
                        "maximized": bool(dock.isMaximized())})
+    workbench = _active_workbench(window)
     data = {
         "schema": SESSION_VERSION,
         "saved_at": time.strftime("%Y-%m-%d %H:%M:%S"),
@@ -96,9 +350,13 @@ def save_session(window, path=None) -> Path:
         "bg_anchors": _jsonable(getattr(window, "bg_anchors", {})),
         "bg_blank": _jsonable(getattr(window, "bg_blank", None)),
         "dock_intent": dict(getattr(window, "_dock_intent", {})),
+        "open_workbench": workbench,
+        "phase_state": _snapshot_phase(window),
+        "refine_state": _snapshot_refine(window),
+        "insitu_state": _snapshot_insitu(window),
     }
     target = Path(path or session_path())
-    if not files and not panels:
+    if not files and not panels and not workbench:
         # 空工作区没有续接价值；顺手清掉旧 session，免得下次弹个空任务
         target.unlink(missing_ok=True)
         return target
@@ -121,7 +379,8 @@ def load_session(path=None):
         return None
     if not isinstance(data, dict):
         return None
-    if int(data.get("schema") or 0) != SESSION_VERSION:
+    # v2 兼容旧 v1：v1 没有工作台字段，恢复时按"没有"处理。
+    if int(data.get("schema") or 0) not in (1, SESSION_VERSION):
         return None
     if not isinstance(data.get("files"), list):
         return None
@@ -169,12 +428,206 @@ def _restore_bg_blank(window, saved) -> None:
     window.bg_blank = blank
 
 
+def _restore_phase(window, state) -> bool:
+    """恢复物相工作台：曲线/相库/元素/手动峰 + 候选表，不重跑筛相。"""
+    from xrd_toolkit.gui.app import _enter_phase_mode
+    _enter_phase_mode(window)
+    editor = getattr(window, "phase_editor", None)
+    if editor is None:
+        return False
+    lib = str(state.get("lib_dir") or "")
+    if lib and Path(lib).expanduser().is_dir():
+        editor.lib_dir = Path(lib).expanduser()
+        editor._refresh_lib_label()
+    # 先换曲线：下拉信号会清手动峰位/上一条谱的结果，再填回保存值
+    key = str(state.get("curve_key") or "")
+    if key:
+        idx = editor.curve_combo.findData(key)
+        if idx >= 0:
+            editor.curve_combo.setCurrentIndex(idx)
+    editor.elements_edit.setText(str(state.get("elements_required") or ""))
+    editor.elements_possible_edit.setText(
+        str(state.get("elements_possible") or ""))
+    editor.manual_peaks_edit.setText(str(state.get("manual_peaks") or ""))
+    editor._last_wavelength = state.get("last_wavelength")
+    rows = [_phase_row_from_dict(item) for item in (state.get("rows") or [])]
+    near = [_near_row_from_dict(item) for item in (state.get("near") or [])]
+    obs_t = np.asarray(state.get("obs_t") or [], dtype=float)
+    if not rows:
+        return False
+    editor._on_screen_done(
+        obs_t, rows, float(state.get("zero") or 0.0), near, restored=True)
+    row = int(state.get("selected_row") or -1)
+    if 0 <= row < editor.table.rowCount():
+        editor.table.selectRow(row)
+    return True
+
+
+def _restore_refine(window, state) -> bool:
+    """恢复精修工作台：曲线/CIF/额外相/选项 + FitResult 曲线与参数表。"""
+    from xrd_toolkit.gui.app import _enter_refine_mode
+    _enter_refine_mode(window)
+    editor = getattr(window, "refine_editor", None)
+    if editor is None:
+        return False
+    key = str(state.get("curve_key") or "")
+    if key:
+        idx = editor.curve_combo.findData(key)
+        if idx >= 0:
+            editor.curve_combo.setCurrentIndex(idx)
+    cif = str(state.get("cif") or "")
+    if cif:
+        idx = editor.cif_combo.findData(cif)
+        if idx >= 0:
+            editor.cif_combo.setCurrentIndex(idx)
+    for path in state.get("extra_paths") or []:
+        if Path(str(path)).is_file():
+            editor.add_extra_phase(path)
+    options = state.get("options") or {}
+    for name, value in options.items():
+        widget = getattr(editor, name, None)
+        if isinstance(widget, QCheckBox):
+            widget.setChecked(bool(value))
+    bg_mode = str(state.get("bg_mode") or "")
+    if bg_mode:
+        idx = editor.bg_combo.findData(bg_mode)
+        if idx >= 0:
+            editor.bg_combo.setCurrentIndex(idx)
+    try:
+        editor.bg_window.setValue(float(state.get("bg_window") or 0.0))
+    except (TypeError, ValueError):
+        pass
+    result_data = state.get("result")
+    if not result_data:
+        return False
+    result = _fit_result_from_dict(result_data)
+    meta = state.get("meta") or {}
+    editor._last_wavelength = (state.get("last_wavelength")
+                               or meta.get("wavelength"))
+    editor._on_fit_done(result, str(state.get("note") or ""), meta)
+    report = str(state.get("report") or "")
+    if report:
+        editor.report_view.setPlainText(report)
+    editor._set_status("已恢复上次精修结果")
+    return True
+
+
+def _restore_insitu(window, state) -> bool:
+    """恢复序列批处理：PhaseSet + 逐帧结果行 + 表格列 + 趋势/汇总图。"""
+    from xrd_toolkit.gui.app import _enter_insitu_mode
+    from xrd_toolkit.gui.panel_state import _log
+    _enter_insitu_mode(window)
+    editor = getattr(window, "insitu_editor", None)
+    if editor is None:
+        return False
+    from xrd_toolkit.simulation.phase_set import phase_set_from_dict
+    from xrd_toolkit.gui.insitu_workbench import compact_table_columns
+    phase_set = None
+    data = state.get("phase_set")
+    if isinstance(data, dict):
+        try:
+            phase_set = phase_set_from_dict(data)
+        except (OSError, ValueError, TypeError) as err:
+            _log(window, f"上次批处理的相表恢复失败：{err}")
+    if phase_set is None:
+        return False
+    editor._scheme_name = str(state.get("scheme_name") or phase_set.name)
+    editor._scheme_adapter = str(state.get("scheme_adapter")
+                                 or phase_set.adapter)
+    editor._scheme_views = phase_set.views
+    editor._scheme_instrument = phase_set.instrument
+    editor._preview_phase_set = phase_set
+    rows = list(state.get("rows") or [])
+    batch = _RestoredBatch(phase_set, rows, state.get("instrument") or {})
+    editor.batch = batch
+    editor._batch_meta = state.get("batch_meta")
+    try:
+        editor.limit.setValue(int(state.get("limit") or 0))
+    except (TypeError, ValueError):
+        pass
+    editor.frames = [Path(str(p)) for p in (state.get("frames") or [])
+                     if Path(str(p)).is_file()]
+    editor._use_checked = bool(state.get("use_checked"))
+    data_dir = str(state.get("data_dir") or "")
+    editor._data_dir_set = bool(data_dir)
+    if data_dir:
+        editor.data_dir = Path(data_dir).expanduser()
+    mask = str(state.get("mask") or "")
+    editor.mask_path = (Path(mask).expanduser()
+                        if mask and Path(mask).expanduser().is_file()
+                        else None)
+    lab6 = str(state.get("lab6") or "")
+    editor.lab6_path = (Path(lab6).expanduser()
+                        if lab6 and Path(lab6).expanduser().is_file()
+                        else None)
+    outdir = str(state.get("outdir") or "")
+    if outdir:
+        editor.outdir = Path(outdir).expanduser()
+    appearances = state.get("appearances")
+    if isinstance(appearances, list) and len(appearances) == 4:
+        editor._appearances = appearances
+    else:
+        editor._appearances = [{}, {}, {}, {}]
+    editor._refresh_data_label()
+    all_keys = list(batch.columns())
+    wanted = list(getattr(phase_set.views, "table_columns", ()) or ())
+    scheme_keys = [key for key in wanted if key in all_keys]
+    auto = ([] if scheme_keys
+            else compact_table_columns(all_keys, phase_set.phases))
+    editor._all_keys = all_keys
+    editor._compact_keys = scheme_keys or auto
+    editor._auto_compact = bool(auto)
+    editor._show_all_columns = False
+    editor.table.setRowCount(0)
+    editor._set_table_columns(editor._compact_keys or all_keys,
+                              compact=editor._auto_compact)
+    for row in rows:
+        editor._append_row(row)
+    editor._mi_rows = None
+    editor._mi_len = -1
+    editor._refresh_instrument_label()
+    editor._draw_trends()
+    editor._draw_summary()
+    editor._draw_model_independent()
+    editor.save_btn.setEnabled(bool(rows))
+    editor.copy_report_btn.setEnabled(bool(rows))
+    editor.view_tabs.setCurrentIndex(0)
+    editor._set_status(f"已恢复上次批处理结果（{len(rows)} 帧）")
+    return True
+
+
+def _restore_workbench(window, data) -> str:
+    """按 session 里的 open_workbench 重开对应工作台并填结果。"""
+    from xrd_toolkit.gui.panel_state import _log
+    name = str(data.get("open_workbench") or "")
+    if not name:
+        return ""
+    state = data.get(f"{name}_state")
+    if not isinstance(state, dict):
+        return ""
+    restorers = {"phase": _restore_phase,
+                 "refine": _restore_refine,
+                 "insitu": _restore_insitu}
+    restore = restorers.get(name)
+    if restore is None:
+        return ""
+    try:
+        if restore(window, state):
+            label = _WORKBENCH_LABELS.get(name, name)
+            _log(window, f"已恢复上次{label}工作台结果")
+            return name
+    except Exception as err:                     # noqa: BLE001
+        _log(window, f"恢复上次{_WORKBENCH_LABELS.get(name, name)}工作台"
+                     f"失败：{err}")
+    return ""
+
+
 def restore_session(window, data) -> dict:
     """按 session 重建文件栏/参数/页面/面板；返回摘要（也写日志）。"""
     from xrd_toolkit.gui.panel_state import _log, set_geometry
 
     summary = {"files": 0, "checked": 0, "panels": 0, "missing": 0,
-               "page": None}
+               "page": None, "workbench": ""}
     preset_name = str(data.get("preset_name") or "")
     if preset_name:
         from xrd_toolkit.gui.preset_ops import apply_preset
@@ -275,19 +728,28 @@ def restore_session(window, data) -> dict:
     if callable(refresh_anchors):
         refresh_anchors(window)    # 面板恢复后有了焦点，锚点范围才有意义
 
+    summary["workbench"] = _restore_workbench(window, data)
+    extra = ""
+    if summary["workbench"]:
+        extra = ("；" + _WORKBENCH_LABELS.get(summary["workbench"],
+                                              summary["workbench"])
+                 + "工作台已恢复")
     _log(window, f"继续上次任务：{summary['files']} 个文件、"
                  f"{summary['checked']} 条勾选、{summary['panels']} 张图"
                  + (f"；{summary['missing']} 条缺文件已跳过"
-                    if summary["missing"] else ""))
+                    if summary["missing"] else "")
+                 + extra)
     return summary
 
 
 def _summary_text(data) -> str:
     files = len(data.get("files") or [])
     page = data.get("page") or "未选页"
+    workbench = _WORKBENCH_LABELS.get(str(data.get("open_workbench") or ""))
+    tail = f"\n工作台：{workbench}（结果会一起恢复）" if workbench else ""
     return (f"上次保存：{data.get('saved_at') or '未知时间'}\n"
             f"方案：{data.get('preset_name') or '—'}\n"
-            f"文件：{files} 个；页面：{page}")
+            f"文件：{files} 个；页面：{page}{tail}")
 
 
 def offer_resume(window) -> None:
@@ -302,8 +764,9 @@ def offer_resume(window) -> None:
     if has_session:
         box.setWindowTitle("继续上次任务？")
         box.setText(_summary_text(data))
-        box.setInformativeText("「继续上次任务」会恢复文件栏、勾选、页面和"
-                               "上次开着的图（最多 12 张）。")
+        box.setInformativeText("「继续上次任务」会恢复文件栏、勾选、页面、"
+                               "上次开着的图（最多 12 张），以及物相/精修/"
+                               "批处理工作台的结果（不重跑计算）。")
     else:
         box.setWindowTitle("开始工作")
         box.setText("没有上次任务记录。")

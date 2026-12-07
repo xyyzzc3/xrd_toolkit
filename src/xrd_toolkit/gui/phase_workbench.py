@@ -1478,7 +1478,8 @@ class PhaseWorkbench(QWidget):
         self._batch_dialog = dlg
         dlg.show()
 
-    def _on_screen_done(self, obs_t, rows, zero=0.0, near=()):
+    def _on_screen_done(self, obs_t, rows, zero=0.0, near=(),
+                        restored=False):
         self.rows = rows
         self.near = list(near)
         self.obs_t = np.asarray(obs_t, dtype=float)
@@ -1548,19 +1549,21 @@ class PhaseWorkbench(QWidget):
             if tmax is not None and tmax < 30.0:
                 range_warn = (f"；⚠ 当前曲线只到 {tmax:.1f}°，高角峰未覆盖，"
                               f"筛相结果仅作低角参考")
+            prefix = "已恢复上次筛相结果" if restored else "筛相完成"
             self._set_status(
-                f"筛相完成：{len(rows)} 个候选，观测峰 {obs_t.size} 根"
+                f"{prefix}：{len(rows)} 个候选，观测峰 {obs_t.size} 根"
                 + (f"；已对齐 2θ 零位 {zero:+.3f}°"
                    if abs(zero) > 0.005 else "")
                 + (f"；样品元素表排除 {len(near)} 张相近相"
                    if near else "")
                 + range_warn)
-            _log(self.main, f"物相筛选完成：{len(rows)} 个候选，"
-                            f"最佳 {best.path.stem}"
-                            f"（相对分 {best.score:.3f}，绝对分 "
-                            f"{best.raw_score:.3f}）"
-                            + (f"；曲线只到 {tmax:.1f}°，高角峰未覆盖"
-                               if tmax is not None and tmax < 30.0 else ""))
+            _log(self.main,
+                 f"物相筛选{'结果已恢复' if restored else '完成'}："
+                 f"{len(rows)} 个候选，最佳 {best.path.stem}"
+                 f"（相对分 {best.score:.3f}，绝对分 "
+                 f"{best.raw_score:.3f}）"
+                 + (f"；曲线只到 {tmax:.1f}°，高角峰未覆盖"
+                    if tmax is not None and tmax < 30.0 else ""))
         else:
             self.best_label.setText("没有候选相能匹配观测峰")
             self.best_label.setStyleSheet(HINT_CSS)
@@ -1569,7 +1572,8 @@ class PhaseWorkbench(QWidget):
             self.cell_btn.setEnabled(False)
             self.residual_btn.setEnabled(False)
             self.export_default_btn.setEnabled(True)
-            self._set_status("筛相完成：没有候选相")
+            self._set_status(("已恢复上次筛相结果：没有候选相"
+                              if restored else "筛相完成：没有候选相"))
         self._show_near_misses(rows, near)
         self._draw_selected()
 

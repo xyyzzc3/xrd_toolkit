@@ -118,6 +118,9 @@ class TestConfigSwitch(unittest.TestCase):
     def test_switch_applies_new_geometry(self):
         w = create_window()
         try:
+            # 偏离提示要有"方案"作参照：先显式应用内置示例
+            from xrd_toolkit import presets
+            gui_preset_ops.apply_preset(w, presets.DEFAULT_PRESET_NAME)
             # 唯一入口 = set_geometry(key)：状态写 window.config，灰字跟着换。
             set_geometry(w, self.FAKE_KEY)
             self.assertEqual(w.config_name, self.FAKE_KEY)

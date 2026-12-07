@@ -970,15 +970,14 @@ class PresetManagerDialog(QDialog):
         if not name or is_builtin(name):
             return
         values = self._collect_editors()
-        if not values["geometry"]:
-            QMessageBox.warning(self, "方案", "先选一条几何配置")
-            return
+        # 几何可以留「（未设置）」：应用时保持当前几何，不强行绑默认条目
         try:
             save_user_preset(name, values)
         except (OSError, ValueError) as err:
             QMessageBox.warning(self, "方案", user_error_text(err))
             return
-        _log(self.window, f"方案已更新：{name}（几何 {values['geometry']}）")
+        geom_text = values["geometry"] or "未设置（保持当前）"
+        _log(self.window, f"方案已更新：{name}（几何 {geom_text}）")
         if getattr(self.window, "preset_name", None) == name:
             apply_preset(self.window, name)
         self._refresh(select=name)
