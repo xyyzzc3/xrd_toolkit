@@ -690,15 +690,20 @@ class RefineWorkbench(QWidget):
         split = QSplitter(Qt.Horizontal)
         root.addWidget(split, 1)
 
-        left_scroll = QScrollArea()
+        self.side_scroll = QScrollArea()
+        left_scroll = self.side_scroll
         left_scroll.setWidgetResizable(True)
         left_scroll.setFrameShape(QFrame.NoFrame)
         left_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
-        left_scroll.setMinimumWidth(236)
-        left_scroll.setMaximumWidth(330)
+        # 固定侧栏宽度：诊断文字一长/一短时不再把分割条推来推去。
+        # 320 比原来的 236–330 动态宽度更宽，长参数名和提示不必左右蹭。
+        left_scroll.setFixedWidth(330)
+        left_scroll.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Expanding)
+        # 常驻竖滚动条：诊断卡出现/消失时视口宽度不变，文字不会左右重排。
+        left_scroll.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOn)
         left = QWidget()
         left_lay = QVBoxLayout(left)
-        left_lay.setContentsMargins(8, 2, 2, 2)
+        left_lay.setContentsMargins(8, 4, 8, 4)
         left_lay.setSpacing(6)
 
         left_lay.addWidget(section_header("数据", first=True))
@@ -914,6 +919,13 @@ class RefineWorkbench(QWidget):
                                         QSizePolicy.Preferred)
         self.quality_hint.setVisible(False)
         left_lay.addWidget(self.quality_hint)
+        # 长提示/参数名不反向撑宽侧栏；宽度固定后只换行/省略。
+        for _label in (self.range_label, self.source_mode_label,
+                       self.qc_label, self.diag_label,
+                       self.result_diag_label, self.instrument_label):
+            _label.setMinimumWidth(0)
+            _label.setSizePolicy(QSizePolicy.Ignored,
+                                 QSizePolicy.Preferred)
         left_lay.addStretch(1)
         left_scroll.setWidget(left)
 
@@ -1017,7 +1029,7 @@ class RefineWorkbench(QWidget):
         split.addWidget(left_scroll)
         split.setStretchFactor(0, 1)
         split.setStretchFactor(1, 0)
-        split.setSizes([760, 270])
+        split.setSizes([760, 330])
 
         status_row = QHBoxLayout()
         status_row.setContentsMargins(0, 0, 0, 0)

@@ -644,6 +644,19 @@ class TestRefineWorkbench(unittest.TestCase):
                 editor.geometry_combo.setCurrentIndex(back)
                 QApplication.processEvents()
 
+    def test_right_panel_width_is_stable(self):
+        self._enter()
+        editor = self.w.refine_editor
+        QApplication.processEvents()
+        before = editor.side_scroll.width()
+        self.assertEqual(before, 330)
+        editor.diag_label.setText("很长的诊断文字" * 80)
+        QApplication.processEvents()
+        self.assertEqual(editor.side_scroll.width(), before,
+                         "长诊断文字不该把右栏推宽/推窄")
+        self.assertEqual(editor.side_scroll.verticalScrollBarPolicy(),
+                         Qt.ScrollBarAlwaysOn)
+
     def test_geometry_dropdown_opens_down_from_top(self):
         """几何下拉当前项靠后时也固定向下展开，并回到列表顶部。"""
         from PySide6.QtCore import QPoint
