@@ -133,6 +133,7 @@ def install_draw_reset(window, hint_row, auto):
         "剖面角度 (°)": 0.0,
         "对数纵轴": False,
         "纵轴自动": True,
+        "1D 视图 2θ 自动": True,
         "对比归一化": "off",
         "归一化目标": "",
         "渐变色系": "蓝",
@@ -171,6 +172,8 @@ def install_draw_reset(window, hint_row, auto):
         window.params["剖面角度 (°)"].setValue(img_defaults["剖面角度 (°)"])
         window.params["对数纵轴"].setChecked(img_defaults["对数纵轴"])
         window.params["纵轴自动"].setChecked(img_defaults["纵轴自动"])
+        window.params["1D 视图 2θ 自动"].setChecked(
+            img_defaults["1D 视图 2θ 自动"])
         window.params["对比归一化"].setCurrentIndex(
             window.params["对比归一化"].findData(img_defaults["对比归一化"]))
         window.params["归一化目标"].setCurrentIndex(0)
@@ -214,10 +217,13 @@ def install_draw_reset(window, hint_row, auto):
         # 之后的复位会被静默跳过）
         dock = window.plot_docks.get(window.focus_panel)
         if dock is not None and getattr(dock, "params_snapshot", None):
-            for name in ("视图 2θ 下限 (°)", "视图 2θ 上限 (°)",
+            for name in ("1D 视图 2θ 下限 (°)", "1D 视图 2θ 上限 (°)",
+                         "视图 2θ 下限 (°)", "视图 2θ 上限 (°)",
                          "热图视图 2θ 下限 (°)", "热图视图 2θ 上限 (°)"):
                 dock.params_snapshot.pop(name, None)
-        for name, base in (("视图 2θ 下限 (°)", "2θ 下限 (°)"),
+        for name, base in (("1D 视图 2θ 下限 (°)", "2θ 下限 (°)"),
+                           ("1D 视图 2θ 上限 (°)", "2θ 上限 (°)"),
+                           ("视图 2θ 下限 (°)", "2θ 下限 (°)"),
                            ("视图 2θ 上限 (°)", "2θ 上限 (°)"),
                            ("热图视图 2θ 下限 (°)", "2θ 下限 (°)"),
                            ("热图视图 2θ 上限 (°)", "2θ 上限 (°)")):

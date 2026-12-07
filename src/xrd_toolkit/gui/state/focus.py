@@ -70,10 +70,13 @@ def _load_params_snapshot_body(window: QMainWindow, snap: dict) -> None:
     # 该面板快照里的积分范围（无快照值退回控件当前值，防御后路）。
     # 热图那对同款（2026-10-08 晚拆键；焦点不是热图时填的是焦点面板的
     # 范围——框不在眼前，切到热图面板时回放会再填一次）
-    for name, fallback in (("视图 2θ 下限 (°)", "2θ 下限 (°)"),
-                           ("视图 2θ 上限 (°)", "2θ 上限 (°)"),
-                           ("热图视图 2θ 下限 (°)", "2θ 下限 (°)"),
-                           ("热图视图 2θ 上限 (°)", "2θ 上限 (°)")):
+    for name, fallback in (
+            ("1D 视图 2θ 下限 (°)", "2θ 下限 (°)"),
+            ("1D 视图 2θ 上限 (°)", "2θ 上限 (°)"),
+            ("视图 2θ 下限 (°)", "2θ 下限 (°)"),
+            ("视图 2θ 上限 (°)", "2θ 上限 (°)"),
+            ("热图视图 2θ 下限 (°)", "2θ 下限 (°)"),
+            ("热图视图 2θ 上限 (°)", "2θ 上限 (°)")):
         box = window.params.get(name)
         if box is None or snap.get(name) is not None:
             continue
@@ -103,6 +106,27 @@ def _load_params_snapshot_body(window: QMainWindow, snap: dict) -> None:
         window.params["纵轴上限"].setEnabled(not auto_y.isChecked())
         if auto_y.isChecked():
             _apply_auto_ylim(window, silent=True)
+    auto_x = window.params.get("1D 视图 2θ 自动")
+    if auto_x is not None:
+        if "1D 视图 2θ 自动" in snap:
+            auto_x.blockSignals(True)
+            auto_x.setChecked(bool(snap["1D 视图 2θ 自动"]))
+            auto_x.blockSignals(False)
+        window.params["1D 视图 2θ 下限 (°)"].setEnabled(
+            not auto_x.isChecked())
+        window.params["1D 视图 2θ 上限 (°)"].setEnabled(
+            not auto_x.isChecked())
+        # 自动视图的“跟随”范围对外部 1D 是数据自身的 2θ，不是积分范围；
+        # 切焦点不重画，按面板当前窗口把只读框填准。
+        if auto_x.isChecked():
+            dock = window.plot_docks.get(window.focus_panel)
+            if (dock is not None
+                    and str(window.focus_panel).split("|", 1)[0] == "1D"):
+                ax = getattr(_content(dock), "axes_1d", None)
+                if ax is not None:
+                    lo, hi = ax.get_xlim()
+                    _param_box_set(window, "1D 视图 2θ 下限 (°)", lo)
+                    _param_box_set(window, "1D 视图 2θ 上限 (°)", hi)
     # 热图自动范围联动（同纵轴自动套路）：自动开 → 上下限框置灰
     # 只读展示，并按焦点热图重算填回
     auto_heat = window.params.get("热图自动范围")

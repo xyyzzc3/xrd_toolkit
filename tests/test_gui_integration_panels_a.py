@@ -2092,10 +2092,10 @@ class TestHomeView(unittest.TestCase):
             # 视图窗口要写回快照：否则下一次重画按快照里那份缩放的窗口画，
             # Home 等于白按（两处一套真相）
             self.assertAlmostEqual(
-                float(dock.params_snapshot["视图 2θ 下限 (°)"]), x0[0],
+                float(dock.params_snapshot["1D 视图 2θ 下限 (°)"]), x0[0],
                 places=6, msg="视图窗口该写回快照")
             self.assertAlmostEqual(
-                float(dock.params_snapshot["视图 2θ 上限 (°)"]), x0[1],
+                float(dock.params_snapshot["1D 视图 2θ 上限 (°)"]), x0[1],
                 places=6)
         finally:
             w.close()
@@ -2114,8 +2114,9 @@ class TestHomeView(unittest.TestCase):
             content = gui_panel_state._content(dock)
             ax = content.axes_1d
             x0 = tuple(ax.get_xlim())
-            dock.params_snapshot["视图 2θ 下限 (°)"] = 2.0
-            dock.params_snapshot["视图 2θ 上限 (°)"] = 5.0
+            dock.params_snapshot["1D 视图 2θ 自动"] = False
+            dock.params_snapshot["1D 视图 2θ 下限 (°)"] = 2.0
+            dock.params_snapshot["1D 视图 2θ 上限 (°)"] = 5.0
             gui_views._redraw_panel(w, w.focus_panel)
             QApplication.processEvents()
             self.assertAlmostEqual(ax.get_xlim()[0], 2.0, delta=0.05,

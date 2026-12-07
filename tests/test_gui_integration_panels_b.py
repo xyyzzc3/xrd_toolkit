@@ -1316,15 +1316,14 @@ class TestViewLimitSync(unittest.TestCase):
             ax.set_xlim(2.0, 3.0)   # 模拟缩放后的范围改动
             QApplication.processEvents()
             snap = dock.params_snapshot
-            self.assertAlmostEqual(snap["视图 2θ 下限 (°)"], 2.0, places=4)
-            self.assertAlmostEqual(snap["视图 2θ 上限 (°)"], 3.0, places=4)
-            # 焦点面板 → 「对比」小节那对视图窗口框同步显示
-            # （1D 页上仍不摆框，1D 与对比共用这对老键；热图 2026-10-08
-            # 晚起有自己的一对，分别显示各自焦点面板的窗口）
+            self.assertAlmostEqual(snap["1D 视图 2θ 下限 (°)"], 2.0, places=4)
+            self.assertAlmostEqual(snap["1D 视图 2θ 上限 (°)"], 3.0, places=4)
+            # 焦点面板 → 1D 页「视图 2θ 范围」框同步显示
+            # （1D / 对比 / 热图各用各的键，互不串台）
             self.assertAlmostEqual(
-                w.params["视图 2θ 下限 (°)"].value(), 2.0, places=4)
+                w.params["1D 视图 2θ 下限 (°)"].value(), 2.0, places=4)
             self.assertAlmostEqual(
-                w.params["视图 2θ 上限 (°)"].value(), 3.0, places=4)
+                w.params["1D 视图 2θ 上限 (°)"].value(), 3.0, places=4)
             # 纯 x 缩放没动纵轴 → 自动仍开着
             self.assertTrue(snap["纵轴自动"])
         finally:
@@ -1359,8 +1358,9 @@ class TestViewLimitSync(unittest.TestCase):
             ax = _axes(w, "1D", "data/fake_b.tif")
             # 视图范围没有输入框了（用户 2026-09-27："显示范围用户自己
             # 放大就行了"）→ 直接写快照，与缩放/平移写回的是同一处
-            dock.params_snapshot["视图 2θ 下限 (°)"] = 1.0
-            dock.params_snapshot["视图 2θ 上限 (°)"] = 5.0
+            dock.params_snapshot["1D 视图 2θ 自动"] = False
+            dock.params_snapshot["1D 视图 2θ 下限 (°)"] = 1.0
+            dock.params_snapshot["1D 视图 2θ 上限 (°)"] = 5.0
             gui_views._redraw_panel(w, w.focus_panel)
             QApplication.processEvents()
             xlo, xhi = ax.get_xlim()
@@ -1380,12 +1380,12 @@ class TestViewLimitSync(unittest.TestCase):
             QApplication.processEvents()
             w.findChild(QPushButton, "reset_image_btn").click()
             snap = dock.params_snapshot
-            self.assertIsNone(snap.get("视图 2θ 下限 (°)"),
+            self.assertIsNone(snap.get("1D 视图 2θ 下限 (°)"),
                               "恢复默认后应回到跟随积分范围")
-            self.assertIsNone(snap.get("视图 2θ 上限 (°)"))
+            self.assertIsNone(snap.get("1D 视图 2θ 上限 (°)"))
             # 视图窗口框回填成"跟随"的显示值（= 积分范围）；真实窗口看下一行
             self.assertAlmostEqual(
-                w.params["视图 2θ 下限 (°)"].value(),
+                w.params["1D 视图 2θ 下限 (°)"].value(),
                 w.params["2θ 下限 (°)"].value(), delta=0.05)
             # [恢复默认] 复位后收一笔重画（2026-10-08 起，复位尾部的
             # _refresh_image_display）→ 视图窗口回到"跟随积分范围"
@@ -1408,14 +1408,14 @@ class TestViewLimitSync(unittest.TestCase):
         w = create_window()
         try:
             dock = self._open_1d(w)
-            self.assertIsNone(dock.params_snapshot.get("视图 2θ 下限 (°)"),
+            self.assertIsNone(dock.params_snapshot.get("1D 视图 2θ 下限 (°)"),
                               "新面板默认跟随积分范围")
             w.params["对数纵轴"].setChecked(True)   # 任一即改即画都会写快照
             QApplication.processEvents()
             self.assertIsNone(
-                dock.params_snapshot.get("视图 2θ 下限 (°)"),
+                dock.params_snapshot.get("1D 视图 2θ 下限 (°)"),
                 "即改即画不该把跟随的视图钉成显式窗口")
-            self.assertIsNone(dock.params_snapshot.get("视图 2θ 上限 (°)"))
+            self.assertIsNone(dock.params_snapshot.get("1D 视图 2θ 上限 (°)"))
         finally:
             w.close()
 
@@ -1625,8 +1625,9 @@ class TestGestures(unittest.TestCase):
             content = gui_panel_state._content(dock)
             home = tuple(ax.get_xlim())
             # 程序重画（等价：快照里带着一个视图窗口时点 [应用]）
-            dock.params_snapshot["视图 2θ 下限 (°)"] = 3.0
-            dock.params_snapshot["视图 2θ 上限 (°)"] = 6.0
+            dock.params_snapshot["1D 视图 2θ 自动"] = False
+            dock.params_snapshot["1D 视图 2θ 下限 (°)"] = 3.0
+            dock.params_snapshot["1D 视图 2θ 上限 (°)"] = 6.0
             gui_plot_views._draw_1d(w, dock, dock.last_tth, dock.last_intensity)
             QApplication.processEvents()
             self.assertEqual(tuple(ax.get_xlim()), (3.0, 6.0),
@@ -2160,7 +2161,7 @@ class TestPlotStripLayout(unittest.TestCase):
             self.assertGreater(slot, 260, "宽敞时该比旧上限 230 宽得多")
             # 造一段"刚好放得下"的长文本：起点本身比旧上限 230 长
             fm = w.coord_label.fontMetrics()
-            base = "LMFP_1_atten0-00029.tif · 2θ 3.214° I 1234.5"
+            base = "LMFP_1_atten0-00029.tif · 2θ 3.214°"
             self.assertGreater(fm.horizontalAdvance(base), 230,
                                "前置：这段比旧上限长（旧行为必被裁）")
             long_text = base
@@ -2258,7 +2259,7 @@ class TestPopOut(unittest.TestCase):
             ax.set_xlim(2.0, 3.0)
             QApplication.processEvents()
             self.assertAlmostEqual(
-                float(floated.params_snapshot["视图 2θ 下限 (°)"]), 2.0,
+                float(floated.params_snapshot["1D 视图 2θ 下限 (°)"]), 2.0,
                 places=4, msg="弹出后视图范围应仍写回参数快照")
         finally:
             w.hide()   # 见 TestPlotFixedSize：显示过的窗口关窗会弹模态框
@@ -2370,10 +2371,10 @@ class TestPanelClose(unittest.TestCase):
             self.assertGreater(canvas.width(), 450)
             self.assertLess(canvas.width(), 550)
             ylo, yhi = _axes(w, "1D", "data/fake_a.tif").get_ylim()
-            self.assertNotAlmostEqual(ylo, 1.0,
-                                      msg="重开不应继承旧显示范围")
+            # 默认自动纵轴 = 全 min/max（数据 1–3），不是旧面板手填的 1–2
             self.assertNotAlmostEqual(yhi, 2.0,
                                       msg="重开不应继承旧显示范围")
+            self.assertAlmostEqual(ylo, 1.0, places=6)
         finally:
             w.hide()   # 见 TestPlotFixedSize：显示过的窗口关窗会弹模态框
             w.close()

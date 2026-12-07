@@ -1890,6 +1890,26 @@ class Test1dDisplay(unittest.TestCase):
         finally:
             w.close()
 
+    def test_view_x_range_is_separate_from_integration(self):
+        """1D 视图 2θ 范围只改显示，不动积分范围；自动可恢复跟随。"""
+        w = create_window()
+        try:
+            ax = self._plot_fake_b(w)
+            w.params["1D 视图 2θ 自动"].setChecked(False)
+            w.params["1D 视图 2θ 下限 (°)"].setValue(2.0)
+            w.params["1D 视图 2θ 上限 (°)"].setValue(5.0)
+            QApplication.processEvents()
+            self.assertEqual(ax.get_xlim(), (2.0, 5.0))
+            # 顶部积分范围没被视图范围改掉
+            self.assertEqual(w.params["2θ 下限 (°)"].value(), 1.0)
+            self.assertEqual(w.params["2θ 上限 (°)"].value(), 8.0)
+            # 勾回自动：视图回到跟随数据/积分范围
+            w.params["1D 视图 2θ 自动"].setChecked(True)
+            QApplication.processEvents()
+            self.assertNotEqual(ax.get_xlim(), (2.0, 5.0))
+        finally:
+            w.close()
+
     def test_log_y_off_goes_back_to_linear(self):
         """对数 → 取消勾选 → 曲线回到线性刻度（反方向也即改即画）。"""
         w = create_window()

@@ -168,8 +168,13 @@ def _draw_1d(window: QMainWindow, dock, tth, intensity) -> None:
             _draw_bg_overlay(window, dock, ax, tth, raw, base, path)
         if fit_overlay is not None:
             _draw_fit_overlay(ax, fit_overlay)
-        lo = _panel_param(window, dock, "视图 2θ 下限 (°)", None)
-        hi = _panel_param(window, dock, "视图 2θ 上限 (°)", None)
+        # 自动模式忽略显式视图键（它们可能是上一张图的控件值兜底）。
+        # 只有用户取消「视图 2θ 自动」或手势缩放后才按显式窗口画。
+        if _panel_param(window, dock, "1D 视图 2θ 自动", True):
+            lo = hi = None
+        else:
+            lo = _panel_param(window, dock, "1D 视图 2θ 下限 (°)", None)
+            hi = _panel_param(window, dock, "1D 视图 2θ 上限 (°)", None)
         # 这个窗口是用户缩放的（缩放/平移写回快照）还是按参数算的？
         # 前者意味着"这次重画只是把用户缩放过的窗口再套一遍"——那就不许
         # 把它当成"这张图最初的样子"（见 _refresh_home；2026-09-27 的
@@ -196,8 +201,8 @@ def _draw_1d(window: QMainWindow, dock, tth, intensity) -> None:
             ax.set_xlim(lo, hi)
         # 视图范围框显示"正在看的窗口"——只有画的正是焦点面板才填
         if window.plot_docks.get(window.focus_panel) is dock:
-            _param_box_set(window, "视图 2θ 下限 (°)", lo)
-            _param_box_set(window, "视图 2θ 上限 (°)", hi)
+            _param_box_set(window, "1D 视图 2θ 下限 (°)", lo)
+            _param_box_set(window, "1D 视图 2θ 上限 (°)", hi)
         # 对数纵轴：弱峰"抬起来"（XRD 行规，主峰与弱峰强度差几个数量级）。
         # 刻度以 Customize 用户改动为准时（_settle_scale），纵轴范围也
         # 按生效的刻度算（eff_log），避免对数轴拿到线性分位画不出来

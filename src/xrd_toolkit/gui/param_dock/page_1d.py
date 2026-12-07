@@ -65,7 +65,7 @@ def build_1d_page(window, form_1d, btns_1d):
 
     auto_y = QCheckBox("纵轴自动")
     auto_y.setChecked(True)
-    auto_y.setToolTip("按曲线 1%–99.9% 分位自动确定纵轴区间")
+    auto_y.setToolTip("按曲线实际数值（含最高峰）自动确定纵轴区间")
     window.params["纵轴自动"] = auto_y
     form_1d.addRow(auto_y)
 
@@ -88,6 +88,62 @@ def build_1d_page(window, form_1d, btns_1d):
         lambda _v=0.0: _refresh_1d_display(window))
     window.params["纵轴上限"].valueChanged.connect(
         lambda _v=0.0: _refresh_1d_display(window))
+
+    # 视图 2θ：只改“看图窗口”，不重算积分。默认跟随数据/积分范围；
+    # 取消自动后可手填。跟顶部「2θ 范围」（积分范围）分开标注。
+    auto_x = QCheckBox("视图 2θ 自动（只影响显示）")
+    auto_x.setChecked(True)
+    auto_x.setToolTip(
+        "勾选 = 视图跟随数据/积分范围；取消后可手填视图窗口。"
+        "这里只改显示，不重算积分；要改积分范围请用参数面板顶部那一行")
+    window.params["1D 视图 2θ 自动"] = auto_x
+    form_1d.addRow(auto_x)
+    add_range(window, form_1d, "1D 视图 2θ 下限 (°)", "1D 视图 2θ 上限 (°)",
+              0.0, 180.0, 1.0, 8.0, label="视图 2θ 范围", decimals=3,
+              step=0.1,
+              tooltip="只改显示窗口（不重算积分）；取消「视图 2θ 自动」后生效")
+    xlo = window.params["1D 视图 2θ 下限 (°)"]
+    xhi = window.params["1D 视图 2θ 上限 (°)"]
+
+    def _write_view_range():
+        dock = window.plot_docks.get(window.focus_panel)
+        if dock is None:
+            return
+        if window.focus_panel.split("|", 1)[0] != "1D":
+            return
+        snap = dict(getattr(dock, "params_snapshot", None) or {})
+        snap["1D 视图 2θ 下限 (°)"] = float(xlo.value())
+        snap["1D 视图 2θ 上限 (°)"] = float(xhi.value())
+        dock.params_snapshot = snap
+
+    def sync_xlim(checked):
+        xlo.setEnabled(not checked)
+        xhi.setEnabled(not checked)
+        if getattr(window, "_param_replaying", False):
+            return
+        dock = window.plot_docks.get(window.focus_panel)
+        if checked and dock is not None:
+            # 写 None 而不是删键：_panel_param 见到 None 才会真正回退到
+            # 数据/积分范围；删键会让它从控件值兜底，把旧窗口又钉回去。
+            snap = dict(getattr(dock, "params_snapshot", None) or {})
+            snap["1D 视图 2θ 下限 (°)"] = None
+            snap["1D 视图 2θ 上限 (°)"] = None
+            dock.params_snapshot = snap
+        elif not checked:
+            _write_view_range()
+        _refresh_1d_display(window)
+
+    auto_x.toggled.connect(sync_xlim)
+    sync_xlim(True)
+
+    def _on_view_range_edited(_value=0.0):
+        if auto_x.isChecked() or getattr(window, "_param_box_sync", False):
+            return
+        _write_view_range()
+        _refresh_1d_display(window)
+
+    xlo.valueChanged.connect(_on_view_range_edited)
+    xhi.valueChanged.connect(_on_view_range_edited)
 
     # ── 数据与出图（2026-11-02 从页面底部搬上来）──
     # 操作习惯：勾文件 / 改 2θ → 出图 / 重算，都是"分析之前"的动作，

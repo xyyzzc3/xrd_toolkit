@@ -374,11 +374,19 @@ def zoom_to_peak(window, row):
     half = max(10.0 * fwhm, 0.05)
     lo, hi = center - half, center + half
     snap = dict(getattr(dock, "params_snapshot", None) or {})
-    snap["视图 2θ 下限 (°)"] = lo
-    snap["视图 2θ 上限 (°)"] = hi
+    snap["1D 视图 2θ 自动"] = False
+    snap["1D 视图 2θ 下限 (°)"] = lo
+    snap["1D 视图 2θ 上限 (°)"] = hi
     dock.params_snapshot = snap
-    _param_box_set(window, "视图 2θ 下限 (°)", lo)
-    _param_box_set(window, "视图 2θ 上限 (°)", hi)
+    _param_box_set(window, "1D 视图 2θ 下限 (°)", lo)
+    _param_box_set(window, "1D 视图 2θ 上限 (°)", hi)
+    auto_x = window.params.get("1D 视图 2θ 自动")
+    if auto_x is not None:
+        auto_x.blockSignals(True)
+        auto_x.setChecked(False)
+        auto_x.blockSignals(False)
+        window.params["1D 视图 2θ 下限 (°)"].setEnabled(True)
+        window.params["1D 视图 2θ 上限 (°)"].setEnabled(True)
     from xrd_toolkit.gui.plot.refresh import _redraw_panel   # 破循环
     _redraw_panel(window, window.focus_panel)
 

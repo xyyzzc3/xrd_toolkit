@@ -22,6 +22,9 @@ _DISPLAY_DEFAULTS = {
     "纵轴自动": True,
     "纵轴下限": 1.0,
     "纵轴上限": 100000.0,
+    # 1D 视图 2θ 自动：True = 跟随数据/积分范围；False = 用下面两个
+    # 输入框的显式窗口（只影响显示，不重算积分）
+    "1D 视图 2θ 自动": True,
     # 寻峰显示（2026-10-23）：默认关——不勾就不会在别人图上冒标记；
     # 参数按面板各记各的，改完即画（同「1D 显示」）
     "显示峰位": False,
@@ -88,6 +91,8 @@ _DISPLAY_DEFAULTS = {
     "热图显示数据名": False,
     "视图 2θ 下限 (°)": None,   # None = 跟随积分 2θ 范围；缩放/平移后写回显式值
     "视图 2θ 上限 (°)": None,
+    "1D 视图 2θ 下限 (°)": None,   # 1D 页专用（2026-12-07 加框）；同 old 语义
+    "1D 视图 2θ 上限 (°)": None,
     "热图视图 2θ 下限 (°)": None,   # 热图专用（2026-10-08 晚拆键）；语义同上面那对
     "热图视图 2θ 上限 (°)": None,
     # 热图显示：色图 / 归一化（与对比同款 each/global/off 三模式）/
@@ -145,6 +150,7 @@ _DISPLAY_PARAMS = frozenset(_DISPLAY_DEFAULTS)   # 显示参数 = 以上全部
 # / _refresh_heatmap_view 显式写回快照。热图那对是 2026-10-08 晚拆出来的
 # 专用键（用户："对比与热图分开管理"）。
 _VIEW_WINDOW_KEYS = ("视图 2θ 下限 (°)", "视图 2θ 上限 (°)",
+                     "1D 视图 2θ 下限 (°)", "1D 视图 2θ 上限 (°)",
                      "热图视图 2θ 下限 (°)", "热图视图 2θ 上限 (°)")
 
 def _snapshot_params(window: QMainWindow) -> dict:
@@ -164,6 +170,9 @@ def _snapshot_params(window: QMainWindow) -> dict:
             snap[name] = w.currentData()   # 下拉框记 data（文本只是显示名）
         else:
             snap[name] = w.value()
+    # 1D 视图框初始 = 跟随（不拿控件默认值 1–8° 钉成显式窗口）
+    for name in ("1D 视图 2θ 下限 (°)", "1D 视图 2θ 上限 (°)"):
+        snap[name] = None
     return snap
 
 def _data_snapshot(window: QMainWindow, base: dict = None) -> dict:

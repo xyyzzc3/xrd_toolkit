@@ -38,7 +38,8 @@ class TestSpinSteps(unittest.TestCase):
             self.assertAlmostEqual(
                 w.params["2θ 上限 (°)"].singleStep(), 0.1)
             self.assertEqual(w.params["输出点数"].singleStep(), 100)
-            for key in ("视图 2θ 下限 (°)", "视图 2θ 上限 (°)",
+            for key in ("1D 视图 2θ 下限 (°)", "1D 视图 2θ 上限 (°)",
+                        "视图 2θ 下限 (°)", "视图 2θ 上限 (°)",
                         "热图视图 2θ 下限 (°)", "热图视图 2θ 上限 (°)"):
                 self.assertAlmostEqual(w.params[key].singleStep(), 0.1,
                                        msg=key)

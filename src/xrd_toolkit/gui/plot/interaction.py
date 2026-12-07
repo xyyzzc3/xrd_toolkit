@@ -311,18 +311,32 @@ def _on_xlim_changed(window: QMainWindow, key: str, ax) -> None:
     xlo, xhi = ax.get_xlim()
     view = key.split("|", 1)[0]
     if view in _TTH_X_VIEWS:
-        # 热图 2026-10-08 晚起有**自己的一对键**（用户："对比与热图分开
-        # 管理"）：热图上缩放/平移只写「热图视图 2θ」，对比与 1D 共用老
-        # 那对（1D 页不摆框；两个框只做展示——焦点是谁就显示谁）
+        # 热图 2026-10-08 晚起有自己的一对键；1D 页 2026-12-07 加框后
+        # 也用自己的一对（对比仍用老键），三张图的视图窗口互不串台。
         if view == "热图":
             lo_key, hi_key = "热图视图 2θ 下限 (°)", "热图视图 2θ 上限 (°)"
+        elif view == "1D":
+            lo_key, hi_key = "1D 视图 2θ 下限 (°)", "1D 视图 2θ 上限 (°)"
         else:
             lo_key, hi_key = "视图 2θ 下限 (°)", "视图 2θ 上限 (°)"
         snap[lo_key] = float(xlo)
         snap[hi_key] = float(xhi)
+        # 只有用户手势缩放/平移才接管“视图 2θ 自动”；Home / 程序重画
+        # 写回窗口时不许顺手改用户的自动/手动选择（Home 只动画面）。
+        user_view = bool(getattr(dock, "_view_from_gesture", False))
+        if view == "1D" and user_view:
+            snap["1D 视图 2θ 自动"] = False
         if window.plot_docks.get(window.focus_panel) is dock:
             _param_box_set(window, lo_key, xlo)
             _param_box_set(window, hi_key, xhi)
+            if view == "1D" and user_view:
+                auto_x = window.params.get("1D 视图 2θ 自动")
+                if auto_x is not None:
+                    auto_x.blockSignals(True)
+                    auto_x.setChecked(False)
+                    auto_x.blockSignals(False)
+                    window.params[lo_key].setEnabled(True)
+                    window.params[hi_key].setEnabled(True)
     else:
         # 像素轴（2D / 剖面 / 瀑布）：没有 2θ 语义，但"我缩到哪了"也得留住
         # ——否则下一次重画按数据自动缩放，缩放白做（用户 2026-09-28：

@@ -204,8 +204,8 @@ class TestGuiPeakFinding(unittest.TestCase):
             QApplication.processEvents()
             snap = dock.params_snapshot
             center = dock.detected_peaks[0].center
-            self.assertLess(snap["视图 2θ 下限 (°)"], center)
-            self.assertGreater(snap["视图 2θ 上限 (°)"], center)
+            self.assertLess(snap["1D 视图 2θ 下限 (°)"], center)
+            self.assertGreater(snap["1D 视图 2θ 上限 (°)"], center)
             lo, hi = panel_state._content(dock).axes_1d.get_xlim()
             self.assertLess(lo, center)
             self.assertGreater(hi, center)
