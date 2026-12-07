@@ -200,7 +200,7 @@ def _clean_refine_recipe(raw):
     free = raw.get("free")
     if isinstance(free, dict):
         out["free"] = {str(k): bool(v) for k, v in free.items()}
-    if raw.get("bg_mode") in ("auto", "none"):
+    if raw.get("bg_mode") in ("auto", "auto_flat", "none"):
         out["bg_mode"] = raw["bg_mode"]
     return out or None
 

@@ -167,6 +167,11 @@ class TestPresetService(unittest.TestCase):
         self.assertEqual(raw["presets"]["带配方"]["mask_recipe"],
                          "~/masks/lmfp.mask.npz")
 
+    def test_refine_recipe_accepts_flat_background(self):
+        cleaned = presets._clean_refine_recipe({"bg_mode": "auto_flat"})
+        self.assertEqual(cleaned["bg_mode"], "auto_flat")
+        self.assertIsNone(presets._clean_refine_recipe({"bg_mode": "bogus"}))
+
     def test_processing_only_when_meaningful(self):
         """全关 / 空扫相减不算配方；只开平滑/裁剪仍然算。"""
         path = _tmp_path()

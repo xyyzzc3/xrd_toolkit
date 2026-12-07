@@ -133,6 +133,36 @@ class TestRefineWorkbench(unittest.TestCase):
         self.assertLess(res.rwp, 3.0)
         self.assertLess(res.params["w"], 40.0)
 
+    def test_auto_flat_background_skips_local_knots(self):
+        """「仅基线」模式不传 0.25° 局部节点；默认自动基线仍传。"""
+        import numpy as np
+        from xrd_toolkit import simulation
+        self._enter()
+        editor = self.w.refine_editor
+        self.assertGreaterEqual(editor.bg_combo.findData("auto_flat"), 0,
+                                "背景下拉应有「自动基线（仅基线）」")
+        sentinel = object()
+        captured = {}
+
+        def fake_fit(*_args, **kwargs):
+            captured.clear()
+            captured.update(kwargs)
+            return sentinel
+
+        x = np.linspace(10.0, 100.0, 500)
+        y = 100.0 + 20.0 * np.exp(-0.5 * ((x - 40.0) / 0.1) ** 2)
+        with mock.patch.object(simulation, "fit_pattern",
+                               side_effect=fake_fit):
+            got, _ = refine_mod._fit_worker(
+                str(LAB6_CIF), x, y, 1.5406, ["zero", "w"], False,
+                1.5, 10, bg_mode="auto_flat")
+            self.assertIs(got, sentinel)
+            self.assertNotIn("background_knots", captured)
+            refine_mod._fit_worker(
+                str(LAB6_CIF), x, y, 1.5406, ["zero", "w"], False,
+                1.5, 10, bg_mode="auto")
+            self.assertIn("background_knots", captured)
+
     def test_bg_window_floor_for_sharp_wide_range(self):
         """宽 2θ + 极尖峰：建议窗口至少有 1.5°，避免峰位背景鼓起。"""
         import numpy as np

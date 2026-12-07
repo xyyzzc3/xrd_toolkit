@@ -120,7 +120,8 @@ def _quality_line(result, processed):
 def _fit_worker(cif_path, tth, y, wavelength, free, lebail, bg_window,
                 max_nfev, extra_paths=(), extra_lebail=True,
                 instrument=None, processed=False, cancel_event=None,
-                intensity_poly=0, extra_options=None, b_iso_override=None):
+                intensity_poly=0, extra_options=None, b_iso_override=None,
+                bg_mode="auto"):
     """后台线程里的纯计算：读 CIF → 估背景 → 全谱最小二乘。
 
     不能碰任何界面控件（见 gui.tasks 的线程规则）。pymatgen 属可选
@@ -189,7 +190,7 @@ def _fit_worker(cif_path, tth, y, wavelength, free, lebail, bg_window,
         kwargs["extra_phases"] = extras
     if instrument:
         kwargs["initial"] = dict(instrument)
-    if background is not None:
+    if background is not None and bg_mode != "auto_flat":
         kwargs["background_knots"] = 0.25
         kwargs["background_smooth"] = 0.1
     if lebail:
@@ -349,7 +350,15 @@ class RefineWorkbench(QWidget):
         bg_row.setSpacing(4)
         self.bg_combo = QComboBox()
         self.bg_combo.addItem("自动基线", "auto")
+        self.bg_combo.addItem("自动基线（仅基线）", "auto_flat")
         self.bg_combo.addItem("无", "none")
+        self.bg_combo.setItemData(
+            0, "滑动窗背景 + 0.25° 局部修正；适合真实数据", Qt.ToolTipRole)
+        self.bg_combo.setItemData(
+            1, "只估平滑背景，不加 0.25° 局部修正；适合干净/合成数据、"
+               "密集尖峰", Qt.ToolTipRole)
+        self.bg_combo.setItemData(
+            2, "完全不扣背景；只适合已确认零背景的数据", Qt.ToolTipRole)
         bg_row.addWidget(self.bg_combo, 1)
         bg_row.addWidget(QLabel("窗口"))
         self.bg_window = QDoubleSpinBox()
@@ -809,7 +818,7 @@ class RefineWorkbench(QWidget):
         if recipe.get("fixed_instrument") and self.chk_fix_instrument.isEnabled():
             self.chk_fix_instrument.setChecked(True)
         bg_mode = recipe.get("bg_mode")
-        if bg_mode in ("auto", "none"):
+        if bg_mode in ("auto", "auto_flat", "none"):
             idx = self.bg_combo.findData(bg_mode)
             if idx >= 0:
                 self.bg_combo.setCurrentIndex(idx)
@@ -1592,8 +1601,9 @@ class RefineWorkbench(QWidget):
             self._set_status(
                 "Le Bail 模式不能同时用强度多项式；请取消其中一个")
             return
+        bg_mode = str(self.bg_combo.currentData() or "none")
         bg_window = (float(self.bg_window.value())
-                     if self.bg_combo.currentData() == "auto" else 0.0)
+                     if bg_mode in ("auto", "auto_flat") else 0.0)
         fixed = self._fixed_instrument(wavelength)
         if fixed == "mismatch":
             stored = self._instrument["wavelength"]
@@ -1689,7 +1699,7 @@ class RefineWorkbench(QWidget):
             _fit_worker, cif_path, tth, y, wavelength, free, lebail,
             bg_window, 300, extra_paths, extra_lebail, fixed, processed,
             cancel_event, intensity_poly, extra_options, b_iso_override,
-            on_done=done, on_error=error)
+            bg_mode=bg_mode, on_done=done, on_error=error)
         self._task = task
         self.main._tasks.append(task)
         task.start()

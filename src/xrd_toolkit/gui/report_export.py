@@ -241,8 +241,11 @@ def _refine_snapshot(window):
         ("模式", ("Le Bail（强度自由）" if meta.get("lebail")
                   else "结构精修")),
         ("自由参数", "、".join(free) if free else "—"),
-        ("背景", (f"自动基线 {float(meta.get('bg_window') or 0):g}°"
-                  if meta.get("bg_mode") == "auto" else "无")),
+        ("背景", (
+            f"自动基线 {float(meta.get('bg_window') or 0):g}°"
+            if meta.get("bg_mode") == "auto" else
+            f"自动基线（仅基线） {float(meta.get('bg_window') or 0):g}°"
+            if meta.get("bg_mode") == "auto_flat" else "无")),
         ("其他相（多相）", "、".join(Path(path).name for path in extra_paths)
          or "无"),
         ("其他相强度", ("逐反射自由（Le Bail）"
