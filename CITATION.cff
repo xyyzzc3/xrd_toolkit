@@ -1,6 +1,6 @@
 cff-version: 1.2.0
 message: "If you use this software in academic work, please cite it as below. / 学术工作中使用本软件，请按下列信息引用。"
-title: "XRD Toolkit: 2D X-ray diffraction analysis — calibration, azimuthal integration, background subtraction, peak finding, profile fitting and full-pattern refinement"
+title: "XRD Toolkit: 2D and 1D X-ray diffraction analysis — calibration, azimuthal integration, background subtraction, peak finding, profile fitting and full-pattern refinement"
 type: software
 authors:
   - name: "BIAN Chenze"

@@ -401,8 +401,9 @@ def _show_about(window: QMainWindow) -> None:
     box.setWindowTitle("关于 XRD Toolkit")
     box.setText(f"<b>XRD Toolkit</b> {__version__}")
     box.setInformativeText(
-        "二维 XRD 衍射数据处理：标样几何校准、方位角积分、"
-        "背景扣除、批量对比与热图。\n\n"
+        "2D / 1D XRD 数据处理：二维图像做标样几何校准与方位角积分，"
+        "或直接分析现成 1D 曲线；背景扣除、峰形拟合、全谱精修、"
+        "批量对比与热图。\n\n"
         "© 2026 BIAN Chenze · MIT 许可\n"
         "随附的第三方组件（Qt/PySide6、pyFAI、NumPy、SciPy、"
         "Matplotlib 等）各按其许可分发")

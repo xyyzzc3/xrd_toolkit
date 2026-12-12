@@ -1,4 +1,4 @@
-"""XRD Toolkit —— 二维 XRD 衍射数据处理工具包。
+"""XRD Toolkit —— 2D / 1D XRD 数据处理工具包。
 
 版本号的**唯一出处**：pyproject.toml 动态读这里的 `__version__`
 （[tool.setuptools.dynamic]），「关于」对话框、打包产物名也读它——

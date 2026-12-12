@@ -5,11 +5,12 @@
 [![Version](https://img.shields.io/github/v/release/xyyzzc3/xrd_toolkit?color=blue)](https://github.com/xyyzzc3/xrd_toolkit/releases/latest)
 ![Status](https://img.shields.io/badge/Status-active_development-orange)
 
-A modular Python toolkit for X-ray diffraction: turn 2D detector images into
-calibrated 1D powder patterns, then analyse them — peak finding, profile
-fitting, phase screening, Le Bail/Rietveld refinement, CIF simulation and
-generic multi-phase sequence batches (in-situ, heating, synthesis). The same
-engine drives a PySide6 desktop app and a set of CLI scripts.
+A modular Python toolkit for X-ray diffraction. It turns 2D detector images
+into calibrated 1D powder patterns, or takes existing 1D powder patterns
+directly, then analyses them — peak finding, profile fitting, phase
+screening, Le Bail/Rietveld refinement, CIF simulation and generic
+multi-phase sequence batches (in-situ, heating, synthesis). The same engine
+drives a PySide6 desktop app and a set of CLI scripts.
 
 [中文 README](docs/README.zh-CN.md) · [User manual (Chinese, illustrated)](docs/使用说明.html) ·
 [Long-form notes](docs/NOTES.md) · [Changelog](CHANGELOG.md) ·
