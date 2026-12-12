@@ -1,0 +1,370 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>XRD Toolkit — 2D XRD data processing toolbox</title>
+<meta name="description" content="XRD Toolkit turns 2D X-ray diffraction images into calibrated 1D powder patterns: calibration, masking, azimuthal integration, peak finding, profile fitting (Scherrer/W-H), full-pattern refinement, named analysis schemes, one-click reports and a four-view in-situ workbench.">
+<meta name="theme-color" content="#0b1424">
+<link rel="canonical" href="https://xyyzzc3.github.io/xrd_toolkit/index.en.html">
+<link rel="alternate" hreflang="zh-CN" href="https://xyyzzc3.github.io/xrd_toolkit/">
+<link rel="alternate" hreflang="en" href="https://xyyzzc3.github.io/xrd_toolkit/index.en.html">
+<link rel="alternate" hreflang="x-default" href="https://xyyzzc3.github.io/xrd_toolkit/">
+<link rel="icon" href="assets/icon-32.png" sizes="32x32" type="image/png">
+<link rel="icon" href="assets/icon-192.png" sizes="192x192" type="image/png">
+<link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+<link rel="manifest" href="site.webmanifest">
+
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="XRD Toolkit">
+<meta property="og:title" content="XRD Toolkit — 2D XRD data processing toolbox">
+<meta property="og:description" content="From 2D diffraction images to 1D powder patterns: calibration, integration, background subtraction, peak finding, profile fitting (Scherrer/W-H), full-pattern refinement, scheme management, one-click reports and a generic multi-phase sequence workbench (in-situ / heating / synthesis). Download for Windows and macOS.">
+<meta property="og:url" content="https://xyyzzc3.github.io/xrd_toolkit/index.en.html">
+<meta property="og:image" content="https://xyyzzc3.github.io/xrd_toolkit/assets/og-preview.png">
+<meta property="og:image:width" content="1280">
+<meta property="og:image:height" content="640">
+<meta property="og:image:alt" content="XRD Toolkit sequence batch workbench: phase table, compact result table and trends">
+<meta property="og:locale" content="en_US">
+<meta property="og:locale:alternate" content="zh_CN">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="XRD Toolkit — 2D XRD data processing toolbox">
+<meta name="twitter:description" content="From 2D diffraction images to 1D powder patterns: calibration, integration, background subtraction, peak finding, profile fitting (Scherrer/W-H), full-pattern refinement, scheme management, one-click reports and a generic multi-phase sequence workbench.">
+<meta name="twitter:image" content="https://xyyzzc3.github.io/xrd_toolkit/assets/og-preview.png">
+
+<link rel="stylesheet" href="assets/site.css">
+<script>document.documentElement.classList.add('js');</script>
+</head>
+<body>
+
+<a class="skip" href="#main">Skip to main content</a>
+
+<nav class="nav" id="nav" aria-label="Main navigation">
+  <div class="wrap">
+    <a class="brand" href="#top">
+      <img src="assets/icon-128.png" alt="" width="30" height="30">
+      <span>XRD Toolkit</span>
+      <span class="ver">v0.2.6</span>
+    </a>
+    <div class="nav-links">
+      <a href="#workflow">Workflow</a>
+      <a href="#features">Features</a>
+      <a href="#gallery">Showcase</a>
+      <a href="#download">Download</a>
+      <a href="#docs">Docs</a>
+      <a class="lang" href="index.html" hreflang="zh-CN" lang="zh-CN" title="切换到中文版">中文</a>
+      <a class="nav-cta" href="https://github.com/xyyzzc3/xrd_toolkit">GitHub</a>
+    </div>
+  </div>
+</nav>
+
+<header class="hero" id="top">
+  <svg class="hero-rings" viewBox="0 0 800 800" aria-hidden="true">
+    <g fill="none" stroke="#9fc2ff" stroke-width="1.1">
+      <circle cx="400" cy="400" r="120"/>
+      <circle cx="400" cy="400" r="196"/>
+      <circle cx="400" cy="400" r="272"/>
+      <circle cx="400" cy="400" r="348"/>
+      <circle cx="400" cy="400" r="420"/>
+    </g>
+  </svg>
+  <div class="wrap hero-inner">
+    <div>
+      <div class="hero-badge"><span class="dot"></span> v0.2.6 · Open source · MIT · Python 3.9+</div>
+      <h1><span class="grad">XRD</span> Toolkit</h1>
+      <p class="hero-lead">Turn 2D XRD images into analysis-ready 1D powder patterns: geometric calibration, masking, azimuthal integration, background subtraction, peak finding, profile fitting and full-pattern refinement.</p>
+      <div class="actions">
+        <a class="btn primary" href="https://github.com/xyyzzc3/xrd_toolkit/releases/latest">
+          <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3v12"/><path d="M6 11l6 6 6-6"/><path d="M5 21h14"/></svg>
+          Download latest
+        </a>
+        <a class="btn ghost" href="使用说明.html">User guide (Chinese)</a>
+        <a class="btn ghost" href="https://github.com/xyyzzc3/xrd_toolkit">GitHub</a>
+      </div>
+      <div class="trust">
+        <span class="chip"><i></i>1,561 tests</span>
+        <span class="chip"><i></i>CI green</span>
+        <span class="chip"><i></i>Windows / macOS</span>
+        <span class="chip"><i></i>MIT</span>
+      </div>
+    </div>
+    <div class="hero-shot">
+      <div class="shot-card">
+        <img src="assets/gui_main.webp" width="1600" height="1000" decoding="async"
+             alt="XRD Toolkit desktop interface: file bar on the left, 1D pattern in the centre, parameter dock on the right">
+      </div>
+      <div class="shot-badge"><b>LaB₆</b> full-pattern fit · Rwp 4.24%</div>
+    </div>
+  </div>
+  <div class="wrap">
+    <div class="stats reveal">
+      <div class="stat"><b>1,561</b><span>automated tests</span></div>
+      <div class="stat"><b>41</b><span>curated phases</span></div>
+      <div class="stat"><b>81 / 81</b><span>sequence-batch frames</span></div>
+      <div class="stat"><b>3</b><span>platform builds</span></div>
+    </div>
+  </div>
+</header>
+
+<main id="main">
+
+  <section class="section white" id="workflow">
+    <div class="wrap">
+      <div class="section-head reveal">
+        <div class="kicker">Workflow</div>
+        <h2>One pipeline, from image to result</h2>
+        <p>Five stages share one engine and one cache; the desktop app and the CLI return consistent results.</p>
+      </div>
+      <div class="flow reveal">
+        <div class="step">
+          <h3>Import</h3>
+          <p>2D diffraction images and standard frames, one file or a whole folder.</p>
+        </div>
+        <div class="step">
+          <h3>Calibrate</h3>
+          <p>pyFAI geometry refinement, 16-ring calibration and a ring-deviation verdict.</p>
+        </div>
+        <div class="step">
+          <h3>Mask</h3>
+          <p>Hide the beamstop, module gaps and fixed hot pixels, with traceable automatic detection.</p>
+        </div>
+        <div class="step">
+          <h3>Integrate</h3>
+          <p>0°–360° azimuthal integration into a standard two-column powder pattern.</p>
+        </div>
+        <div class="step">
+          <h3>Analyze</h3>
+          <p>Peak finding, peak shape, phases, full-pattern refinement, sequence batches and reports.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="features">
+    <div class="wrap">
+      <div class="section-head reveal">
+        <div class="kicker">Capabilities</div>
+        <h2>From raw images to refined results</h2>
+        <p>One chain covers calibration, masking, integration, analysis, batches, reports and simulation; the CLI and the desktop app share the same engine.</p>
+      </div>
+      <div class="grid">
+        <div class="feature reveal">
+          <div class="ico"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="6"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg></div>
+          <h3>Calibration &amp; 2D → 1D integration</h3>
+          <p>Geometry refinement against LaB₆, CeO₂, Si and other standards with pyFAI, full 0°–360° azimuthal integration, and a standard two-column powder pattern as output.</p>
+        </div>
+        <div class="feature reveal">
+          <div class="ico"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 20l4-1 9-9-3-3-9 9-1 4z"/><path d="M14 7l3 3"/></svg></div>
+          <h3>Masking before integration</h3>
+          <p>Paint, rectangle, ellipse or lasso to hide the beamstop shadow, module gaps and fixed hot pixels; automatic defect detection produces a traceable Mask 2D product.</p>
+        </div>
+        <div class="feature reveal">
+          <div class="ico"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M3 15c3 0 3-6 6-6s3 6 6 6 3-6 6-6"/><path d="M3 20h18" opacity=".45"/></svg></div>
+          <h3>Background, smoothing &amp; cropping</h3>
+          <p>Empty-scan subtraction, automatic baseline and manual anchors; moving-average / Savitzky–Golay smoothing and range cropping; negative values are kept by default.</p>
+        </div>
+        <div class="feature reveal">
+          <div class="ico"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M3 18l5-7 4 4 4-9 5 12"/></svg></div>
+          <h3>Peak finding &amp; single-peak fits</h3>
+          <p>Robust noise estimation for automatic peak finding; Gaussian / Lorentzian / pseudo-Voigt / split-Pearson VII fits with Scherrer and Williamson–Hall analysis; the W-H card stays visible, with a one-click jump to peak finding when no peaks are present.</p>
+        </div>
+        <div class="feature reveal">
+          <div class="ico"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="10.5" cy="10.5" r="5.5"/><path d="M15 15l5 5"/><path d="M7.5 11.5l2-2 2 1.5 2-3" opacity=".7"/></svg></div>
+          <h3>Phase identification &amp; unit cells</h3>
+          <p>Score observed peaks against the bundled 41-phase library or your own CIF folder; after choosing a candidate, find peaks automatically, report hits and misses, and pass peak positions into cell refinement. Pick elements from the periodic table, with strict filtering set in the same dialog; seven-crystal-system peak-position cell refinement includes the 2θ zero, and the workbench control bar stays on the right. Extended phase libraries download by material area (battery cathodes, anodes/electrolytes, metal current collectors, oxide ceramics, MXene/Ti₃C₂Tₓ peak-position templates), and offline zip install is supported.</p>
+        </div>
+        <div class="feature reveal">
+          <div class="ico"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 3v12M7 8l5-5 5 5"/><path d="M4 14v5a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5"/></svg></div>
+          <h3>Online phase-library add and update</h3>
+          <p>In the phase workbench, open <code>[相库…]</code> → <code>[刷新列表]</code> to see the extended libraries we publish online; click download and they install inside the app. When we publish a new library or version, refresh to see “downloadable / update available”; no need to reinstall the whole app. Offline zip install still works without a network.</p>
+        </div>
+        <div class="feature reveal">
+          <div class="ico"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M3 18c3 0 4-10 7-10s3 7 5 7 3-4 6-4"/><path d="M3 21h18" opacity=".45"/></svg></div>
+          <h3>Full-pattern fitting</h3>
+          <p>Thompson–Cox–Hastings peak shape, Le Bail or structural refinement, additional phases (multi-phase), atom coordinates and site occupancy, instrument baseline and wt%; background window up to 3°, with suggestions from peak widths and per-curve memory. The sequence batch page is a generic multi-phase page (in-situ / heating / synthesis; LMFP is a built-in scheme): background model and instrument source selectable, compact result table, saveable and loadable schemes, and four views: trends, summary, single-frame fit and peak-window tracker.</p>
+        </div>
+        <div class="feature reveal">
+          <div class="ico"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg></div>
+          <h3>Batch comparison &amp; heatmaps</h3>
+          <p>Integrate whole folders with per-stage product caching; comparison curves, stacked views and a 2θ × sample heatmap in two clicks.</p>
+        </div>
+        <div class="feature reveal">
+          <div class="ico"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 6h16M4 12h16M4 18h10"/><circle cx="18" cy="18" r="2.5"/></svg></div>
+          <h3>Scheme management</h3>
+          <p>A scheme bundles geometry, additional phases, the frame-sequence directory and mask, the phase library and processing settings; switch, save and manage schemes from the parameter dock, so a new sample does not mean reconfiguring everything.</p>
+        </div>
+        <div class="feature reveal">
+          <div class="ico"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M6 3h9l4 4v14H6z"/><path d="M15 3v5h5"/><path d="M9 13h7M9 17h5"/></svg></div>
+          <h3>One-click analysis reports</h3>
+          <p>Collect 1D patterns, peak tables, single-peak fits, W-H, phases, refinement and sequence-batch results into a self-contained HTML report with embedded figures that prints straight to PDF; sections that were not run are marked explicitly.</p>
+        </div>
+        <div class="feature reveal">
+          <div class="ico"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3z"/><path d="M12 12l8-4.5M12 12v9M12 12L4 7.5"/></svg></div>
+          <h3>CIF theoretical pattern simulation</h3>
+          <p>A hand-written implementation of Bragg's law plus structure factors, with (hkl) labels; every peak is checked against pymatgen reference calculations.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section white" id="gallery">
+    <div class="wrap">
+      <div class="section-head reveal">
+        <div class="kicker">Showcase</div>
+        <h2>What it looks like on real data</h2>
+        <p>Real screenshots, not mockups: calibration, masking, background, peak finding / W-H, phases, batch comparison, full-pattern fitting and the four-view sequence workbench. Click any image to enlarge.</p>
+      </div>
+      <div class="gallery reveal">
+        <figure class="shot" tabindex="0" role="button" aria-label="Zoom in: calibration workbench">
+          <div class="img"><img src="assets/shot_calib.webp" width="1200" height="800" loading="lazy" decoding="async" alt="Calibration workbench: current geometry and comparison slots A / B">
+            <span class="zoom">🔍 Zoom</span></div>
+          <figcaption><b>Calibration workbench</b>Current geometry and comparison slots A / B side by side, with engine metrics and a verdict line.</figcaption>
+        </figure>
+        <figure class="shot" tabindex="0" role="button" aria-label="Zoom in: mask workbench">
+          <div class="img"><img src="assets/shot_mask.webp" width="1392" height="964" loading="lazy" decoding="async" alt="Mask workbench: 2D image and 1D patterns before and after masking">
+            <span class="zoom">🔍 Zoom</span></div>
+          <figcaption><b>Mask workbench</b>Paint / rectangle / isolated-defect detection, coloured by source; the 1D patterns before and after masking sit below, with the 2.8° artifact removed.</figcaption>
+        </figure>
+        <figure class="shot" tabindex="0" role="button" aria-label="Zoom in: background subtraction">
+          <div class="img"><img src="assets/shot_background.webp" width="1200" height="750" loading="lazy" decoding="async" alt="Background subtraction on a real LMFP pattern">
+            <span class="zoom">🔍 Zoom</span></div>
+          <figcaption><b>Background subtraction</b>Automatic baseline and the subtracted curve on a real LMFP pattern; original, baseline and result in one frame.</figcaption>
+        </figure>
+        <figure class="shot" tabindex="0" role="button" aria-label="Zoom in: persistent W-H card">
+          <div class="img"><img src="assets/shot_wh.webp" width="1600" height="1000" loading="lazy" decoding="async" alt="Persistent W-H card and fit results">
+            <span class="zoom">🔍 Zoom</span></div>
+          <figcaption><b>Persistent W-H card</b>With no peaks, [去寻峰] jumps straight to the peak table; with ≥3 peaks, D / ε / Scherrer are computed automatically, and the W-H plot can be viewed and saved.</figcaption>
+        </figure>
+        <figure class="shot" tabindex="0" role="button" aria-label="Zoom in: batch comparison and heatmap">
+          <div class="img"><img src="assets/shot_compare_heat.webp" width="1200" height="750" loading="lazy" decoding="async" alt="Batch comparison and a 2θ × sample heatmap">
+            <span class="zoom">🔍 Zoom</span></div>
+          <figcaption><b>Batch comparison &amp; heatmap</b>Stacked comparison of 8 files from the same batch, plus a 2θ × sample heatmap.</figcaption>
+        </figure>
+        <figure class="shot" tabindex="0" role="button" aria-label="Zoom in: phase workbench">
+          <div class="img"><img src="assets/shot_phase.webp" width="1200" height="750" loading="lazy" decoding="async" alt="Phase workbench: candidate table, automatic peak finding and the validation panel on the right">
+            <span class="zoom">🔍 Zoom</span></div>
+          <figcaption><b>Phase workbench</b>Selecting a phase finds peaks automatically; the candidate table and validation/refinement actions are on the right, and the control bar matches the main parameter dock.</figcaption>
+        </figure>
+        <figure class="shot" tabindex="0" role="button" aria-label="Zoom in: LaB6 full-pattern fit">
+          <div class="img"><img src="assets/shot_fit.webp" width="1200" height="750" loading="lazy" decoding="async" alt="LaB6 full-pattern fit">
+            <span class="zoom">🔍 Zoom</span></div>
+          <figcaption><b>LaB₆ full-pattern fit</b>Le Bail intensity fit at Rwp 4.06%, with a difference curve and Bragg-position ticks; the background window can follow peak-width suggestions.</figcaption>
+        </figure>
+        <figure class="shot wide" tabindex="0" role="button" aria-label="Zoom in: sequence batch">
+          <div class="img"><img src="assets/shot_insitu.webp" width="1600" height="1000" loading="lazy" decoding="async" alt="Sequence batch: generic phase table, compact result table and trends">
+            <span class="zoom">🔍 Zoom</span></div>
+          <figcaption><b>Sequence batch</b>A 3-frame LMFP demo on real data: generic phase table (LMFP is a built-in scheme) + compact result table + phase-fraction trends; 81 frames take about 3.5 minutes, with two-start robust fitting and a GSAS-II cross-check.</figcaption>
+        </figure>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="download">
+    <div class="wrap">
+      <div class="section-head reveal">
+        <div class="kicker">Download</div>
+        <h2>Download and run</h2>
+        <p>No Python install: unzip and double-click. Links always point to the latest release, currently v0.2.6 (2026-12-07).</p>
+      </div>
+      <div class="downloads reveal">
+        <a class="dl" href="https://github.com/xyyzzc3/xrd_toolkit/releases/latest/download/XRD-Toolkit-windows.zip">
+          <span class="ico"><svg viewBox="0 0 24 24" width="26" height="26" fill="currentColor"><path d="M3 4.5l8-1.2v7.4H3V4.5zm9-1.4l9-1.3v8.9h-9V3.1zM3 12h8v8.7l-8-1.2V12zm9 0h9v9.2l-9-1.3V12z"/></svg></span>
+          <span><strong>Windows 10 / 11</strong><span>XRD-Toolkit-windows.zip</span></span>
+          <span class="dl-count" data-dl-asset="XRD-Toolkit-windows.zip" title="Cumulative GitHub downloads (all releases)">—</span>
+        </a>
+        <a class="dl" href="https://github.com/xyyzzc3/xrd_toolkit/releases/latest/download/XRD-Toolkit-macos-apple-silicon.zip">
+          <span class="ico"><svg viewBox="0 0 24 24" width="26" height="26" fill="currentColor"><path d="M16.7 12.9c0-2.4 2-3.6 2.1-3.7-1.1-1.7-2.9-1.9-3.5-1.9-1.5-.2-2.9.9-3.6.9-.7 0-1.9-.9-3.1-.9-1.6 0-3.1.9-3.9 2.4-1.7 2.9-.4 7.2 1.2 9.5.8 1.2 1.8 2.5 3.1 2.4 1.2-.1 1.7-.8 3.2-.8s1.9.8 3.2.8c1.3 0 2.2-1.2 3-2.4.9-1.4 1.3-2.7 1.3-2.8-.1 0-2.5-1-2.5-3.5zM14.4 5.7c.7-.8 1.1-1.9 1-3-1 .1-2.2.7-2.9 1.5-.6.7-1.2 1.9-1 3 1.1.1 2.2-.6 2.9-1.5z"/></svg></span>
+          <span><strong>Mac (Apple Silicon)</strong><span>M1 / M2 / M3 / M4</span></span>
+          <span class="dl-count" data-dl-asset="XRD-Toolkit-macos-apple-silicon.zip" title="Cumulative GitHub downloads (all releases)">—</span>
+        </a>
+        <a class="dl" href="https://github.com/xyyzzc3/xrd_toolkit/releases/latest/download/XRD-Toolkit-macos-intel.zip">
+          <span class="ico"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="7" y="7" width="10" height="10" rx="2"/><path d="M9 3v4M15 3v4M9 17v4M15 17v4M3 9h4M3 15h4M17 9h4M17 15h4"/></svg></span>
+          <span><strong>Mac (Intel)</strong><span>XRD-Toolkit-macos-intel.zip</span></span>
+          <span class="dl-count" data-dl-asset="XRD-Toolkit-macos-intel.zip" title="Cumulative GitHub downloads (all releases)">—</span>
+        </a>
+        <a class="dl" href="使用说明.html">
+          <span class="ico"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M6 3h9l4 4v14H6z"/><path d="M15 3v5h5"/><path d="M9 13h7M9 17h5"/></svg></span>
+          <span><strong>User guide (HTML, Chinese)</strong><span>Read online, printable to PDF</span></span>
+          <span class="dl-count" data-dl-asset="XRD-Toolkit-manual-zh.html" title="Cumulative GitHub downloads (all releases)">—</span>
+        </a>
+      </div>
+      <p class="dl-meta">Counts come from GitHub Releases: cumulative downloads for each file across all versions; the user-guide button counts the manual file in Releases.</p>
+      <p class="note"><b>First launch:</b> the app is unsigned, so the system blocks the first launch once. On Windows choose “More info → Run anyway”; on macOS right-click → “Open”. The download is about 100–150 MB, 240–350 MB once unzipped (platform-dependent), and includes the full computation environment. If GitHub is unreachable, ask the person who shared this page for the installer.</p>
+      <p class="note"><b>Interface language:</b> the desktop app is currently in Chinese; figures and exported data use English labels.</p>
+      <p class="note"><b>Extended phase libraries:</b>
+        <a href="phase_libraries/battery-cathodes.zip">Battery cathodes</a> ·
+        <a href="phase_libraries/battery-anodes-electrolytes.zip">Anodes &amp; electrolytes</a> ·
+        <a href="phase_libraries/metals-collectors.zip">Metals &amp; current collectors</a> ·
+        <a href="phase_libraries/oxides-ceramics.zip">Oxides &amp; ceramics</a> ·
+        <a href="phase_libraries/mxene-2d.zip">MXene / Ti₃C₂Tₓ</a>.
+        Download the zip, then open <code>[相库…]</code> → <code>[从文件安装…]</code> in the app;
+        you can also download them directly inside the app.
+        <strong>Open <code>[相库…]</code> → <code>[刷新列表]</code>; when we publish a new library it appears as “downloadable / update available”, with no app reinstall.</strong></p>
+    </div>
+  </section>
+
+  <section class="section white" id="docs">
+    <div class="wrap">
+      <div class="section-head reveal">
+        <div class="kicker">Docs &amp; feedback</div>
+        <h2>Documentation &amp; feedback</h2>
+        <p>From quick start to implementation details; open an issue if something is wrong.</p>
+      </div>
+      <div class="docs reveal">
+        <a class="doc" href="https://github.com/xyyzzc3/xrd_toolkit#readme"><h3>English README</h3><p>Features, install from source, CLI examples and project structure.</p></a>
+        <a class="doc" href="https://github.com/xyyzzc3/xrd_toolkit/blob/main/docs/README.zh-CN.md"><h3>Chinese README</h3><p>The Chinese counterpart of the English README, for a quick overview of features and setup.</p></a>
+        <a class="doc" href="https://github.com/xyyzzc3/xrd_toolkit/blob/main/docs/NOTES.md"><h3>Technical notes</h3><p>CLI options, calibration decisions, background algorithms and UI engineering notes.</p></a>
+        <a class="doc" href="https://github.com/xyyzzc3/xrd_toolkit/blob/main/CHANGELOG.md"><h3>Changelog</h3><p>Changes and known issues in every release (Chinese).</p></a>
+        <a class="doc" href="https://github.com/xyyzzc3/xrd_toolkit/issues"><h3>Issues</h3><p>Found a bug or have a feature suggestion? Open an issue.</p></a>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<footer>
+  <div class="wrap">
+    <div class="footer-grid">
+      <div>
+        <div class="footer-brand">
+          <img src="assets/icon-128.png" alt="" width="30" height="30">
+          <div>XRD Toolkit<span>2D XRD processing and full-pattern analysis</span></div>
+        </div>
+        <p style="max-width: 360px; color: #8fa2ba; font-size: 13px; margin: 16px 0 0;">
+          A lightweight, batch-oriented, interactive powder diffraction workbench. All computation runs locally; your data never leaves your machine.
+        </p>
+      </div>
+      <div class="footer-col">
+        <h4>Product</h4>
+        <a href="#workflow">Workflow</a>
+        <a href="#features">Features</a>
+        <a href="#gallery">Showcase</a>
+        <a href="#download">Download</a>
+      </div>
+      <div class="footer-col">
+        <h4>Links</h4>
+        <a href="https://github.com/xyyzzc3/xrd_toolkit">GitHub</a>
+        <a href="https://github.com/xyyzzc3/xrd_toolkit/releases">Releases</a>
+        <a href="https://github.com/xyyzzc3/xrd_toolkit/issues">Issues</a>
+        <a href="https://github.com/xyyzzc3/xrd_toolkit/blob/main/CITATION.cff">Citation</a>
+        <a href="https://github.com/xyyzzc3/xrd_toolkit/blob/main/LICENSE">MIT License</a>
+        <a href="使用说明.html">User guide (Chinese)</a>
+        <a href="index.html" hreflang="zh-CN" lang="zh-CN">中文</a>
+      </div>
+    </div>
+    <div class="footer-note">
+      <span>BIAN Chenze · City University of Hong Kong</span>
+      <span>MIT License · Local-first · v0.2.6</span>
+    </div>
+  </div>
+</footer>
+
+<div class="lightbox" id="lightbox" role="dialog" aria-modal="true" aria-label="Image preview">
+  <button type="button" id="lightbox-close" aria-label="Close">×</button>
+  <img id="lightbox-img" src="" alt="">
+  <p id="lightbox-caption"></p>
+</div>
+
+<script src="assets/site.js"></script>
+
+</body>
+</html>
