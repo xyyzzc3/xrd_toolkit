@@ -1,21 +1,26 @@
 # Code signing policy
 
-**Free code signing provided by [SignPath.io](https://signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).**
+**Status: Windows builds are currently unsigned.** The project applied to the
+SignPath Foundation program in December 2026 but was not approved at that
+time, so no certificate has been issued. This document describes the intended
+signing process if a certificate becomes available.
+
+**Planned: free code signing via [SignPath.io](https://signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).**
 
 This policy covers the Windows release artifacts of **XRD Toolkit**.
 
 ## Scope
 
-- Only Windows binaries built from this repository by the project's GitHub
-  Actions workflow are submitted for signing.
-- The signed artifact is `XRD Toolkit.exe` inside
+- If signing is enabled, only Windows binaries built from this repository by
+  the project's GitHub Actions workflow are submitted for signing.
+- The artifact to be signed is `XRD Toolkit.exe` inside
   `XRD-Toolkit-windows.zip`.
 - Third-party libraries bundled with the application (Qt/PySide6, pyFAI,
   NumPy, SciPy, Matplotlib, pymatgen, etc.) are not signed by this project;
   their respective licenses and notices are shipped in
   `packaging/THIRD_PARTY_NOTICES.txt`.
-- macOS builds are **not** signed or notarized through SignPath; SignPath
-  Foundation issues Windows Authenticode certificates.
+- macOS builds are **not** signed or notarized; SignPath Foundation only
+  issues Windows Authenticode certificates.
 
 ## Team roles
 
@@ -24,9 +29,10 @@ section and the GitHub teams will be updated.
 
 - **Authors / committers:** BIAN Chenze ([@xyyzzc3](https://github.com/xyyzzc3)) — repository owner; trusted to modify the source code.
 - **Reviewers:** BIAN Chenze ([@xyyzzc3](https://github.com/xyyzzc3)) — external pull requests are reviewed by the maintainer before merge.
-- **Approvers:** BIAN Chenze ([@xyyzzc3](https://github.com/xyyzzc3)) — approves each SignPath signing request after checking that the release was built from this repository by GitHub Actions.
+- **Approvers:** BIAN Chenze ([@xyyzzc3](https://github.com/xyyzzc3)) — would approve each SignPath signing request if signing is enabled, after checking that the release was built from this repository by GitHub Actions.
 
-All team members use multi-factor authentication for GitHub and SignPath.
+All team members use multi-factor authentication for GitHub; a SignPath
+account would also use MFA if signing is enabled.
 
 ## Build and release
 
@@ -36,7 +42,8 @@ All team members use multi-factor authentication for GitHub and SignPath.
   PyInstaller onedir.
 - The Windows release artifact is built from the tagged commit by the
   workflow in `.github/workflows/release.yml`.
-- Every signing request is manually approved by the approver above.
+- When signing is enabled, every signing request is manually approved by the
+  approver above.
 
 ## Privacy
 
@@ -57,4 +64,4 @@ stores results on the user's own machine. See the
 ## Contact
 
 BIAN Chenze — GitHub [@xyyzzc3](https://github.com/xyyzzc3). Use the contact
-email on the GitHub profile or the address given in the SignPath application.
+email on the GitHub profile.

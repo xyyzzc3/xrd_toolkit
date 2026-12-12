@@ -1,8 +1,10 @@
 # 签名与公证：从申请到 CI（2026-12-07）
 
+> **2026-12-12 状态：** SignPath Foundation 申请未通过，原因是公开可见度不足（GitHub stars/forks/contributors、外部文章/讨论、机构背书等信号不够）。当前 Windows 构建仍未签名。本文保留为流程记录，供以后重新申请或改用付费订阅时参考。
+
 先分清两件事：
 
-- **Windows**：可以走 **SignPath Foundation 免费代码签名**（Authenticode）。
+- **Windows**：曾申请 **SignPath Foundation 免费代码签名**（Authenticode），2026-12-12 未通过；当前构建未签名。
   证书签发给 SignPath Foundation，所以 Windows 文件属性里发布者显示
   “SignPath Foundation”，不是个人名字。它是 OV 级证书，SmartScreen
   信誉仍需要逐渐积累（有说法约数百次下载后转好，别承诺“立刻无警告”）。
@@ -252,18 +254,18 @@ macOS 不受影响：仍按 `docs/使用说明` 的首次打开步骤放行。
 
 已完成：
 
-- `docs/CODE_SIGNING_POLICY.md`（含 SignPath 要求的原文声明、角色、隐私）；
+- `docs/CODE_SIGNING_POLICY.md`（含签名状态、角色、隐私声明）；
 - README 首页 “Code signing policy” 链接；
 - 本教程与申请表单建议值；
 - Windows exe 的 ProductName/ProductVersion 元数据（spec 自动生成）；
 - 现有 GitHub Actions 发布流程（Windows zip、selftest）。
 
-待做：
+当前状态 / 待做：
 
-1. 你本人到 <https://signpath.org/apply> 提交申请（我无法替你开账号/同意条款）。
-2. 审核通过后，把 Organization ID / project / policy / artifact config 的
-   slug 和 API token 给我，我接 CI。
-3. 接 CI 后做一次未签名 → 签名 → 验证的 dry run。
+1. **2026-12-12：SignPath Foundation 申请未通过**，原因是公开可见度不足；当前 Windows 构建未签名。
+2. 重新申请前，先积累真实外部信号：组里/同学实际使用与 issue、star（不要刷）、外部教程/blog、GitHub Discussions/issue 模板/CONTRIBUTING、实验室页面/poster/会议、持续发版和文档。
+3. 如果签名成为用户阻塞，再考虑付费 SignPath subscription；通过后把 Organization ID / project / policy / artifact config 的 slug 和 API token 给我，我接 CI。
+4. 接 CI 后做一次未签名 → 签名 → 验证的 dry run。
 
 参考链接：
 

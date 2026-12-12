@@ -229,8 +229,8 @@ numbers before publication. Licensed MIT; third-party notices ship in the app
 [`packaging/THIRD_PARTY_NOTICES.txt`](packaging/THIRD_PARTY_NOTICES.txt).
 
 **Code signing policy:** [docs/CODE_SIGNING_POLICY.md](docs/CODE_SIGNING_POLICY.md)
-— free Windows code signing provided by SignPath.io, certificate by SignPath
-Foundation.
+— Windows builds are currently unsigned; the policy describes the intended
+SignPath.io / SignPath Foundation process if a certificate becomes available.
 
 ## Author
 
