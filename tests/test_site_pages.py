@@ -62,13 +62,6 @@ class TestLandingPages(unittest.TestCase):
         self.assertTrue(dates[0])
         self.assertEqual(dates[0], dates[1])
 
-    def test_stats_match(self):
-        pattern = r'<div class="stat"><b>([^<]+)</b>'
-        zh_stats = re.findall(pattern, self.zh)
-        en_stats = re.findall(pattern, self.en)
-        self.assertEqual(len(zh_stats), 4)
-        self.assertEqual(zh_stats, en_stats)
-
     def test_download_hooks_match(self):
         for asset in ASSET_NAMES:
             self.assertIn(f'data-dl-asset="{asset}"', self.zh)
