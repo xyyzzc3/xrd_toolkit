@@ -164,6 +164,67 @@ _BG_COLOR = "#d0544e"
 _BRAGG_MERGE_DEG = 0.02   # 显示上合并更近的反射（拟合本身仍保留逐反射）
 
 
+def draw_weight_bar(fig, weights, *, title=None, legend=True):
+    """定量相分数横条（GUI 摘要页 / 报告图共用）。
+
+    `weights` 可以是 `PhaseWeight` 对象或带 label/weight_percent 的
+    dict。只画有效且 >0 的相；颜色顺序与布拉格刻度行一致（主相蓝、
+    其余橙/青/紫）。
+    """
+    fig.clear()
+    ax = fig.add_subplot(111)
+    items = []
+    for weight in weights or ():
+        if isinstance(weight, dict):
+            label = str(weight.get("label") or "phase")
+            percent = weight.get("weight_percent")
+        else:
+            label = str(getattr(weight, "label", "phase"))
+            percent = getattr(weight, "weight_percent", float("nan"))
+        try:
+            percent = float(percent)
+        except (TypeError, ValueError):
+            continue
+        if np.isfinite(percent) and percent > 0:
+            items.append((label, percent))
+    if not items:
+        ax.set_axis_off()
+        ax.text(0.5, 0.55, "No quantitative phase fractions",
+                ha="center", va="center", fontsize=10, color="#666666")
+        return fig
+    colors = [_MAIN_COLOR] + [_EXTRA_COLORS[i % len(_EXTRA_COLORS)]
+                              for i in range(len(items) - 1)]
+    left = 0.0
+    for (label, percent), color in zip(items, colors):
+        ax.barh([0], [percent], left=left, height=0.55, color=color,
+                edgecolor="white", linewidth=1.0,
+                label=f"{label} {percent:.1f}%")
+        if percent >= 7.0:
+            ax.text(left + percent / 2.0, 0.0,
+                    f"{label}\n{percent:.1f}%", ha="center", va="center",
+                    fontsize=7.5, color="0.16",
+                    bbox=dict(facecolor="white", alpha=0.72,
+                              edgecolor="none", pad=1.2))
+        left += percent
+    ax.set_xlim(0.0, max(100.0, left))
+    ax.set_ylim(-0.6, 0.6)
+    ax.set_yticks([])
+    ax.set_xlabel("wt%", fontsize=8)
+    ax.tick_params(axis="x", labelsize=7)
+    for side in ("top", "right", "left"):
+        ax.spines[side].set_visible(False)
+    ax.grid(axis="x", alpha=0.22, linestyle=":")
+    ax.set_title(title or "Quantitative phase fractions (wt%)",
+                 fontsize=9, loc="left")
+    with_legend = bool(legend and len(items) > 1)
+    if with_legend:
+        ax.legend(loc="upper center", bbox_to_anchor=(0.5, -0.28),
+                  ncol=min(len(items), 4), frameon=False, fontsize=7)
+    fig.subplots_adjust(left=0.02, right=0.98, top=0.82,
+                        bottom=0.32 if with_legend else 0.22)
+    return fig
+
+
 def _thin_bragg(pos, tol=_BRAGG_MERGE_DEG):
     """把显示上挨得太近的反射位置合并成一个刻度。"""
     if len(pos) < 2:
@@ -199,14 +260,29 @@ def _fit_bragg_rows(result, bragg, labels=None):
     return rows
 
 
+def _display_intensity(values, yscale):
+    """sqrt/log 坐标下把非正值遮掉，避免 matplotlib 警告/假点。"""
+    arr = np.asarray(values, dtype=float)
+    if yscale in ("sqrt", "log"):
+        return np.where(arr > 0, arr, np.nan)
+    return arr
+
+
 def draw_fit(fig, result, title, zoom=None, exclude_ranges=None,
-             bragg="auto", bragg_labels=None):
+             bragg="auto", bragg_labels=None, resid_scale=1.0,
+             yscale="linear"):
     """在已有 `Figure` 上画论文式拟合图（GUI 与 `plot_fit` 共用）。
 
     与 `plot_fit` 的布局和标注完全一致；区别只是不新建 figure、不保存、
     不关闭——调用方（Qt 画布）自己决定何时重画/存盘。
     bragg_labels：机器标签 → 图内显示名（布拉格刻度行）。
+    resid_scale：差值曲线放大倍数（只影响显示，y 轴标注 ×N）。
+    yscale：linear / sqrt / log 强度坐标（只影响显示）。
     """
+    resid_scale = float(resid_scale or 1.0)
+    yscale = str(yscale or "linear").lower()
+    if yscale not in ("linear", "sqrt", "log"):
+        yscale = "linear"
     rows = _fit_bragg_rows(result, bragg, bragg_labels)
     fig.clear()
     if rows:
@@ -228,13 +304,13 @@ def draw_fit(fig, result, title, zoom=None, exclude_ranges=None,
     tth = np.asarray(result.tth, dtype=float)
     xlo, xhi = float(tth.min()), float(tth.max())
 
-    ax.plot(tth, result.y_obs, ".", ms=1.7, color=_OBS_COLOR, alpha=0.85,
-            label="Observed")
-    ax.plot(tth, result.y_calc, color=_MAIN_COLOR, lw=1.3,
-            label="Calculated")
+    ax.plot(tth, _display_intensity(result.y_obs, yscale), ".",
+            ms=1.7, color=_OBS_COLOR, alpha=0.85, label="Observed")
+    ax.plot(tth, _display_intensity(result.y_calc, yscale),
+            color=_MAIN_COLOR, lw=1.3, label="Calculated")
     if result.background is not None:
-        ax.plot(tth, result.background, "--", color=_BG_COLOR, lw=0.9,
-                label="Background")
+        ax.plot(tth, _display_intensity(result.background, yscale),
+                "--", color=_BG_COLOR, lw=0.9, label="Background")
     first = True
     for lo, hi in exclude_ranges or []:
         ax.axvspan(lo, hi, color="0.88", alpha=0.6, zorder=0,
@@ -243,7 +319,8 @@ def draw_fit(fig, result, title, zoom=None, exclude_ranges=None,
         if axb is not None:
             axb.axvspan(lo, hi, color="0.88", alpha=0.6, zorder=0)
         first = False
-    ax.set_ylabel("Intensity (counts)")
+    scale_note = {"linear": "", "sqrt": ", √", "log": ", log"}[yscale]
+    ax.set_ylabel(f"Intensity (counts{scale_note})")
     ax.set_title(f"{title}\n$R_{{wp}}$ = {result.rwp:.2f}%   "
                  f"$R_p$ = {result.rp:.2f}%",
                  fontsize=10.5, pad=9)
@@ -252,11 +329,21 @@ def draw_fit(fig, result, title, zoom=None, exclude_ranges=None,
     ax.grid(alpha=0.18, linestyle=":")
     ax.tick_params(labelsize=9)
     ax.set_xlim(xlo, xhi)
+    if yscale in ("sqrt", "log"):
+        # sqrt/log 的下限必须先抬到正值，否则坐标变换会对负下限开方。
+        low = ax.get_ylim()[0]
+        ax.set_ylim(bottom=(max(0.0, low) if yscale == "sqrt"
+                            else max(1e-6, low)))
+    if yscale == "sqrt":
+        ax.set_yscale("function", functions=(np.sqrt, np.square))
+    elif yscale == "log":
+        ax.set_yscale("log")
 
-    resid = np.asarray(result.residual, dtype=float)
+    resid = np.asarray(result.residual, dtype=float) * resid_scale
     axr.axhline(0.0, color="0.55", lw=0.8)
     axr.plot(tth, resid, color=_MAIN_COLOR, lw=0.8)
-    axr.set_ylabel("Difference")
+    axr.set_ylabel("Difference" + (f" ×{resid_scale:g}"
+                                   if resid_scale != 1.0 else ""))
     axr.grid(alpha=0.18, linestyle=":")
     axr.tick_params(labelsize=8.5)
     if resid.size:
@@ -287,12 +374,23 @@ def draw_fit(fig, result, title, zoom=None, exclude_ranges=None,
 
     if zoom is not None:
         lo, hi = zoom
-        ins = ax.inset_axes([0.53, 0.50, 0.43, 0.40])
-        ins.plot(tth, result.y_obs, ".", ms=2.3, color=_OBS_COLOR,
-                 alpha=0.85)
-        ins.plot(tth, result.y_calc, color=_MAIN_COLOR, lw=1.2)
+        # 窄一点、靠中右：给右上角的 Observed/Calculated 图例留位置。
+        ins = ax.inset_axes([0.47, 0.52, 0.32, 0.38])
+        ins.plot(tth, _display_intensity(result.y_obs, yscale), ".",
+                 ms=2.3, color=_OBS_COLOR, alpha=0.85)
+        ins.plot(tth, _display_intensity(result.y_calc, yscale),
+                 color=_MAIN_COLOR, lw=1.2)
         ins.set_xlim(lo, hi)
-        ins.set_ylim(bottom=0)
+        if yscale in ("sqrt", "log"):
+            low = ins.get_ylim()[0]
+            ins.set_ylim(bottom=(max(0.0, low) if yscale == "sqrt"
+                                 else max(1e-6, low)))
+        if yscale == "sqrt":
+            ins.set_yscale("function", functions=(np.sqrt, np.square))
+        elif yscale == "log":
+            ins.set_yscale("log")
+        else:
+            ins.set_ylim(bottom=0)
         ins.tick_params(labelsize=6.5)
         ins.grid(alpha=0.18, linestyle=":")
         ins.set_title(f"zoom {lo:g}–{hi:g}°", fontsize=7.5, pad=3)
@@ -302,7 +400,8 @@ def draw_fit(fig, result, title, zoom=None, exclude_ranges=None,
 
 
 def plot_fit(result, title, out_path, zoom=None, exclude_ranges=None,
-             bragg="auto", bragg_labels=None):
+             bragg="auto", bragg_labels=None, resid_scale=1.0,
+             yscale="linear"):
     """拟合结果图（论文式布局，2026-10-23 起为默认画法）。
 
     三栏：观测点 / 计算线 / 背景虚线 → obs−calc 差值 → 布拉格峰位刻度
@@ -321,7 +420,8 @@ def plot_fit(result, title, out_path, zoom=None, exclude_ranges=None,
     fig = plt.figure(figsize=(11.5, 7.6 if rows else 6.5))
     draw_fit(fig, result, title, zoom=zoom,
              exclude_ranges=exclude_ranges, bragg=bragg,
-             bragg_labels=bragg_labels)
+             bragg_labels=bragg_labels, resid_scale=resid_scale,
+             yscale=yscale)
     fig.savefig(out_path, dpi=160)
     plt.close(fig)
     return out_path

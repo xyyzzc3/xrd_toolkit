@@ -231,11 +231,12 @@ class TestRefineWorkbench(unittest.TestCase):
         """结构参数/额外相是配置弹窗，右标签只留结果（2026-11-18 问题 2）。"""
         self._enter()
         editor = self.w.refine_editor
-        self.assertEqual(editor.tabs.count(), 2,
-                         "右侧只留参数表/报告")
+        self.assertEqual(editor.tabs.count(), 3,
+                         "右侧：摘要/参数表/报告")
+        self.assertEqual(editor.tabs.tabText(0), "摘要")
         self.assertEqual(
             [editor.tabs.tabText(i) for i in range(editor.tabs.count())],
-            ["参数表", "报告"])
+            ["摘要", "参数表", "报告"])
         self.assertFalse(editor.site_dialog.isModal())
         self.assertFalse(editor.extra_dialog.isModal())
         editor._show_extra_page()
@@ -578,6 +579,24 @@ class TestRefineWorkbench(unittest.TestCase):
                 texts += [t.get_text() for t in legend.get_texts()]
         offenders = [t for t in texts if re.search(r"[一-鿿]", t)]
         self.assertEqual(offenders, [], "精修图里不应出现中文")
+        # 2026-12-12：摘要页（Rwp/Rp/χ² + 相分数条）
+        self.assertEqual(editor.tabs.currentIndex(), 0)
+        self.assertIn("Rwp", editor.summary_headline.text())
+        self.assertGreaterEqual(len(editor.weight_fig.axes), 1)
+        # 差值放大 / 强度坐标 / 局部放大都只改显示
+        editor.resid_combo.setCurrentIndex(
+            editor.resid_combo.findData(2.0))
+        QApplication.processEvents()
+        self.assertIn("×2", editor.fig.axes[1].get_ylabel())
+        editor.yscale_combo.setCurrentIndex(
+            editor.yscale_combo.findData("sqrt"))
+        QApplication.processEvents()
+        self.assertEqual(editor.fig.axes[0].get_yscale(), "function")
+        editor.zoom_combo.setCurrentIndex(
+            editor.zoom_combo.findData("low"))
+        QApplication.processEvents()
+        self.assertEqual(len(editor.fig.axes[0].child_axes), 1,
+                         "低角放大应在主图上加一个 inset")
 
     def test_workbench_figure_appearance_is_reapplied(self):
         self._open_panel()

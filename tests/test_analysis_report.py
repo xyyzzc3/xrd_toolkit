@@ -150,6 +150,8 @@ class TestReportHtml(unittest.TestCase):
         self.assertIn("定量相分数", html)
         self.assertIn("立方晶胞只精修 a", html)
         self.assertIn("whole-pattern refinement", html)   # 图的 alt
+        self.assertIn("refined phase fractions", html)    # wt% 横条
+        self.assertIn("定量相分数（wt%）", html)
 
     def test_insitu_section_summary_frames_and_figures(self):
         html = ar.build_report_html(_snapshot(insitu=_insitu()))

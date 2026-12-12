@@ -1748,6 +1748,25 @@ def _section_phases(snapshot: ReportSnapshot, fig_no: int, number: int):
     return lead + block + figure, fig_no, number + 1
 
 
+def _fig_refine_weights(refine: ReportRefine) -> str:
+    """精修定量相分数横条（报告图）；单相精修按 100% 画。"""
+    weights = refine.weights
+    if not weights and refine.phase_label:
+        weights = [{"label": refine.phase_label, "weight_percent": 100.0}]
+    if not weights:
+        return ""
+    try:
+        from xrd_toolkit.simulation.plots import draw_weight_bar
+    except ImportError:                            # pragma: no cover
+        return ""
+    fig = _new_figure(7.4, 1.9)
+    try:
+        draw_weight_bar(fig, weights)
+    except Exception:                              # noqa: BLE001
+        return ""
+    return _data_uri(fig)
+
+
 def _section_refine(snapshot: ReportSnapshot, fig_no: int, number: int):
     refine = snapshot.refine
     if refine is None:
@@ -1765,6 +1784,15 @@ def _section_refine(snapshot: ReportSnapshot, fig_no: int, number: int):
         body.append(
             f"<p class=\"note\">优化器退出标志：{_esc(refine.message)}；"
             "结果仍按当前解报告，请结合拟合图与参数 esd 判断。</p>")
+    img = _fig_refine_weights(refine)
+    if img:
+        caption = ("定量相分数（wt%）" if refine.weights
+                   else f"单相精修（{_esc(phase)} 按 100% 计）")
+        body.append(
+            f"<figure><img src=\"{img}\" alt=\"refined phase fractions\">"
+            f"<figcaption>图 {fig_no}　{caption}</figcaption>"
+            f"</figure>")
+        fig_no += 1
     img = _fig_profile(refine.profile)
     if img:
         body.append(
@@ -1777,16 +1805,32 @@ def _section_refine(snapshot: ReportSnapshot, fig_no: int, number: int):
                 "<th class=\"left\">参数</th><th>初值</th><th>拟合值</th>"
                 "<th>esd</th></tr></thead><tbody>")
         rows = []
+        weak = False
         for name, initial, value, esd in refine.params:
+            value_f = _as_float(value)
+            esd_f = _as_float(esd)
+            if math.isfinite(value_f) and math.isfinite(esd_f):
+                rel = abs(esd_f / value_f) if value_f else float("inf")
+            else:
+                rel = float("nan")
+            qcls = ""
+            if math.isfinite(rel) and rel > 0.10:
+                qcls = "q-bad" if rel > 0.25 else "q-warn"
+                weak = True
+            cls = f" class=\"{qcls}\"" if qcls else ""
             rows.append(
                 f"<tr><td class=\"left\">{_esc(name)}</td>"
                 f"<td>{_num(initial, '{:.6g}')}</td>"
                 f"<td>{_num(value, '{:.6g}')}</td>"
-                f"<td>{_num(esd, '{:.3g}')}</td></tr>")
+                f"<td{cls}>{_num(esd, '{:.3g}')}</td></tr>")
+        weak_note = ("<p class=\"muted\">橙色 / 红色 esd 表示相对 esd "
+                     "&gt;10% / &gt;25%，参数约束较弱。</p>"
+                     if weak else "")
         body.append(
             f"<div class=\"table-block keep\">"
             f"{_table_caption(number, '精修参数')}"
-            + head + "".join(rows) + "</tbody></table></div>")
+            + head + "".join(rows) + "</tbody></table>" + weak_note
+            + "</div>")
         number += 1
     if refine.weights:
         head = ("<table class=\"data\"><thead><tr>"

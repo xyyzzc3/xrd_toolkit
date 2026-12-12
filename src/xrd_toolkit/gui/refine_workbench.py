@@ -33,13 +33,14 @@ import numpy as np
 from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg
 from matplotlib.figure import Figure
 from PySide6.QtCore import Qt, QTimer
+from PySide6.QtGui import QBrush, QColor
 from PySide6.QtWidgets import (
     QAbstractItemView, QApplication, QCheckBox, QComboBox, QDialog,
-    QDoubleSpinBox, QFileDialog, QFrame, QHBoxLayout, QHeaderView, QLabel,
-    QInputDialog, QListWidget, QMdiSubWindow, QMenu, QMessageBox,
-    QPlainTextEdit, QProgressBar, QPushButton, QScrollArea, QSizePolicy,
-    QSplitter, QTabWidget, QTableWidget, QTableWidgetItem, QVBoxLayout,
-    QWidget)
+    QDialogButtonBox, QDoubleSpinBox, QFileDialog, QFrame, QHBoxLayout,
+    QHeaderView, QLabel, QInputDialog, QListWidget, QMdiSubWindow, QMenu,
+    QMessageBox, QPlainTextEdit, QProgressBar, QPushButton, QScrollArea,
+    QSizePolicy, QSplitter, QTabWidget, QTableWidget, QTableWidgetItem,
+    QVBoxLayout, QWidget)
 
 from xrd_toolkit import config, paths
 from xrd_toolkit.gui import sources as gui_sources
@@ -632,6 +633,8 @@ class RefineWorkbench(QWidget):
         self._product_sources = {}     # 文件栏产物条目：key -> Source
         self._processed_curve = False  # 当前曲线是否是处理产物（BG）
         self._appearance = {}          # 工作台图外观（图外观…）
+        self._zoom_range = None        # 自定义局部放大 (lo, hi)
+        self._last_zoom_index = 0      # 自定义取消时回到上一项
         # 结构参数（原子坐标/占位）：按当前 CIF 的空间群列轨道；None =
         # 还没算（小节展开时才建，见 _ensure_sites）
         self._site_model = None
@@ -988,7 +991,42 @@ class RefineWorkbench(QWidget):
         self.fig = Figure(figsize=(7.2, 5.2))
         self.canvas = FigureCanvasQTAgg(self.fig)
         self.canvas.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
-        right.addWidget(self.canvas)
+
+        # 拟合图显示控制（2026-12-12）：局部放大 / 差值倍数 / 强度坐标。
+        # 只改显示，不改任何拟合参数。
+        self.zoom_combo = QComboBox()
+        self.zoom_combo.addItem("放大：关", "off")
+        self.zoom_combo.addItem("放大：低角", "low")
+        self.zoom_combo.addItem("放大：最强峰", "peak")
+        self.zoom_combo.addItem("放大：自定义…", "custom")
+        self.zoom_combo.setToolTip("在拟合图里嵌一个局部放大窗（只影响显示）")
+        self.zoom_combo.currentIndexChanged.connect(self._on_zoom_changed)
+        self.resid_combo = QComboBox()
+        for text, value in (("差值 ×1", 1.0), ("差值 ×2", 2.0),
+                            ("差值 ×5", 5.0)):
+            self.resid_combo.addItem(text, value)
+        self.resid_combo.setToolTip("obs−calc 差值曲线放大倍数（只影响显示）")
+        self.resid_combo.currentIndexChanged.connect(
+            self._on_plot_control_changed)
+        self.yscale_combo = QComboBox()
+        self.yscale_combo.addItem("强度：线性", "linear")
+        self.yscale_combo.addItem("强度：√", "sqrt")
+        self.yscale_combo.addItem("强度：log", "log")
+        self.yscale_combo.setToolTip("强度轴显示方式（只影响显示）")
+        self.yscale_combo.currentIndexChanged.connect(self._on_scale_changed)
+        controls = QHBoxLayout()
+        controls.setSpacing(4)
+        for widget in (self.zoom_combo, self.resid_combo,
+                       self.yscale_combo):
+            controls.addWidget(widget)
+        controls.addStretch(1)
+        fig_box = QWidget()
+        fig_lay = QVBoxLayout(fig_box)
+        fig_lay.setContentsMargins(0, 0, 0, 0)
+        fig_lay.setSpacing(2)
+        fig_lay.addLayout(controls)
+        fig_lay.addWidget(self.canvas, 1)
+        right.addWidget(fig_box)
 
         self.tabs = QTabWidget()
         self.param_table = QTableWidget(0, 4)
@@ -1072,8 +1110,30 @@ class RefineWorkbench(QWidget):
         extra_lay.addWidget(extra_hint)
         self.extra_dialog.hide()
 
+        # 摘要页（2026-12-12）：Rwp/Rp/χ² + 相分数条，一屏看懂这次精修。
+        self.summary_tab = QWidget()
+        summary_lay = QVBoxLayout(self.summary_tab)
+        summary_lay.setContentsMargins(8, 6, 8, 6)
+        summary_lay.setSpacing(6)
+        self.summary_headline = QLabel("精修完成后这里显示摘要")
+        self.summary_headline.setStyleSheet(
+            "font-size: 16px; font-weight: 600; color: #1f2933;")
+        self.summary_headline.setWordWrap(True)
+        self.summary_detail = QLabel("")
+        self.summary_detail.setWordWrap(True)
+        self.summary_detail.setStyleSheet(HINT_CSS)
+        summary_lay.addWidget(self.summary_headline)
+        summary_lay.addWidget(self.summary_detail)
+        self.weight_fig = Figure(figsize=(5.6, 1.6))
+        self.weight_canvas = FigureCanvasQTAgg(self.weight_fig)
+        self.weight_canvas.setMinimumHeight(150)
+        self.weight_canvas.setSizePolicy(QSizePolicy.Expanding,
+                                         QSizePolicy.Expanding)
+        summary_lay.addWidget(self.weight_canvas, 1)
+        self.tabs.addTab(self.summary_tab, "摘要")
         self.tabs.addTab(self.param_table, "参数表")
         self.tabs.addTab(self.report_view, "报告")
+        self._fill_summary(None)
         right.addWidget(self.tabs)
         right.setStretchFactor(0, 3)
         right.setStretchFactor(1, 1)
@@ -1880,6 +1940,7 @@ class RefineWorkbench(QWidget):
             self._reset_quality_hint()
             self.report_view.clear()
             self.param_table.setRowCount(0)
+            self._fill_summary(None)
             self.save_btn.setEnabled(False)
             self.copy_btn.setEnabled(False)
             self._update_result_diagnosis(None)
@@ -2267,6 +2328,7 @@ class RefineWorkbench(QWidget):
             self._fit_result_note = str(note or "")
         self._draw(result)
         self._fill_params(result)
+        self._fill_summary(result)
         report = result.report()
         if note:
             report += "\n\n【数据来源提示】" + str(note)
@@ -2398,6 +2460,7 @@ class RefineWorkbench(QWidget):
         self.report_view.clear()
         self.rwp_label.setText("Rwp = —")
         self._reset_quality_hint()
+        self._fill_summary(None)
         self.save_btn.setEnabled(False)
         self.copy_btn.setEnabled(False)
         self.save_instrument_btn.setEnabled(False)
@@ -2508,6 +2571,156 @@ class RefineWorkbench(QWidget):
                 transform=ax.transAxes)
         self.canvas.draw_idle()
 
+    def _fill_summary(self, result):
+        """摘要页：Rwp/Rp/χ² + 相分数条；None = 清空/占位。"""
+        from xrd_toolkit.simulation.plots import draw_weight_bar
+
+        def _flt(value):
+            try:
+                return float(value)
+            except (TypeError, ValueError):
+                return float("nan")
+
+        if result is None:
+            self.summary_headline.setText("精修完成后这里显示摘要")
+            self.summary_detail.setText(
+                "先选曲线和 CIF，点 [开始精修]；这里会显示 Rwp / Rp / "
+                "reduced χ² 和定量相分数。")
+            draw_weight_bar(self.weight_fig, [],
+                            title="No refinement result")
+            self.weight_canvas.draw_idle()
+            return
+        rwp = _flt(getattr(result, "rwp", None))
+        rp = _flt(getattr(result, "rp", None))
+        chi2 = _flt(getattr(result, "reduced_chi2", None))
+        pieces = [
+            f"Rwp {rwp:.2f}%" if np.isfinite(rwp) else "Rwp —",
+            f"Rp {rp:.2f}%" if np.isfinite(rp) else "Rp —",
+            (f"reduced χ² {chi2:.3g}" if np.isfinite(chi2)
+             else "reduced χ² —"),
+        ]
+        self.summary_headline.setText(" · ".join(pieces))
+        mode = ("Le Bail" if (self._fit_meta or {}).get("lebail")
+                else "结构精修")
+        n_obs = int(getattr(result, "n_obs", 0) or 0)
+        n_par = int(getattr(result, "n_params", 0) or 0)
+        weights = []
+        for weight in (getattr(result, "phase_weights", None) or []):
+            pct = _flt(getattr(weight, "weight_percent", None))
+            if np.isfinite(pct):
+                weights.append(weight)
+        detail = f"{mode} · {n_obs} 点 / {n_par} 参数"
+        if weights:
+            detail += " · " + "；".join(
+                f"{weight.label} {float(weight.weight_percent):.1f}%"
+                for weight in weights)
+            bar_weights = weights
+        else:
+            # 单相精修没有多相定量表：画一根 100% 条，并写清口径。
+            label = str(getattr(result, "phase_label", "") or "main phase")
+            bar_weights = [{"label": label, "weight_percent": 100.0}]
+            detail += " · 单相（wt% 只对模型里的晶态相）"
+        self.summary_detail.setText(detail)
+        draw_weight_bar(self.weight_fig, bar_weights)
+        self.weight_canvas.draw_idle()
+
+    def _on_plot_control_changed(self, _index=None):
+        if self.result is not None:
+            self._draw(self.result)
+
+    def _on_scale_changed(self, _index=None):
+        mode = self.yscale_combo.currentData() or "linear"
+        if mode == "log":
+            self._appearance["ylog"] = True
+        else:
+            self._appearance.pop("ylog", None)
+        if self.result is not None:
+            self._draw(self.result)
+
+    def _on_zoom_changed(self, index):
+        data = self.zoom_combo.currentData()
+        if data == "custom":
+            zoom = self._ask_zoom_range()
+            if zoom is None:
+                self.zoom_combo.blockSignals(True)
+                self.zoom_combo.setCurrentIndex(self._last_zoom_index)
+                self.zoom_combo.blockSignals(False)
+                return
+            self._zoom_range = zoom
+        else:
+            self._last_zoom_index = index
+        if self.result is not None:
+            self._draw(self.result)
+
+    def _ask_zoom_range(self):
+        xlo, xhi = 0.0, 180.0
+        if self.result is not None:
+            tth = np.asarray(self.result.tth, dtype=float)
+            if tth.size:
+                xlo, xhi = float(tth.min()), float(tth.max())
+        if self._zoom_range:
+            lo0, hi0 = self._zoom_range
+        else:
+            span = max(xhi - xlo, 1e-6)
+            lo0, hi0 = xlo + 0.35 * span, xlo + 0.55 * span
+        dialog = QDialog(self)
+        dialog.setWindowTitle("局部放大范围")
+        dialog.setMinimumWidth(280)
+        lay = QVBoxLayout(dialog)
+        row_lo = QHBoxLayout()
+        row_lo.addWidget(QLabel("2θ 下限 (°)"))
+        spin_lo = QDoubleSpinBox()
+        spin_lo.setRange(min(0.0, xlo), max(180.0, xhi))
+        spin_lo.setDecimals(3)
+        spin_lo.setSingleStep(0.1)
+        spin_lo.setValue(min(max(lo0, xlo), xhi))
+        row_lo.addWidget(spin_lo, 1)
+        row_hi = QHBoxLayout()
+        row_hi.addWidget(QLabel("2θ 上限 (°)"))
+        spin_hi = QDoubleSpinBox()
+        spin_hi.setRange(min(0.0, xlo), max(180.0, xhi))
+        spin_hi.setDecimals(3)
+        spin_hi.setSingleStep(0.1)
+        spin_hi.setValue(min(max(hi0, xlo), xhi))
+        row_hi.addWidget(spin_hi, 1)
+        lay.addLayout(row_lo)
+        lay.addLayout(row_hi)
+        buttons = QDialogButtonBox(
+            QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        buttons.accepted.connect(dialog.accept)
+        buttons.rejected.connect(dialog.reject)
+        lay.addWidget(buttons)
+        if dialog.exec() != QDialog.Accepted:
+            return None
+        lo, hi = spin_lo.value(), spin_hi.value()
+        return (lo, hi) if hi > lo else None
+
+    def _zoom_for(self, result):
+        mode = self.zoom_combo.currentData()
+        tth = np.asarray(result.tth, dtype=float)
+        if tth.size == 0:
+            return None
+        lo, hi = float(tth.min()), float(tth.max())
+        if mode == "low":
+            return (lo, lo + 0.20 * (hi - lo))
+        if mode == "peak":
+            y = np.asarray(result.y_obs, dtype=float)
+            background = getattr(result, "background", None)
+            if background is not None and len(background) == len(y):
+                y = y - np.asarray(background, dtype=float)
+            if not np.any(np.isfinite(y)):
+                return None
+            center = float(tth[int(np.nanargmax(y))])
+            half = max(1e-6, 0.04 * (hi - lo))
+            return (max(lo, center - half), min(hi, center + half))
+        if mode == "custom" and self._zoom_range:
+            a, b = self._zoom_range
+            a = min(max(float(a), lo), hi)
+            b = min(max(float(b), lo), hi)
+            if b > a:
+                return (a, b)
+        return None
+
     def _draw(self, result):
         """论文式拟合图：观测/计算/背景 + obs−calc + 布拉格刻度。
 
@@ -2517,10 +2730,27 @@ class RefineWorkbench(QWidget):
         """
         from xrd_toolkit.simulation.plots import draw_fit
         title = getattr(result, "phase_label", "") or "Whole-pattern fit"
-        draw_fit(self.fig, result, title, bragg="auto")
+        zoom = self._zoom_for(result)
+        resid_scale = float(self.resid_combo.currentData() or 1.0)
+        yscale = self.yscale_combo.currentData() or "linear"
+        draw_fit(self.fig, result, title, bragg="auto", zoom=zoom,
+                 resid_scale=resid_scale, yscale=yscale)
         # 工作台画布比导出的 11.5×7.6 小：把行距加大，别让 Difference
         # 的 y 标签/刻度压到布拉格行（2026-11-17 用户反馈）。
         apply_figure_appearance(self.fig, self._appearance)
+        # 强度坐标以下拉框为准（图外观里的 Y 轴对数会同步这个下拉）。
+        ax = self.fig.axes[0] if self.fig.axes else None
+        if ax is not None:
+            if yscale in ("sqrt", "log"):
+                low = ax.get_ylim()[0]
+                ax.set_ylim(bottom=(max(0.0, low) if yscale == "sqrt"
+                                    else max(1e-6, low)))
+            if yscale == "sqrt":
+                ax.set_yscale("function", functions=(np.sqrt, np.square))
+            elif yscale == "log":
+                ax.set_yscale("log")
+            else:
+                ax.set_yscale("linear")
         self.fig.subplots_adjust(left=0.11, right=0.98, top=0.90,
                                  bottom=0.10, hspace=0.22)
         self.canvas.draw_idle()
@@ -2530,6 +2760,11 @@ class RefineWorkbench(QWidget):
         if opts is None:
             return
         self._appearance = opts
+        mode = "log" if opts.get("ylog") else "linear"
+        index = self.yscale_combo.findData(mode)
+        self.yscale_combo.blockSignals(True)
+        self.yscale_combo.setCurrentIndex(max(0, index))
+        self.yscale_combo.blockSignals(False)
         if self.result is not None:
             self._draw(self.result)
         else:
@@ -2560,6 +2795,19 @@ class RefineWorkbench(QWidget):
                     item.setToolTip(
                         "定量相分数：只对拟合模型里的晶态相；"
                         "非晶/未知相不参与分母")
+                if col == 3:
+                    item.setToolTip("参数 esd（拟合标准误）")
+                    try:
+                        rel = (abs(float(esd) / float(value))
+                               if value else float("inf"))
+                    except (TypeError, ValueError, ZeroDivisionError):
+                        rel = float("nan")
+                    if np.isfinite(rel) and rel > 0.10:
+                        item.setForeground(QBrush(QColor(
+                            "#c0392b" if rel > 0.25 else "#b35c00")))
+                        item.setToolTip(
+                            f"相对 esd {rel * 100:.0f}%：该参数约束较弱，"
+                            "结合拟合图和诊断判断")
                 table.setItem(i, col, item)
 
     def _param_tsv(self, selected_only=False):
