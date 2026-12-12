@@ -139,12 +139,13 @@ class PeakWindow:
 
 @dataclass
 class ViewConfig:
-    """趋势/汇总视图的 LMFP 专属配置；通用预设留空。"""
+    """趋势/汇总视图配置：分数口径、堆叠顺序、峰窗与注释。"""
 
     crossover_pair: tuple | None = None   # (label_a, label_b)，50/50 线
     peak_windows: list = field(default_factory=list)
     annotations: list = field(default_factory=list)  # [(start,end,label)]
     shade_phase: str | None = None    # 用该相分数最低点分充/放电底色
+    # True = 图/正文用 wt%；旧批次没有 wt_<相> 时自动退回 f。
     show_wt: bool = False
     fraction_order: tuple = ()        # 堆叠面积顺序；空 = PhaseSpec 顺序
     # 结果表要显示的列（引擎列名，如 "f_rich"）；空 = 全部列。

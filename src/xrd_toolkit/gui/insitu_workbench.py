@@ -584,6 +584,20 @@ class InSituWorkbench(QWidget):
             lambda _v: self._refresh_data_label())
         left_lay.addLayout(_labeled_row("帧数上限", self.limit))
 
+        # 视图口径（2026-12-12）：f 是相对散射强度，wt% 是 Rietveld
+        # 重量分数。show_wt 本来就存在方案里，这里只是接上界面。
+        left_lay.addWidget(section_header("视图"))
+        self.fraction_mode = QComboBox()
+        self.fraction_mode.addItem("相分数 f（相对散射强度）", "f")
+        self.fraction_mode.addItem("重量分数 wt%", "wt")
+        self.fraction_mode.setToolTip(
+            "图里的相分数口径：f 是相对散射强度分数（0–1）；"
+            "wt% 是晶态样品相的 Rietveld 重量分数（0–100，参考相"
+            "不计入分母）。旧批次没有 wt 列时自动退回 f。")
+        self.fraction_mode.currentIndexChanged.connect(
+            self._on_fraction_mode_changed)
+        left_lay.addLayout(_labeled_row("分数口径", self.fraction_mode))
+
         left_lay.addWidget(section_header("输出"))
         self.out_label = QLabel(str(self.outdir))
         self.out_label.setStyleSheet(HINT_CSS)
@@ -792,6 +806,7 @@ class InSituWorkbench(QWidget):
         self._reset_run()
         self._set_table_columns([])
         self._apply_policy_to_controls()
+        self._sync_fraction_mode_combo()
         self._refresh_instrument_label()
         self._set_status("方案：通用（相表为空，先 [加 CIF…]）")
 
@@ -803,6 +818,7 @@ class InSituWorkbench(QWidget):
         self._scheme_instrument = pset.instrument
         self._scheme_adapter = pset.adapter
         self._preview_phase_set = pset
+        self._sync_fraction_mode_combo()
         self.phase_table.load([spec_to_dict(p) for p in pset.phases])
         lab6 = str(pset.instrument.lab6_tif or "")
         self.lab6_path = (
@@ -1592,6 +1608,39 @@ class InSituWorkbench(QWidget):
         draw_multi_summary(self.summary_fig, rows, self._phase_set())
         apply_figure_appearance(self.summary_fig, self._appearances[1])
         self.summary_canvas.draw_idle()
+
+    def _sync_fraction_mode_combo(self):
+        """方案里的 show_wt → 下拉框（换方案/载方案时同步）。"""
+        combo = getattr(self, "fraction_mode", None)
+        if combo is None:
+            return
+        want = "wt" if getattr(self._scheme_views, "show_wt", False) else "f"
+        index = combo.findData(want)
+        combo.blockSignals(True)
+        combo.setCurrentIndex(max(0, index))
+        combo.blockSignals(False)
+
+    def _on_fraction_mode_changed(self, _index):
+        """切换 f / wt%：只改视图口径，不动任何拟合数值。"""
+        use_wt = self.fraction_mode.currentData() == "wt"
+        self._scheme_views.show_wt = use_wt
+        for pset in (self._preview_phase_set,
+                     getattr(self.batch, "phase_set", None)):
+            views = getattr(pset, "views", None)
+            if views is not None and hasattr(views, "show_wt"):
+                views.show_wt = use_wt
+        self._draw_trends()
+        self._draw_summary()
+        rows = (self.batch.rows if self.batch is not None else [])
+        if use_wt and rows:
+            from xrd_toolkit.simulation.insitu_multi_plots import (
+                use_weight_fraction)
+            if not use_weight_fraction(rows, self._phase_set()):
+                self._set_status(
+                    "分数口径：wt%（本批次没有可用 wt 列，图暂按 f 画）")
+                return
+        self._set_status(
+            "分数口径已切换为 " + ("wt%" if use_wt else "相分数 f"))
 
     def _fit_title(self):
         total = len(self.frames) or self._fit_frame

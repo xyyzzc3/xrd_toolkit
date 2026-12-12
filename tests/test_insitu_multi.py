@@ -15,18 +15,22 @@ from xrd_toolkit.simulation.phase_set import (  # noqa: E402
     PeakWindow, PhaseSet, ViewConfig, lmfp_phase_set)
 
 
-def _rows(n=5):
+def _rows(n=5, *, with_wt=True):
     out = []
     for i in range(1, n + 1):
         f = 0.9 - 0.1 * i
-        out.append({
+        row = {
             "frame": i, "status": "ok", "rwp": 2.0 + 0.1 * i,
             "f_rich": f, "f_poor": 1.0 - f, "f_Al": float("nan"),
             "rich_a": 10.35 - 0.01 * i, "rich_c": 4.70,
             "poor_a": 9.84 + 0.01 * i, "poor_c": 4.78,
             "win_0_centroid": 1.36 + 0.005 * i,
             "win_0_area": 100.0 + i, "win_0_height": 20.0 + i,
-        })
+        }
+        if with_wt:
+            row.update({"wt_rich": 100.0 * f, "wt_poor": 100.0 * (1.0 - f),
+                        "wt_Al": 52.0})
+        out.append(row)
     return out
 
 
@@ -53,6 +57,8 @@ class TestPhaseSet(unittest.TestCase):
         self.assertEqual([p.role for p in got.phases],
                          [p.role for p in pset.phases])
         self.assertEqual(got.views.shade_phase, "rich")
+        self.assertTrue(got.views.show_wt,
+                        "LMFP 预设的 wt% 口径要随方案文件走")
         self.assertEqual(got.views.peak_windows[0].name, "(200) doublet")
         self.assertEqual(got.policy.joint_stage, pset.policy.joint_stage)
         # 2026-11-18：仪器来源与表格列随方案走；装到别的机器上
@@ -148,6 +154,91 @@ class TestMultiViews(unittest.TestCase):
         from xrd_toolkit.simulation.insitu_multi_plots import (
             draw_window_tracker)
         self._draw(draw_window_tracker)
+
+
+class TestFractionMode(unittest.TestCase):
+    """f / wt% 口径、存在条带与参考相小面板（2026-12-12）。"""
+
+    @staticmethod
+    def _fig(fn, rows, pset):
+        from matplotlib.figure import Figure
+        fig = Figure(figsize=(7, 5))
+        fn(fig, rows, pset)
+        return fig
+
+    def test_trends_wt_mode_axis_and_legend(self):
+        from xrd_toolkit.simulation.insitu_multi_plots import (
+            draw_multi_trends)
+        fig = self._fig(draw_multi_trends, _rows(), lmfp_phase_set())
+        ax = fig.axes[0]
+        self.assertEqual(ax.get_ylim(), (0.0, 100.0))
+        self.assertIn("weight fraction", ax.get_ylabel())
+        self.assertIn("wt%", ax.get_title())
+        texts = [t.get_text() for t in ax.get_legend().get_texts()]
+        self.assertTrue(any("(wt%)" in text for text in texts), texts)
+
+    def test_missing_wt_falls_back_to_f(self):
+        """旧数据/测试行没有 wt：即使方案 show_wt=True 也整幅退回 f。"""
+        from xrd_toolkit.simulation.insitu_multi_plots import (
+            draw_multi_trends)
+        pset = lmfp_phase_set()
+        self.assertTrue(pset.views.show_wt)
+        fig = self._fig(draw_multi_trends, _rows(with_wt=False), pset)
+        ax = fig.axes[0]
+        self.assertEqual(ax.get_ylim(), (0.0, 1.0))
+        self.assertEqual(ax.get_ylabel(), "relative fraction")
+        texts = [t.get_text() for t in ax.get_legend().get_texts()]
+        self.assertTrue(any("(f)" in text for text in texts), texts)
+
+    def test_summary_wt_mode_has_no_esd_band(self):
+        from xrd_toolkit.simulation.insitu_multi_plots import (
+            draw_multi_summary)
+        rows = _rows()
+        for row in rows:
+            row["f_rich_esd"] = 0.01
+            row["f_poor_esd"] = 0.01
+        fig = self._fig(draw_multi_summary, rows, lmfp_phase_set())
+        ax = fig.axes[0]
+        self.assertEqual(ax.get_ylim(), (-2.0, 102.0))
+        self.assertFalse(ax.collections,
+                         "wt 没有 esd，不应再画 f 的误差带")
+
+    def test_phase_presence_runs_and_strip(self):
+        from xrd_toolkit.simulation.insitu_multi_plots import (
+            draw_multi_summary, phase_presence_runs)
+        rows = _rows()
+        for row in rows:
+            row["wt_poor"] = 2.0
+        rows[1]["wt_poor"] = 10.0
+        rows[2]["wt_poor"] = 12.0
+        self.assertEqual(phase_presence_runs(rows, "poor", use_wt=True),
+                         [(2, 3)])
+        fig = self._fig(draw_multi_summary, rows, lmfp_phase_set())
+        strip = next(ax for ax in fig.axes
+                     if ax.get_label() == "phase-presence")
+        # rich 全程 1 块 + poor 第 2–3 帧 1 块；broken_barh 进 collections
+        self.assertEqual(len(strip.collections), 2)
+
+    def test_summary_reference_panel(self):
+        """参考相 wt 单独一条小面板，不混进样品分数轴。"""
+        from xrd_toolkit.simulation.insitu_multi_plots import (
+            draw_multi_summary)
+        fig = self._fig(draw_multi_summary, _rows(), lmfp_phase_set())
+        ref = next(ax for ax in fig.axes
+                   if ax.get_label() == "reference-wt")
+        self.assertEqual(len(ref.lines), 1)
+        self.assertIn("reference", ref.get_title())
+        self.assertIn("excluded", ref.get_title())
+
+    def test_reference_panel_absent_without_wt(self):
+        from xrd_toolkit.simulation.insitu_multi_plots import (
+            draw_multi_summary)
+        rows = _rows()
+        for row in rows:
+            row.pop("wt_Al")
+        fig = self._fig(draw_multi_summary, rows, lmfp_phase_set())
+        self.assertFalse(any(ax.get_label() == "reference-wt"
+                             for ax in fig.axes))
 
 
 if __name__ == "__main__":

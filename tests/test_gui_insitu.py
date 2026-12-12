@@ -42,6 +42,8 @@ def _fake_row(i):
         "usable": True, "rwp": 2.0 + i * 0.1, "rp": 1.5,
         "f_rich": 0.9 - i * 0.05, "f_poor": 0.1 + i * 0.05,
         "f_rich_esd": 0.01,
+        "wt_rich": 90.0 - i * 5.0, "wt_poor": 10.0 + i * 5.0,
+        "wt_Al": 45.0,
         "rich_a": 10.35, "rich_b": 6.02, "rich_c": 4.70,
         "rich_a_esd": 0.001, "rich_b_esd": 0.001, "rich_c_esd": 0.001,
         "poor_a": 10.17, "poor_b": 5.82, "poor_c": 4.78,
@@ -396,11 +398,13 @@ class TestInSituWorkbench(unittest.TestCase):
             folder = Path(folder)
             self._run_fake_batch(editor, folder)
             self.assertEqual(editor.view_tabs.count(), 4)
-            self.assertEqual(len(editor.fig.axes), 4)
+            # 4 面板 + 底部相存在条带（2026-12-12）
+            self.assertEqual(len(editor.fig.axes), 5)
 
             editor.view_tabs.setCurrentIndex(1)
             QApplication.processEvents()
-            self.assertEqual(len(editor.summary_fig.axes), 4)
+            # 4 面板 + 存在条带 + 参考相 wt% 小面板
+            self.assertEqual(len(editor.summary_fig.axes), 6)
 
             editor.view_tabs.setCurrentIndex(3)
             QApplication.processEvents()
@@ -429,6 +433,29 @@ class TestInSituWorkbench(unittest.TestCase):
                 editor.save_btn.click()
             self.assertTrue(out.is_file())
             self.assertGreater(out.stat().st_size, 1000)
+
+    def test_fraction_mode_combo_switches_wt_and_f(self):
+        """分数口径下拉：LMFP 预设默认 wt%，可切回 f，图和方案都跟着走。"""
+        self.w.insitu_btn.click()
+        QApplication.processEvents()
+        editor = self.w.insitu_editor
+        with tempfile.TemporaryDirectory() as folder:
+            self._run_fake_batch(editor, Path(folder))
+            self.assertEqual(editor.fraction_mode.currentData(), "wt")
+            self.assertEqual(editor.fig.axes[0].get_ylim(), (0.0, 100.0))
+            editor.fraction_mode.setCurrentIndex(
+                editor.fraction_mode.findData("f"))
+            QApplication.processEvents()
+            self.assertFalse(editor._scheme_views.show_wt)
+            self.assertFalse(editor._phase_set().views.show_wt)
+            self.assertEqual(editor.fig.axes[0].get_ylim(), (0.0, 1.0))
+            self.assertEqual(editor.summary_fig.axes[0].get_ylim(),
+                             (-0.02, 1.02))
+            editor.fraction_mode.setCurrentIndex(
+                editor.fraction_mode.findData("wt"))
+            QApplication.processEvents()
+            self.assertTrue(editor._phase_set().views.show_wt)
+            self.assertEqual(editor.fig.axes[0].get_ylim(), (0.0, 100.0))
 
     def test_workbench_appearance_is_reapplied(self):
         self.w.insitu_btn.click()

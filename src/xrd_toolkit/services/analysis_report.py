@@ -204,6 +204,9 @@ class ReportInSitu:
     peak_windows: list[dict] = field(default_factory=list)
     shade_phase: Optional[str] = None
     crossover_pair: Optional[tuple] = None
+    # 配图/正文的分数口径（2026-12-12）：True = wt%，False = 相对散射 f。
+    # 旧快照没有这个字段，默认 False。
+    show_wt: bool = False
     # 代表性单帧拟合（当前查看的帧，或 Rwp 最低的可用帧）
     frame_fit: Optional[ReportProfileFit] = None
     # 旧快照的模型无关检查（(200) 双峰质心）；有 phase_info 时改画峰窗
@@ -288,8 +291,8 @@ def _truthy(value) -> bool:
 def _insitu_stats(rows, f_key="f_rich") -> dict:
     """序列批处理行的摘要数字（范围表 / 摘要 / KPI / 正文共用）。
 
-    f_key 是代表"主相分数"的列（LMFP 预设 f_rich；通用方案是第一条
-    样品相 f_<label>）。
+    f_key 是代表"主相分数"的列：f 口径是 f_<相>，wt% 口径是
+    wt_<相>（通用方案都取第一条样品相，2026-12-12）。
     """
     rows = list(rows or [])
     status = {}
@@ -710,10 +713,12 @@ def _insitu_phase_set(insitu: ReportInSitu):
     views = SimpleNamespace(peak_windows=windows,
                             shade_phase=insitu.shade_phase,
                             crossover_pair=insitu.crossover_pair,
-                            annotations=None)
+                            annotations=None,
+                            show_wt=bool(getattr(insitu, "show_wt", False)))
     return SimpleNamespace(
         phases=phases, views=views,
-        sample_phases=lambda: [p for p in phases if p.is_sample()])
+        sample_phases=lambda: [p for p in phases if p.is_sample()],
+        reference_phases=lambda: [p for p in phases if not p.is_sample()])
 
 
 def _fig_insitu_summary(insitu: ReportInSitu) -> str:
@@ -1446,11 +1451,15 @@ def _summary_text(snapshot: ReportSnapshot) -> str:
         stats = _insitu_stats(
             snapshot.insitu.rows,
             getattr(snapshot.insitu, "f_key", "f_rich"))
+        if str(stats["f_key"]).startswith("wt_"):
+            unit_text = "（Rietveld 重量分数，仅样品相归一）"
+        else:
+            unit_text = "（相对散射强度，不是 wt%）"
         parts.append(
             f"序列批处理共 <b>{stats['total']}</b> 帧，可用 "
             f"<b>{stats['usable']}</b> 帧；{stats['f_key']} 从 "
             f"{_num(stats['f_start'], '{:.2f}')} 变到 "
-            f"{_num(stats['f_end'], '{:.2f}')}（相对散射强度，不是 wt%）。")
+            f"{_num(stats['f_end'], '{:.2f}')}{unit_text}。")
     available = {"curve": curve is not None,
                  "peaks": bool(curve.peaks), "fits": bool(curve.fits),
                  "wh": curve.wh is not None,
@@ -1786,12 +1795,65 @@ def _section_refine(snapshot: ReportSnapshot, fig_no: int, number: int):
     return "".join(body), fig_no, number
 
 
+def _insitu_presence_note(insitu, rows, labels, samples):
+    """瞬态/亚稳相提示：某样品相只在部分帧达到 5% 时给一句。
+
+    阈值与趋势/汇总图底部的存在条带同为 5%（f 与 wt 各按自己的
+    量纲）。只做提示，不硬分类（2026-12-12）。
+    """
+    if not rows or not samples:
+        return ""
+    try:
+        from xrd_toolkit.simulation.insitu_multi_plots import (
+            phase_presence_runs)
+    except ImportError:                        # pragma: no cover
+        return ""
+    show_wt = bool(getattr(insitu, "show_wt", False))
+    display = {str(label): str(text or label) for label, text in labels}
+    frames = []
+    for row in rows:
+        try:
+            frames.append(int(row.get("frame")))
+        except (TypeError, ValueError):
+            continue
+    if not frames:
+        return ""
+    first, last = min(frames), max(frames)
+    hints = []
+    for label in samples:
+        runs = phase_presence_runs(rows, label, use_wt=show_wt)
+        if not runs:
+            continue
+        if len(runs) == 1 and runs[0][0] == first and runs[0][1] == last:
+            continue                       # 全程都在，不算瞬态
+        span = "、".join(str(a) if a == b else f"{a}–{b}" for a, b in runs)
+        key = f"wt_{label}" if show_wt else f"f_{label}"
+        peak = max((_as_float(row.get(key)) for row in rows),
+                   default=float("nan"))
+        if not math.isfinite(peak):
+            continue
+        if show_wt:
+            value, unit = peak, " wt%"
+        else:
+            value, unit = 100.0 * peak, "%"
+        hints.append(
+            f"相「{_esc(display.get(str(label), str(label)))}」只在第 "
+            f"{span} 帧达到 ≥5%（最高 {value:.1f}{unit}）")
+    if not hints:
+        return ""
+    return ("<p class=\"muted\">相存在提示：" + "；".join(hints)
+            + "，提示瞬态/亚稳相候选；只作提示，不自动分类（低于阈值"
+              "不代表相完全消失，弱峰/重叠时分数本来就不稳）。</p>")
+
+
 def _section_insitu(snapshot: ReportSnapshot, fig_no: int, number: int):
     insitu = snapshot.insitu
     if insitu is None or not insitu.rows:
         return "", fig_no, number
     rows = list(insitu.rows)
     f_key = getattr(insitu, "f_key", "f_rich")
+    show_wt = bool(getattr(insitu, "show_wt", False))
+    value_fmt = "{:.2f}" if show_wt else "{:.3f}"
     stats = _insitu_stats(rows, f_key)
     labels = list(getattr(insitu, "phase_labels", ()) or ()) or [
         ("rich", "富锂相"), ("poor", "贫锂相"), ("Al", "Al 参考相")]
@@ -1805,12 +1867,13 @@ def _section_insitu(snapshot: ReportSnapshot, fig_no: int, number: int):
     lead = (f"<p class=\"lead\">本次序列批处理共 <b>{stats['total']}</b> 帧，"
             f"可用 <b>{stats['usable']}</b> 帧；{rwp_phrase}。")
     if stats["has_f"]:
-        lead += (f"{f_key} 从 {_num(stats['f_start'], '{:.3f}')} 变到 "
-                 f"{_num(stats['f_end'], '{:.3f}')}，最低 "
-                 f"{_num(stats['f_min'], '{:.3f}')}（第 "
+        lead += (f"{f_key} 从 {_num(stats['f_start'], value_fmt)} 变到 "
+                 f"{_num(stats['f_end'], value_fmt)}，最低 "
+                 f"{_num(stats['f_min'], value_fmt)}（第 "
                  f"{_esc(stats['f_min_frame'])} 帧）。")
     lead += "</p>"
     body.append(lead)
+    body.append(_insitu_presence_note(insitu, rows, labels, samples))
 
     status_text = "、".join(
         f"{key}={value}" for key, value in sorted(stats["status"].items()))
@@ -1819,8 +1882,8 @@ def _section_insitu(snapshot: ReportSnapshot, fig_no: int, number: int):
         ("可用帧", f"{stats['usable']}/{stats['total']}"),
         ("状态统计", status_text or "—"),
         ("Rwp (%)", rwp_text),
-        (f_key, (f"{_num(stats['f_start'], '{:.3f}')} → "
-                 f"{_num(stats['f_end'], '{:.3f}')}"
+        (f_key, (f"{_num(stats['f_start'], value_fmt)} → "
+                 f"{_num(stats['f_end'], value_fmt)}"
                  if stats["has_f"] else "—")),
     ]
     for label in samples:
@@ -1838,10 +1901,13 @@ def _section_insitu(snapshot: ReportSnapshot, fig_no: int, number: int):
 
     img = _fig_insitu_summary(insitu)
     if img:
+        metric_text = "重量分数 wt%" if show_wt else "相分数 f"
         body.append(
             f"<figure><img src=\"{img}\" alt=\"in-situ batch summary\">"
-            f"<figcaption>图 {fig_no}　序列批处理汇总：相分数、各相晶胞、"
-            f"Rwp / Rp 与异常状态</figcaption></figure>")
+            f"<figcaption>图 {fig_no}　序列批处理汇总：{metric_text}、"
+            f"各相晶胞、Rwp 与异常状态；底部为相存在条带（≥5%），"
+            f"方案含参考相时另附参考相 wt% 小面板（不计入样品分数）。"
+            f"</figcaption></figure>")
         fig_no += 1
 
     img = _fig_profile(insitu.frame_fit)

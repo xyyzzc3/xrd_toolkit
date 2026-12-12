@@ -202,6 +202,48 @@ class TestReportHtml(unittest.TestCase):
         self.assertNotIn("peak-window tracker", html2)
         self.assertNotIn("模型无关检查", html2)
 
+    def test_insitu_wt_mode_reference_and_transient_hint(self):
+        """wt% 口径：正文主分数列换 wt、参考相单列、瞬态相提示。"""
+        rows = []
+        for i in range(1, 7):
+            transient = 0.10 if i in (3, 4) else 0.0
+            rows.append({
+                "frame": i, "status": "ok", "usable": True,
+                "rwp": 2.0 + 0.1 * i,
+                "f_alpha": transient, "f_beta": 1.0 - transient,
+                "wt_alpha": 100.0 * transient,
+                "wt_beta": 100.0 * (1.0 - transient),
+                "wt_ref": 40.0 + i,
+                "alpha_a": 10.0, "alpha_c": 4.7,
+                "beta_a": 9.9, "beta_c": 4.8,
+                "ref_a": 4.06, "ref_c": 4.06,
+            })
+        phase_info = [
+            {"label": "beta", "display": "β相", "plot_name": "Beta",
+             "color": "#e08a1e", "sample": True},
+            {"label": "alpha", "display": "α相", "plot_name": "Alpha",
+             "color": "#1f5fa8", "sample": True},
+            {"label": "ref", "display": "参考相", "plot_name": "Ref",
+             "color": "#2a9d8f", "sample": False},
+        ]
+        insitu = ar.ReportInSitu(
+            rows=rows, phase_info=phase_info,
+            phase_labels=[("beta", "β相"), ("alpha", "α相"),
+                          ("ref", "参考相")],
+            sample_labels=["beta", "alpha"], f_key="wt_beta",
+            show_wt=True)
+        pset = ar._insitu_phase_set(insitu)
+        self.assertTrue(pset.views.show_wt)
+        self.assertEqual([p.label for p in pset.reference_phases()],
+                         ["ref"])
+        html = ar.build_report_html(_snapshot(insitu=insitu))
+        self.assertIn("wt_beta 从", html)
+        self.assertIn("重量分数", html)
+        self.assertIn("相存在提示", html)
+        self.assertIn("第 3–4 帧", html)
+        self.assertIn("瞬态/亚稳", html)
+        self.assertIn("in-situ batch summary", html)
+
     def test_insitu_table_follows_scheme_phase_labels(self):
         """通用方案：逐帧表列跟着相名走（2026-11-18）。"""
         rows = [{

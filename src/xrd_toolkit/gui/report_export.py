@@ -414,6 +414,7 @@ def _insitu_snapshot(window):
                     ("Al", "Al 参考相")]
     sample_labels = ["rich", "poor"]
     f_key = "f_rich"
+    show_wt = False
     phase_info = []
     peak_windows = []
     shade_phase = None
@@ -422,8 +423,14 @@ def _insitu_snapshot(window):
         phase_labels = [(phase.label, phase.display()) for phase in pset.phases]
         sample_labels = [phase.label for phase in pset.sample_phases()
                          if phase.include_in_fraction]
+        # 报告正文的主分数列跟着视图口径走；旧批次没有 wt 列时退回 f
+        # （与画图同一个判断，2026-12-12）。
+        from xrd_toolkit.simulation.insitu_multi_plots import (
+            use_weight_fraction)
+        show_wt = use_weight_fraction(rows, pset)
         if sample_labels:
-            f_key = f"f_{sample_labels[0]}"
+            metric = "wt" if show_wt else "f"
+            f_key = f"{metric}_{sample_labels[0]}"
         phase_info = [{
             "label": phase.label,
             "display": phase.display(),
@@ -444,7 +451,7 @@ def _insitu_snapshot(window):
     return report.ReportInSitu(
         rows=rows, methods=methods, frame_fit=frame_fit, mi_rows=mi_rows,
         phase_labels=phase_labels, sample_labels=sample_labels, f_key=f_key,
-        phase_info=phase_info, peak_windows=peak_windows,
+        show_wt=show_wt, phase_info=phase_info, peak_windows=peak_windows,
         shade_phase=shade_phase, crossover_pair=crossover_pair)
 
 
