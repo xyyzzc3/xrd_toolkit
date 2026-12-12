@@ -3,7 +3,7 @@
 这里只负责"把已经算好的 rows / FitResult 画到一张 Figure 上"：
 - `draw_trends`：四栏趋势（相分数与交叉、两相 a 轴相对变化、
   两相 c 轴相对变化、Rwp）；
-- `draw_summary`：四栏汇总（带状态标记/误差棒/充放电底色）；
+- `draw_summary`：四栏汇总（带状态标记/误差棒/转折分段底色）；
 - `draw_model_independent`：模型无关的 (200) 双峰质心检查；
 - `model_independent_rows`：从 `InSituBatch.fitted` 里算质心/面积。
 
@@ -254,7 +254,7 @@ def _summary_rows(rows):
 
 
 def draw_summary(fig, rows, *, title=None):
-    """四栏汇总图：状态标记 + 误差棒 + 充放电底色（与
+    """四栏汇总图：状态标记 + 误差棒 + 转折分段底色（与
     `scripts/plot_insitu_summary.py` 同布局）。
     """
     rows = _summary_rows(rows)
@@ -361,7 +361,7 @@ def draw_summary(fig, rows, *, title=None):
                   f"usable {n_use}/{len(rows)}"),
         fontsize=11)
     fig.text(0.5, 0.008,
-             "charge/discharge shading inferred from the f_rich minimum;\n"
+             "shading marks the two segments split at the f_rich minimum;\n"
              "phase fractions are relative scattering intensity, not wt%;\n"
              "cell markers are solid only when that phase is the majority (≥50%).",
              ha="center", va="bottom", fontsize=8, color="0.4",

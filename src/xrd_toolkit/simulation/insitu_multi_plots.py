@@ -270,10 +270,11 @@ def _rows(rows):
 
 
 def _shade(ax, phase_set, rows, lo, hi, use_wt=False):
-    """优先用户注释；否则按 ViewConfig.shade_phase 自动分充/放电段。
+    """优先用户注释；否则按 ViewConfig.shade_phase 画转折分段。
 
-    自动口径与旧 LMFP 汇总图一致：该相分数最低的帧 = 转折帧，左侧蓝、
-    右侧橙，虚线标转折。通用预设不设 shade_phase 就不画。
+    自动口径：该相分数最低的帧 = 转折帧，左侧蓝、右侧橙，虚线标
+    转折。这是通用的「前后两段」标记，不绑定具体实验类型；方案不设
+    shade_phase 就不画。
     """
     ann = getattr(getattr(phase_set, "views", None), "annotations", None)
     if ann:
@@ -364,9 +365,9 @@ def _draw_presence(ax, rows, samples, use_wt, lo, hi, show_qc=True):
 def draw_multi_trends(fig, rows, phase_set, *, title=None):
     """样品相分数堆叠 / 每相 a,c 相对变化 / Rwp / 相存在条带。
 
-    默认简洁（2026-12-12）：全图只用一个相图例，放在标题下方、不压
-    数据；Rp、异常状态、充放电底色、CIF 起点等图层由 ViewConfig 的
-    显示开关控制。分数按 show_wt 选 f 或 wt，旧数据缺 wt 时退回 f。
+    默认简洁（2026-12-12）：Rp、异常状态、转折分段底色、CIF 起点等
+    图层由 ViewConfig 的显示开关控制；需要时可在「显示…」里打开顶部
+    图例。分数按 show_wt 选 f 或 wt，旧数据缺 wt 时退回 f。
     """
     rows = _rows(rows)
     if not rows:

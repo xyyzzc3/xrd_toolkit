@@ -543,7 +543,7 @@ def _status(res, f_rich, rich_cell, poor_cell, seed, max_rwp,
     """异常判据：高 Rwp/无相信号/晶胞跳变；不收敛但 Rwp 合格 = ok_soft。
 
     2026-10-28：`least_squares` 的 success=False 只说明优化器退出标志
-    （相变/放电段 max_nfev 撞上限），不等于结果不可用。Rwp 和相分数
+    （相变段 max_nfev 撞上限），不等于结果不可用。Rwp 和相分数
     都合格时改标 `ok_soft`，把「严格收敛」和「可用」分开报；真正发散
     （高 Rwp/无相信号）仍标异常。2026-11-03：晶胞跳变检查放在
     `not res.success` 之前——两相区 exit flag=False 的帧如果晶胞也跳了，

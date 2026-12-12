@@ -144,7 +144,8 @@ class ViewConfig:
     crossover_pair: tuple | None = None   # (label_a, label_b)，50/50 线
     peak_windows: list = field(default_factory=list)
     annotations: list = field(default_factory=list)  # [(start,end,label)]
-    shade_phase: str | None = None    # 用该相分数最低点分充/放电底色
+    # 用该相分数最低的帧把时间轴分成前后两段淡色（通用转折标记）
+    shade_phase: str | None = None
     # True = 图/正文用 wt%；旧批次没有 wt_<相> 时自动退回 f。
     show_wt: bool = False
     # 只影响显示的 Z 覆盖：{相 label: 每晶胞化学式单元数}。空 = 用
