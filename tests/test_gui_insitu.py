@@ -397,7 +397,7 @@ class TestInSituWorkbench(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             folder = Path(folder)
             self._run_fake_batch(editor, folder)
-            self.assertEqual(editor.view_tabs.count(), 4)
+            self.assertEqual(editor.view_tabs.count(), 5)
             # 4 面板 + 底部相存在条带（2026-12-12）
             self.assertEqual(len(editor.fig.axes), 5)
 
@@ -410,6 +410,13 @@ class TestInSituWorkbench(unittest.TestCase):
             QApplication.processEvents()
             # 3 个 panel + twinx 的右轴
             self.assertEqual(len(editor.mi_fig.axes), 4)
+
+            editor.view_tabs.setCurrentIndex(4)
+            QApplication.processEvents()
+            # 相对结构变化 + 绝对 V/Z 两个面板
+            self.assertEqual(len(editor.structure_fig.axes), 2)
+            self.assertIn("V/Z",
+                          editor.structure_fig.axes[1].get_ylabel())
 
             editor.table.cellDoubleClicked.emit(0, 0)
             QApplication.processEvents()

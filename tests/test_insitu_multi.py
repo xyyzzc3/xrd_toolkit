@@ -21,9 +21,12 @@ def _rows(n=5, *, with_wt=True):
         f = 0.9 - 0.1 * i
         row = {
             "frame": i, "status": "ok", "rwp": 2.0 + 0.1 * i,
+            "rp": 1.6 + 0.05 * i,
             "f_rich": f, "f_poor": 1.0 - f, "f_Al": float("nan"),
-            "rich_a": 10.35 - 0.01 * i, "rich_c": 4.70,
-            "poor_a": 9.84 + 0.01 * i, "poor_c": 4.78,
+            "rich_a": 10.35 - 0.01 * i, "rich_b": 6.02,
+            "rich_c": 4.70,
+            "poor_a": 9.84 + 0.01 * i, "poor_b": 5.82,
+            "poor_c": 4.78,
             "win_0_centroid": 1.36 + 0.005 * i,
             "win_0_area": 100.0 + i, "win_0_height": 20.0 + i,
         }
@@ -59,6 +62,8 @@ class TestPhaseSet(unittest.TestCase):
         self.assertEqual(got.views.shade_phase, "rich")
         self.assertTrue(got.views.show_wt,
                         "LMFP 预设的 wt% 口径要随方案文件走")
+        self.assertEqual(got.views.formula_units,
+                         {"rich": 4.0, "poor": 4.0})
         self.assertEqual(got.views.peak_windows[0].name, "(200) doublet")
         self.assertEqual(got.policy.joint_stage, pset.policy.joint_stage)
         # 2026-11-18：仪器来源与表格列随方案走；装到别的机器上
@@ -239,6 +244,77 @@ class TestFractionMode(unittest.TestCase):
         fig = self._fig(draw_multi_summary, rows, lmfp_phase_set())
         self.assertFalse(any(ax.get_label() == "reference-wt"
                              for ax in fig.axes))
+
+    def test_summary_plots_rp_and_qc_row(self):
+        from xrd_toolkit.simulation.insitu_multi_plots import (
+            draw_multi_summary)
+        rows = _rows()
+        rows[1]["qc_flag"] = "hot_pixel"
+        fig = self._fig(draw_multi_summary, rows, lmfp_phase_set())
+        labels = [line.get_label() for line in fig.axes[3].lines]
+        self.assertIn("Rp", labels)
+        self.assertIn("Rwp", labels)
+        strip = next(ax for ax in fig.axes
+                     if ax.get_label() == "phase-presence")
+        self.assertEqual(strip.get_yticklabels()[0].get_text(), "qc")
+        # qc 1 块 + rich 全程 1 块 + poor 全程 1 块
+        self.assertEqual(len(strip.collections), 3)
+        self.assertIn("QC", strip.get_title(loc="left"))
+
+
+class TestStructureView(unittest.TestCase):
+    """结构演化：V、V/Z 与 Z 覆盖（2026-12-12）。"""
+
+    @staticmethod
+    def _fig(rows, pset):
+        from matplotlib.figure import Figure
+        from xrd_toolkit.simulation.insitu_multi_plots import (
+            draw_multi_structure)
+        fig = Figure(figsize=(8, 4))
+        draw_multi_structure(fig, rows, pset)
+        return fig
+
+    def test_lmfp_structure_panels_and_z_override(self):
+        pset = lmfp_phase_set()
+        fig = self._fig(_rows(), pset)
+        self.assertEqual(len(fig.axes), 2)
+        left, right = fig.axes
+        self.assertIn("relative change", left.get_ylabel())
+        self.assertIn("V/Z", right.get_ylabel())
+        texts = [t.get_text() for t in right.get_legend().get_texts()]
+        self.assertTrue(all("Z=4" in text for text in texts), texts)
+        # 第一帧 rich：10.34 × 6.02 × 4.70 / 4
+        expected = (10.35 - 0.01) * 6.02 * 4.70 / 4.0
+        rich_line = next(line for line in right.lines
+                         if "Z=4" in line.get_label())
+        self.assertAlmostEqual(float(rich_line.get_ydata()[0]),
+                               expected, places=3)
+
+    def test_structure_uses_cif_z_without_override(self):
+        pset = lmfp_phase_set()
+        pset.views.formula_units = {}
+        fig = self._fig(_rows(), pset)
+        texts = [t.get_text() for t in fig.axes[1].get_legend().get_texts()]
+        self.assertTrue(all("Z=1" in text for text in texts), texts)
+
+    def test_phase_volume_series_propagates_esd(self):
+        from xrd_toolkit.simulation.insitu_multi_plots import (
+            phase_volume_series)
+        pset = lmfp_phase_set()
+        rows = _rows()
+        for row in rows:
+            row["rich_a_esd"] = 0.01
+            row["rich_b_esd"] = 0.01
+            row["rich_c_esd"] = 0.01
+        info = phase_volume_series(rows, pset, pset.phases[0])
+        vol = (10.35 - 0.01) * 6.02 * 4.70
+        self.assertAlmostEqual(float(info["vol"][0]), vol, places=4)
+        expected = vol * math.sqrt((0.01 / 10.34) ** 2
+                                   + (0.01 / 6.02) ** 2
+                                   + (0.01 / 4.70) ** 2)
+        self.assertAlmostEqual(float(info["vol_esd"][0]), expected,
+                               places=6)
+        self.assertEqual(info["z"], 4.0)
 
 
 if __name__ == "__main__":

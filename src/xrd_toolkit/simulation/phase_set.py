@@ -147,6 +147,9 @@ class ViewConfig:
     shade_phase: str | None = None    # 用该相分数最低点分充/放电底色
     # True = 图/正文用 wt%；旧批次没有 wt_<相> 时自动退回 f。
     show_wt: bool = False
+    # 只影响显示的 Z 覆盖：{相 label: 每晶胞化学式单元数}。空 = 用
+    # CIF/组成算出的 Z（phase_mass_factor）。不参与 wt%/拟合（2026-12-12）。
+    formula_units: dict = field(default_factory=dict)
     fraction_order: tuple = ()        # 堆叠面积顺序；空 = PhaseSpec 顺序
     # 结果表要显示的列（引擎列名，如 "f_rich"）；空 = 全部列。
     # LMFP 预设给原来的紧凑 12 列，通用方案默认全给（2026-11-18）。
@@ -281,6 +284,9 @@ def lmfp_phase_set(rich_path=None, poor_path=None, al_path=None):
                                  side_lo=(1.18, 1.28),
                                  side_hi=(1.50, 1.56))],
         show_wt=True, fraction_order=("rich", "poor"),
+        # 只影响 V/Z 显示：内置 CIF 是 P1 展开的整胞（声明 Z=1），
+        # 橄榄石按惯例每胞 4 个 LiMPO4；拟合/定量仍用原口径。
+        formula_units={"rich": 4.0, "poor": 4.0},
         # 原来的 12 列 + 2026-12-02 的「体检」（引擎列名，显示名在 GUI 映射）
         table_columns=("frame", "file", "status", "qc_flag", "rwp", "f_rich",
                        "wt_rich", "wt_poor", "rich_a", "rich_c",

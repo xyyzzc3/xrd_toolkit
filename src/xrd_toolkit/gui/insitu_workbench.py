@@ -9,7 +9,7 @@
     选帧目录与掩膜 → 相表（默认空；[加 CIF…] 或顶部「方案」下拉）
     → [开始]：后台准备（读相表 + 定仪器，数秒）
     → 逐帧精修：读图 → 积分 → 全谱拟合 → 结果进表
-    → 右侧四个视图：趋势 / 汇总 / 单帧拟合 / 峰窗跟踪
+    → 右侧五个视图：趋势 / 汇总 / 单帧拟合 / 峰窗跟踪 / 结构
     → 结束写 CSV 与 fit_summary.txt
 
 「方案」下拉只替换相表/策略/视图/仪器来源（通用（默认）/ LMFP 三相 /
@@ -299,7 +299,7 @@ class InSituWorkbench(QWidget):
         # 模型无关视图的按帧缓存：每次新帧/新批次清空
         self._mi_rows = None
         self._mi_len = -1
-        self._appearances = [{}, {}, {}, {}]   # 四视图各自的图外观
+        self._appearances = [{}, {}, {}, {}, {}]   # 五视图各自的图外观
 
         self._build_ui()
         self._refresh_mask_label()
@@ -626,7 +626,7 @@ class InSituWorkbench(QWidget):
         left_lay.addWidget(self.appearance_btn)
         self.save_btn = QPushButton("保存当前图…")
         self.save_btn.setToolTip(
-            "保存当前标签页的图（趋势 / 汇总 / 单帧拟合 / 峰窗跟踪）")
+            "保存当前标签页的图（趋势 / 汇总 / 单帧拟合 / 峰窗跟踪 / 结构）")
         self.save_btn.setEnabled(False)
         self.save_btn.clicked.connect(self._save_view)
         left_lay.addWidget(self.save_btn)
@@ -662,14 +662,17 @@ class InSituWorkbench(QWidget):
         self.fit_canvas = FigureCanvasQTAgg(self.fit_fig)
         self.mi_fig = Figure(figsize=(15.0, 4.6))
         self.mi_canvas = FigureCanvasQTAgg(self.mi_fig)
-        for canvas in (self.canvas, self.summary_canvas,
-                       self.fit_canvas, self.mi_canvas):
+        self.structure_fig = Figure(figsize=(12.5, 5.0))
+        self.structure_canvas = FigureCanvasQTAgg(self.structure_fig)
+        for canvas in (self.canvas, self.summary_canvas, self.fit_canvas,
+                       self.mi_canvas, self.structure_canvas):
             canvas.setSizePolicy(QSizePolicy.Expanding,
                                  QSizePolicy.Expanding)
         self.view_tabs.addTab(self.canvas, "趋势")
         self.view_tabs.addTab(self.summary_canvas, "汇总")
         self.view_tabs.addTab(self.fit_canvas, "单帧拟合")
         self.view_tabs.addTab(self.mi_canvas, "峰窗跟踪")
+        self.view_tabs.addTab(self.structure_canvas, "结构")
         self.view_tabs.setCurrentIndex(0)
         self.view_tabs.currentChanged.connect(self._on_view_changed)
         right.addWidget(self.view_tabs)
@@ -1039,10 +1042,11 @@ class InSituWorkbench(QWidget):
         self._clear_fit_view()
         self._mi_rows = None
         self._mi_len = -1
-        self._appearances = [{}, {}, {}, {}]
+        self._appearances = [{}, {}, {}, {}, {}]
         self._draw_trends()
         self._draw_summary()
         self._draw_model_independent()
+        self._draw_structure()
 
     # ── 相表按钮 / 方案文件 ───────────────────────────────────
     def _add_phases(self):
@@ -1096,6 +1100,7 @@ class InSituWorkbench(QWidget):
         self._draw_trends()
         self._draw_summary()
         self._draw_model_independent()
+        self._draw_structure()
 
     def _sync_phase_names(self):
         """相表里的显示名/图内名 → 批次/预览方案，然后重画视图。"""
@@ -1116,6 +1121,7 @@ class InSituWorkbench(QWidget):
         self._draw_trends()
         self._draw_summary()
         self._draw_model_independent()
+        self._draw_structure()
         self._draw_fit()
 
     def _save_scheme(self):
@@ -1293,7 +1299,7 @@ class InSituWorkbench(QWidget):
         self._clear_fit_view()
         self._mi_rows = None
         self._mi_len = -1
-        self._appearances = [{}, {}, {}, {}]   # 四视图各自的图外观
+        self._appearances = [{}, {}, {}, {}, {}]   # 五视图各自的图外观
         self.copy_report_btn.setEnabled(False)
         self.view_tabs.setCurrentIndex(0)
         self._draw_trends()
@@ -1420,7 +1426,7 @@ class InSituWorkbench(QWidget):
         # 任意新帧都会让模型无关缓存失效；趋势图始终跟着更新
         self._mi_rows = None
         self._mi_len = -1
-        self._appearances = [{}, {}, {}, {}]   # 四视图各自的图外观
+        self._appearances = [{}, {}, {}, {}, {}]   # 五视图各自的图外观
         self._draw_trends()
         if self.view_tabs.currentIndex() != 0:
             self._refresh_active_view()
@@ -1531,17 +1537,17 @@ class InSituWorkbench(QWidget):
             table.setItem(i, col, item)
         table.scrollToBottom()
 
-    # ── 四个视图：趋势 / 汇总 / 单帧拟合 / 模型无关 ──────────
+    # ── 五个视图：趋势 / 汇总 / 单帧拟合 / 峰窗 / 结构 ───────
     def _on_view_changed(self, _index):
         self._refresh_active_view()
 
     def _active_fig(self):
         index = self.view_tabs.currentIndex()
-        return [self.fig, self.summary_fig, self.fit_fig,
-                self.mi_fig][max(0, min(3, index))]
+        return [self.fig, self.summary_fig, self.fit_fig, self.mi_fig,
+                self.structure_fig][max(0, min(4, index))]
 
     def _edit_appearance(self):
-        index = max(0, min(3, self.view_tabs.currentIndex()))
+        index = max(0, min(4, self.view_tabs.currentIndex()))
         opts = edit_figure_appearance(
             self, self._active_fig(), self._appearances[index])
         if opts is None:
@@ -1558,8 +1564,10 @@ class InSituWorkbench(QWidget):
             self._draw_summary()
         elif index == 2:
             self._draw_fit()
-        else:
+        elif index == 3:
             self._draw_model_independent()
+        else:
+            self._draw_structure()
 
     def _phase_set(self):
         """视图用的方案：真实批次自带；没有就用手上这份预览。"""
@@ -1675,6 +1683,15 @@ class InSituWorkbench(QWidget):
         apply_figure_appearance(self.mi_fig, self._appearances[3])
         self.mi_canvas.draw_idle()
 
+    def _draw_structure(self):
+        """结构演化：Δa/Δc/ΔV + 每化学式单位体积 V/Z。"""
+        from xrd_toolkit.simulation.insitu_multi_plots import (
+            draw_multi_structure)
+        rows = (self.batch.rows if self.batch is not None else [])
+        draw_multi_structure(self.structure_fig, rows, self._phase_set())
+        apply_figure_appearance(self.structure_fig, self._appearances[4])
+        self.structure_canvas.draw_idle()
+
     def _clear_fit_view(self):
         self._fit_frame = None
         self._fit_res = None
@@ -1751,7 +1768,8 @@ class InSituWorkbench(QWidget):
         """按脚本同尺寸/同布局重画一张再存——画布会被 Qt 拉成窗口大小，
         直接存画布会得到低分辨率、挤在一起的图（2026-11-02 实测）。"""
         from xrd_toolkit.simulation.insitu_multi_plots import (
-            draw_multi_summary, draw_multi_trends, draw_window_tracker)
+            draw_multi_structure, draw_multi_summary, draw_multi_trends,
+            draw_window_tracker)
         from xrd_toolkit.simulation.plots import draw_fit
 
         index = self.view_tabs.currentIndex()
@@ -1780,7 +1798,7 @@ class InSituWorkbench(QWidget):
                      bragg_labels=self._bragg_labels())
             apply_figure_appearance(fig, self._appearances[2])
             name = f"insitu_fit_frame_{self._fit_frame:03d}"
-        else:
+        elif index == 3:
             if self.batch is None or not self.batch.rows:
                 self._set_status("还没有峰窗数据")
                 return
@@ -1788,6 +1806,14 @@ class InSituWorkbench(QWidget):
             draw_window_tracker(fig, self.batch.rows, self._phase_set())
             apply_figure_appearance(fig, self._appearances[3])
             name = "insitu_peak_windows"
+        else:
+            if self.batch is None or not self.batch.rows:
+                self._set_status("还没有结构数据")
+                return
+            fig = Figure(figsize=(12.5, 5.0))
+            draw_multi_structure(fig, self.batch.rows, self._phase_set())
+            apply_figure_appearance(fig, self._appearances[4])
+            name = "insitu_structure"
         stamp = time.strftime("%Y%m%d-%H%M%S")
         saved = save_figure_with_options(
             self.main, fig, f"{name}_{stamp}", title="保存当前图",

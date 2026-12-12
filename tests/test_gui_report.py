@@ -210,6 +210,8 @@ class TestReportWindow(unittest.TestCase):
         # LMFP 预设 show_wt=True 且有 wt 列 → 正文主分数列走 wt_rich
         self.assertTrue(snapshot.insitu.show_wt)
         self.assertEqual(snapshot.insitu.f_key, "wt_rich")
+        self.assertEqual(
+            snapshot.insitu.phase_info[0]["formula_units"], 4.0)
         self.assertEqual(snapshot.insitu.peak_windows[0]["name"],
                          "(200) doublet")
         self.assertEqual(snapshot.refine.params[0][0], "a")

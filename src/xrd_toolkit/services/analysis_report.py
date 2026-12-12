@@ -697,7 +697,10 @@ def _insitu_phase_set(insitu: ReportInSitu):
             label=label, color=info.get("color"),
             is_sample=(lambda sample=is_sample: sample),
             display=(lambda value=display: value),
-            plot_label=(lambda value=plot_name: value)))
+            plot_label=(lambda value=plot_name: value),
+            # 结构演化图/表（2026-12-12）：快照里带的只读量
+            formula_units=info.get("formula_units"),
+            cell_angles=info.get("cell_angles")))
     if not phases:
         # 旧快照：只有 (label, display) 对，颜色用自动配色。
         samples = set(insitu.sample_labels or ())
@@ -744,6 +747,23 @@ def _fig_insitu_summary(insitu: ReportInSitu) -> str:
     fig = _new_figure(8.6, 5.8)
     try:
         draw_summary(fig, insitu.rows)
+    except Exception:                              # noqa: BLE001
+        return ""
+    return _data_uri(fig)
+
+
+def _fig_insitu_structure(insitu: ReportInSitu) -> str:
+    """结构演化图：Δa/Δc/ΔV + V/Z；有 phase_info 才画（新快照）。"""
+    if not insitu.rows or not insitu.phase_info:
+        return ""
+    try:
+        from xrd_toolkit.simulation.insitu_multi_plots import (
+            draw_multi_structure)
+    except ImportError:                            # pragma: no cover
+        return ""
+    fig = _new_figure(9.6, 4.6)
+    try:
+        draw_multi_structure(fig, insitu.rows, _insitu_phase_set(insitu))
     except Exception:                              # noqa: BLE001
         return ""
     return _data_uri(fig)
@@ -1795,6 +1815,76 @@ def _section_refine(snapshot: ReportSnapshot, fig_no: int, number: int):
     return "".join(body), fig_no, number
 
 
+def _first_last_value(rows, key):
+    """某列的首个/末个有限值（按行顺序）；没有就 NaN。"""
+    first = last = float("nan")
+    for row in rows:
+        value = _as_float(row.get(key))
+        if not math.isfinite(value):
+            continue
+        if not math.isfinite(first):
+            first = value
+        last = value
+    return first, last
+
+
+def _pair_text(first, last, fmt="{:.4f}"):
+    if not (math.isfinite(first) and math.isfinite(last)):
+        return "—"
+    return f"{fmt.format(first)} → {fmt.format(last)}"
+
+
+def _insitu_structure_table(insitu, rows, samples):
+    """结构演化摘要（首帧 → 末帧）：wt/a/b/c/V/VZ/ΔV；无相元信息给空。"""
+    if not insitu.phase_info or not rows:
+        return ""
+    try:
+        from xrd_toolkit.simulation.insitu_multi_plots import (
+            phase_volume_series)
+    except ImportError:                        # pragma: no cover
+        return ""
+    pset = _insitu_phase_set(insitu)
+    phases = {phase.label: phase for phase in pset.phases}
+    body_rows = []
+    for label in samples:
+        phase = phases.get(label)
+        if phase is None:
+            continue
+        info = phase_volume_series(rows, pset, phase)
+        vol = info["vol"]
+        z = info["z"]
+        finite = np.isfinite(vol)
+        if np.any(finite):
+            v_first = float(vol[finite][0])
+            v_last = float(vol[finite][-1])
+            dv = (100.0 * (v_last / v_first - 1.0)
+                  if v_first else float("nan"))
+        else:
+            v_first = v_last = dv = float("nan")
+        z_text = f"{z:g}" if math.isfinite(z) else "—"
+        vz_text = (_pair_text(v_first / z, v_last / z, "{:.2f}")
+                   if math.isfinite(z) and z > 0 else "—")
+        body_rows.append(
+            "<tr>"
+            f"<td class=\"left\">{_esc(phase.display())} "
+            f"(Z={_esc(z_text)})</td>"
+            f"<td>{_pair_text(*_first_last_value(rows, f'wt_{label}'), '{:.2f}')}</td>"
+            f"<td>{_pair_text(*_first_last_value(rows, f'{label}_a'))}</td>"
+            f"<td>{_pair_text(*_first_last_value(rows, f'{label}_b'))}</td>"
+            f"<td>{_pair_text(*_first_last_value(rows, f'{label}_c'))}</td>"
+            f"<td>{_pair_text(v_first, v_last, '{:.2f}')}</td>"
+            f"<td>{vz_text}</td>"
+            f"<td>{f'{dv:+.2f}%' if math.isfinite(dv) else '—'}</td>"
+            "</tr>")
+    if not body_rows:
+        return ""
+    head = ("<table class=\"data\"><thead><tr>"
+            "<th class=\"left\">相</th><th>wt (%)</th><th>a (Å)</th>"
+            "<th>b (Å)</th><th>c (Å)</th><th>V (Å³)</th>"
+            "<th>V/Z (Å³/f.u.)</th><th>ΔV/V₀</th></tr></thead><tbody>")
+    return head + "".join(body_rows) + "</tbody></table>"
+
+
 def _insitu_presence_note(insitu, rows, labels, samples):
     """瞬态/亚稳相提示：某样品相只在部分帧达到 5% 时给一句。
 
@@ -1905,10 +1995,29 @@ def _section_insitu(snapshot: ReportSnapshot, fig_no: int, number: int):
         body.append(
             f"<figure><img src=\"{img}\" alt=\"in-situ batch summary\">"
             f"<figcaption>图 {fig_no}　序列批处理汇总：{metric_text}、"
-            f"各相晶胞、Rwp 与异常状态；底部为相存在条带（≥5%），"
-            f"方案含参考相时另附参考相 wt% 小面板（不计入样品分数）。"
-            f"</figcaption></figure>")
+            f"各相晶胞、Rwp / Rp 与异常状态；底部为相存在条带（≥5%，"
+            f"红 = 帧体检异常），方案含参考相时另附参考相 wt% 小面板"
+            f"（不计入样品分数）。</figcaption></figure>")
         fig_no += 1
+
+    img = _fig_insitu_structure(insitu)
+    if img:
+        body.append(
+            f"<figure><img src=\"{img}\" alt=\"in-situ structure evolution\">"
+            f"<figcaption>图 {fig_no}　结构演化：各相 a、c 与晶胞体积的"
+            f"相对变化（%），以及每化学式单位体积 V/Z；参考相固定晶胞，"
+            f"不参与。</figcaption></figure>")
+        fig_no += 1
+    structure_table = _insitu_structure_table(insitu, rows, samples)
+    if structure_table:
+        body.append(
+            f"<div class=\"table-block keep\">"
+            f"{_table_caption(number, '结构演化摘要（首帧 → 末帧）')}"
+            + structure_table
+            + "<p class=\"muted\">V 用 a·b·c 与 CIF 角度计算（批处理只"
+              "精修 a/b/c）；Z 取方案里的显示覆盖值，否则用 CIF/组成。"
+              "参考相固定晶胞，不列表。</p></div>")
+        number += 1
 
     img = _fig_profile(insitu.frame_fit)
     if img:

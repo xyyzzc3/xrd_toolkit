@@ -2,8 +2,9 @@
 
 从 `insitu_plots` 的 LMFP 专用四视图抽出来的通用版：
 
-  * draw_multi_trends   —— 样品相分数堆叠 + 每相 a/c 相对变化 + Rwp；
-  * draw_multi_summary  —— 分数、每相 a/c、Rwp/状态汇总；
+  * draw_multi_trends   —— 样品相分数堆叠 + 每相 a/c 相对变化 + Rwp/Rp；
+  * draw_multi_summary  —— 分数、每相 a/c、Rwp/Rp/状态汇总；
+  * draw_multi_structure—— Δa/Δc/ΔV 相对变化 + 每化学式单位体积 V/Z；
   * draw_window_tracker —— 用户配置的 2θ 峰窗（质心/面积/峰高），
                            可与某个样品相的分数做相关（模型无关检查）。
 
@@ -36,6 +37,22 @@ def _frame_int(row):
         return int(row.get("frame"))
     except (TypeError, ValueError):
         return None
+
+
+def _frame_runs(frames):
+    """散帧号 → 连续段 [(首帧, 末帧), …]（去重排序）。"""
+    runs, start, last = [], None, None
+    for frame in sorted({int(value) for value in frames or ()}):
+        if start is None:
+            start = last = frame
+        elif frame == last + 1:
+            last = frame
+        else:
+            runs.append((start, last))
+            start = last = frame
+    if start is not None:
+        runs.append((start, last))
+    return runs
 
 
 def _fraction_key(phase, use_wt):
@@ -99,6 +116,105 @@ def phase_presence_runs(rows, label, *, use_wt,
     if start is not None:
         runs.append((start, last))
     return runs
+
+
+def _qc_bad_frames(rows):
+    """帧体检异常（qc_flag 非空且不是 ok）的帧号列表。"""
+    frames = []
+    for row in rows or ():
+        flag = str(row.get("qc_flag") or "").strip().lower()
+        if flag in ("", "ok", "none", "nan"):
+            continue
+        frame = _frame_int(row)
+        if frame is not None:
+            frames.append(frame)
+    return frames
+
+
+def _phase_angles(phase):
+    """相结构的晶胞角度；报告里的轻量相用快照带的 cell_angles。"""
+    structure = getattr(phase, "structure", None)
+    if structure is not None:
+        try:
+            return tuple(float(v) for v in structure.lattice.angles)
+        except (AttributeError, TypeError, ValueError):
+            pass
+    angles = getattr(phase, "cell_angles", None)
+    if angles:
+        try:
+            return tuple(float(v) for v in angles)
+        except (TypeError, ValueError):
+            pass
+    return (90.0, 90.0, 90.0)
+
+
+def phase_formula_units(phase_set, phase):
+    """显示用 Z：方案覆盖值 → 快照/结构值；返回 (Z, 来源)。
+
+    来源是 "override" / "cif" / ""（取不到）。只用于 V/Z 显示，
+    不参与 wt% 或任何拟合计算（2026-12-12）。
+    """
+    overrides = getattr(getattr(phase_set, "views", None),
+                        "formula_units", None) or {}
+    try:
+        override = float(overrides.get(phase.label))
+    except (TypeError, ValueError):
+        override = float("nan")
+    if math.isfinite(override) and override > 0:
+        return override, "override"
+    try:
+        attached = float(getattr(phase, "formula_units", None))
+    except (TypeError, ValueError):
+        attached = float("nan")
+    if math.isfinite(attached) and attached > 0:
+        return attached, "cif"
+    structure = getattr(phase, "structure", None)
+    if structure is not None:
+        try:
+            from xrd_toolkit.simulation.quantitative import phase_mass_factor
+            z_value = float(phase_mass_factor(structure)[0])
+        except Exception:                      # noqa: BLE001
+            z_value = float("nan")
+        if math.isfinite(z_value) and z_value > 0:
+            return z_value, "cif"
+    return float("nan"), ""
+
+
+def phase_volume_series(rows, phase_set, phase):
+    """某相逐帧晶胞体积与传播 esd（固定 CIF 角度）。
+
+    批处理只精修 a/b/c，角度保持 CIF 值；V 用 cell_volume(a,b,c,角度)
+    算，esd 用相对误差平方和传播。返回 dict：vol / vol_esd / z /
+    z_source / angles。缺晶胞或 esd 的帧给 NaN。
+    """
+    from xrd_toolkit.simulation.quantitative import cell_volume
+    angles = _phase_angles(phase)
+    vol = np.full(len(rows), np.nan)
+    vol_esd = np.full(len(rows), np.nan)
+    for i, row in enumerate(rows):
+        abc = [_num(row.get(f"{phase.label}_{axis}")) for axis in "abc"]
+        if not all(math.isfinite(v) and v > 0 for v in abc):
+            continue
+        try:
+            value = float(cell_volume(abc, angles))
+        except (TypeError, ValueError):
+            continue
+        if not (math.isfinite(value) and value > 0):
+            continue
+        vol[i] = value
+        rel = 0.0
+        complete = True
+        for key, axis_value in zip("abc", abc):
+            sigma = _num(row.get(f"{phase.label}_{key}_esd"))
+            if not math.isfinite(sigma) or sigma < 0:
+                complete = False
+                break
+            rel += (sigma / axis_value) ** 2
+        if complete:
+            vol_esd[i] = value * math.sqrt(rel)
+    z_value, source = phase_formula_units(phase_set, phase)
+    return {"vol": vol, "vol_esd": vol_esd, "z": z_value,
+            "z_source": source, "angles": angles}
 
 
 def _frame_ticks(ax):
@@ -190,30 +306,42 @@ def _crossing_frame(rows, pair, use_wt=False):
 
 
 def _draw_presence(ax, rows, samples, use_wt, lo, hi):
-    """相存在条带：每个样品相一行，分数 ≥5% 的帧涂色。"""
+    """相存在条带 + 帧体检：样品相各一行，qc 异常帧一行（有才画）。"""
     ax.set_label("phase-presence")
-    if not samples:
+    qc_frames = _qc_bad_frames(rows)
+    qc_rows = 1 if qc_frames else 0
+    if not samples and not qc_rows:
         ax.set_axis_off()
         return
+    total = len(samples) + qc_rows
     ax.set_xlim(lo, hi)
-    ax.set_ylim(len(samples) - 0.5, -0.5)
+    ax.set_ylim(total - 0.5, -0.5)
+    if qc_rows:
+        for start, end in _frame_runs(qc_frames):
+            ax.broken_barh([(start, end - start + 1)], (-0.3, 0.6),
+                           facecolors="#c0392b", alpha=0.7,
+                           edgecolors="none")
     for i, phase in enumerate(samples):
+        y = i + qc_rows
         color = _color(phase, i)
         for start, end in phase_presence_runs(
                 rows, phase.label, use_wt=use_wt):
-            ax.broken_barh([(start, end - start + 1)], (i - 0.3, 0.6),
+            ax.broken_barh([(start, end - start + 1)], (y - 0.3, 0.6),
                            facecolors=color, alpha=0.8, edgecolors="none")
-    ax.set_yticks(range(len(samples)))
-    ax.set_yticklabels([phase.plot_label() for phase in samples],
-                       fontsize=6.5)
+    labels = (["qc"] if qc_rows else []) + [
+        phase.plot_label() for phase in samples]
+    ax.set_yticks(range(total))
+    ax.set_yticklabels(labels, fontsize=6.5)
     ax.tick_params(axis="y", length=0, pad=2)
     ax.tick_params(axis="x", labelsize=7)
     ax.set_xlabel("frame", fontsize=8)
     ax.grid(False)
     for spine in ("top", "right", "left"):
         ax.spines[spine].set_visible(False)
-    ax.set_title("Phase presence (fraction ≥ 5%)", fontsize=7,
-                 loc="left", color="0.4", pad=2)
+    title = "Phase presence (fraction ≥ 5%)"
+    if qc_rows:
+        title += " / red = QC flag"
+    ax.set_title(title, fontsize=7, loc="left", color="0.4", pad=2)
     _frame_ticks(ax)
 
 
@@ -230,10 +358,12 @@ def draw_multi_trends(fig, rows, phase_set, *, title=None):
     samples = phase_set.sample_phases() if phase_set is not None else []
     use_wt = use_weight_fraction(rows, phase_set)
     scale = _fraction_scale(use_wt)
+    has_qc = bool(_qc_bad_frames(rows))
     frames = np.array([int(r["frame"]) for r in rows])
     lo, hi = frames.min() - 0.5, frames.max() + 0.5
     fig.clear()
-    grid = fig.add_gridspec(3, 2, height_ratios=(1.0, 1.0, 0.28))
+    grid = fig.add_gridspec(
+        3, 2, height_ratios=(1.0, 1.0, 0.28 + (0.08 if has_qc else 0)))
     axes = np.array([
         [fig.add_subplot(grid[0, 0]), fig.add_subplot(grid[0, 1])],
         [fig.add_subplot(grid[1, 0]), fig.add_subplot(grid[1, 1])]])
@@ -299,13 +429,19 @@ def draw_multi_trends(fig, rows, phase_set, *, title=None):
 
     ax = axes[1, 1]
     _shade(ax, phase_set, rows, lo, hi, use_wt)
+    rp = np.array([_num(r.get("rp")) for r in rows], dtype=float)
+    if np.any(np.isfinite(rp)):
+        ax.plot(frames, rp, "o--", ms=1.8, lw=0.7, color="0.55",
+                label="Rp", zorder=2)
     rwp = np.array([_num(r.get("rwp")) for r in rows], dtype=float)
-    ax.plot(frames, rwp, "o-", ms=2.5, color="#c0392b")
+    ax.plot(frames, rwp, "o-", ms=2.5, color="#c0392b", label="Rwp")
     _status_markers(ax, rows, "rwp")
     ax.set_xlim(lo, hi)
-    ax.set_ylabel("Rwp (%)", fontsize=8)
-    ax.set_title("(d) Rwp / anomaly status", fontsize=9)
+    ax.set_ylabel("Rwp / Rp (%)", fontsize=8)
+    ax.set_title("(d) Rwp / Rp / anomaly status", fontsize=9)
     ax.grid(alpha=0.25, linestyle=":")
+    if ax.get_legend_handles_labels()[0]:
+        ax.legend(fontsize=6.5, loc="upper right")
 
     _draw_presence(strip_ax, rows, samples, use_wt, lo, hi)
     marked = mark_cif_starts(axes.ravel(), rows)
@@ -315,12 +451,15 @@ def draw_multi_trends(fig, rows, phase_set, *, title=None):
     fig.suptitle(title or f"In-situ multi-phase batch — {len(rows)} frames",
                  fontsize=11)
     # 一行放不下（会压到 x 轴标签、右端还会被画布裁掉），拆行并留白。
+    strip_note = "bottom strip = phase present (fraction ≥ 5%)"
+    if has_qc:
+        strip_note += "; red row = QC flag"
     lines = [
         ("phase fractions are Rietveld wt% (sample phases normalized)."
          if use_wt else
          "phase fractions are relative scattering intensity, not wt%."),
         "faded cell markers = minority-phase estimate (not reliable).",
-        "bottom strip = phase present (fraction ≥ 5%).",
+        strip_note + ".",
     ]
     if marked:
         lines.append("Purple dotted verticals = CIF start won.")
@@ -329,7 +468,7 @@ def draw_multi_trends(fig, rows, phase_set, *, title=None):
     # 三行网格 + 底部条带：固定边距比 tight_layout 稳（小画布上后者会
     # 因为条带的标题/x 标签放不下而放弃排版）。
     fig.subplots_adjust(left=0.065, right=0.985, top=0.92,
-                        bottom=0.125 if marked else 0.115,
+                        bottom=0.17 if marked else 0.15,
                         hspace=0.42, wspace=0.24)
     return fig
 
@@ -348,10 +487,11 @@ def draw_multi_summary(fig, rows, phase_set, *, title=None):
                          for r in rows)]
     use_wt = use_weight_fraction(rows, phase_set)
     scale = _fraction_scale(use_wt)
+    has_qc = bool(_qc_bad_frames(rows))
     frames = np.array([int(r["frame"]) for r in rows])
     lo, hi = frames.min() - 0.5, frames.max() + 0.5
     fig.clear()
-    bottom = 0.36 if references else 0.28
+    bottom = 0.28 + (0.08 if references else 0) + (0.08 if has_qc else 0)
     grid = fig.add_gridspec(3, 2, height_ratios=(1.0, 1.0, bottom))
     axes = np.array([
         [fig.add_subplot(grid[0, 0]), fig.add_subplot(grid[0, 1])],
@@ -410,13 +550,17 @@ def draw_multi_summary(fig, rows, phase_set, *, title=None):
         if ax.get_legend_handles_labels()[0]:
             ax.legend(fontsize=7, loc="best")
     ax = axes[1, 1]
+    rp = np.array([_num(r.get("rp")) for r in rows], dtype=float)
+    if np.any(np.isfinite(rp)):
+        ax.plot(frames, rp, "o--", ms=1.8, lw=0.7, color="0.55",
+                label="Rp", zorder=2)
     ax.plot(frames, [_num(r.get("rwp")) for r in rows], "o-",
             ms=2.2, lw=0.8, color="#c0392b", label="Rwp")
     _status_markers(ax, rows, "rwp")
     ax.set_ylabel("%", fontsize=8)
-    ax.set_title("(d) Rwp / anomaly status", fontsize=9)
+    ax.set_title("(d) Rwp / Rp / anomaly status", fontsize=9)
     if ax.get_legend_handles_labels()[0]:
-        ax.legend(fontsize=7, loc="lower left")
+        ax.legend(fontsize=6.5, loc="upper left")
 
     _draw_presence(strip_ax, rows, samples, use_wt, lo, hi)
     if ref_ax is not None:
@@ -447,19 +591,125 @@ def draw_multi_summary(fig, rows, phase_set, *, title=None):
     n_ok = sum(1 for r in rows if str(r.get("status")) == "ok")
     fig.suptitle(title or (f"In-situ multi-phase summary — {len(rows)} "
                            f"frames, ok {n_ok}/{len(rows)}"), fontsize=11)
+    strip_note = "bottom strip = phase present (fraction ≥ 5%)"
+    if has_qc:
+        strip_note += "; red row = QC flag"
     lines = [
         ("sample fractions are Rietveld wt%." if use_wt else
          "sample fractions are relative scattering intensity (not wt%)."),
         "faded cell points = minority-phase estimate (not reliable); "
-        "bottom strip = phase present (fraction ≥ 5%).",
+        + strip_note + ".",
     ]
     fig.text(0.5, 0.008, "\n".join(lines), ha="center", va="bottom",
              fontsize=8, color="0.4", linespacing=1.25)
-    # 报告图只有 8.6×5.8 in：底部要同时放条带 x 轴标签和两行注，
-    # 留 14%（参考相小面板多一行标题也不挤）。
+    # 报告图只有 8.6×5.8 in：底部要同时放条带 x 轴标签和注，
+    # 参考相/QC 多一行时再留高一点。
     # 左侧要放下条带的相名（报告图只有 8.6 in 宽，7% 会裁字）。
-    fig.subplots_adjust(left=0.09, right=0.985, top=0.92, bottom=0.14,
+    fig.subplots_adjust(left=0.09, right=0.985, top=0.92,
+                        bottom=0.155 if has_qc else 0.14,
                         hspace=0.42, wspace=0.24)
+    return fig
+
+
+def draw_multi_structure(fig, rows, phase_set, *, title=None):
+    """结构演化：Δa/Δc/ΔV 相对变化 + 绝对 V/Z（仅样品相）。
+
+    V 用 a·b·c 与 CIF 角度（批处理只精修 a/b/c）；V/Z 的 Z 优先用
+    方案里的显示覆盖值，否则用 CIF/组成。参考相固定晶胞，不参与。
+    """
+    rows = _rows(rows)
+    if not rows or phase_set is None:
+        return _placeholder(fig, "Structure evolution",
+                            "Run a batch to see cell-volume evolution")
+    samples = phase_set.sample_phases()
+    frames = np.array([int(r["frame"]) for r in rows])
+    lo, hi = frames.min() - 0.5, frames.max() + 0.5
+    metrics = []
+    for i, phase in enumerate(samples):
+        info = phase_volume_series(rows, phase_set, phase)
+        finite = np.isfinite(info["vol"]) & (info["vol"] > 0)
+        if not np.any(finite):
+            continue
+        v0 = float(info["vol"][finite][0])
+        metrics.append((i, phase, info, v0))
+    if not metrics:
+        return _placeholder(fig, "Structure evolution",
+                            "No refined cell volumes in this batch")
+
+    fig.clear()
+    axes = fig.subplots(1, 2, gridspec_kw={"width_ratios": (1.15, 1.0)})
+    ax = axes[0]
+    _shade(ax, phase_set, rows, lo, hi, False)
+    for i, phase, info, v0 in metrics:
+        color = _color(phase, i)
+        for axis, style, alpha, legend in (
+                ("a", "-", 0.5, "Δa"), ("c", "--", 0.5, "Δc")):
+            raw = np.array([_num(r.get(f"{phase.label}_{axis}"))
+                            for r in rows], dtype=float)
+            good = np.isfinite(raw) & (raw > 0)
+            if not np.any(good):
+                continue
+            base = float(raw[good][0])
+            rel = np.where(good, 100.0 * (raw / base - 1.0), np.nan)
+            ax.plot(frames, rel, style, lw=0.9, color=color, alpha=alpha,
+                    label=f"{phase.plot_label()} {legend}")
+        rel_v = 100.0 * (info["vol"] / v0 - 1.0)
+        ax.plot(frames, rel_v, "-", lw=1.8, color=color, alpha=0.9,
+                label=f"{phase.plot_label()} ΔV/V₀")
+    ax.axhline(0.0, color="0.7", lw=0.6)
+    ax.set_xlim(lo, hi)
+    ax.set_xlabel("frame", fontsize=8)
+    ax.set_ylabel("relative change (%)", fontsize=8)
+    ax.set_title("(a) Relative structure change", fontsize=9)
+    ax.grid(alpha=0.25, linestyle=":")
+    if ax.get_legend_handles_labels()[0]:
+        ax.legend(fontsize=6.5, loc="best", ncol=2)
+
+    ax = axes[1]
+    use_z = all(math.isfinite(info["z"]) and info["z"] > 0
+                for _i, _phase, info, _v0 in metrics)
+    _shade(ax, phase_set, rows, lo, hi, False)
+    for i, phase, info, _v0 in metrics:
+        if use_z:
+            y = info["vol"] / info["z"]
+            err = info["vol_esd"] / info["z"]
+            label = f"{phase.plot_label()} (Z={info['z']:g})"
+        else:
+            y = info["vol"]
+            err = info["vol_esd"]
+            label = phase.plot_label()
+        color = _color(phase, i)
+        ax.plot(frames, y, "o-", ms=2.2, lw=0.9, color=color, label=label)
+        good = np.isfinite(y) & np.isfinite(err) & (err > 0)
+        if np.any(good):
+            ax.fill_between(frames[good], (y - err)[good],
+                            (y + err)[good], color=color, alpha=0.18, lw=0)
+    ax.set_xlim(lo, hi)
+    ax.set_xlabel("frame", fontsize=8)
+    ax.set_ylabel("V/Z (Å³ per formula unit)" if use_z
+                  else "V (Å³ per cell)", fontsize=8)
+    ax.set_title("(b) Volume per formula unit" if use_z
+                 else "(b) Cell volume", fontsize=9)
+    ax.grid(alpha=0.25, linestyle=":")
+    if ax.get_legend_handles_labels()[0]:
+        ax.legend(fontsize=6.5, loc="best")
+
+    for ax in axes:
+        ax.tick_params(labelsize=7)
+        _frame_ticks(ax)
+    fig.suptitle(title or f"Structure evolution — {len(rows)} frames",
+                 fontsize=11)
+    lines = [
+        "V = a·b·c with CIF cell angles (the batch refines a/b/c only).",
+        ("V/Z = V / Z; Z from the scheme override or CIF."
+         if use_z else
+         "Z unavailable for some phase: showing V per cell."),
+        "reference phases (fixed cell) are not shown.",
+    ]
+    fig.text(0.5, 0.008, "\n".join(lines), ha="center", va="bottom",
+             fontsize=8, color="0.4", linespacing=1.25)
+    fig.subplots_adjust(left=0.075, right=0.985, top=0.9, bottom=0.17,
+                        wspace=0.22)
     return fig
 
 

@@ -431,12 +431,18 @@ def _insitu_snapshot(window):
         if sample_labels:
             metric = "wt" if show_wt else "f"
             f_key = f"{metric}_{sample_labels[0]}"
+        from xrd_toolkit.simulation.insitu_multi_plots import (
+            phase_formula_units)
         phase_info = [{
             "label": phase.label,
             "display": phase.display(),
             "plot_name": phase.plot_label(),
             "color": phase.color,
             "sample": phase.is_sample(),
+            # 结构演化图/表要的只读量：CIF 角度与显示用 Z（2026-12-12）
+            "cell_angles": tuple(
+                float(v) for v in phase.structure.lattice.angles),
+            "formula_units": phase_formula_units(pset, phase)[0],
         } for phase in pset.phases]
         peak_windows = [{
             "name": window.name,

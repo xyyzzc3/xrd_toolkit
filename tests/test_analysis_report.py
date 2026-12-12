@@ -244,6 +244,44 @@ class TestReportHtml(unittest.TestCase):
         self.assertIn("瞬态/亚稳", html)
         self.assertIn("in-situ batch summary", html)
 
+    def test_insitu_structure_figure_and_table(self):
+        """结构演化：Δa/Δc/ΔV 图 + 首末 V/VZ 表（2026-12-12）。"""
+        rows = []
+        for i in range(1, 4):
+            rows.append({
+                "frame": i, "status": "ok", "usable": True, "rwp": 2.0,
+                "f_alpha": 0.6, "f_beta": 0.4,
+                "wt_alpha": 60.0 - i, "wt_beta": 40.0 + i,
+                "alpha_a": 10.0 + 0.01 * i, "alpha_b": 6.0,
+                "alpha_c": 4.70,
+                "alpha_a_esd": 0.001, "alpha_b_esd": 0.001,
+                "alpha_c_esd": 0.001,
+                "beta_a": 9.9, "beta_b": 5.8, "beta_c": 4.80,
+                "beta_a_esd": 0.001, "beta_b_esd": 0.001,
+                "beta_c_esd": 0.001,
+            })
+        phase_info = [
+            {"label": "alpha", "display": "α相", "plot_name": "Alpha",
+             "color": "#1f5fa8", "sample": True,
+             "cell_angles": (90.0, 90.0, 90.0),
+             "formula_units": 4.0},
+            {"label": "beta", "display": "β相", "plot_name": "Beta",
+             "color": "#e08a1e", "sample": True,
+             "cell_angles": (90.0, 90.0, 90.0),
+             "formula_units": 2.0},
+        ]
+        insitu = ar.ReportInSitu(
+            rows=rows, phase_info=phase_info,
+            phase_labels=[("alpha", "α相"), ("beta", "β相")],
+            sample_labels=["alpha", "beta"], f_key="wt_alpha",
+            show_wt=True)
+        html = ar.build_report_html(_snapshot(insitu=insitu))
+        self.assertIn("in-situ structure evolution", html)
+        self.assertIn("结构演化摘要", html)
+        self.assertIn("V/Z", html)
+        self.assertIn("α相 (Z=4)", html)
+        self.assertIn("10.0100 → 10.0300", html)
+
     def test_insitu_table_follows_scheme_phase_labels(self):
         """通用方案：逐帧表列跟着相名走（2026-11-18）。"""
         rows = [{
