@@ -150,6 +150,26 @@
           <p>寻峰、峰形、物相、全谱精修、序列批处理与报告。</p>
         </div>
       </div>
+      <div class="quickstart reveal">
+        <div class="quickstart-head">
+          <span class="quickstart-kicker">Quick start</span>
+          <p>2D 图像走完整链路；现成 1D 曲线直接进入分析。</p>
+        </div>
+        <div class="quickstart-steps">
+          <div class="quickstart-item">
+            <span class="qs-num">1</span>
+            <div><h4>打开</h4><p>2D 图像或 1D 曲线，单个文件或整个文件夹。</p></div>
+          </div>
+          <div class="quickstart-item">
+            <span class="qs-num">2</span>
+            <div><h4>处理</h4><p>2D 走校准、掩膜、积分；1D 直接进入分析。</p></div>
+          </div>
+          <div class="quickstart-item">
+            <span class="qs-num">3</span>
+            <div><h4>出结果</h4><p>寻峰、物相、精修与一键报告。</p></div>
+          </div>
+        </div>
+      </div>
     </div>
   </section>
 
@@ -161,20 +181,33 @@
         <p>一条链路覆盖 2D 图像的校准、掩膜与积分，以及 1D 曲线的分析、批量、报告与模拟；命令行和桌面界面共用同一套引擎。</p>
       </div>
       <div class="grid">
+        <div class="feature-group reveal">
+          <h3>2D 图像</h3>
+          <p>校准、掩膜、积分，以及整批对比与热图。</p>
+        </div>
         <div class="feature reveal">
           <div class="ico"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="6"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg></div>
           <h3>校准与 2D → 1D 积分</h3>
           <p>LaB₆、CeO₂、Si 等标样做 pyFAI 几何精修，0°–360° 完整方位角积分，输出标准两列粉末谱。</p>
         </div>
         <div class="feature reveal">
-          <div class="ico"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M6 3h9l4 4v14H6z"/><path d="M15 3v5h5"/><path d="M9 14h7M9 17h4"/></svg></div>
-          <h3>现成 1D 曲线直接分析</h3>
-          <p><code>.txt</code> / <code>.csv</code> / <code>.dat</code> / <code>.xy</code> / <code>.chi</code> / <code>.xye</code> 拖进文件栏就是现成曲线，跳过校准、掩膜和积分，直接做背景、寻峰、峰形拟合、物相筛选和全谱精修。</p>
-        </div>
-        <div class="feature reveal">
           <div class="ico"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 20l4-1 9-9-3-3-9 9-1 4z"/><path d="M14 7l3 3"/></svg></div>
           <h3>积分前的掩膜</h3>
           <p>画笔/矩形/椭圆/套索遮 beamstop 阴影、模块缝与固定坏点；自动坏点检测，生成可追溯的 Mask 2D 产物。</p>
+        </div>
+        <div class="feature reveal">
+          <div class="ico"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg></div>
+          <h3>批量对比与热图</h3>
+          <p>整文件夹积分，产物按阶段缓存；对比曲线、堆叠视图与 2θ × 样品热图，两下点击出图。</p>
+        </div>
+        <div class="feature-group reveal">
+          <h3>1D 分析</h3>
+          <p>现成曲线、背景、平滑、寻峰与单峰拟合。</p>
+        </div>
+        <div class="feature reveal">
+          <div class="ico"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M6 3h9l4 4v14H6z"/><path d="M15 3v5h5"/><path d="M9 14h7M9 17h4"/></svg></div>
+          <h3>现成 1D 曲线直接分析</h3>
+          <p><code>.txt</code> / <code>.csv</code> / <code>.dat</code> / <code>.xy</code> / <code>.chi</code> / <code>.xye</code> 拖进文件栏就是现成曲线，跳过校准、掩膜和积分，直接做背景、寻峰、峰形拟合、物相筛选和全谱精修。</p>
         </div>
         <div class="feature reveal">
           <div class="ico"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M3 15c3 0 3-6 6-6s3 6 6 6 3-6 6-6"/><path d="M3 20h18" opacity=".45"/></svg></div>
@@ -185,6 +218,10 @@
           <div class="ico"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M3 18l5-7 4 4 4-9 5 12"/></svg></div>
           <h3>寻峰与单峰拟合</h3>
           <p>稳健噪声估计自动寻峰；Gaussian / Lorentzian / pseudo-Voigt / split-Pearson VII 拟合，附 Scherrer 与 Williamson–Hall 分析；W-H 卡片常显，没峰时一键去寻峰。</p>
+        </div>
+        <div class="feature-group reveal">
+          <h3>物相与精修</h3>
+          <p>物相识别、在线相库、全谱拟合与 CIF 模拟。</p>
         </div>
         <div class="feature reveal">
           <div class="ico"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="10.5" cy="10.5" r="5.5"/><path d="M15 15l5 5"/><path d="M7.5 11.5l2-2 2 1.5 2-3" opacity=".7"/></svg></div>
@@ -198,13 +235,17 @@
         </div>
         <div class="feature reveal">
           <div class="ico"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M3 18c3 0 4-10 7-10s3 7 5 7 3-4 6-4"/><path d="M3 21h18" opacity=".45"/></svg></div>
-          <h3>全谱拟合</h3>
-          <p>Thompson–Cox–Hastings 峰形，Le Bail 或结构精修，支持其他相（多相）、原子坐标与位点占位精修、仪器基线与 wt%；背景窗口可到 3°，可按峰宽建议并逐曲线记忆。序列批处理页是通用多相页面（原位/加热/合成，LMFP 是内置方案）：背景模型 / 仪器来源可选、结果表紧凑列、方案可存可载，趋势 / 汇总 / 单帧拟合 / 峰窗跟踪四视图。</p>
+          <h3>全谱拟合与 CIF 模拟</h3>
+          <p>Thompson–Cox–Hastings 峰形，Le Bail 或结构精修，支持其他相（多相）、原子坐标与位点占位精修、仪器基线与 wt%；背景窗口可到 3°，可按峰宽建议并逐曲线记忆。CIF 理论谱模拟按布拉格定律 + 结构因子手写实现，带 (hkl) 标注，与 pymatgen 参考计算逐峰对拍。</p>
+        </div>
+        <div class="feature-group reveal">
+          <h3>批量与报告</h3>
+          <p>序列批处理、方案管理与一键报告。</p>
         </div>
         <div class="feature reveal">
-          <div class="ico"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg></div>
-          <h3>批量对比与热图</h3>
-          <p>整文件夹积分，产物按阶段缓存；对比曲线、堆叠视图与 2θ × 样品热图，两下点击出图。</p>
+          <div class="ico"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 3l8 4.5-8 4.5-8-4.5L12 3z"/><path d="M4 12l8 4.5 8-4.5"/><path d="M4 16.5l8 4.5 8-4.5"/></svg></div>
+          <h3>序列批处理</h3>
+          <p>通用多相相表（任意 CIF、角色、Le Bail/结构因子），原位/加热/合成按帧跑完整精修；背景模型 / 仪器来源可选，结果表紧凑列，方案可存可载，趋势 / 汇总 / 单帧拟合 / 峰窗跟踪四视图。</p>
         </div>
         <div class="feature reveal">
           <div class="ico"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 6h16M4 12h16M4 18h10"/><circle cx="18" cy="18" r="2.5"/></svg></div>
@@ -215,11 +256,6 @@
           <div class="ico"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M6 3h9l4 4v14H6z"/><path d="M15 3v5h5"/><path d="M9 13h7M9 17h5"/></svg></div>
           <h3>一键分析报告</h3>
           <p>把 1D、峰表、单峰拟合、W-H、物相、精修与序列批处理结果汇成自包含 HTML，图内嵌，可直接打印 PDF；未做的节明确标注。</p>
-        </div>
-        <div class="feature reveal">
-          <div class="ico"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3z"/><path d="M12 12l8-4.5M12 12v9M12 12L4 7.5"/></svg></div>
-          <h3>CIF 理论谱模拟</h3>
-          <p>布拉格定律 + 结构因子手写实现，带 (hkl) 标注；与 pymatgen 参考计算逐峰对拍。</p>
         </div>
       </div>
     </div>
@@ -348,6 +384,42 @@
     </div>
   </section>
 
+  <section class="section" id="faq">
+    <div class="wrap">
+      <div class="section-head reveal">
+        <div class="kicker">FAQ</div>
+        <h2>常见问题</h2>
+        <p>安装、数据、平台和引用相关的高频问题。</p>
+      </div>
+      <div class="faq-grid reveal">
+        <details class="faq-item">
+          <summary>支持普通 1D XRD 吗？</summary>
+          <p>支持。把 <code>.txt</code> / <code>.csv</code> / <code>.dat</code> / <code>.xy</code> / <code>.chi</code> / <code>.xye</code> 拖进文件栏，跳过校准、掩膜和积分，直接做背景、寻峰、拟合、物相和精修。</p>
+        </details>
+        <details class="faq-item">
+          <summary>需要 Python 或联网吗？</summary>
+          <p>不需要 Python，软件自带计算环境。联网只用于相库更新和检查更新，不联网也能用。</p>
+        </details>
+        <details class="faq-item">
+          <summary>会上传实验数据吗？</summary>
+          <p>不会。所有计算在本机完成，没有 telemetry；导出文件也只写在你选择的目录。</p>
+        </details>
+        <details class="faq-item">
+          <summary>支持哪些 2D 格式？</summary>
+          <p><code>.tif</code> / <code>.tiff</code> / <code>.edf</code> / <code>.cbf</code> / <code>.img</code> / <code>.sfrm</code> / <code>.mar3450</code> / <code>.mar2300</code> / <code>.mccd</code>；完整列表见下载区。</p>
+        </details>
+        <details class="faq-item">
+          <summary>和 GSAS-II 是什么关系？</summary>
+          <p>独立的本地工具，提供 Le Bail / Rietveld 和交叉验证工作流，不替代 GSAS-II。</p>
+        </details>
+        <details class="faq-item">
+          <summary>能用于论文吗？</summary>
+          <p>MIT 许可；引用信息在 <code>CITATION.cff</code>，按仓库里的 citation 写即可。</p>
+        </details>
+      </div>
+    </div>
+  </section>
+
 </main>
 
 <footer>
@@ -374,6 +446,7 @@
         <a href="https://github.com/xyyzzc3/xrd_toolkit">GitHub</a>
         <a href="https://github.com/xyyzzc3/xrd_toolkit/releases">Releases</a>
         <a href="https://github.com/xyyzzc3/xrd_toolkit/issues">问题反馈</a>
+        <a href="#faq">FAQ</a>
         <a href="https://github.com/xyyzzc3/xrd_toolkit/blob/main/CITATION.cff">Citation</a>
         <a href="https://github.com/xyyzzc3/xrd_toolkit/blob/main/LICENSE">MIT License</a>
         <a href="使用说明.html">使用说明</a>
