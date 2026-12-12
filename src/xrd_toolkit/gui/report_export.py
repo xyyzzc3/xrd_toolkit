@@ -454,11 +454,27 @@ def _insitu_snapshot(window):
         } for window in getattr(pset.views, "peak_windows", []) or []]
         shade_phase = getattr(pset.views, "shade_phase", None)
         crossover_pair = getattr(pset.views, "crossover_pair", None)
+    views = getattr(pset, "views", None)
+
+    def _flag(name, default):
+        return bool(getattr(views, name, default))
+
     return report.ReportInSitu(
         rows=rows, methods=methods, frame_fit=frame_fit, mi_rows=mi_rows,
         phase_labels=phase_labels, sample_labels=sample_labels, f_key=f_key,
         show_wt=show_wt, phase_info=phase_info, peak_windows=peak_windows,
-        shade_phase=shade_phase, crossover_pair=crossover_pair)
+        shade_phase=shade_phase, crossover_pair=crossover_pair,
+        show_rp=_flag("show_rp", False),
+        show_status=_flag("show_status", False),
+        show_shade=_flag("show_shade", True),
+        show_cif_marks=_flag("show_cif_marks", True),
+        show_presence=_flag("show_presence", True),
+        show_qc=_flag("show_qc", True),
+        show_reference=_flag("show_reference", True),
+        show_legend=_flag("show_legend", True),
+        hidden_phases=tuple(getattr(views, "hidden_phases", ()) or ()),
+        structure_panels=tuple(
+            getattr(views, "structure_panels", ()) or ()))
 
 
 # ══ 收集快照 ═════════════════════════════════════════════

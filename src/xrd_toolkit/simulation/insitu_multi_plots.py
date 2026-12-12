@@ -69,6 +69,7 @@ def use_weight_fraction(rows, phase_set):
     """
     getter = getattr(phase_set, "sample_phases", None)
     samples = getter() if callable(getter) else []
+    samples = _visible_phases(phase_set, samples)
     views = getattr(phase_set, "views", None)
     if not samples or not getattr(views, "show_wt", False):
         return False
@@ -87,6 +88,23 @@ def _fraction_values(rows, phase, use_wt, *, zero_fill=False):
 
 def _fraction_scale(use_wt):
     return 100.0 if use_wt else 1.0
+
+
+def _view_flag(phase_set, name, default=True):
+    """读 ViewConfig 的显示开关；老快照/轻量方案缺字段时给默认值。"""
+    return bool(getattr(getattr(phase_set, "views", None), name, default))
+
+
+def _is_qt_canvas(fig):
+    """GUI 画布会被窗口拉成宽而矮：屏幕版不画脚注，给数据让位。"""
+    return type(getattr(fig, "canvas", None)).__name__ == "FigureCanvasQTAgg"
+
+
+def _visible_phases(phase_set, phases):
+    """按 ViewConfig.hidden_phases 过滤；空隐藏列表 = 全画。"""
+    hidden = set(getattr(getattr(phase_set, "views", None),
+                        "hidden_phases", ()) or ())
+    return [phase for phase in phases if phase.label not in hidden]
 
 
 def phase_presence_runs(rows, label, *, use_wt,
@@ -305,10 +323,10 @@ def _crossing_frame(rows, pair, use_wt=False):
     return None
 
 
-def _draw_presence(ax, rows, samples, use_wt, lo, hi):
+def _draw_presence(ax, rows, samples, use_wt, lo, hi, show_qc=True):
     """相存在条带 + 帧体检：样品相各一行，qc 异常帧一行（有才画）。"""
     ax.set_label("phase-presence")
-    qc_frames = _qc_bad_frames(rows)
+    qc_frames = _qc_bad_frames(rows) if show_qc else []
     qc_rows = 1 if qc_frames else 0
     if not samples and not qc_rows:
         ax.set_axis_off()
@@ -338,46 +356,65 @@ def _draw_presence(ax, rows, samples, use_wt, lo, hi):
     ax.grid(False)
     for spine in ("top", "right", "left"):
         ax.spines[spine].set_visible(False)
-    title = "Phase presence (fraction ≥ 5%)"
-    if qc_rows:
-        title += " / red = QC flag"
-    ax.set_title(title, fontsize=7, loc="left", color="0.4", pad=2)
+    ax.set_title("Phase presence (fraction ≥ 5%)", fontsize=7,
+                 loc="left", color="0.4", pad=2)
     _frame_ticks(ax)
 
 
 def draw_multi_trends(fig, rows, phase_set, *, title=None):
     """样品相分数堆叠 / 每相 a,c 相对变化 / Rwp / 相存在条带。
 
-    分数面板按方案的 show_wt 选 f_相 或 wt_相；旧数据没有 wt 时整幅
-    图退回 f（两个量纲不能共用一条轴）。
+    默认简洁（2026-12-12）：全图只用一个相图例，放在标题下方、不压
+    数据；Rp、异常状态、充放电底色、CIF 起点等图层由 ViewConfig 的
+    显示开关控制。分数按 show_wt 选 f 或 wt，旧数据缺 wt 时退回 f。
     """
     rows = _rows(rows)
     if not rows:
         return _placeholder(fig, "In-situ multi-phase batch",
                             "Choose a frame folder and press [Start]")
-    samples = phase_set.sample_phases() if phase_set is not None else []
+    samples = (_visible_phases(phase_set, phase_set.sample_phases())
+               if phase_set is not None else [])
+    if not samples:
+        return _placeholder(
+            fig, "In-situ multi-phase batch",
+            "No sample phase selected — open [Display…] in the View panel")
     use_wt = use_weight_fraction(rows, phase_set)
     scale = _fraction_scale(use_wt)
-    has_qc = bool(_qc_bad_frames(rows))
+    show_shade = _view_flag(phase_set, "show_shade")
+    show_status = _view_flag(phase_set, "show_status", False)
+    show_rp = _view_flag(phase_set, "show_rp", False)
+    show_cif = _view_flag(phase_set, "show_cif_marks")
+    show_presence = _view_flag(phase_set, "show_presence")
+    show_qc = _view_flag(phase_set, "show_qc")
+    show_legend = _view_flag(phase_set, "show_legend")
+    qc_frames = _qc_bad_frames(rows) if show_qc else []
+    compact = _is_qt_canvas(fig)
     frames = np.array([int(r["frame"]) for r in rows])
     lo, hi = frames.min() - 0.5, frames.max() + 0.5
     fig.clear()
-    grid = fig.add_gridspec(
-        3, 2, height_ratios=(1.0, 1.0, 0.28 + (0.08 if has_qc else 0)))
+    strip_on = bool(show_presence)
+    if strip_on:
+        grid = fig.add_gridspec(
+            3, 2, height_ratios=(1.0, 1.0,
+                                 0.28 + (0.08 if qc_frames else 0)))
+    else:
+        grid = fig.add_gridspec(2, 2)
+    # 先建 4 个主面板，再建条带：fig.axes[0] 始终是分数面板，
+    # 图外观的标题/轴标签仍然落在正确面板上（2026-12-12）。
     axes = np.array([
         [fig.add_subplot(grid[0, 0]), fig.add_subplot(grid[0, 1])],
         [fig.add_subplot(grid[1, 0]), fig.add_subplot(grid[1, 1])]])
-    strip_ax = fig.add_subplot(grid[2, :])
+    strip_ax = fig.add_subplot(grid[2, :]) if strip_on else None
 
     ax = axes[0, 0]
-    _shade(ax, phase_set, rows, lo, hi, use_wt)
+    if show_shade:
+        _shade(ax, phase_set, rows, lo, hi, use_wt)
     base = np.zeros(len(rows))
-    suffix = "wt%" if use_wt else "f"
     for i, phase in enumerate(samples):
         vals = _fraction_values(rows, phase, use_wt, zero_fill=True)
         ax.fill_between(frames, base, base + vals, alpha=0.35,
                         color=_color(phase, i),
-                        label=f"{phase.plot_label()} ({suffix})")
+                        label=phase.plot_label())
         base = base + vals
     views = getattr(phase_set, "views", None)
     pair = getattr(views, "crossover_pair", None)
@@ -393,12 +430,11 @@ def draw_multi_trends(fig, rows, phase_set, *, title=None):
     ax.set_title("(a) Sample phase fractions"
                  + (" (wt%)" if use_wt else ""), fontsize=9)
     ax.grid(alpha=0.25, linestyle=":")
-    if samples:
-        ax.legend(fontsize=7, loc="best")
 
     for idx, axis in enumerate(("a", "c")):
         ax = axes[0, 1] if idx == 0 else axes[1, 0]
-        _shade(ax, phase_set, rows, lo, hi, use_wt)
+        if show_shade:
+            _shade(ax, phase_set, rows, lo, hi, use_wt)
         for i, phase in enumerate(samples):
             raw = np.array([_num(r.get(f"{phase.label}_{axis}"))
                             for r in rows], dtype=float)
@@ -409,8 +445,7 @@ def draw_multi_trends(fig, rows, phase_set, *, title=None):
             rel = np.where(np.isfinite(raw),
                            100.0 * (raw / base_v - 1.0), np.nan)
             ax.plot(frames, rel, "-", lw=0.9, color=_color(phase, i),
-                    alpha=0.35,
-                    label=f"{phase.plot_label()} ({axis}₀ {base_v:.3f} Å)")
+                    alpha=0.35)
             # 实心点 = 该相占多数（f >= 50%；wt 口径换算成 50%）
             solid = _fraction_values(rows, phase, use_wt) \
                 >= MINORITY_FRACTION * scale
@@ -424,83 +459,149 @@ def draw_multi_trends(fig, rows, phase_set, *, title=None):
         ax.set_title(f"({'b' if idx == 0 else 'c'}) Cell {axis} change",
                      fontsize=9)
         ax.grid(alpha=0.25, linestyle=":")
-        if ax.get_legend_handles_labels()[0]:
-            ax.legend(fontsize=7, loc="best")
 
     ax = axes[1, 1]
-    _shade(ax, phase_set, rows, lo, hi, use_wt)
-    rp = np.array([_num(r.get("rp")) for r in rows], dtype=float)
-    if np.any(np.isfinite(rp)):
-        ax.plot(frames, rp, "o--", ms=1.8, lw=0.7, color="0.55",
-                label="Rp", zorder=2)
+    if show_shade:
+        _shade(ax, phase_set, rows, lo, hi, use_wt)
+    if show_rp:
+        rp = np.array([_num(r.get("rp")) for r in rows], dtype=float)
+        if np.any(np.isfinite(rp)):
+            ax.plot(frames, rp, "o--", ms=1.8, lw=0.7, color="0.55",
+                    label="Rp", zorder=2)
     rwp = np.array([_num(r.get("rwp")) for r in rows], dtype=float)
-    ax.plot(frames, rwp, "o-", ms=2.5, color="#c0392b", label="Rwp")
-    _status_markers(ax, rows, "rwp")
+    ax.plot(frames, rwp, "o-", ms=2.5, color="#c0392b")
+    if show_status:
+        anomaly = [row for row in rows if row.get("group") != "ok"]
+        if anomaly:
+            _status_markers(ax, anomaly, "rwp")
     ax.set_xlim(lo, hi)
-    ax.set_ylabel("Rwp / Rp (%)", fontsize=8)
-    ax.set_title("(d) Rwp / Rp / anomaly status", fontsize=9)
+    ax.set_ylabel("Rwp / Rp (%)" if show_rp else "Rwp (%)", fontsize=8)
+    d_title = "(d) Rwp"
+    if show_rp:
+        d_title += " / Rp"
+    if show_status:
+        d_title += " / status"
+    ax.set_title(d_title, fontsize=9)
     ax.grid(alpha=0.25, linestyle=":")
-    if ax.get_legend_handles_labels()[0]:
-        ax.legend(fontsize=6.5, loc="upper right")
+    if show_status and ax.get_legend_handles_labels()[0]:
+        ax.legend(fontsize=6.5, loc="upper left")
 
-    _draw_presence(strip_ax, rows, samples, use_wt, lo, hi)
-    marked = mark_cif_starts(axes.ravel(), rows)
-    for ax in list(axes.ravel()) + [strip_ax]:
+    if show_legend:
+        handles, labels = axes[0, 0].get_legend_handles_labels()
+        if handles:
+            fig.legend(handles, labels, loc="upper center",
+                       bbox_to_anchor=(0.5, 0.955),
+                       ncol=min(len(labels), 4), frameon=False,
+                       fontsize=8)
+    if strip_ax is not None:
+        _draw_presence(strip_ax, rows, samples, use_wt, lo, hi,
+                       show_qc=show_qc)
+    marked = mark_cif_starts(axes.ravel(), rows) if show_cif else False
+    tick_axes = list(axes.ravel()) + ([strip_ax] if strip_ax else [])
+    for ax in tick_axes:
         ax.tick_params(labelsize=7)
         _frame_ticks(ax)
     fig.suptitle(title or f"In-situ multi-phase batch — {len(rows)} frames",
                  fontsize=11)
-    # 一行放不下（会压到 x 轴标签、右端还会被画布裁掉），拆行并留白。
-    strip_note = "bottom strip = phase present (fraction ≥ 5%)"
-    if has_qc:
-        strip_note += "; red row = QC flag"
     lines = [
         ("phase fractions are Rietveld wt% (sample phases normalized)."
          if use_wt else
          "phase fractions are relative scattering intensity, not wt%."),
         "faded cell markers = minority-phase estimate (not reliable).",
-        strip_note + ".",
     ]
+    notes = []
+    if strip_on:
+        note = "bottom strip = phase present (≥5%)"
+        if qc_frames:
+            note += "; red = QC flag"
+        notes.append(note)
+    if show_status:
+        notes.append("markers = non-ok frame status")
     if marked:
-        lines.append("Purple dotted verticals = CIF start won.")
-    fig.text(0.5, 0.008, "\n".join(lines), ha="center", va="bottom",
-             fontsize=8, color="0.4", linespacing=1.25)
+        notes.append("purple dotted = CIF start won")
+    if notes:
+        lines.append("; ".join(notes) + ".")
+    if not compact:
+        fig.text(0.5, 0.008, "\n".join(lines), ha="center", va="bottom",
+                 fontsize=8, color="0.4", linespacing=1.25)
     # 三行网格 + 底部条带：固定边距比 tight_layout 稳（小画布上后者会
-    # 因为条带的标题/x 标签放不下而放弃排版）。
-    fig.subplots_adjust(left=0.065, right=0.985, top=0.92,
-                        bottom=0.17 if marked else 0.15,
+    # 因为条带的标题/x 标签放不下而放弃排版）。屏幕版省略脚注，只留
+    # 条带 x 标签；保存/报告仍带完整脚注。
+    if compact:
+        top = 0.86 if show_legend else 0.88
+    else:
+        top = 0.88 if show_legend else 0.91
+    fig.subplots_adjust(left=0.08, right=0.985, top=top,
+                        bottom=(0.10 if compact else
+                                (0.16 if (marked or len(lines) >= 3)
+                                 else 0.14)),
                         hspace=0.42, wspace=0.24)
     return fig
 
 
 def draw_multi_summary(fig, rows, phase_set, *, title=None):
-    """汇总：分数 / 每相 a / 每相 c / Rwp+状态；底部条带 + 参考相 wt%。"""
+    """汇总：分数 / 每相 a / 每相 c / Rwp(/Rp)；底部条带 + 参考相。
+
+    与趋势图一样默认简洁：全图一个相图例，放在标题下方；Rp、状态、
+    参考相、存在条带等图层由 ViewConfig 的显示开关控制。
+    """
     rows = _rows(rows)
     if not rows:
         return _placeholder(fig, "In-situ multi-phase batch",
                             "Choose a frame folder and press [Start]")
-    samples = phase_set.sample_phases() if phase_set is not None else []
+    samples = (_visible_phases(phase_set, phase_set.sample_phases())
+               if phase_set is not None else [])
     getter = getattr(phase_set, "reference_phases", None)
     references = getter() if callable(getter) else []
-    references = [phase for phase in references
-                  if any(math.isfinite(_num(r.get(f"wt_{phase.label}")))
-                         for r in rows)]
+    references = _visible_phases(phase_set, references)
+    show_reference = _view_flag(phase_set, "show_reference")
+    references = ([phase for phase in references
+                   if any(math.isfinite(_num(r.get(f"wt_{phase.label}")))
+                          for r in rows)]
+                  if show_reference else [])
+    if not samples and not references:
+        return _placeholder(
+            fig, "In-situ multi-phase summary",
+            "No phase selected — open [Display…] in the View panel")
     use_wt = use_weight_fraction(rows, phase_set)
     scale = _fraction_scale(use_wt)
-    has_qc = bool(_qc_bad_frames(rows))
+    show_shade = _view_flag(phase_set, "show_shade")
+    show_status = _view_flag(phase_set, "show_status", False)
+    show_rp = _view_flag(phase_set, "show_rp", False)
+    show_cif = _view_flag(phase_set, "show_cif_marks")
+    show_presence = _view_flag(phase_set, "show_presence")
+    show_qc = _view_flag(phase_set, "show_qc")
+    show_legend = _view_flag(phase_set, "show_legend")
+    has_qc = bool(_qc_bad_frames(rows)) if show_qc else False
+    strip_on = bool(show_presence and (samples or has_qc))
+    compact = _is_qt_canvas(fig)
     frames = np.array([int(r["frame"]) for r in rows])
     lo, hi = frames.min() - 0.5, frames.max() + 0.5
     fig.clear()
-    bottom = 0.28 + (0.08 if references else 0) + (0.08 if has_qc else 0)
-    grid = fig.add_gridspec(3, 2, height_ratios=(1.0, 1.0, bottom))
+    bottom_row = bool(strip_on or references)
+    if bottom_row:
+        ref_extra = 0.14 if (references and compact) else 0.08
+        bottom = 0.28 + (ref_extra if references else 0) \
+            + (0.08 if has_qc else 0)
+        grid = fig.add_gridspec(3, 2, height_ratios=(1.0, 1.0, bottom))
+    else:
+        grid = fig.add_gridspec(2, 2)
+    # 先建 4 个主面板，再建底行：fig.axes[0] 仍是分数面板。
     axes = np.array([
         [fig.add_subplot(grid[0, 0]), fig.add_subplot(grid[0, 1])],
         [fig.add_subplot(grid[1, 0]), fig.add_subplot(grid[1, 1])]])
-    strip_ax = fig.add_subplot(grid[2, 0] if references else grid[2, :])
-    ref_ax = fig.add_subplot(grid[2, 1]) if references else None
-    for ax, _kind in ((axes[0, 0], "f"), (axes[0, 1], "a"),
-                      (axes[1, 0], "c"), (axes[1, 1], "rwp")):
-        _shade(ax, phase_set, rows, lo, hi, use_wt)
+    strip_ax = ref_ax = None
+    if bottom_row:
+        if references and strip_on:
+            strip_ax = fig.add_subplot(grid[2, 0])
+            ref_ax = fig.add_subplot(grid[2, 1])
+        elif references:
+            ref_ax = fig.add_subplot(grid[2, :])
+        else:
+            strip_ax = fig.add_subplot(grid[2, :])
+    for ax in axes.ravel():
+        if show_shade:
+            _shade(ax, phase_set, rows, lo, hi, use_wt)
         ax.set_xlim(lo, hi)
         ax.grid(alpha=0.25, linestyle=":")
         ax.tick_params(labelsize=7)
@@ -524,8 +625,6 @@ def draw_multi_summary(fig, rows, phase_set, *, title=None):
                   fontsize=8)
     ax.set_title("(a) Sample phase fractions"
                  + (" (wt%)" if use_wt else ""), fontsize=9)
-    if samples:
-        ax.legend(fontsize=7, loc="best")
     for ax, axis in ((axes[0, 1], "a"), (axes[1, 0], "c")):
         for i, phase in enumerate(samples):
             x, y, e = _finite_pairs(
@@ -535,7 +634,7 @@ def draw_multi_summary(fig, rows, phase_set, *, title=None):
                 color = _color(phase, i)
                 ax.errorbar(x, y, yerr=e, fmt="o-", ms=2.2, lw=0.8,
                             capsize=1.5, elinewidth=0.6, color=color,
-                            alpha=0.35, label=phase.plot_label())
+                            alpha=0.35)
                 # 实心点 = 该相占多数（f >= 50%；wt 口径换算成 50%）
                 frac = {int(r["frame"]): value for r, value in zip(
                     rows, _fraction_values(rows, phase, use_wt))}
@@ -547,22 +646,38 @@ def draw_multi_summary(fig, rows, phase_set, *, title=None):
         ax.set_ylabel(f"{axis} (Å)", fontsize=8)
         ax.set_title(f"({'b' if axis == 'a' else 'c'}) Cell {axis}",
                      fontsize=9)
-        if ax.get_legend_handles_labels()[0]:
-            ax.legend(fontsize=7, loc="best")
     ax = axes[1, 1]
-    rp = np.array([_num(r.get("rp")) for r in rows], dtype=float)
-    if np.any(np.isfinite(rp)):
-        ax.plot(frames, rp, "o--", ms=1.8, lw=0.7, color="0.55",
-                label="Rp", zorder=2)
+    if show_rp:
+        rp = np.array([_num(r.get("rp")) for r in rows], dtype=float)
+        if np.any(np.isfinite(rp)):
+            ax.plot(frames, rp, "o--", ms=1.8, lw=0.7, color="0.55",
+                    label="Rp", zorder=2)
     ax.plot(frames, [_num(r.get("rwp")) for r in rows], "o-",
             ms=2.2, lw=0.8, color="#c0392b", label="Rwp")
-    _status_markers(ax, rows, "rwp")
+    if show_status:
+        anomaly = [row for row in rows if row.get("group") != "ok"]
+        if anomaly:
+            _status_markers(ax, anomaly, "rwp")
     ax.set_ylabel("%", fontsize=8)
-    ax.set_title("(d) Rwp / Rp / anomaly status", fontsize=9)
-    if ax.get_legend_handles_labels()[0]:
+    d_title = "(d) Rwp"
+    if show_rp:
+        d_title += " / Rp"
+    if show_status:
+        d_title += " / status"
+    ax.set_title(d_title, fontsize=9)
+    if (show_rp or show_status) and ax.get_legend_handles_labels()[0]:
         ax.legend(fontsize=6.5, loc="upper left")
 
-    _draw_presence(strip_ax, rows, samples, use_wt, lo, hi)
+    if show_legend:
+        handles, labels = axes[0, 0].get_legend_handles_labels()
+        if handles:
+            fig.legend(handles, labels, loc="upper center",
+                       bbox_to_anchor=(0.5, 0.955),
+                       ncol=min(len(labels), 4), frameon=False,
+                       fontsize=8)
+    if strip_ax is not None:
+        _draw_presence(strip_ax, rows, samples, use_wt, lo, hi,
+                       show_qc=show_qc)
     if ref_ax is not None:
         # 参考相 wt 与样品分数不同分母，单独一条轴（不混量纲）。
         for j, phase in enumerate(references):
@@ -573,55 +688,80 @@ def draw_multi_summary(fig, rows, phase_set, *, title=None):
                         label=phase.plot_label())
         ref_ax.set_label("reference-wt")
         ref_ax.set_xlim(lo, hi)
-        ref_ax.set_xlabel("frame", fontsize=8)
+        if strip_ax is None:          # 与条带并排时共用条带的 frame 标签
+            ref_ax.set_xlabel("frame", fontsize=8)
         ref_ax.set_ylabel("wt (%)", fontsize=8)
         if len(references) == 1:
             # 单条线直接在图题里点名，不另放图例
             ref_ax.set_title(
-                f"(f) {references[0].plot_label()} wt% — "
-                "reference (excluded)", fontsize=9)
+                f"(f) {references[0].plot_label()} wt% (excluded)",
+                fontsize=8.5)
         else:
             ref_ax.set_title("(f) Reference phases wt% (excluded)",
-                             fontsize=9)
-            ref_ax.legend(fontsize=6.5, loc="best")
+                             fontsize=8.5)
+            if show_legend:
+                ref_ax.legend(fontsize=6.5, loc="best")
         ref_ax.grid(alpha=0.25, linestyle=":")
         ref_ax.tick_params(labelsize=7)
         _frame_ticks(ref_ax)
 
+    marked = mark_cif_starts(axes.ravel(), rows) if show_cif else False
     n_ok = sum(1 for r in rows if str(r.get("status")) == "ok")
     fig.suptitle(title or (f"In-situ multi-phase summary — {len(rows)} "
                            f"frames, ok {n_ok}/{len(rows)}"), fontsize=11)
-    strip_note = "bottom strip = phase present (fraction ≥ 5%)"
-    if has_qc:
-        strip_note += "; red row = QC flag"
     lines = [
         ("sample fractions are Rietveld wt%." if use_wt else
          "sample fractions are relative scattering intensity (not wt%)."),
-        "faded cell points = minority-phase estimate (not reliable); "
-        + strip_note + ".",
     ]
-    fig.text(0.5, 0.008, "\n".join(lines), ha="center", va="bottom",
-             fontsize=8, color="0.4", linespacing=1.25)
+    strip_notes = []
+    if strip_on:
+        note = "bottom strip = phase present (≥5%)"
+        if has_qc:
+            note += "; red = QC flag"
+        strip_notes.append(note)
+    if strip_notes:
+        lines.append("; ".join(strip_notes) + ".")
+    extra_notes = []
+    if references:
+        extra_notes.append("reference panel = wt%, excluded")
+    if show_status:
+        extra_notes.append("markers = non-ok frame status")
+    if marked:
+        extra_notes.append("purple dotted = CIF start won")
+    if extra_notes:
+        lines.append("; ".join(extra_notes) + ".")
+    if not compact:
+        fig.text(0.5, 0.008, "\n".join(lines), ha="center", va="bottom",
+                 fontsize=8, color="0.4", linespacing=1.25)
     # 报告图只有 8.6×5.8 in：底部要同时放条带 x 轴标签和注，
-    # 参考相/QC 多一行时再留高一点。
+    # 三行注时留 17%，两行 14%。屏幕版省略脚注，只留条带 x 标签。
     # 左侧要放下条带的相名（报告图只有 8.6 in 宽，7% 会裁字）。
-    fig.subplots_adjust(left=0.09, right=0.985, top=0.92,
-                        bottom=0.155 if has_qc else 0.14,
+    fig.subplots_adjust(left=0.09, right=0.985,
+                        top=(0.86 if (compact and show_legend) else
+                             (0.88 if compact else
+                              (0.87 if show_legend else 0.90))),
+                        bottom=(0.10 if compact else
+                                (0.17 if len(lines) >= 3 else 0.14)),
                         hspace=0.42, wspace=0.24)
     return fig
 
 
 def draw_multi_structure(fig, rows, phase_set, *, title=None):
-    """结构演化：Δa/Δc/ΔV 相对变化 + 绝对 V/Z（仅样品相）。
+    """结构演化：Δa / Δc / ΔV / V/Z 四个小面板（每个只有每相一条线）。
 
     V 用 a·b·c 与 CIF 角度（批处理只精修 a/b/c）；V/Z 的 Z 优先用
     方案里的显示覆盖值，否则用 CIF/组成。参考相固定晶胞，不参与。
+    `ViewConfig.structure_panels` 可只保留其中几块（如只留体积）。
     """
     rows = _rows(rows)
     if not rows or phase_set is None:
         return _placeholder(fig, "Structure evolution",
                             "Run a batch to see cell-volume evolution")
-    samples = phase_set.sample_phases()
+    samples = _visible_phases(phase_set, phase_set.sample_phases())
+    if not samples:
+        return _placeholder(
+            fig, "Structure evolution",
+            "No sample phase selected — open [Display…] in the View panel")
     frames = np.array([int(r["frame"]) for r in rows])
     lo, hi = frames.min() - 0.5, frames.max() + 0.5
     metrics = []
@@ -635,81 +775,105 @@ def draw_multi_structure(fig, rows, phase_set, *, title=None):
     if not metrics:
         return _placeholder(fig, "Structure evolution",
                             "No refined cell volumes in this batch")
-
-    fig.clear()
-    axes = fig.subplots(1, 2, gridspec_kw={"width_ratios": (1.15, 1.0)})
-    ax = axes[0]
-    _shade(ax, phase_set, rows, lo, hi, False)
-    for i, phase, info, v0 in metrics:
-        color = _color(phase, i)
-        for axis, style, alpha, legend in (
-                ("a", "-", 0.5, "Δa"), ("c", "--", 0.5, "Δc")):
-            raw = np.array([_num(r.get(f"{phase.label}_{axis}"))
-                            for r in rows], dtype=float)
-            good = np.isfinite(raw) & (raw > 0)
-            if not np.any(good):
-                continue
-            base = float(raw[good][0])
-            rel = np.where(good, 100.0 * (raw / base - 1.0), np.nan)
-            ax.plot(frames, rel, style, lw=0.9, color=color, alpha=alpha,
-                    label=f"{phase.plot_label()} {legend}")
-        rel_v = 100.0 * (info["vol"] / v0 - 1.0)
-        ax.plot(frames, rel_v, "-", lw=1.8, color=color, alpha=0.9,
-                label=f"{phase.plot_label()} ΔV/V₀")
-    ax.axhline(0.0, color="0.7", lw=0.6)
-    ax.set_xlim(lo, hi)
-    ax.set_xlabel("frame", fontsize=8)
-    ax.set_ylabel("relative change (%)", fontsize=8)
-    ax.set_title("(a) Relative structure change", fontsize=9)
-    ax.grid(alpha=0.25, linestyle=":")
-    if ax.get_legend_handles_labels()[0]:
-        ax.legend(fontsize=6.5, loc="best", ncol=2)
-
-    ax = axes[1]
+    allowed = ("a", "c", "vol", "vz")
+    requested = [key for key in
+                 (getattr(getattr(phase_set, "views", None),
+                          "structure_panels", ()) or ())
+                 if key in allowed]
+    panels = requested or list(allowed)
     use_z = all(math.isfinite(info["z"]) and info["z"] > 0
                 for _i, _phase, info, _v0 in metrics)
-    _shade(ax, phase_set, rows, lo, hi, False)
-    for i, phase, info, _v0 in metrics:
-        if use_z:
-            y = info["vol"] / info["z"]
-            err = info["vol_esd"] / info["z"]
-            label = f"{phase.plot_label()} (Z={info['z']:g})"
-        else:
-            y = info["vol"]
-            err = info["vol_esd"]
-            label = phase.plot_label()
-        color = _color(phase, i)
-        ax.plot(frames, y, "o-", ms=2.2, lw=0.9, color=color, label=label)
-        good = np.isfinite(y) & np.isfinite(err) & (err > 0)
-        if np.any(good):
-            ax.fill_between(frames[good], (y - err)[good],
-                            (y + err)[good], color=color, alpha=0.18, lw=0)
-    ax.set_xlim(lo, hi)
-    ax.set_xlabel("frame", fontsize=8)
-    ax.set_ylabel("V/Z (Å³ per formula unit)" if use_z
-                  else "V (Å³ per cell)", fontsize=8)
-    ax.set_title("(b) Volume per formula unit" if use_z
-                 else "(b) Cell volume", fontsize=9)
-    ax.grid(alpha=0.25, linestyle=":")
-    if ax.get_legend_handles_labels()[0]:
-        ax.legend(fontsize=6.5, loc="best")
+    show_shade = _view_flag(phase_set, "show_shade")
+    compact = _is_qt_canvas(fig)
 
-    for ax in axes:
+    fig.clear()
+    cols = 2 if len(panels) >= 2 else 1
+    nrows = (len(panels) + cols - 1) // cols
+    axes = fig.subplots(nrows, cols, squeeze=False).ravel()
+    for extra in axes[len(panels):]:
+        extra.set_axis_off()
+    for index, kind in enumerate(panels):
+        ax = axes[index]
+        ax.set_label(f"structure-{kind}")
+        letter = "abcdefg"[index]
+        if show_shade:
+            _shade(ax, phase_set, rows, lo, hi, False)
+        if kind in ("a", "c"):
+            for i, phase, _info, _v0 in metrics:
+                raw = np.array([_num(r.get(f"{phase.label}_{kind}"))
+                                for r in rows], dtype=float)
+                good = np.isfinite(raw) & (raw > 0)
+                if not np.any(good):
+                    continue
+                base = float(raw[good][0])
+                rel = np.where(good, 100.0 * (raw / base - 1.0), np.nan)
+                ax.plot(frames, rel, "-", lw=1.0, color=_color(phase, i),
+                        label=phase.plot_label())
+            ax.axhline(0.0, color="0.7", lw=0.6)
+            ax.set_ylabel(f"Δ{kind}/{kind}₀ (%)", fontsize=8)
+            ax.set_title(f"({letter}) Cell {kind} change", fontsize=9)
+        elif kind == "vol":
+            for i, phase, info, v0 in metrics:
+                rel = 100.0 * (info["vol"] / v0 - 1.0)
+                ax.plot(frames, rel, "-", lw=1.0, color=_color(phase, i),
+                        label=phase.plot_label())
+            ax.axhline(0.0, color="0.7", lw=0.6)
+            ax.set_ylabel("ΔV/V₀ (%)", fontsize=8)
+            ax.set_title(f"({letter}) Cell volume change", fontsize=9)
+        else:                                   # vz
+            for i, phase, info, _v0 in metrics:
+                if use_z:
+                    y = info["vol"] / info["z"]
+                    err = info["vol_esd"] / info["z"]
+                    label = f"{phase.plot_label()} (Z={info['z']:g})"
+                else:
+                    y = info["vol"]
+                    err = info["vol_esd"]
+                    label = phase.plot_label()
+                color = _color(phase, i)
+                ax.plot(frames, y, "o-", ms=2.2, lw=0.9, color=color,
+                        label=label)
+                good = np.isfinite(y) & np.isfinite(err) & (err > 0)
+                if np.any(good):
+                    ax.fill_between(frames[good], (y - err)[good],
+                                    (y + err)[good], color=color,
+                                    alpha=0.18, lw=0)
+            ax.set_ylabel("V/Z (Å³ per formula unit)" if use_z
+                          else "V (Å³ per cell)", fontsize=8)
+            ax.set_title(f"({letter}) " +
+                         ("Volume per formula unit" if use_z
+                          else "Cell volume"), fontsize=9)
+        ax.set_xlim(lo, hi)
+        ax.set_xlabel("frame", fontsize=8)
+        ax.grid(alpha=0.25, linestyle=":")
         ax.tick_params(labelsize=7)
         _frame_ticks(ax)
+        # 结构页没有底部条带当图例：第一块和 V/Z 块各放一个小图例。
+        if (ax.get_legend_handles_labels()[0]
+                and (index == 0 or kind == "vz")):
+            ax.legend(fontsize=6.5, loc="best")
+
     fig.suptitle(title or f"Structure evolution — {len(rows)} frames",
                  fontsize=11)
     lines = [
         "V = a·b·c with CIF cell angles (the batch refines a/b/c only).",
-        ("V/Z = V / Z; Z from the scheme override or CIF."
-         if use_z else
-         "Z unavailable for some phase: showing V per cell."),
-        "reference phases (fixed cell) are not shown.",
     ]
-    fig.text(0.5, 0.008, "\n".join(lines), ha="center", va="bottom",
-             fontsize=8, color="0.4", linespacing=1.25)
-    fig.subplots_adjust(left=0.075, right=0.985, top=0.9, bottom=0.17,
-                        wspace=0.22)
+    if "vz" in panels:
+        if use_z:
+            lines.append("V/Z = V / Z; Z from the scheme override or CIF.")
+        else:
+            lines.append("Z unavailable for some phase: showing V per cell.")
+    refs = getattr(phase_set, "reference_phases", None)
+    if callable(refs) and refs():
+        lines.append("reference phases (fixed cell) are not shown.")
+    if not compact:
+        fig.text(0.5, 0.008, "\n".join(lines), ha="center", va="bottom",
+                 fontsize=8, color="0.4", linespacing=1.25)
+    fig.subplots_adjust(left=0.075, right=0.985,
+                        top=0.89 if compact else 0.93,
+                        bottom=(0.10 if compact else
+                                (0.16 if len(lines) >= 3 else 0.14)),
+                        hspace=0.45, wspace=0.24)
     return fig
 
 

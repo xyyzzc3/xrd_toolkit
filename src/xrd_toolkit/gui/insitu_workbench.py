@@ -31,10 +31,12 @@ from matplotlib.figure import Figure
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QBrush, QColor
 from PySide6.QtWidgets import (
-    QAbstractItemView, QApplication, QComboBox, QDoubleSpinBox, QFileDialog,
-    QFrame, QHBoxLayout, QHeaderView, QLabel, QMdiSubWindow, QMenu, QProgressBar,
-    QPushButton, QScrollArea, QSizePolicy, QSpinBox, QSplitter, QTabWidget,
-    QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
+    QAbstractItemView, QApplication, QCheckBox, QComboBox, QDialog,
+    QDialogButtonBox, QDoubleSpinBox, QFileDialog, QFrame, QGridLayout,
+    QGroupBox, QHBoxLayout, QHeaderView, QLabel, QMdiSubWindow, QMenu,
+    QProgressBar, QPushButton, QScrollArea, QSizePolicy, QSpinBox,
+    QSplitter, QTabWidget, QTableWidget, QTableWidgetItem, QVBoxLayout,
+    QWidget)
 
 from xrd_toolkit import paths
 from xrd_toolkit.config import get_config
@@ -42,7 +44,7 @@ from xrd_toolkit.gui.files.model import IMAGE_FILTER
 from xrd_toolkit.gui.figure_appearance import (
     apply_figure_appearance, edit_figure_appearance)
 from xrd_toolkit.gui.insitu_phase_table import (
-    InsituPhaseTable, ROLE_SAMPLE)
+    InsituPhaseTable, ROLE_REFERENCE, ROLE_SAMPLE)
 from xrd_toolkit.gui.panel_state import _log
 from xrd_toolkit.gui.panel_widgets import _ElideLabel
 from xrd_toolkit.gui.plot_export import save_figure_with_options
@@ -224,6 +226,134 @@ def _prepare_worker(config_name, scheme, mask_path, saved_baseline,
         saved_baseline=saved_baseline, max_rwp=max_rwp,
         first_nfev=first_nfev, frame_nfev=frame_nfev, npt=npt,
         tth_min=tth_min, tth_max=tth_max)
+
+
+class _DisplayDialog(QDialog):
+    """「显示…」：图上元素、参与绘图的相、结构页面板（2026-12-12）。
+
+    只改 ViewConfig 的显示字段，不动任何拟合参数；确定后由工作台
+    写回方案并重画。默认「简洁」，需要诊断信息时点「完整」。
+    """
+
+    FLAGS = (
+        ("show_presence", "相存在条带",
+         "趋势/汇总底部：相分数 ≥5% 的帧涂色"),
+        ("show_qc", "QC 异常行", "存在条带里的红色帧体检行"),
+        ("show_reference", "参考相 wt% 面板",
+         "汇总图右下：参考相单独一条轴，不计入样品分数"),
+        ("show_rp", "Rp 曲线", "与 Rwp 同轴的灰色虚线"),
+        ("show_status", "异常状态标记", "只标非 ok 帧；ok 帧不重复画点"),
+        ("show_shade", "充放电底色", "按分数最低的帧分蓝/橙两段"),
+        ("show_cif_marks", "CIF 起点标记",
+         "CIF 起点胜出的帧画紫色竖线"),
+        ("show_legend", "图例", "图标题下方的相位图例"),
+    )
+    PANELS = (("a", "Δa"), ("c", "Δc"), ("vol", "ΔV/V₀"),
+              ("vz", "V/Z"))
+    SIMPLE = {
+        "show_presence": True, "show_qc": True, "show_reference": True,
+        "show_rp": False, "show_status": False, "show_shade": True,
+        "show_cif_marks": True, "show_legend": False,
+    }
+
+    def __init__(self, parent, views, phases):
+        super().__init__(parent)
+        self.setWindowTitle("显示设置")
+        self.setMinimumWidth(420)
+        layout = QVBoxLayout(self)
+
+        flags_box = QGroupBox("图上元素")
+        flags_lay = QGridLayout(flags_box)
+        self.flag_boxes = {}
+        for index, (key, text, tip) in enumerate(self.FLAGS):
+            box = QCheckBox(text)
+            box.setToolTip(tip)
+            box.setChecked(bool(getattr(views, key, True)))
+            flags_lay.addWidget(box, index // 2, index % 2)
+            self.flag_boxes[key] = box
+        layout.addWidget(flags_box)
+
+        self.phase_boxes = {}
+        if phases:
+            phase_box = QGroupBox("参与绘图的相")
+            phase_lay = QGridLayout(phase_box)
+            hidden = set(getattr(views, "hidden_phases", ()) or ())
+            for index, phase in enumerate(phases):
+                label, display, role = self._phase_info(phase)
+                if not label:
+                    continue
+                suffix = ("（参考相）"
+                          if role == ROLE_REFERENCE
+                          and "参考相" not in display else "")
+                box = QCheckBox(f"{display}{suffix}")
+                box.setChecked(label not in hidden)
+                phase_lay.addWidget(box, index // 2, index % 2)
+                self.phase_boxes[label] = box
+            layout.addWidget(phase_box)
+
+        panel_box = QGroupBox("结构页面板")
+        panel_lay = QGridLayout(panel_box)
+        current = tuple(getattr(views, "structure_panels", ()) or ())
+        self.panel_boxes = {}
+        for index, (key, text) in enumerate(self.PANELS):
+            box = QCheckBox(text)
+            box.setChecked(not current or key in current)
+            panel_lay.addWidget(box, index // 2, index % 2)
+            self.panel_boxes[key] = box
+        layout.addWidget(panel_box)
+
+        preset_row = QHBoxLayout()
+        simple_btn = QPushButton("简洁")
+        simple_btn.setToolTip("只留最常用的图层，图上更干净")
+        simple_btn.clicked.connect(lambda: self._apply_preset(False))
+        full_btn = QPushButton("完整")
+        full_btn.setToolTip("打开全部图层，用于诊断")
+        full_btn.clicked.connect(lambda: self._apply_preset(True))
+        preset_row.addWidget(simple_btn)
+        preset_row.addWidget(full_btn)
+        preset_row.addStretch(1)
+        layout.addLayout(preset_row)
+
+        buttons = QDialogButtonBox(
+            QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        buttons.accepted.connect(self.accept)
+        buttons.rejected.connect(self.reject)
+        layout.addWidget(buttons)
+
+    @staticmethod
+    def _phase_info(phase):
+        if isinstance(phase, dict):
+            label = str(phase.get("label") or "")
+            display = str(phase.get("display_name") or label)
+            role = str(phase.get("role") or "")
+        else:
+            label = str(getattr(phase, "label", "") or "")
+            display_fn = getattr(phase, "display", None)
+            display = (str(display_fn()) if callable(display_fn)
+                       else str(display_fn or label))
+            role = str(getattr(phase, "role", "") or "")
+        return label, display or label, role
+
+    def _apply_preset(self, full):
+        for key, box in self.flag_boxes.items():
+            box.setChecked(True if full else self.SIMPLE.get(key, True))
+        for box in self.phase_boxes.values():
+            box.setChecked(True)
+        for box in self.panel_boxes.values():
+            box.setChecked(True)
+
+    def values(self):
+        panels = [key for key, box in self.panel_boxes.items()
+                  if box.isChecked()]
+        if len(panels) == len(self.PANELS):
+            panels = []                    # 空 = 全显示
+        return {
+            "flags": {key: box.isChecked()
+                      for key, box in self.flag_boxes.items()},
+            "hidden": [label for label, box in self.phase_boxes.items()
+                       if not box.isChecked()],
+            "panels": panels,
+        }
 
 
 class InSituWorkbench(QWidget):
@@ -597,6 +727,18 @@ class InSituWorkbench(QWidget):
         self.fraction_mode.currentIndexChanged.connect(
             self._on_fraction_mode_changed)
         left_lay.addLayout(_labeled_row("分数口径", self.fraction_mode))
+        self.display_btn = QPushButton("显示…")
+        self.display_btn.setToolTip(
+            "选择图上要显示的图层、参与绘图的相、结构页的四个面板；"
+            "设置随方案保存")
+        self.display_btn.clicked.connect(self._open_display_dialog)
+        left_lay.addWidget(self.display_btn)
+        self.maximize_btn = QPushButton("放大图（收起结果表）")
+        self.maximize_btn.setCheckable(True)
+        self.maximize_btn.setToolTip(
+            "把下方结果表收起来，让趋势/汇总/结构图占满高度")
+        self.maximize_btn.toggled.connect(self._toggle_result_table)
+        left_lay.addWidget(self.maximize_btn)
 
         left_lay.addWidget(section_header("输出"))
         self.out_label = QLabel(str(self.outdir))
@@ -662,7 +804,7 @@ class InSituWorkbench(QWidget):
         self.fit_canvas = FigureCanvasQTAgg(self.fit_fig)
         self.mi_fig = Figure(figsize=(15.0, 4.6))
         self.mi_canvas = FigureCanvasQTAgg(self.mi_fig)
-        self.structure_fig = Figure(figsize=(12.5, 5.0))
+        self.structure_fig = Figure(figsize=(12.5, 5.6))
         self.structure_canvas = FigureCanvasQTAgg(self.structure_fig)
         for canvas in (self.canvas, self.summary_canvas, self.fit_canvas,
                        self.mi_canvas, self.structure_canvas):
@@ -710,10 +852,11 @@ class InSituWorkbench(QWidget):
         table_lay.setSpacing(2)
         table_lay.addWidget(self.table_legend)
         table_lay.addWidget(self.table, 1)
+        self.table_box = table_box
         right.addWidget(table_box)
-        right.setStretchFactor(0, 3)
+        right.setStretchFactor(0, 4)
         right.setStretchFactor(1, 1)
-        right.setSizes([420, 220])
+        right.setSizes([500, 190])
         split.addWidget(right)
         split.addWidget(left_scroll)
         split.setStretchFactor(0, 1)
@@ -1650,6 +1793,46 @@ class InSituWorkbench(QWidget):
         self._set_status(
             "分数口径已切换为 " + ("wt%" if use_wt else "相分数 f"))
 
+    def _open_display_dialog(self):
+        """选择显示图层 / 相 / 结构面板；只改 ViewConfig，不碰拟合。"""
+        pset = self._phase_set()
+        phases = list(getattr(pset, "phases", ()) or ())
+        if not phases:
+            phases = list(self.phase_table.phases())
+        dialog = _DisplayDialog(self, self._scheme_views, phases)
+        if dialog.exec() != QDialog.Accepted:
+            return
+        self._apply_display_values(dialog.values())
+        self._set_status("显示设置已应用（随方案保存）")
+
+    def _apply_display_values(self, values):
+        flags = values.get("flags") or {}
+        hidden = tuple(values.get("hidden") or ())
+        panels = tuple(values.get("panels") or ())
+        targets = [self._scheme_views]
+        for pset in (self._preview_phase_set,
+                     getattr(self.batch, "phase_set", None)):
+            views = getattr(pset, "views", None)
+            if views is not None and all(views is not item
+                                         for item in targets):
+                targets.append(views)
+        for views in targets:
+            for key, value in flags.items():
+                setattr(views, key, bool(value))
+            views.hidden_phases = hidden
+            views.structure_panels = panels
+        self._draw_trends()
+        self._draw_summary()
+        self._draw_structure()
+
+    def _toggle_result_table(self, hidden):
+        box = getattr(self, "table_box", None)
+        if box is None:
+            return
+        box.setVisible(not hidden)
+        self.maximize_btn.setText(
+            "恢复结果表" if hidden else "放大图（收起结果表）")
+
     def _fit_title(self):
         total = len(self.frames) or self._fit_frame
         label = getattr(self, "_fit_main_label", "phase")
@@ -1810,7 +1993,7 @@ class InSituWorkbench(QWidget):
             if self.batch is None or not self.batch.rows:
                 self._set_status("还没有结构数据")
                 return
-            fig = Figure(figsize=(12.5, 5.0))
+            fig = Figure(figsize=(12.5, 5.6))
             draw_multi_structure(fig, self.batch.rows, self._phase_set())
             apply_figure_appearance(fig, self._appearances[4])
             name = "insitu_structure"

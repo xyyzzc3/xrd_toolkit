@@ -150,6 +150,20 @@ class ViewConfig:
     # 只影响显示的 Z 覆盖：{相 label: 每晶胞化学式单元数}。空 = 用
     # CIF/组成算出的 Z（phase_mass_factor）。不参与 wt%/拟合（2026-12-12）。
     formula_units: dict = field(default_factory=dict)
+    # 显示图层（2026-12-12）：默认简洁；工作台「显示…」可逐项打开。
+    show_rp: bool = False
+    show_status: bool = False
+    show_shade: bool = True
+    show_cif_marks: bool = True
+    show_presence: bool = True
+    show_qc: bool = True
+    show_reference: bool = True
+    # 默认不画顶部共享图例：相存在条带的相名就是图例，省一行字。
+    show_legend: bool = False
+    # 不参与绘图的相（空 = 全画）；用隐藏列表，新加的相默认可见。
+    hidden_phases: tuple = ()
+    # 结构页显示的量：a / c / vol / vz；空 = 四项全显示。
+    structure_panels: tuple = ()
     fraction_order: tuple = ()        # 堆叠面积顺序；空 = PhaseSpec 顺序
     # 结果表要显示的列（引擎列名，如 "f_rich"）；空 = 全部列。
     # LMFP 预设给原来的紧凑 12 列，通用方案默认全给（2026-11-18）。
@@ -373,6 +387,9 @@ def phase_set_from_dict(data):
             tuple(item) for item in (views_raw["annotations"] or [])]
     if "table_columns" in views_raw:
         views_raw["table_columns"] = tuple(views_raw["table_columns"] or ())
+    for key in ("hidden_phases", "structure_panels"):
+        if key in views_raw:
+            views_raw[key] = tuple(views_raw[key] or ())
     views = ViewConfig(peak_windows=windows, **views_raw)
     instrument = InstrumentSpec(**(data.get("instrument") or {}))
     return PhaseSet(name=str(data.get("name") or "insitu 方案"),

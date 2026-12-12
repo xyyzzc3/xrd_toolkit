@@ -64,6 +64,11 @@ class TestPhaseSet(unittest.TestCase):
                         "LMFP 预设的 wt% 口径要随方案文件走")
         self.assertEqual(got.views.formula_units,
                          {"rich": 4.0, "poor": 4.0})
+        self.assertFalse(got.views.show_rp)
+        self.assertFalse(got.views.show_status)
+        self.assertFalse(got.views.show_legend)
+        self.assertEqual(got.views.hidden_phases, ())
+        self.assertEqual(got.views.structure_panels, ())
         self.assertEqual(got.views.peak_windows[0].name, "(200) doublet")
         self.assertEqual(got.policy.joint_stage, pset.policy.joint_stage)
         # 2026-11-18：仪器来源与表格列随方案走；装到别的机器上
@@ -174,13 +179,17 @@ class TestFractionMode(unittest.TestCase):
     def test_trends_wt_mode_axis_and_legend(self):
         from xrd_toolkit.simulation.insitu_multi_plots import (
             draw_multi_trends)
-        fig = self._fig(draw_multi_trends, _rows(), lmfp_phase_set())
+        pset = lmfp_phase_set()
+        pset.views.show_legend = True
+        fig = self._fig(draw_multi_trends, _rows(), pset)
         ax = fig.axes[0]
         self.assertEqual(ax.get_ylim(), (0.0, 100.0))
         self.assertIn("weight fraction", ax.get_ylabel())
         self.assertIn("wt%", ax.get_title())
-        texts = [t.get_text() for t in ax.get_legend().get_texts()]
-        self.assertTrue(any("(wt%)" in text for text in texts), texts)
+        # 2026-12-12：全图一个共享图例，不再塞在每个面板里
+        self.assertIsNone(ax.get_legend())
+        texts = [t.get_text() for t in fig.legends[0].get_texts()]
+        self.assertTrue(any("Li-rich" in text for text in texts), texts)
 
     def test_missing_wt_falls_back_to_f(self):
         """旧数据/测试行没有 wt：即使方案 show_wt=True 也整幅退回 f。"""
@@ -188,12 +197,13 @@ class TestFractionMode(unittest.TestCase):
             draw_multi_trends)
         pset = lmfp_phase_set()
         self.assertTrue(pset.views.show_wt)
+        pset.views.show_legend = True
         fig = self._fig(draw_multi_trends, _rows(with_wt=False), pset)
         ax = fig.axes[0]
         self.assertEqual(ax.get_ylim(), (0.0, 1.0))
         self.assertEqual(ax.get_ylabel(), "relative fraction")
-        texts = [t.get_text() for t in ax.get_legend().get_texts()]
-        self.assertTrue(any("(f)" in text for text in texts), texts)
+        texts = [t.get_text() for t in fig.legends[0].get_texts()]
+        self.assertTrue(any("Li-rich" in text for text in texts), texts)
 
     def test_summary_wt_mode_has_no_esd_band(self):
         from xrd_toolkit.simulation.insitu_multi_plots import (
@@ -250,7 +260,10 @@ class TestFractionMode(unittest.TestCase):
             draw_multi_summary)
         rows = _rows()
         rows[1]["qc_flag"] = "hot_pixel"
-        fig = self._fig(draw_multi_summary, rows, lmfp_phase_set())
+        pset = lmfp_phase_set()
+        pset.views.show_rp = True       # 默认简洁：Rp 要显式打开
+        pset.views.show_status = True
+        fig = self._fig(draw_multi_summary, rows, pset)
         labels = [line.get_label() for line in fig.axes[3].lines]
         self.assertIn("Rp", labels)
         self.assertIn("Rwp", labels)
@@ -259,7 +272,7 @@ class TestFractionMode(unittest.TestCase):
         self.assertEqual(strip.get_yticklabels()[0].get_text(), "qc")
         # qc 1 块 + rich 全程 1 块 + poor 全程 1 块
         self.assertEqual(len(strip.collections), 3)
-        self.assertIn("QC", strip.get_title(loc="left"))
+        self.assertTrue(any("QC" in text.get_text() for text in fig.texts))
 
 
 class TestStructureView(unittest.TestCase):
@@ -277,15 +290,17 @@ class TestStructureView(unittest.TestCase):
     def test_lmfp_structure_panels_and_z_override(self):
         pset = lmfp_phase_set()
         fig = self._fig(_rows(), pset)
-        self.assertEqual(len(fig.axes), 2)
-        left, right = fig.axes
-        self.assertIn("relative change", left.get_ylabel())
-        self.assertIn("V/Z", right.get_ylabel())
-        texts = [t.get_text() for t in right.get_legend().get_texts()]
+        axes = {ax.get_label(): ax for ax in fig.axes
+                if ax.get_label()}
+        self.assertEqual(set(axes), {"structure-a", "structure-c",
+                                     "structure-vol", "structure-vz"})
+        vz = axes["structure-vz"]
+        self.assertIn("V/Z", vz.get_ylabel())
+        texts = [t.get_text() for t in vz.get_legend().get_texts()]
         self.assertTrue(all("Z=4" in text for text in texts), texts)
         # 第一帧 rich：10.34 × 6.02 × 4.70 / 4
         expected = (10.35 - 0.01) * 6.02 * 4.70 / 4.0
-        rich_line = next(line for line in right.lines
+        rich_line = next(line for line in vz.lines
                          if "Z=4" in line.get_label())
         self.assertAlmostEqual(float(rich_line.get_ydata()[0]),
                                expected, places=3)
@@ -294,7 +309,9 @@ class TestStructureView(unittest.TestCase):
         pset = lmfp_phase_set()
         pset.views.formula_units = {}
         fig = self._fig(_rows(), pset)
-        texts = [t.get_text() for t in fig.axes[1].get_legend().get_texts()]
+        vz = next(ax for ax in fig.axes
+                  if ax.get_label() == "structure-vz")
+        texts = [t.get_text() for t in vz.get_legend().get_texts()]
         self.assertTrue(all("Z=1" in text for text in texts), texts)
 
     def test_phase_volume_series_propagates_esd(self):
@@ -315,6 +332,82 @@ class TestStructureView(unittest.TestCase):
         self.assertAlmostEqual(float(info["vol_esd"][0]), expected,
                                places=6)
         self.assertEqual(info["z"], 4.0)
+
+
+class TestDisplayOptions(unittest.TestCase):
+    """默认简洁 + 显示开关（2026-12-12）。"""
+
+    @staticmethod
+    def _fig(fn, rows, pset, size=(8, 5)):
+        from matplotlib.figure import Figure
+        fig = Figure(figsize=size)
+        fn(fig, rows, pset)
+        return fig
+
+    def test_clean_defaults_hide_rp_and_status(self):
+        from xrd_toolkit.simulation.insitu_multi_plots import (
+            draw_multi_trends)
+        fig = self._fig(draw_multi_trends, _rows(), lmfp_phase_set())
+        labels = [line.get_label() for line in fig.axes[3].lines]
+        self.assertNotIn("Rp", labels)
+        # ok 帧不再重复画状态点；默认也不画异常标记
+        self.assertEqual(len([x for x in labels if x in
+                              ("ok", "ok_soft", "cell_jump")]), 0)
+        self.assertEqual(len(fig.legends), 0)
+        self.assertIsNone(fig.axes[0].get_legend())
+
+    def test_show_legend_flag(self):
+        from xrd_toolkit.simulation.insitu_multi_plots import (
+            draw_multi_trends)
+        pset = lmfp_phase_set()
+        pset.views.show_legend = True
+        fig = self._fig(draw_multi_trends, _rows(), pset)
+        self.assertEqual(len(fig.legends), 1)
+
+    def test_show_rp_adds_curve(self):
+        from xrd_toolkit.simulation.insitu_multi_plots import (
+            draw_multi_summary)
+        pset = lmfp_phase_set()
+        pset.views.show_rp = True
+        fig = self._fig(draw_multi_summary, _rows(), pset)
+        labels = [line.get_label() for line in fig.axes[3].lines]
+        self.assertIn("Rp", labels)
+
+    def test_hidden_phase_not_drawn(self):
+        from xrd_toolkit.simulation.insitu_multi_plots import (
+            draw_multi_structure, draw_multi_trends)
+        pset = lmfp_phase_set()
+        pset.views.hidden_phases = ("poor",)
+        pset.views.show_legend = True
+        trends = self._fig(draw_multi_trends, _rows(), pset)
+        texts = [t.get_text() for t in trends.legends[0].get_texts()]
+        self.assertEqual(texts, ["Li-rich phase"])
+        structure = self._fig(draw_multi_structure, _rows(), pset)
+        vz = next(ax for ax in structure.axes
+                  if ax.get_label() == "structure-vz")
+        labeled = [line for line in vz.lines
+                   if line.get_label()
+                   and not line.get_label().startswith("_")]
+        self.assertEqual(len(labeled), 1)
+
+    def test_presence_off_removes_strip(self):
+        from xrd_toolkit.simulation.insitu_multi_plots import (
+            draw_multi_trends)
+        pset = lmfp_phase_set()
+        pset.views.show_presence = False
+        fig = self._fig(draw_multi_trends, _rows(), pset)
+        self.assertEqual(len(fig.axes), 4)
+        self.assertFalse(any(ax.get_label() == "phase-presence"
+                             for ax in fig.axes))
+
+    def test_structure_panels_subset(self):
+        from xrd_toolkit.simulation.insitu_multi_plots import (
+            draw_multi_structure)
+        pset = lmfp_phase_set()
+        pset.views.structure_panels = ("vol", "vz")
+        fig = self._fig(draw_multi_structure, _rows(), pset)
+        labels = [ax.get_label() for ax in fig.axes if ax.get_label()]
+        self.assertEqual(labels, ["structure-vol", "structure-vz"])
 
 
 if __name__ == "__main__":

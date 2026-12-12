@@ -312,6 +312,9 @@ class TestInSituWorkbench(unittest.TestCase):
         editor = self.w.insitu_editor
         with tempfile.TemporaryDirectory() as folder:
             self._run_fake_batch(editor, Path(folder))
+            # 默认不画顶部图例；这个测试专门查改名 -> 图例
+            editor._scheme_views.show_legend = True
+            editor._draw_summary()
             editor.phase_table.setCurrentCell(0, 1)
 
             class _Dlg:
@@ -332,6 +335,8 @@ class TestInSituWorkbench(unittest.TestCase):
                 legend = ax.get_legend()
                 if legend is not None:
                     texts += [t.get_text() for t in legend.get_texts()]
+            for legend in editor.summary_fig.legends:
+                texts += [t.get_text() for t in legend.get_texts()]
             self.assertTrue(any("Li-rich custom" in text for text in texts),
                             f"图例没跟着改名：{texts}")
 
@@ -413,10 +418,13 @@ class TestInSituWorkbench(unittest.TestCase):
 
             editor.view_tabs.setCurrentIndex(4)
             QApplication.processEvents()
-            # 相对结构变化 + 绝对 V/Z 两个面板
-            self.assertEqual(len(editor.structure_fig.axes), 2)
-            self.assertIn("V/Z",
-                          editor.structure_fig.axes[1].get_ylabel())
+            # Δa / Δc / ΔV / V/Z 四个小面板
+            self.assertEqual(len(editor.structure_fig.axes), 4)
+            labels = {ax.get_label() for ax in editor.structure_fig.axes}
+            self.assertIn("structure-vz", labels)
+            vz = next(ax for ax in editor.structure_fig.axes
+                      if ax.get_label() == "structure-vz")
+            self.assertIn("V/Z", vz.get_ylabel())
 
             editor.table.cellDoubleClicked.emit(0, 0)
             QApplication.processEvents()
@@ -463,6 +471,49 @@ class TestInSituWorkbench(unittest.TestCase):
             QApplication.processEvents()
             self.assertTrue(editor._phase_set().views.show_wt)
             self.assertEqual(editor.fig.axes[0].get_ylim(), (0.0, 100.0))
+
+    def test_display_options_apply_to_figures(self):
+        """「显示…」写回方案并重画：图层、隐藏相、结构面板。"""
+        self.w.insitu_btn.click()
+        QApplication.processEvents()
+        editor = self.w.insitu_editor
+        with tempfile.TemporaryDirectory() as folder:
+            self._run_fake_batch(editor, Path(folder))
+            editor._apply_display_values({
+                "flags": {"show_presence": False, "show_qc": True,
+                          "show_reference": True, "show_rp": True,
+                          "show_status": True, "show_shade": True,
+                          "show_cif_marks": True, "show_legend": True},
+                "hidden": ["poor"],
+                "panels": ["vol", "vz"],
+            })
+            self.assertFalse(editor._scheme_views.show_presence)
+            self.assertTrue(editor._scheme_views.show_rp)
+            self.assertEqual(editor._scheme_views.hidden_phases, ("poor",))
+            self.assertEqual(editor._scheme_views.structure_panels,
+                             ("vol", "vz"))
+            self.assertEqual(len(editor.fig.axes), 4)   # 条带已关
+            self.assertEqual(len(editor.structure_fig.axes), 2)
+            labels = [line.get_label()
+                      for line in editor.summary_fig.axes[3].lines]
+            self.assertIn("Rp", labels)
+
+    def test_display_dialog_presets(self):
+        from xrd_toolkit.gui.insitu_workbench import _DisplayDialog
+        self.w.insitu_btn.click()
+        QApplication.processEvents()
+        editor = self.w.insitu_editor
+        self._apply_lmfp(editor)
+        dialog = _DisplayDialog(editor, editor._scheme_views,
+                                editor._phase_set().phases)
+        dialog._apply_preset(True)
+        values = dialog.values()
+        self.assertTrue(all(values["flags"].values()))
+        dialog._apply_preset(False)
+        values = dialog.values()
+        self.assertFalse(values["flags"]["show_rp"])
+        self.assertFalse(values["flags"]["show_status"])
+        self.assertTrue(values["flags"]["show_presence"])
 
     def test_workbench_appearance_is_reapplied(self):
         self.w.insitu_btn.click()

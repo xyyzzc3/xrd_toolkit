@@ -207,6 +207,17 @@ class ReportInSitu:
     # 配图/正文的分数口径（2026-12-12）：True = wt%，False = 相对散射 f。
     # 旧快照没有这个字段，默认 False。
     show_wt: bool = False
+    # 显示图层（2026-12-12）：与工作台「显示…」同一套字段，随方案走。
+    show_rp: bool = False
+    show_status: bool = False
+    show_shade: bool = True
+    show_cif_marks: bool = True
+    show_presence: bool = True
+    show_qc: bool = True
+    show_reference: bool = True
+    show_legend: bool = True
+    hidden_phases: tuple = ()
+    structure_panels: tuple = ()
     # 代表性单帧拟合（当前查看的帧，或 Rwp 最低的可用帧）
     frame_fit: Optional[ReportProfileFit] = None
     # 旧快照的模型无关检查（(200) 双峰质心）；有 phase_info 时改画峰窗
@@ -713,11 +724,23 @@ def _insitu_phase_set(insitu: ReportInSitu):
                 plot_label=(lambda value=display: value)))
     windows = [SimpleNamespace(**item)
                for item in (insitu.peak_windows or ())]
-    views = SimpleNamespace(peak_windows=windows,
-                            shade_phase=insitu.shade_phase,
-                            crossover_pair=insitu.crossover_pair,
-                            annotations=None,
-                            show_wt=bool(getattr(insitu, "show_wt", False)))
+    views = SimpleNamespace(
+        peak_windows=windows,
+        shade_phase=insitu.shade_phase,
+        crossover_pair=insitu.crossover_pair,
+        annotations=None,
+        show_wt=bool(getattr(insitu, "show_wt", False)),
+        show_rp=bool(getattr(insitu, "show_rp", False)),
+        show_status=bool(getattr(insitu, "show_status", False)),
+        show_shade=bool(getattr(insitu, "show_shade", True)),
+        show_cif_marks=bool(getattr(insitu, "show_cif_marks", True)),
+        show_presence=bool(getattr(insitu, "show_presence", True)),
+        show_qc=bool(getattr(insitu, "show_qc", True)),
+        show_reference=bool(getattr(insitu, "show_reference", True)),
+        show_legend=bool(getattr(insitu, "show_legend", True)),
+        hidden_phases=tuple(getattr(insitu, "hidden_phases", ()) or ()),
+        structure_panels=tuple(
+            getattr(insitu, "structure_panels", ()) or ()))
     return SimpleNamespace(
         phases=phases, views=views,
         sample_phases=lambda: [p for p in phases if p.is_sample()],
@@ -761,7 +784,7 @@ def _fig_insitu_structure(insitu: ReportInSitu) -> str:
             draw_multi_structure)
     except ImportError:                            # pragma: no cover
         return ""
-    fig = _new_figure(9.6, 4.6)
+    fig = _new_figure(9.6, 5.6)
     try:
         draw_multi_structure(fig, insitu.rows, _insitu_phase_set(insitu))
     except Exception:                              # noqa: BLE001
@@ -1845,10 +1868,11 @@ def _insitu_structure_table(insitu, rows, samples):
         return ""
     pset = _insitu_phase_set(insitu)
     phases = {phase.label: phase for phase in pset.phases}
+    hidden = set(getattr(insitu, "hidden_phases", ()) or ())
     body_rows = []
     for label in samples:
         phase = phases.get(label)
-        if phase is None:
+        if phase is None or label in hidden:
             continue
         info = phase_volume_series(rows, pset, phase)
         vol = info["vol"]
@@ -1992,20 +2016,35 @@ def _section_insitu(snapshot: ReportSnapshot, fig_no: int, number: int):
     img = _fig_insitu_summary(insitu)
     if img:
         metric_text = "重量分数 wt%" if show_wt else "相分数 f"
+        extras = []
+        if getattr(insitu, "show_rp", False):
+            extras.append("Rp")
+        if getattr(insitu, "show_status", False):
+            extras.append("异常状态")
+        extra_text = ("、" + " / ".join(extras)) if extras else ""
+        strip_text = ("；底部为相存在条带（≥5%，红 = 帧体检异常）"
+                      if getattr(insitu, "show_presence", True) else "")
+        ref_text = ("；方案含参考相时另附参考相 wt% 小面板"
+                    "（不计入样品分数）"
+                    if getattr(insitu, "show_reference", True) else "")
         body.append(
             f"<figure><img src=\"{img}\" alt=\"in-situ batch summary\">"
             f"<figcaption>图 {fig_no}　序列批处理汇总：{metric_text}、"
-            f"各相晶胞、Rwp / Rp 与异常状态；底部为相存在条带（≥5%，"
-            f"红 = 帧体检异常），方案含参考相时另附参考相 wt% 小面板"
-            f"（不计入样品分数）。</figcaption></figure>")
+            f"各相晶胞、Rwp{extra_text}{strip_text}{ref_text}。"
+            f"</figcaption></figure>")
         fig_no += 1
 
     img = _fig_insitu_structure(insitu)
     if img:
+        panel_names = {"a": "a", "c": "c", "vol": "V", "vz": "V/Z"}
+        shown = [panel_names[key] for key in
+                 (getattr(insitu, "structure_panels", ()) or ())
+                 if key in panel_names]
+        shown_text = ("、".join(shown) if shown else "a、c、V、V/Z")
         body.append(
             f"<figure><img src=\"{img}\" alt=\"in-situ structure evolution\">"
-            f"<figcaption>图 {fig_no}　结构演化：各相 a、c 与晶胞体积的"
-            f"相对变化（%），以及每化学式单位体积 V/Z；参考相固定晶胞，"
+            f"<figcaption>图 {fig_no}　结构演化：{_esc(shown_text)}；"
+            f"V 用 a·b·c 计算，V/Z 为每化学式单位体积。参考相固定晶胞，"
             f"不参与。</figcaption></figure>")
         fig_no += 1
     structure_table = _insitu_structure_table(insitu, rows, samples)
