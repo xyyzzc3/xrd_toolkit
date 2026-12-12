@@ -99,6 +99,27 @@
 
 <main id="main">
 
+  <section class="glance reveal" aria-label="At a glance">
+    <div class="wrap">
+      <div class="glance-item">
+        <div class="glance-ico"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M6 3h9l4 4v14H6z"/><path d="M15 3v5h5"/><path d="M9 13h7M9 17h5"/></svg></div>
+        <div><h3>Inputs</h3><p>2D detector images, or ready 1D powder patterns.</p></div>
+      </div>
+      <div class="glance-item">
+        <div class="glance-ico"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M3 18l5-7 4 4 4-9 5 12"/><path d="M3 21h18" opacity=".45"/></svg></div>
+        <div><h3>Outputs</h3><p>1D patterns, peak tables, fits and a self-contained HTML report.</p></div>
+      </div>
+      <div class="glance-item">
+        <div class="glance-ico"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg></div>
+        <div><h3>Platforms</h3><p>Windows 10/11 and macOS 13+; no Python required.</p></div>
+      </div>
+      <div class="glance-item">
+        <div class="glance-ico"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6l7-3z"/><path d="M9 12l2 2 4-4"/></svg></div>
+        <div><h3>Local-first</h3><p>Your data stays on your machine; no telemetry.</p></div>
+      </div>
+    </div>
+  </section>
+
   <section class="section white" id="workflow">
     <div class="wrap">
       <div class="section-head reveal">
@@ -249,7 +270,7 @@
         <figure class="shot wide" tabindex="0" role="button" aria-label="Zoom in: sequence batch">
           <div class="img"><img src="assets/shot_insitu.webp" width="1600" height="1000" loading="lazy" decoding="async" alt="Sequence batch: generic phase table, compact result table and trends">
             <span class="zoom">🔍 Zoom</span></div>
-          <figcaption><b>Sequence batch</b>A 3-frame LMFP demo on real data: generic phase table (LMFP is a built-in scheme) + compact result table + phase-fraction trends; all 81 frames usable, about 3.5 minutes, with two-start robust fitting and a GSAS-II cross-check.</figcaption>
+          <figcaption><b>Sequence batch</b>A 3-frame LMFP demo on real data: generic phase table (LMFP is a built-in scheme) + compact result table + phase-fraction trends; two-start robust fitting.</figcaption>
         </figure>
       </div>
     </div>
@@ -283,6 +304,17 @@
           <span><strong>User guide (HTML, Chinese)</strong><span>Read online, printable to PDF</span></span>
           <span class="dl-count" data-dl-asset="XRD-Toolkit-manual-zh.html" title="Cumulative GitHub downloads (all releases)">—</span>
         </a>
+      </div>
+      <div class="specs reveal">
+        <h3>Formats &amp; requirements</h3>
+        <dl>
+          <div><dt>2D input</dt><dd><code>.tif</code> <code>.tiff</code> <code>.edf</code> <code>.cbf</code> <code>.img</code> <code>.sfrm</code> <code>.mar3450</code> <code>.mar2300</code> <code>.mccd</code></dd></div>
+          <div><dt>1D input</dt><dd><code>.txt</code> <code>.csv</code> <code>.dat</code> <code>.xy</code> <code>.chi</code> <code>.xye</code></dd></div>
+          <div><dt>OS</dt><dd>Windows 10/11; macOS 13+</dd></div>
+          <div><dt>Install</dt><dd>About 100–150 MB download; 240–350 MB installed</dd></div>
+          <div><dt>Runtime</dt><dd>No Python; self-contained</dd></div>
+          <div><dt>License</dt><dd>MIT</dd></div>
+        </dl>
       </div>
       <p class="dl-meta">Counts come from GitHub Releases: cumulative downloads for each file across all versions; the user-guide button counts the manual file in Releases.</p>
       <p class="note"><b>First launch:</b> the app is unsigned, so the system blocks the first launch once. On Windows choose “More info → Run anyway”; on macOS right-click → “Open”. The download is about 100–150 MB, 240–350 MB once unzipped (platform-dependent), and includes the full computation environment. If GitHub is unreachable, ask the person who shared this page for the installer.</p>
