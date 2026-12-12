@@ -80,7 +80,7 @@
     if (!els.length || !window.fetch || !window.Promise) { return; }
 
     var API = 'https://api.github.com/repos/xyyzzc3/xrd_toolkit/releases?per_page=100';
-    var CACHE_KEY = 'xrd_toolkit_dl_counts_v1';
+    var CACHE_KEY = 'xrd_toolkit_dl_counts_v2';
     var TTL = 30 * 60 * 1000;
     var assets = [];
     Array.prototype.forEach.call(els, function (el) {
@@ -147,27 +147,51 @@
       });
     }
 
-    function shieldCount(asset) {
-      var url = 'https://img.shields.io/github/downloads/xyyzzc3/xrd_toolkit/' +
-        encodeURIComponent(asset) + '.json';
+    function formatNumber(n, locale) {
+      try {
+        return new Intl.NumberFormat(locale).format(n);
+      } catch (err) {
+        return String(n);
+      }
+    }
+
+    function shieldJson(url) {
       return window.fetch(url, { cache: 'no-store' }).then(function (res) {
         if (!res.ok) { throw new Error('shields ' + res.status); }
         return res.json();
-      }).then(function (json) {
-        var text = String(json.value || json.message || '');
-        var match = /^[\d,]+/.exec(text);
-        if (!match) { throw new Error('shields parse'); }
-        return parseInt(match[0].replace(/,/g, ''), 10);
       });
+    }
+
+    function parseShieldValue(json) {
+      var text = String(json.value || json.message || '');
+      var match = /^[\d,]+/.exec(text);
+      if (!match) { throw new Error('shields parse'); }
+      return parseInt(match[0].replace(/,/g, ''), 10);
+    }
+
+    function shieldCount(asset) {
+      var url = 'https://img.shields.io/github/downloads/xyyzzc3/xrd_toolkit/' +
+        encodeURIComponent(asset) + '.json';
+      return shieldJson(url).then(parseShieldValue);
+    }
+
+    function shieldTotal() {
+      return shieldJson('https://img.shields.io/github/downloads/xyyzzc3/xrd_toolkit/total.json')
+        .then(parseShieldValue);
     }
 
     function fromShields() {
       var counts = {};
-      return window.Promise.all(assets.map(function (asset) {
+      var jobs = assets.map(function (asset) {
         return shieldCount(asset).then(function (n) {
           counts[asset] = n;
         }, function () { /* 单个失败不影响其它 */ });
-      })).then(function () {
+      });
+      // 总数走 shields 的 total 端点，包含 update.json 这类没有按钮的资产
+      jobs.push(shieldTotal().then(function (n) {
+        counts.__total__ = n;
+      }, function () { /* 总数失败时退回按钮之和 */ }));
+      return window.Promise.all(jobs).then(function () {
         if (!Object.keys(counts).length) { throw new Error('no shield counts'); }
         return counts;
       });
@@ -178,19 +202,31 @@
       var zh = lang.indexOf('zh') === 0;
       var unit = zh ? ' 次' : ' downloads';
       var locale = zh ? 'zh-CN' : 'en';
+
+      var total = counts.__total__;
+      if (typeof total !== 'number' || !isFinite(total)) {
+        total = 0;
+        Object.keys(counts).forEach(function (key) {
+          if (key !== '__total__' && typeof counts[key] === 'number') {
+            total += counts[key];
+          }
+        });
+      }
+      Array.prototype.forEach.call(document.querySelectorAll('[data-dl-total]'), function (el) {
+        el.textContent = formatNumber(total, locale);
+        var wrap = el.parentNode;
+        if (wrap && wrap.hasAttribute && wrap.hasAttribute('data-dl-total-wrap')) {
+          wrap.hidden = false;
+        }
+      });
+
       Array.prototype.forEach.call(els, function (el) {
         var n = counts[el.getAttribute('data-dl-asset')];
         if (typeof n !== 'number' || !isFinite(n)) {
           el.hidden = true;
           return;
         }
-        var text;
-        try {
-          text = new Intl.NumberFormat(locale).format(n);
-        } catch (err) {
-          text = String(n);
-        }
-        el.textContent = text + unit;
+        el.textContent = formatNumber(n, locale) + unit;
         el.hidden = false;
       });
     }
@@ -208,5 +244,8 @@
       render(counts);
     }).catch(function () {
       Array.prototype.forEach.call(els, function (el) { el.hidden = true; });
+      Array.prototype.forEach.call(document.querySelectorAll('[data-dl-total-wrap]'), function (el) {
+        el.hidden = true;
+      });
     });
   })();

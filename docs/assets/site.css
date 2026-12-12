@@ -137,7 +137,7 @@
   }
   .hero-lead { margin: 22px 0 0; font-size: clamp(17px, 2vw, 21px); color: #e6edf7; max-width: 560px; line-height: 1.6; }
   .hero-lead-en { margin: 12px 0 0; font-size: 14.5px; color: #93a6bf; max-width: 560px; }
-  .actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 32px; }
+  .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 32px; }
   .btn {
     display: inline-flex; align-items: center; justify-content: center; gap: 9px;
     padding: 13px 22px; border-radius: 12px; font-weight: 650; font-size: 15px;
@@ -150,6 +150,15 @@
   .btn.primary:hover { background: #eef4fc; box-shadow: 0 18px 44px rgba(0, 0, 0, .36); }
   .btn.ghost { background: rgba(255, 255, 255, .03); color: #fff; border-color: rgba(255, 255, 255, .28); }
   .btn.ghost:hover { background: rgba(255, 255, 255, .10); border-color: rgba(255, 255, 255, .45); }
+  .dl-total {
+    display: inline-flex; align-items: center; gap: 5px; align-self: center;
+    padding: 4px 10px; border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, .16);
+    background: rgba(255, 255, 255, .05);
+    color: #c9d8ea; font-size: 12px; white-space: nowrap;
+  }
+  .dl-total b { color: #fff; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .dl-total[hidden] { display: none; }
   .trust { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 28px; }
   .chip {
     display: inline-flex; align-items: center; gap: 7px;

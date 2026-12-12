@@ -74,6 +74,11 @@ class TestLandingPages(unittest.TestCase):
             self.assertIn(f'data-dl-asset="{asset}"', self.zh)
             self.assertIn(f'data-dl-asset="{asset}"', self.en)
 
+    def test_download_total_hooks_match(self):
+        for page in (self.zh, self.en):
+            self.assertIn('data-dl-total-wrap', page)
+            self.assertIn('data-dl-total', page)
+
     def test_shared_assets_are_linked(self):
         for page in (self.zh, self.en):
             self.assertIn('href="assets/site.css"', page)
