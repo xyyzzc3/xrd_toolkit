@@ -198,21 +198,20 @@ docs/              manual, long-form notes, Chinese README
 
 ## Status
 
-**v0.2.6** (2026-12-07) is the latest release. It extends whole-pattern
-refinement to all seven crystal systems (cubic, tetragonal, hexagonal,
-rhombohedral, orthorhombic, monoclinic, triclinic), adds the first
-multi-phase Rietveld stage (structure-factor/Le Bail intensities, cell,
-size/mustrain and B for additional phases), named instrument baselines, and
-session v2 restore of phase/refine/sequence-batch results. The refine
-workbench now has a geometry selector next to λ, a two-row layout, a
-baseline-only background mode, a stage-based progress bar, and separate
-read-only pre-fit data checks and post-fit diagnostics. The 1D page restores
-numeric view-range controls and auto-y now includes the full peak range;
-the phase workbench gains a figure-appearance dialog. On the distribution
-side, package slimming, opt-in online update checks with SHA256 verification,
-in-app online phase-library add/update (refresh the manager, download new
-packs, no reinstall), atomic phase-library installs, and an automated release
-update manifest are included. Next: agent/MCP access, in-app themes, and deeper
+**v0.2.7** (2026-12-13) is the latest release. It rounds out the display side
+of the sequence-batch and refinement workbenches. The sequence-batch workbench
+can switch fraction axes between relative scattering fractions f and Rietveld
+wt%, adds a structure-evolution view (Δa / Δc / ΔV / V/Z with propagated V
+error bands), a phase-presence strip with QC rows, a separate reference-phase
+panel, and a display dialog with simple/full presets, plus a one-click
+figure-maximize mode. The refinement workbench adds a summary tab (Rwp / Rp /
+reduced χ², point/parameter counts and a quantitative phase-fraction bar),
+display-only fit controls (local zoom, difference ×1/×2/×5, linear/√/log
+intensity), residual curves on the same count scale as the main pattern (×1
+is the true ratio; ×N is deliberate magnification), and relative-esd colouring
+in parameter tables. Website and documentation were refreshed (quick start,
+FAQ, 2D + 1D positioning) and the signing status is documented as unsigned.
+Next: agent/MCP access, in-app themes, and deeper
 structural options (ML-assisted phase/peak classification remains
 deliberately last). Experimental validation is covered by the synchrotron
 LaB₆ + LMFP work; laboratory-source and Si-standard data remain a separate

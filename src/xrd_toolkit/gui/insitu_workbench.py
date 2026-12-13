@@ -16,7 +16,7 @@
 载入的方案 .json），不再另开界面。方案文件格式见
 `simulation.phase_set`（v2 多记 instrument 与 table_columns）。
 
-分数口径：f_<相> = A_相 / ΣA_样品相，是**相对散射强度分数**；表里
+分数显示：f_<相> = A_相 / ΣA_样品相，是**相对散射强度分数**；表里
 另有 `wt <相>%`（Rietveld 重量分数，只对晶态相；参考相单列、不进
 样品分母）。单帧拟合双击表格行；[保存当前图…] 按脚本同尺寸重画。
 """
@@ -722,12 +722,12 @@ class InSituWorkbench(QWidget):
         self.fraction_mode.addItem("相分数 f（相对散射强度）", "f")
         self.fraction_mode.addItem("重量分数 wt%", "wt")
         self.fraction_mode.setToolTip(
-            "图里的相分数口径：f 是相对散射强度分数（0–1）；"
+            "图里的相分数显示：f 是相对散射强度分数（0–1）；"
             "wt% 是晶态样品相的 Rietveld 重量分数（0–100，参考相"
             "不计入分母）。旧批次没有 wt 列时自动退回 f。")
         self.fraction_mode.currentIndexChanged.connect(
             self._on_fraction_mode_changed)
-        left_lay.addLayout(_labeled_row("分数口径", self.fraction_mode))
+        left_lay.addLayout(_labeled_row("分数显示", self.fraction_mode))
         self.display_btn = QPushButton("显示…")
         self.display_btn.setToolTip(
             "选择图上要显示的图层、参与绘图的相、结构页的四个面板；"
@@ -1789,10 +1789,10 @@ class InSituWorkbench(QWidget):
                 use_weight_fraction)
             if not use_weight_fraction(rows, self._phase_set()):
                 self._set_status(
-                    "分数口径：wt%（本批次没有可用 wt 列，图暂按 f 画）")
+                    "分数显示：wt%（本批次没有可用 wt 列，图暂按 f 画）")
                 return
         self._set_status(
-            "分数口径已切换为 " + ("wt%" if use_wt else "相分数 f"))
+            "分数显示已切换为 " + ("wt%" if use_wt else "相分数 f"))
 
     def _open_display_dialog(self):
         """选择显示图层 / 相 / 结构面板；只改 ViewConfig，不碰拟合。"""
