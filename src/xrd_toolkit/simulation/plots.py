@@ -276,7 +276,9 @@ def draw_fit(fig, result, title, zoom=None, exclude_ranges=None,
     与 `plot_fit` 的布局和标注完全一致；区别只是不新建 figure、不保存、
     不关闭——调用方（Qt 画布）自己决定何时重画/存盘。
     bragg_labels：机器标签 → 图内显示名（布拉格刻度行）。
-    resid_scale：差值曲线放大倍数（只影响显示，y 轴标注 ×N）。
+    resid_scale：差值曲线放大倍数（只影响显示，y 轴标注 ×N）。差值纵轴
+        与主图共用同一 counts 尺度（同样的刻度跨度），所以 ×1 时残差的
+        视觉高度就是它相对主图强度的真实比例；×N 才是显式放大。
     yscale：linear / sqrt / log 强度坐标（只影响显示）。
     """
     resid_scale = float(resid_scale or 1.0)
@@ -339,17 +341,46 @@ def draw_fit(fig, result, title, zoom=None, exclude_ranges=None,
     elif yscale == "log":
         ax.set_yscale("log")
 
-    resid = np.asarray(result.residual, dtype=float) * resid_scale
+    resid_base = np.asarray(result.residual, dtype=float)
+    resid = resid_base * resid_scale
     axr.axhline(0.0, color="0.55", lw=0.8)
     axr.plot(tth, resid, color=_MAIN_COLOR, lw=0.8)
-    axr.set_ylabel("Difference" + (f" ×{resid_scale:g}"
-                                   if resid_scale != 1.0 else ""))
+    axr.set_ylabel("Difference")
+    if resid_scale != 1.0:
+        # ×N 放进差值面板内部：接在纵轴标签后面会把短面板的文字顶到
+        # 主图 y 标签/下一行 Bragg 标签上（2026-12-13 用户手测）。
+        axr.text(0.008, 0.96, f"×{resid_scale:g}", transform=axr.transAxes,
+                 fontsize=8, ha="left", va="top", color="0.25",
+                 bbox=dict(facecolor="white", edgecolor="none",
+                           alpha=0.85, pad=1.0))
     axr.grid(alpha=0.18, linestyle=":")
     axr.tick_params(labelsize=8.5)
-    if resid.size:
-        lim = float(np.percentile(np.abs(resid), 99.8))
-        if lim > 0:
-            axr.set_ylim(-1.15 * lim, 1.15 * lim)
+    # 差值纵轴与主图同一把 counts 尺（2026-12-13 用户手测：不希望残差
+    # 因为差值面板小就被视觉放大）。×1 是真实比例，×N 才是有意放大；
+    # 放大后超出主图尺度的尖峰会被裁掉，这是预期行为。
+    if yscale == "linear":
+        main_lo, main_hi = ax.get_ylim()
+        main_span = float(main_hi - main_lo)
+    else:
+        # sqrt/log 下主图不是线性 counts 尺：用原始强度跨度定差值轴。
+        curves = [np.asarray(result.y_obs, dtype=float),
+                  np.asarray(result.y_calc, dtype=float)]
+        if result.background is not None:
+            curves.append(np.asarray(result.background, dtype=float))
+        vals = np.concatenate(curves)
+        vals = vals[np.isfinite(vals)]
+        main_span = (float(vals.max() - vals.min())
+                     if vals.size else 0.0)
+    if main_span > 0:
+        axr.set_ylim(-0.5 * main_span, 0.5 * main_span)
+        if yscale == "linear":
+            # 刻度步长也跟随主图，读者不用在两块之间换算比例尺。
+            main_ticks = np.asarray(ax.get_yticks(), dtype=float)
+            if main_ticks.size >= 2:
+                step = float(np.median(np.diff(main_ticks)))
+                if step > 0:
+                    n = int(np.floor((0.5 * main_span) / step))
+                    axr.set_yticks(np.arange(-n, n + 1) * step)
 
     xlbl = r"2$\theta$ (degrees)"
     if axb is not None:
@@ -359,7 +390,9 @@ def draw_fit(fig, result, title, zoom=None, exclude_ranges=None,
         axb.set_yticklabels([label for label, _pos, _c in rows],
                             fontsize=7.5)
         axb.tick_params(axis="y", length=0, pad=4)
-        axb.set_ylabel("Bragg positions", fontsize=7.5)
+        # 小画布上 "Bragg positions" 会伸进差值轴的刻度标签区；简称
+        # "Bragg" 足够表达，相位名就在旁边（2026-12-13 用户手测文字遮挡）。
+        axb.set_ylabel("Bragg", fontsize=7.5)
         for i, (_label, pos, color) in enumerate(rows):
             inside = _thin_bragg(pos[(pos >= xlo) & (pos <= xhi)])
             if inside.size:

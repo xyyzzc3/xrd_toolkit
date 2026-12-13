@@ -2414,7 +2414,7 @@ class RefineWorkbench(QWidget):
         ax.tick_params(labelsize=7)
         ax.grid(alpha=0.25, linestyle=":")
         apply_figure_appearance(self.fig, self._appearance)
-        self.fig.subplots_adjust(left=0.11, right=0.98, top=0.93, bottom=0.12)
+        self.fig.subplots_adjust(left=0.16, right=0.98, top=0.93, bottom=0.14)
         self.canvas.draw_idle()
 
     def render_now(self):
@@ -2751,8 +2751,8 @@ class RefineWorkbench(QWidget):
                 ax.set_yscale("log")
             else:
                 ax.set_yscale("linear")
-        self.fig.subplots_adjust(left=0.11, right=0.98, top=0.90,
-                                 bottom=0.10, hspace=0.22)
+        self.fig.subplots_adjust(left=0.16, right=0.98, top=0.87,
+                                 bottom=0.14, hspace=0.22)
         self.canvas.draw_idle()
 
     def _edit_appearance(self):

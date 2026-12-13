@@ -584,10 +584,30 @@ class TestRefineWorkbench(unittest.TestCase):
         self.assertIn("Rwp", editor.summary_headline.text())
         self.assertGreaterEqual(len(editor.weight_fig.axes), 1)
         # 差值放大 / 强度坐标 / 局部放大都只改显示
+        import numpy as np
+        ax = editor.fig.axes[0]
+        axr = editor.fig.axes[1]
+        # 差值纵轴与主图同一把 counts 尺：跨度、刻度步长都相同，×1 就是真实比例。
+        self.assertAlmostEqual(
+            axr.get_ylim()[1] - axr.get_ylim()[0],
+            ax.get_ylim()[1] - ax.get_ylim()[0], places=6)
+        main_ticks = ax.get_yticks()
+        diff_ticks = axr.get_yticks()
+        self.assertAlmostEqual(float(np.median(np.diff(main_ticks))),
+                               float(np.median(np.diff(diff_ticks))),
+                               places=6)
+        base_amp = float(np.nanmax(np.abs(axr.lines[-1].get_ydata())))
+        base_ylim = axr.get_ylim()
         editor.resid_combo.setCurrentIndex(
             editor.resid_combo.findData(2.0))
         QApplication.processEvents()
-        self.assertIn("×2", editor.fig.axes[1].get_ylabel())
+        axr = editor.fig.axes[1]
+        self.assertEqual(axr.get_ylabel(), "Difference")
+        self.assertIn("×2", [t.get_text() for t in axr.texts])
+        # 2026-12-13 手测：×2 要让曲线真的变高，纵轴不能跟着一起放大。
+        scaled_amp = float(np.nanmax(np.abs(axr.lines[-1].get_ydata())))
+        self.assertAlmostEqual(scaled_amp, 2.0 * base_amp, places=6)
+        self.assertAlmostEqual(axr.get_ylim()[1], base_ylim[1], places=6)
         editor.yscale_combo.setCurrentIndex(
             editor.yscale_combo.findData("sqrt"))
         QApplication.processEvents()
