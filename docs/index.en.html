@@ -356,17 +356,45 @@
       <p class="note"><b>First launch:</b> the app is unsigned, so the system blocks the first launch once. On Windows choose “More info → Run anyway”; on macOS right-click → “Open”. The download is about 100–150 MB, 240–350 MB once unzipped (platform-dependent), and includes the full computation environment. If GitHub is unreachable, ask the person who shared this page for the installer.</p>
       <p class="dl-meta"><b>Windows code signing:</b> current builds are not signed; follow the first-launch note above. See the <a href="https://github.com/xyyzzc3/xrd_toolkit/blob/main/docs/CODE_SIGNING_POLICY.md">code signing policy</a>.</p>
       <p class="note"><b>Interface language:</b> the desktop app is currently in Chinese; figures and exported data use English labels.</p>
-      <p class="note"><b>Extended phase libraries:</b>
-        <a href="phase_libraries/battery-cathodes.zip">Battery cathodes</a> ·
-        <a href="phase_libraries/battery-anodes-electrolytes.zip">Anodes &amp; electrolytes</a> ·
-        <a href="phase_libraries/metals-collectors.zip">Metals &amp; current collectors</a> ·
-        <a href="phase_libraries/oxides-ceramics.zip">Oxides &amp; ceramics</a> ·
-        <a href="phase_libraries/mxene-2d.zip">MXene / Ti₃C₂Tₓ</a> ·
-        <a href="phase_libraries/salt-phases.zip">Salts / evaporites</a> ·
-        <a href="phase_libraries/mineral-phases.zip">Minerals / rock-forming minerals</a>.
-        Download the zip, then open <code>[相库…]</code> → <code>[从文件安装…]</code> in the app;
-        you can also download them directly inside the app.
-        <strong>Open <code>[相库…]</code> → <code>[刷新列表]</code>; when we publish a new library it appears as “downloadable / update available”, with no app reinstall.</strong></p>
+      <div class="phase-guide reveal" id="phase-libraries">
+        <div class="phase-guide-head">
+          <h3>Using extended phase libraries</h3>
+          <p>Three ways — pick what fits your setup.</p>
+        </div>
+        <div class="phase-paths">
+          <div class="phase-path">
+            <span class="phase-tag">Recommended · in-app download</span>
+            <ol>
+              <li>Open <code>[相库…]</code>, click <code>[刷新列表]</code>, pick a direction, then <code>[下载并安装]</code>.</li>
+              <li>Select the installed library and click <code>[使用这个库]</code>; when a newer version exists the button becomes <code>[更新相库]</code>.</li>
+            </ol>
+          </div>
+          <div class="phase-path">
+            <span class="phase-tag">Offline · manual zip</span>
+            <ol>
+              <li>Download a direction's zip below (battery cathodes, anodes / electrolytes, etc.).</li>
+              <li>In the app open <code>[相库…]</code> → <code>[从文件安装…]</code>, pick the zip, then select the row and click <code>[使用这个库]</code>.</li>
+            </ol>
+          </div>
+          <div class="phase-path">
+            <span class="phase-tag">Your own CIFs / external databases</span>
+            <ol>
+              <li>Put the CIFs in one folder (only the top level is read, no subfolders) and click <code>[选目录…]</code> on the phase page; or zip the folder and use <code>[从文件安装…]</code>.</li>
+              <li>External CIFs come from open crystal databases such as <a href="https://www.crystallography.net/cod/" rel="noopener">COD</a>, <a href="https://www.rruff.net/amcsd/" rel="noopener">AMCSD</a> and <a href="https://materialsproject.org/" rel="noopener">Materials Project</a>; the app also has <code>[相库…]</code> → <code>[外部晶体库…]</code> as an entry point.</li>
+            </ol>
+          </div>
+        </div>
+        <p class="phase-downloads"><b>Official extended libraries (zip):</b>
+          <a href="phase_libraries/battery-cathodes.zip">Battery cathodes</a> ·
+          <a href="phase_libraries/battery-anodes-electrolytes.zip">Anodes &amp; electrolytes</a> ·
+          <a href="phase_libraries/metals-collectors.zip">Metals &amp; current collectors</a> ·
+          <a href="phase_libraries/oxides-ceramics.zip">Oxides &amp; ceramics</a> ·
+          <a href="phase_libraries/mxene-2d.zip">MXene / Ti₃C₂Tₓ</a> ·
+          <a href="phase_libraries/salt-phases.zip">Salts / evaporites</a> ·
+          <a href="phase_libraries/mineral-phases.zip">Minerals / rock-forming minerals</a>
+        </p>
+        <p class="dl-meta"><b>Licences &amp; citation:</b> external databases have different terms (COD is mostly CC0, AMCSD is free for research use, Materials Project is CC BY 4.0 and requires attribution; ICSD and similar are commercial and need an institutional subscription). The app only provides entry links — it neither downloads nor redistributes third-party data; follow each database's own terms for citation.</p>
+      </div>
     </div>
   </section>
 
@@ -419,6 +447,21 @@
           <summary>Can I use it in a paper?</summary>
           <p>MIT licensed; citation details are in <code>CITATION.cff</code>.</p>
         </details>
+      </div>
+    </div>
+  </section>
+
+  <section class="star-section reveal" id="star" aria-label="GitHub Star">
+    <div class="wrap">
+      <div class="star-card">
+        <div class="star-copy">
+          <h2>If XRD Toolkit helped you</h2>
+          <p>Star it on GitHub ⭐ so more XRD users can find it.</p>
+        </div>
+        <a class="btn star-btn" href="https://github.com/xyyzzc3/xrd_toolkit">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4 6.1 20.5l1.2-6.5L2.5 9.4l6.6-.9L12 2.5z"/></svg>
+          <span>Star on GitHub</span>
+        </a>
       </div>
     </div>
   </section>

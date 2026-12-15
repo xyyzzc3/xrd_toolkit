@@ -356,16 +356,45 @@
       <p class="dl-meta">数字来自 GitHub Releases，是对应文件的累计下载次数（所有版本）；手册按钮统计 Release 中的手册文件。</p>
       <p class="note"><b>首次打开提示：</b>应用未做系统签名，第一次打开会被系统拦截一次。Windows 点「更多信息 → 仍要运行」；macOS 右键 →「打开」。下载约 100–150 MB，解压约 240–350 MB（视平台），包含完整计算环境。如果无法访问 GitHub，请直接联系把本页发给你的人获取安装包。</p>
       <p class="dl-meta"><b>Windows 代码签名：</b>当前构建尚未签名；首次打开按上面的提示放行。签名策略见 <a href="https://github.com/xyyzzc3/xrd_toolkit/blob/main/docs/CODE_SIGNING_POLICY.md">代码签名策略</a>。</p>
-      <p class="note"><b>扩展相库：</b>
-        <a href="phase_libraries/battery-cathodes.zip">锂电正极</a> ·
-        <a href="phase_libraries/battery-anodes-electrolytes.zip">负极与电解质</a> ·
-        <a href="phase_libraries/metals-collectors.zip">金属与集流体</a> ·
-        <a href="phase_libraries/oxides-ceramics.zip">氧化物与陶瓷</a> ·
-        <a href="phase_libraries/mxene-2d.zip">MXene / Ti₃C₂Tₓ</a> ·
-        <a href="phase_libraries/salt-phases.zip">盐类 / 蒸发盐</a> ·
-        <a href="phase_libraries/mineral-phases.zip">矿物 / 造岩矿物</a>
-        —— 下载 zip 后在软件里打开 <code>[相库…]</code> → <code>[从文件安装…]</code>；
-        也可以直接在软件内下载。<strong>软件内打开 <code>[相库…]</code> → <code>[刷新列表]</code>，我们发布新库后会显示「可下载 / 可更新」，无需重装软件。</strong></p>
+      <div class="phase-guide reveal" id="phase-libraries">
+        <div class="phase-guide-head">
+          <h3>扩展相库怎么用</h3>
+          <p>三种方式，按你的情况选。</p>
+        </div>
+        <div class="phase-paths">
+          <div class="phase-path">
+            <span class="phase-tag">推荐 · 软件内下载</span>
+            <ol>
+              <li>打开 <code>[相库…]</code>，点 <code>[刷新列表]</code>，选方向后 <code>[下载并安装]</code>。</li>
+              <li>选中安装好的库，点 <code>[使用这个库]</code>；有新版本时按钮会变成 <code>[更新相库]</code>。</li>
+            </ol>
+          </div>
+          <div class="phase-path">
+            <span class="phase-tag">离线 · 手动下 zip</span>
+            <ol>
+              <li>在下面点方向下载 zip（锂电正极、负极/电解质等）。</li>
+              <li>软件里 <code>[相库…]</code> → <code>[从文件安装…]</code>，选刚下载的 zip，再选中该行点 <code>[使用这个库]</code>。</li>
+            </ol>
+          </div>
+          <div class="phase-path">
+            <span class="phase-tag">自己的 CIF / 外部库</span>
+            <ol>
+              <li>把 CIF 放进同一个文件夹（只读第一层，别套子文件夹），物相页点 <code>[选目录…]</code> 指向它；或打包成 zip 用 <code>[从文件安装…]</code>。</li>
+              <li>外部 CIF 可从开放晶体数据库获取：<a href="https://www.crystallography.net/cod/" rel="noopener">COD</a>、<a href="https://www.rruff.net/amcsd/" rel="noopener">AMCSD</a>、<a href="https://materialsproject.org/" rel="noopener">Materials Project</a>；软件内 <code>[相库…]</code> → <code>[外部晶体库…]</code> 也有入口。</li>
+            </ol>
+          </div>
+        </div>
+        <p class="phase-downloads"><b>官方扩展库 zip：</b>
+          <a href="phase_libraries/battery-cathodes.zip">锂电正极</a> ·
+          <a href="phase_libraries/battery-anodes-electrolytes.zip">负极与电解质</a> ·
+          <a href="phase_libraries/metals-collectors.zip">金属与集流体</a> ·
+          <a href="phase_libraries/oxides-ceramics.zip">氧化物与陶瓷</a> ·
+          <a href="phase_libraries/mxene-2d.zip">MXene / Ti₃C₂Tₓ</a> ·
+          <a href="phase_libraries/salt-phases.zip">盐类 / 蒸发盐</a> ·
+          <a href="phase_libraries/mineral-phases.zip">矿物 / 造岩矿物</a>
+        </p>
+        <p class="dl-meta"><b>许可与引用：</b>外部数据库条款各不相同（COD 多数条目为 CC0、AMCSD 免费供研究使用、Materials Project 为 CC BY 4.0 需署名引用；ICSD 等商业库需机构订阅）。软件只提供入口，不代下载、不打包第三方数据；引用请以各库页面为准。</p>
+      </div>
     </div>
   </section>
 
@@ -418,6 +447,21 @@
           <summary>能用于论文吗？</summary>
           <p>MIT 许可；引用信息在 <code>CITATION.cff</code>，按仓库里的 citation 写即可。</p>
         </details>
+      </div>
+    </div>
+  </section>
+
+  <section class="star-section reveal" id="star" aria-label="GitHub Star">
+    <div class="wrap">
+      <div class="star-card">
+        <div class="star-copy">
+          <h2>如果 XRD Toolkit 帮到了你</h2>
+          <p>去 GitHub 点个 Star ⭐，让更多做 XRD 的人找到这个工具。</p>
+        </div>
+        <a class="btn star-btn" href="https://github.com/xyyzzc3/xrd_toolkit">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4 6.1 20.5l1.2-6.5L2.5 9.4l6.6-.9L12 2.5z"/></svg>
+          <span>去 GitHub Star</span>
+        </a>
       </div>
     </div>
   </section>

@@ -78,6 +78,37 @@ class TestLandingPages(unittest.TestCase):
             self.assertIn('src="assets/site.js"', page)
             self.assertNotIn("<style>", page)
 
+    def test_star_callout_in_both_pages(self):
+        """两页都要有去 GitHub 点 Star 的标语（不带实时数）。"""
+        for page in (self.zh, self.en):
+            self.assertIn('class="star-card"', page)
+            self.assertIn('id="star"', page)
+            self.assertIn('class="btn star-btn" '
+                          'href="https://github.com/xyyzzc3/xrd_toolkit"',
+                          page)
+
+    def test_phase_library_guide_in_both_pages(self):
+        """扩展相库三路教程 + 外部晶体库链接两页同步。"""
+        urls = (
+            "https://www.crystallography.net/cod/",
+            "https://www.rruff.net/amcsd/",
+            "https://materialsproject.org/",
+        )
+        markers = (
+            "[相库…]", "[从文件安装…]", "[选目录…]", "[外部晶体库…]",
+            "[刷新列表]", "[下载并安装]", "[使用这个库]",
+            "phase_libraries/mineral-phases.zip",
+        )
+        for page in (self.zh, self.en):
+            self.assertIn('id="phase-libraries"', page)
+            for url in urls:
+                self.assertIn(url, page)
+            for marker in markers:
+                self.assertIn(marker, page)
+            self.assertIn("CC BY 4.0", page)
+            self.assertIn("不代下载" if page is self.zh else "neither downloads",
+                          page)
+
 
 if __name__ == "__main__":
     unittest.main()

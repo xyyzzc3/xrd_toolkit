@@ -8,7 +8,8 @@ from __future__ import annotations
 import shutil
 from pathlib import Path
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QUrl
+from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (
     QAbstractItemView, QDialog, QFileDialog, QHBoxLayout, QHeaderView,
     QLabel, QLineEdit, QMessageBox, QPlainTextEdit, QProgressBar,
@@ -17,6 +18,65 @@ from PySide6.QtWidgets import (
 from xrd_toolkit import paths
 from xrd_toolkit.gui.tasks import BackgroundTask, user_error_text
 from xrd_toolkit.services import phase_libraries as libs
+
+
+def open_external_source(url: str) -> None:
+    """用系统浏览器打开外部晶体数据库（软件不代下载、不转发数据）。"""
+    QDesktopServices.openUrl(QUrl(str(url)))
+
+
+class ExternalSourcesDialog(QDialog):
+    """外部开放晶体库入口：只给链接与用法，不打包第三方数据。"""
+
+    USAGE = (
+        "下载后怎么用：\n"
+        "• 把 CIF 放进同一个文件夹，在物相页点 [选目录…] 指向它"
+        "（只读文件夹第一层的 CIF，不要套子文件夹）；\n"
+        "• 或者把文件夹打成 zip，在 [相库…] 里点 [从文件安装…]"
+        "（zip 里没有 library.json 也能装，库名默认取 zip 文件名）。\n"
+        "建议把文件名改成 化学式_来源编号.cif，例如 "
+        "LiFePO4_COD-1010942.cif，候选表里才容易认。\n"
+        "许可与引用：数据来自外部数据库，XRD Toolkit 只提供入口，不代下载、"
+        "不打包，请以各库页面和具体条目的条款为准；ICSD 等商业数据库请"
+        "通过机构订阅获取。")
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("外部晶体库")
+        self.setMinimumWidth(620)
+        root = QVBoxLayout(self)
+        hint = QLabel(
+            "需要官方扩展库之外的结构？下面这些开放晶体数据库可以按化学式"
+            "或矿物名搜索并下载 CIF；点按钮会用系统浏览器打开网页。")
+        hint.setWordWrap(True)
+        hint.setFixedWidth(580)
+        root.addWidget(hint)
+        self.link_buttons = {}
+        for source in libs.EXTERNAL_SOURCES:
+            name = str(source["name"])
+            url = str(source["url"])
+            btn = QPushButton(name)
+            btn.setToolTip(url)
+            btn.clicked.connect(
+                lambda _checked=False, target=url: open_external_source(target))
+            root.addWidget(btn)
+            note = QLabel(str(source.get("note") or ""))
+            note.setWordWrap(True)
+            note.setFixedWidth(580)
+            note.setStyleSheet("color: gray;")
+            root.addWidget(note)
+            self.link_buttons[url] = btn
+        usage = QLabel(self.USAGE)
+        usage.setWordWrap(True)
+        usage.setFixedWidth(580)
+        root.addWidget(usage)
+        row = QHBoxLayout()
+        row.addStretch(1)
+        close = QPushButton("关闭")
+        close.clicked.connect(self.reject)
+        row.addWidget(close)
+        root.addLayout(row)
+        self.adjustSize()
 
 
 def _remote_update_reason(local, entry) -> str:
@@ -68,7 +128,8 @@ class PhaseLibraryDialog(QDialog):
         root = QVBoxLayout(self)
         hint = QLabel(
             "内置精选相库随软件发布；扩展库按材料方向单独下载，装到用户"
-            "目录，不写进程序包。也可以把别人分享的 zip 直接导入。"
+            "目录，不写进程序包。也可以把别人分享的 zip 直接导入；"
+            "需要外部数据库的 CIF 时点 [外部晶体库…]。"
             "内置库保持通用；专业方向相（如 MXene/MAX、盐类）"
             "请安装对应扩展库。")
         hint.setWordWrap(True)
@@ -110,6 +171,11 @@ class PhaseLibraryDialog(QDialog):
         self.btn_download.clicked.connect(self._download)
         self.btn_import = QPushButton("从文件安装…")
         self.btn_import.clicked.connect(self._import_zip)
+        self.btn_external = QPushButton("外部晶体库…")
+        self.btn_external.setToolTip(
+            "去 COD、AMCSD、Materials Project 等外部数据库下载 CIF"
+            "（用系统浏览器打开，软件不代下载）")
+        self.btn_external.clicked.connect(self._open_external)
         self.btn_delete = QPushButton("删除")
         self.btn_delete.clicked.connect(self._delete)
         self.btn_use = QPushButton("使用这个库")
@@ -118,6 +184,7 @@ class PhaseLibraryDialog(QDialog):
         close.clicked.connect(self.reject)
         row.addWidget(self.btn_download)
         row.addWidget(self.btn_import)
+        row.addWidget(self.btn_external)
         row.addWidget(self.btn_delete)
         row.addStretch(1)
         row.addWidget(self.btn_use)
@@ -297,6 +364,9 @@ class PhaseLibraryDialog(QDialog):
         self.chosen_path = Path(sel["path"])
         self.chosen_name = sel["name"]
         self.accept()
+
+    def _open_external(self):
+        ExternalSourcesDialog(self).exec()
 
     def _import_zip(self):
         path, _ = QFileDialog.getOpenFileName(

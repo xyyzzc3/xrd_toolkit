@@ -999,7 +999,20 @@ A：标样的衍射是<strong>斑点状</strong>——每一颗真实衍射斑�
      可用过滤框搜 <code>Ti3AlC2</code>、<code>NaCl</code> 等；未安装的在线库显示“未安装”。
      相库管理页只列文件名，打开更快；选中 CIF 后，物相页的「当前相说明」
      会显示化学式、晶胞 a/c 和 Cu Kα1 第一强峰/最强峰。</li>
-<li><strong><code>[选目录…]</code></strong>：指向你自己的 CIF 库（完整库、课题专用库都走这里）。</li>
+<li><strong><code>[选目录…]</code></strong>：指向你自己的 CIF 库（完整库、课题专用库都走这里）。
+     只读该文件夹第一层的 <code>*.cif</code>，子文件夹不会进去；坏 CIF 读取时会跳过。</li>
+<li><strong><code>[外部晶体库…]</code></strong>（在 <code>[相库…]</code> 对话框里）：打开说明小窗，列出
+     <a href="https://www.crystallography.net/cod/">COD</a>、
+     <a href="https://www.rruff.net/amcsd/">AMCSD</a>、
+     <a href="https://materialsproject.org/">Materials Project</a>
+     三个开放晶体数据库的网页入口，点击用系统浏览器打开；软件只提供链接，
+     不代下载、不打包这些数据。下载的 CIF 放同一个文件夹后，用 <code>[选目录…]</code>
+     指向它；或打成 zip 用 <code>[从文件安装…]</code>（没有 <code>library.json</code>
+     也能装，库名默认取 zip 文件名）。建议文件名写成 <code>化学式_来源编号.cif</code>
+     （例 <code>LiFePO4_COD-1010942.cif</code>），候选表里才容易认。许可与引用以
+     各库页面为准：COD 多数条目 CC0，AMCSD 免费供研究使用，Materials Project 为
+     CC BY 4.0（需署名引用；结构是 DFT 计算值，晶胞可能与实验有偏差）；ICSD 等
+     商业库需机构订阅。</li>
 <li><strong>元素过滤</strong>（可选）：点 <code>[周期表…]</code> 打开元素周期表——点一下 = <strong>一定有</strong>
    （深蓝，样品里确定的元素），再点 = <strong>可能有</strong>（浅蓝，杂质/衬底里可能
    出现的元素），再点 = 取消；确定后写回左边的两个元素框，也可以直接
@@ -1503,7 +1516,8 @@ Le Bail、是否计入样品分数、B/峰宽是否自由；右侧是 <code>[加
 <li><strong>所有计算都在你自己的电脑上完成</strong>：软件不上传数据、没有使用统计
   （遥测）。只有你主动打开相库管理页刷新/下载扩展库，或点
   <code>[帮助▾] →「检查更新…」</code> 时，才会访问官网取库文件/更新清单；
-  实验数据不出本机。</li>
+  实验数据不出本机。<code>[外部晶体库…]</code> 里的按钮只用系统浏览器打开外部数据库
+  网页，软件本身不代下载、不改写、不打包第三方结构数据。</li>
 <li><code>crash-watch.txt</code> 是崩溃现场记录，<strong>可能包含本机文件路径</strong>；对外分享前
   可以先自己打开查看。</li>
 <li>免责：本软件是科研工具，结果取决于几何标定与参数选择，<strong>发表或交付前

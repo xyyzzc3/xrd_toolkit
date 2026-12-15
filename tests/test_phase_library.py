@@ -158,3 +158,56 @@ class TestLibraryContents(unittest.TestCase):
                 self.assertTrue(dlg.btn_download.isEnabled())
             finally:
                 dlg.close()
+
+
+class TestExternalSources(unittest.TestCase):
+    """外部晶体库入口（2026-12-15）：只给链接与说明，不代下、不打包数据。"""
+
+    def test_sources_are_https_and_cover_three_databases(self):
+        from xrd_toolkit.services import phase_libraries as libs
+        urls = {src["url"] for src in libs.EXTERNAL_SOURCES}
+        self.assertEqual(urls, {
+            "https://www.crystallography.net/cod/",
+            "https://www.rruff.net/amcsd/",
+            "https://materialsproject.org/",
+        })
+        for src in libs.EXTERNAL_SOURCES:
+            self.assertTrue(src["name"])
+            self.assertTrue(src["note"])
+        notes = " ".join(src["note"] for src in libs.EXTERNAL_SOURCES)
+        # 知识产权提示：许可与引用要说清楚
+        self.assertIn("CC0", notes)
+        self.assertIn("CC BY 4.0", notes)
+
+    def test_external_dialog_opens_sources_in_browser(self):
+        from xrd_toolkit.gui import phase_library as gui
+        dlg = gui.ExternalSourcesDialog()
+        try:
+            self.assertEqual(set(dlg.link_buttons), {
+                src["url"] for src in gui.libs.EXTERNAL_SOURCES})
+            self.assertIn("不代下载", gui.ExternalSourcesDialog.USAGE)
+            self.assertIn("ICSD", gui.ExternalSourcesDialog.USAGE)
+            with mock.patch.object(gui, "open_external_source") as opened:
+                for url, btn in dlg.link_buttons.items():
+                    btn.click()
+                    QApplication.processEvents()
+                    opened.assert_called_with(url)
+        finally:
+            dlg.close()
+
+    def test_library_dialog_has_external_entry(self):
+        from xrd_toolkit.gui import phase_library as gui
+        with mock.patch.object(gui.PhaseLibraryDialog, "_fetch_remote",
+                               lambda self: None):
+            dlg = gui.PhaseLibraryDialog(current=paths.phase_library_dir())
+            try:
+                self.assertEqual(dlg.btn_external.text(), "外部晶体库…")
+                self.assertTrue(any("[外部晶体库…]" in label.text()
+                                    for label in dlg.findChildren(gui.QLabel)))
+                with mock.patch.object(gui.ExternalSourcesDialog, "exec",
+                                       return_value=0) as run:
+                    dlg.btn_external.click()
+                    QApplication.processEvents()
+                    run.assert_called_once()
+            finally:
+                dlg.close()
