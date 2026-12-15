@@ -249,3 +249,132 @@
       });
     });
   })();
+
+  // 顶部展示图轮播：9 张图交叉淡入，角标同步；悬停/聚焦/离屏/切标签暂停
+  (function () {
+    var hero = document.querySelector('.hero-shot');
+    var slides = document.querySelectorAll('.hero-shot .hero-slide');
+    if (!hero || slides.length < 2 || !window.Promise) { return; }
+    if (window.matchMedia &&
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      return;
+    }
+    var badge = hero.querySelector('.shot-badge');
+    var dotsWrap = document.getElementById('hero-dots');
+    if (!badge || !dotsWrap) { return; }
+    var zh = (document.documentElement.lang || '').toLowerCase().indexOf('zh') === 0;
+    var INTERVAL = 5000;
+    var index = 0;
+    var timer = null;
+    var paused = false;
+    var inView = true;
+    var switching = false;
+    var dots = [];
+
+    function caption(slide) {
+      var title = slide.getAttribute(zh ? 'data-title-zh' : 'data-title-en') || '';
+      var desc = slide.getAttribute(zh ? 'data-desc-zh' : 'data-desc-en') || '';
+      badge.textContent = '';
+      var b = document.createElement('b');
+      b.textContent = title;
+      badge.appendChild(b);
+      badge.appendChild(document.createTextNode(' ' + desc));
+    }
+
+    function updateDots() {
+      dots.forEach(function (dot, i) {
+        var active = i === index;
+        dot.classList.toggle('is-active', active);
+        if (active) { dot.setAttribute('aria-current', 'true'); }
+        else { dot.removeAttribute('aria-current'); }
+      });
+    }
+
+    function syncAria() {
+      Array.prototype.forEach.call(slides, function (slide, i) {
+        if (i === index) { slide.removeAttribute('aria-hidden'); }
+        else { slide.setAttribute('aria-hidden', 'true'); }
+      });
+    }
+
+    function loadSlide(i) {
+      var slide = slides[i];
+      if (slide.getAttribute('src')) {
+        return slide.complete ? Promise.resolve()
+          : new Promise(function (resolve) {
+              slide.addEventListener('load', resolve, { once: true });
+              slide.addEventListener('error', resolve, { once: true });
+            });
+      }
+      return new Promise(function (resolve) {
+        slide.addEventListener('load', resolve, { once: true });
+        slide.addEventListener('error', resolve, { once: true });
+        slide.src = slide.getAttribute('data-src');
+      });
+    }
+
+    function schedule() {
+      if (timer) { clearTimeout(timer); timer = null; }
+      if (paused || !inView || document.hidden) { return; }
+      timer = setTimeout(function () {
+        show((index + 1) % slides.length);
+      }, INTERVAL);
+    }
+
+    function show(target) {
+      if (target === index) { schedule(); return; }
+      if (switching || target < 0 || target >= slides.length) { return; }
+      switching = true;
+      loadSlide(target).then(function () {
+        slides[index].classList.remove('is-active');
+        slides[target].classList.add('is-active');
+        index = target;
+        caption(slides[index]);
+        syncAria();
+        updateDots();
+        switching = false;
+        schedule();
+        loadSlide((index + 1) % slides.length);
+      });
+    }
+
+    function setPaused(value) {
+      paused = value;
+      schedule();
+    }
+
+    Array.prototype.forEach.call(slides, function (slide, i) {
+      var dot = document.createElement('button');
+      dot.type = 'button';
+      dot.className = 'hero-dot' + (i === 0 ? ' is-active' : '');
+      dot.setAttribute('aria-label', zh
+        ? ('查看第 ' + (i + 1) + ' 张展示图')
+        : ('Show image ' + (i + 1) + ' of ' + slides.length));
+      dot.addEventListener('click', function () { show(i); });
+      dotsWrap.appendChild(dot);
+      dots.push(dot);
+    });
+    caption(slides[0]);
+    syncAria();
+    updateDots();
+
+    hero.addEventListener('mouseenter', function () { setPaused(true); });
+    hero.addEventListener('mouseleave', function () { setPaused(false); });
+    hero.addEventListener('focusin', function () { setPaused(true); });
+    hero.addEventListener('focusout', function (event) {
+      if (!hero.contains(event.relatedTarget)) { setPaused(false); }
+    });
+    document.addEventListener('visibilitychange', function () {
+      setPaused(false);
+    });
+    if (window.IntersectionObserver) {
+      var io = new IntersectionObserver(function (entries) {
+        inView = entries[0].isIntersecting;
+        schedule();
+      }, { threshold: 0.05 });
+      io.observe(hero);
+    }
+    schedule();
+    // 延迟预载第二张，不拖慢首屏
+    setTimeout(function () { loadSlide(1); }, 1200);
+  })();

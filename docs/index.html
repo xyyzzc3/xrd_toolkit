@@ -90,10 +90,54 @@
     </div>
     <div class="hero-shot">
       <div class="shot-card">
-        <img src="assets/gui_main.webp" width="1600" height="1000" decoding="async"
-             alt="XRD Toolkit 桌面界面：左侧文件栏，中间一维图谱，右侧参数面板">
+        <img class="hero-slide is-active" src="assets/gui_main.webp" width="1280" height="800"
+             decoding="async" fetchpriority="high"
+             alt="XRD Toolkit 主界面：左侧文件栏、中间一维图谱与右侧参数面板"
+             data-title-zh="主界面" data-desc-zh="1D 视图 · 自动积分与寻峰"
+             data-title-en="Main view" data-desc-en="1D view · integration and peaks">
+        <img class="hero-slide" data-src="assets/shot_calib.webp" width="1200" height="800"
+             decoding="async" aria-hidden="true"
+             alt="校准工作台：几何 A/B 对比与 16 环标定"
+             data-title-zh="校准工作台" data-desc-zh="几何 A/B 对比 · 16 环标定"
+             data-title-en="Calibration workbench" data-desc-en="Geometry A/B · 16-ring calibration">
+        <img class="hero-slide" data-src="assets/shot_mask.webp" width="1392" height="964"
+             decoding="async" aria-hidden="true"
+             alt="掩膜工作台：画笔、坏点检测与 beamstop 遮罩"
+             data-title-zh="掩膜工作台" data-desc-zh="画笔 · 坏点 · beamstop"
+             data-title-en="Mask workbench" data-desc-en="Brush · hot pixels · beamstop">
+        <img class="hero-slide" data-src="assets/shot_background.webp" width="1200" height="750"
+             decoding="async" aria-hidden="true"
+             alt="背景扣除：自动基线与扣除结果同框"
+             data-title-zh="背景扣除" data-desc-zh="自动基线 · 原始 / 基线 / 结果"
+             data-title-en="Background" data-desc-en="Auto baseline · raw / baseline / result">
+        <img class="hero-slide" data-src="assets/shot_wh.webp" width="1600" height="1000"
+             decoding="async" aria-hidden="true"
+             alt="W-H 常显卡片：Scherrer 尺寸与应变"
+             data-title-zh="W-H 卡片" data-desc-zh="Scherrer 尺寸与应变"
+             data-title-en="W-H card" data-desc-en="Scherrer size and strain">
+        <img class="hero-slide" data-src="assets/shot_phase.webp" width="1200" height="750"
+             decoding="async" aria-hidden="true"
+             alt="物相工作台：自动找峰与候选表"
+             data-title-zh="物相工作台" data-desc-zh="自动找峰 · 候选打分"
+             data-title-en="Phase workbench" data-desc-en="Peak search · candidate scores">
+        <img class="hero-slide" data-src="assets/shot_fit.webp" width="1200" height="750"
+             decoding="async" aria-hidden="true"
+             alt="LaB₆ 全谱拟合：差值曲线与布拉格峰位"
+             data-title-zh="LaB₆ 全谱拟合" data-desc-zh="Le Bail · Rwp 4.06%"
+             data-title-en="LaB₆ full-pattern fit" data-desc-en="Le Bail · Rwp 4.06%">
+        <img class="hero-slide" data-src="assets/shot_compare_heat.webp" width="1200" height="750"
+             decoding="async" aria-hidden="true"
+             alt="批量对比与热图：堆叠曲线与 2θ 热图"
+             data-title-zh="批量对比" data-desc-zh="堆叠曲线 + 2θ 热图"
+             data-title-en="Batch compare" data-desc-en="Stacked patterns + 2θ heatmap">
+        <img class="hero-slide" data-src="assets/shot_insitu.webp" width="1600" height="1000"
+             decoding="async" aria-hidden="true"
+             alt="序列批处理：通用相表、结果表与相分数趋势"
+             data-title-zh="序列批处理" data-desc-zh="多相趋势 · 双起点稳健拟合"
+             data-title-en="Sequence batch" data-desc-en="Multi-phase trends · two-start fit">
       </div>
-      <div class="shot-badge"><b>LaB₆</b> full-pattern fit · Rwp 4.24%</div>
+      <div class="hero-dots" id="hero-dots" aria-label="展示图切换"></div>
+      <div class="shot-badge"><b>主界面</b> 1D 视图 · 自动积分与寻峰</div>
     </div>
   </div>
 </header>

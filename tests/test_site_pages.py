@@ -116,6 +116,32 @@ class TestLandingPages(unittest.TestCase):
             self.assertIn("不代下载" if page is self.zh else "neither downloads",
                           page)
 
+    def test_hero_carousel_slides_match(self):
+        """顶部主图轮播：中英两页 9 张 slide 顺序一致、资源存在、角标双语齐全。"""
+        files = {}
+        for page in (self.zh, self.en):
+            hero = page.split('<div class="hero-shot">', 1)[1].split(
+                "</header>", 1)[0]
+            imgs = re.findall(
+                r'<img\b[^>]*class="hero-slide[^"]*"[^>]*>', hero)
+            self.assertEqual(len(imgs), 9)
+            srcs = []
+            for tag in imgs:
+                match = re.search(r'(?:data-src|src)="([^"]+)"', tag)
+                self.assertIsNotNone(match, tag)
+                src = match.group(1)
+                self.assertTrue((DOCS / src).is_file(), src)
+                srcs.append(src)
+                for attr in ("data-title-zh", "data-desc-zh",
+                             "data-title-en", "data-desc-en", "alt"):
+                    self.assertIn(attr + "=", tag)
+            self.assertEqual(srcs[0], "assets/gui_main.webp")
+            self.assertEqual(len(set(srcs)), 9)
+            files[page] = srcs
+            self.assertIn('id="hero-dots"', hero)
+            self.assertIn('class="shot-badge"', hero)
+        self.assertEqual(files[self.zh], files[self.en])
+
 
 if __name__ == "__main__":
     unittest.main()

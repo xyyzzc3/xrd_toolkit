@@ -222,7 +222,7 @@
     filter: blur(34px); z-index: -1;
   }
   .shot-card {
-    position: relative; border-radius: 20px; overflow: hidden;
+    position: relative; aspect-ratio: 16 / 10; border-radius: 20px; overflow: hidden;
     border: 1px solid rgba(255, 255, 255, .20);
     box-shadow: var(--shadow-lg), 0 0 0 1px rgba(99, 102, 241, .20), 0 30px 80px rgba(56, 189, 248, .16);
     background: #0b1424;
@@ -230,7 +230,30 @@
     transition: transform .4s ease, box-shadow .4s ease;
   }
   .hero-shot:hover .shot-card { transform: rotateY(0deg) rotateX(0deg); box-shadow: var(--shadow-lg), 0 0 0 1px rgba(56, 189, 248, .35), 0 36px 90px rgba(99, 102, 241, .28); }
-  .shot-card img { display: block; width: 100%; height: auto; }
+  .shot-card img {
+    position: absolute; inset: 0; display: block;
+    width: 100%; height: 100%; object-fit: cover; object-position: center;
+    opacity: 0; transition: opacity .9s ease;
+  }
+  .shot-card img.is-active { opacity: 1; }
+  .hero-dots {
+    position: absolute; top: 14px; right: 14px;
+    z-index: 2; display: flex; align-items: center; gap: 6px;
+    padding: 6px 9px; border-radius: 999px;
+    background: rgba(11, 20, 36, .62);
+    border: 1px solid rgba(255, 255, 255, .18);
+    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+  }
+  .hero-dots:empty { display: none; }
+  .hero-dot {
+    appearance: none; -webkit-appearance: none; padding: 0; margin: 0;
+    width: 7px; height: 7px; border-radius: 999px; border: 0;
+    background: rgba(255, 255, 255, .38); cursor: pointer;
+    transition: width .22s ease, background .22s ease, box-shadow .22s ease;
+  }
+  .hero-dot:hover { background: rgba(255, 255, 255, .78); }
+  .hero-dot.is-active { width: 20px; background: var(--grad); box-shadow: 0 0 10px rgba(99, 102, 241, .65); }
+  .hero-dot:focus-visible { outline: 2px solid #7dd3fc; outline-offset: 3px; }
   .shot-badge {
     position: absolute; left: 20px; bottom: -16px;
     display: inline-flex; align-items: center; gap: 8px;

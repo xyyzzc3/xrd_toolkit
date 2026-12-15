@@ -89,10 +89,54 @@
     </div>
     <div class="hero-shot">
       <div class="shot-card">
-        <img src="assets/gui_main.webp" width="1600" height="1000" decoding="async"
-             alt="XRD Toolkit desktop interface: file bar on the left, 1D pattern in the centre, parameter dock on the right">
+        <img class="hero-slide is-active" src="assets/gui_main.webp" width="1280" height="800"
+             decoding="async" fetchpriority="high"
+             alt="XRD Toolkit main window: file bar on the left, 1D pattern in the centre, parameter dock on the right"
+             data-title-zh="主界面" data-desc-zh="1D 视图 · 自动积分与寻峰"
+             data-title-en="Main view" data-desc-en="1D view · integration and peaks">
+        <img class="hero-slide" data-src="assets/shot_calib.webp" width="1200" height="800"
+             decoding="async" aria-hidden="true"
+             alt="Calibration workbench: geometry A/B comparison and 16-ring calibration"
+             data-title-zh="校准工作台" data-desc-zh="几何 A/B 对比 · 16 环标定"
+             data-title-en="Calibration workbench" data-desc-en="Geometry A/B · 16-ring calibration">
+        <img class="hero-slide" data-src="assets/shot_mask.webp" width="1392" height="964"
+             decoding="async" aria-hidden="true"
+             alt="Mask workbench: brush, hot-pixel detection and beamstop mask"
+             data-title-zh="掩膜工作台" data-desc-zh="画笔 · 坏点 · beamstop"
+             data-title-en="Mask workbench" data-desc-en="Brush · hot pixels · beamstop">
+        <img class="hero-slide" data-src="assets/shot_background.webp" width="1200" height="750"
+             decoding="async" aria-hidden="true"
+             alt="Background subtraction: automatic baseline and subtracted result"
+             data-title-zh="背景扣除" data-desc-zh="自动基线 · 原始 / 基线 / 结果"
+             data-title-en="Background" data-desc-en="Auto baseline · raw / baseline / result">
+        <img class="hero-slide" data-src="assets/shot_wh.webp" width="1600" height="1000"
+             decoding="async" aria-hidden="true"
+             alt="Persistent W-H card: Scherrer size and strain"
+             data-title-zh="W-H 卡片" data-desc-zh="Scherrer 尺寸与应变"
+             data-title-en="W-H card" data-desc-en="Scherrer size and strain">
+        <img class="hero-slide" data-src="assets/shot_phase.webp" width="1200" height="750"
+             decoding="async" aria-hidden="true"
+             alt="Phase workbench: automatic peak finding and candidate table"
+             data-title-zh="物相工作台" data-desc-zh="自动找峰 · 候选打分"
+             data-title-en="Phase workbench" data-desc-en="Peak search · candidate scores">
+        <img class="hero-slide" data-src="assets/shot_fit.webp" width="1200" height="750"
+             decoding="async" aria-hidden="true"
+             alt="LaB₆ full-pattern fit: difference curve and Bragg positions"
+             data-title-zh="LaB₆ 全谱拟合" data-desc-zh="Le Bail · Rwp 4.06%"
+             data-title-en="LaB₆ full-pattern fit" data-desc-en="Le Bail · Rwp 4.06%">
+        <img class="hero-slide" data-src="assets/shot_compare_heat.webp" width="1200" height="750"
+             decoding="async" aria-hidden="true"
+             alt="Batch comparison and heatmap: stacked patterns and 2θ heatmap"
+             data-title-zh="批量对比" data-desc-zh="堆叠曲线 + 2θ 热图"
+             data-title-en="Batch compare" data-desc-en="Stacked patterns + 2θ heatmap">
+        <img class="hero-slide" data-src="assets/shot_insitu.webp" width="1600" height="1000"
+             decoding="async" aria-hidden="true"
+             alt="Sequence batch: generic phase table, result table and phase-fraction trends"
+             data-title-zh="序列批处理" data-desc-zh="多相趋势 · 双起点稳健拟合"
+             data-title-en="Sequence batch" data-desc-en="Multi-phase trends · two-start fit">
       </div>
-      <div class="shot-badge"><b>LaB₆</b> full-pattern fit · Rwp 4.24%</div>
+      <div class="hero-dots" id="hero-dots" aria-label="Showcase images"></div>
+      <div class="shot-badge"><b>Main view</b> 1D view · integration and peaks</div>
     </div>
   </div>
 </header>
