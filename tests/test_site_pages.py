@@ -95,7 +95,7 @@ class TestLandingPages(unittest.TestCase):
             "https://materialsproject.org/",
         )
         markers = (
-            "[相库…]", "[从文件安装…]", "[选目录…]", "[外部晶体库…]",
+            "[相库…]", "[从文件安装…]", "[选目录…]",
             "[刷新列表]", "[下载并安装]", "[使用这个库]",
             "phase_libraries/mineral-phases.zip",
         )
@@ -105,6 +105,10 @@ class TestLandingPages(unittest.TestCase):
                 self.assertIn(url, page)
             for marker in markers:
                 self.assertIn(marker, page)
+            # 公开网页只写当前可下载版本（v0.2.7）里真有的按钮；
+            # [外部晶体库…] 与 [更新相库] 是下一个版本的界面，发版时再补回。
+            for upcoming in ("[外部晶体库…]", "[更新相库]"):
+                self.assertNotIn(upcoming, page)
             self.assertIn("CC BY 4.0", page)
             self.assertIn("不代下载" if page is self.zh else "neither downloads",
                           page)
