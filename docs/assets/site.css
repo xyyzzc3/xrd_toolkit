@@ -83,9 +83,11 @@
   .brand { display: flex; align-items: center; gap: 10px; color: #fff; font-weight: 750; font-size: 16px; letter-spacing: -.01em; }
   .brand:hover { text-decoration: none; }
   .brand img {
-    width: 34px; height: 34px; padding: 3px; box-sizing: border-box;
-    border-radius: 10px; background: linear-gradient(145deg, #ffffff, #d9e8ff);
-    box-shadow: 0 4px 16px rgba(56, 189, 248, .32), 0 0 0 1px rgba(255, 255, 255, .18);
+    width: 32px; height: 32px; border-radius: 9px;
+    filter: brightness(1.08) saturate(1.06);
+    box-shadow: 0 0 0 1px rgba(191, 219, 254, .22),
+                0 0 14px rgba(56, 189, 248, .50),
+                0 0 28px rgba(139, 92, 246, .32);
   }
   .brand .ver {
     font-size: 11px; font-weight: 600; color: #b8d0ee; border: 1px solid rgba(56, 189, 248, .32);
@@ -542,9 +544,11 @@
   .footer-grid { display: grid; grid-template-columns: 1.2fr .8fr .8fr; gap: 34px; }
   .footer-brand { display: flex; align-items: center; gap: 11px; color: #fff; font-weight: 750; font-size: 17px; }
   .footer-brand img {
-    width: 38px; height: 38px; padding: 4px; box-sizing: border-box;
-    border-radius: 12px; background: linear-gradient(145deg, #ffffff, #d9e8ff);
-    box-shadow: 0 6px 18px rgba(79, 143, 216, .35), 0 0 0 1px rgba(255, 255, 255, .18);
+    width: 36px; height: 36px; border-radius: 10px;
+    filter: brightness(1.10) saturate(1.08);
+    box-shadow: 0 0 0 1px rgba(191, 219, 254, .24),
+                0 0 18px rgba(56, 189, 248, .55),
+                0 0 36px rgba(139, 92, 246, .38);
   }
   .footer-brand span { display: block; font-weight: 400; font-size: 13px; color: #8fa2ba; margin-top: 3px; }
   .footer-col h4 { margin: 2px 0 12px; font-size: 12px; letter-spacing: .12em; text-transform: uppercase; color: #9fb6d6; }
