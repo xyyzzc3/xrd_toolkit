@@ -70,17 +70,23 @@
   }
 
   /* ---------- nav ---------- */
+  /* 双态：在 hero 上方透明融入；滚过 hero 后切成实心浅色（深色模式自动跟随主题变量） */
   .nav {
-    position: sticky; top: 0; z-index: 100;
-    background: linear-gradient(180deg, rgba(11, 20, 36, .82), rgba(11, 20, 36, .68));
-    backdrop-filter: blur(16px) saturate(150%);
-    -webkit-backdrop-filter: blur(16px) saturate(150%);
-    border-bottom: 1px solid rgba(255, 255, 255, .08);
-    transition: background .25s ease, box-shadow .25s ease;
+    position: fixed; top: 0; left: 0; right: 0; z-index: 100;
+    background-color: transparent;
+    border-bottom: 1px solid transparent;
+    transition: background-color .25s ease, border-color .25s ease, box-shadow .25s ease;
   }
-  .nav.scrolled { background: rgba(11, 20, 36, .94); box-shadow: 0 10px 30px rgba(0, 0, 0, .32), 0 1px 0 rgba(56, 189, 248, .12); }
+  .nav.solid {
+    background-color: var(--surface);
+    border-bottom-color: var(--line);
+    box-shadow: 0 8px 24px rgba(11, 20, 36, .10);
+  }
+  @media (prefers-color-scheme: dark) {
+    .nav.solid { box-shadow: 0 8px 24px rgba(0, 0, 0, .45); }
+  }
   .nav .wrap { display: flex; align-items: center; gap: 22px; height: 64px; }
-  .brand { display: flex; align-items: center; gap: 10px; color: #fff; font-weight: 750; font-size: 16px; letter-spacing: -.01em; }
+  .brand { display: flex; align-items: center; gap: 10px; color: #fff; font-weight: 750; font-size: 16px; letter-spacing: -.01em; transition: color .2s ease; }
   .brand:hover { text-decoration: none; }
   .brand img {
     width: 32px; height: 32px; border-radius: 9px;
@@ -113,8 +119,16 @@
   .nav-links a.lang {
     padding: 6px 11px; border: 1px solid rgba(255, 255, 255, .22); border-radius: 999px;
     font-size: 12.5px; font-weight: 650; letter-spacing: .02em; color: #e6edf7;
+    transition: color .2s ease, background-color .15s ease, border-color .2s ease;
   }
   .nav-links a.lang:hover { background: rgba(56, 189, 248, .14); border-color: rgba(56, 189, 248, .45); }
+  /* 滚过 hero 后的实心状态：文字换成主题色（浅色白底深字，深色模式深底浅字） */
+  .nav.solid .brand { color: var(--fg); }
+  .nav.solid .brand .ver { color: var(--link); }
+  .nav.solid .nav-links a:not(.nav-cta):not(.lang) { color: var(--muted); }
+  .nav.solid .nav-links a:not(.nav-cta):not(.lang):hover { color: var(--fg); }
+  .nav.solid .nav-links a.lang { color: var(--fg); border-color: var(--line); }
+  .nav.solid .nav-links a.lang:hover { background: rgba(56, 189, 248, .14); border-color: rgba(56, 189, 248, .45); }
   @media (max-width: 820px) {
     .nav .wrap { gap: 12px; }
     .nav-links { gap: 12px; }
@@ -155,7 +169,7 @@
   .hero-inner {
     position: relative; z-index: 1;
     display: grid; grid-template-columns: 1.02fr .98fr; gap: 60px; align-items: center;
-    padding-top: 84px; padding-bottom: 64px;
+    padding-top: 148px; padding-bottom: 64px;
   }
   .hero-badge {
     display: inline-flex; align-items: center; gap: 9px;
@@ -268,7 +282,7 @@
   @media (max-width: 940px) {
     .hero-inner {
       grid-template-columns: 1fr; gap: 44px;
-      padding-top: 56px; padding-bottom: 48px;
+      padding-top: 120px; padding-bottom: 48px;
     }
     .hero-lead, .hero-lead-en { max-width: none; }
     .shot-card { transform: none; }

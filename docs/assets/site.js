@@ -1,11 +1,14 @@
 /* XRD Toolkit 网站脚本：滚动效果、图片放大、语言切换与下载计数。 */
   (function () {
-    // 导航滚动阴影
+    // 导航：在 hero 范围内透明融入；滚过 hero 底部后切成实心
     var nav = document.getElementById('nav');
+    var hero = document.querySelector('.hero');
     var onScroll = function () {
-      nav.classList.toggle('scrolled', window.scrollY > 8);
+      var threshold = hero ? Math.max(0, hero.offsetHeight - nav.offsetHeight) : 8;
+      nav.classList.toggle('solid', window.scrollY > threshold);
     };
     window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('resize', onScroll, { passive: true });
     onScroll();
 
     // 滚动显现
