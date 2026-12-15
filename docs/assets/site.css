@@ -70,7 +70,7 @@
   }
 
   /* ---------- nav ---------- */
-  /* 双态：在 hero 上方透明融入；滚过 hero 后切成实心浅色（深色模式自动跟随主题变量） */
+  /* 双态：页首透明融入 hero；开始滚动后切成实心浅色（深色模式自动跟随主题变量） */
   .nav {
     position: fixed; top: 0; left: 0; right: 0; z-index: 100;
     background-color: transparent;
@@ -122,7 +122,7 @@
     transition: color .2s ease, background-color .15s ease, border-color .2s ease;
   }
   .nav-links a.lang:hover { background: rgba(56, 189, 248, .14); border-color: rgba(56, 189, 248, .45); }
-  /* 滚过 hero 后的实心状态：文字换成主题色（浅色白底深字，深色模式深底浅字） */
+  /* 滚动后的实心状态：文字换成主题色（浅色白底深字，深色模式深底浅字） */
   .nav.solid .brand { color: var(--fg); }
   .nav.solid .brand .ver { color: var(--link); }
   .nav.solid .nav-links a:not(.nav-cta):not(.lang) { color: var(--muted); }
