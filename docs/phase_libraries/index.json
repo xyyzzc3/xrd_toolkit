@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updated": "2026-12-03",
+  "updated": "2026-12-15",
   "libraries": [
     {
       "id": "battery-cathodes",
@@ -98,6 +98,24 @@
       "size": 28663,
       "sha256": "bed02514d918d72a04ad28fb1c53d6a4a53bd26ffee505b8b7c7e882e723d885",
       "url": "salt-phases.zip"
+    },
+    {
+      "id": "mineral-phases",
+      "name": "矿物 / 造岩矿物",
+      "description": "石英、长石、云母、黏土、辉石/角闪石、橄榄石、碳酸盐、硫酸盐、氧化物、硫化物与磷灰石等 66 张常见矿物 CIF；天然矿物多为固溶体，仅供峰位筛相，不做定量或最终晶胞精修。",
+      "materials": [
+        "矿物",
+        "造岩矿物",
+        "地质",
+        "矿石",
+        "黏土"
+      ],
+      "version": "1.0",
+      "license": "AMCSD / COD / UniFFBench; see SOURCES.md",
+      "cif_count": 66,
+      "size": 68280,
+      "sha256": "98941de90e0ce70194bc780a0aad3b2a4fabfd5f5e5f85e1f47e85d604c69f96",
+      "url": "mineral-phases.zip"
     }
   ]
 }

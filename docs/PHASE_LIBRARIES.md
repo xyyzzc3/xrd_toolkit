@@ -45,6 +45,28 @@ git push
 
 GitHub Pages 部署（通常 1–3 分钟）后，用户刷新即可看到。
 
+### 更新已有库（例：`mineral-phases`）
+
+矿物库的源目录是 `data/mineral_phases/`（CIF + `library.json` +
+`SOURCES.md`）。增删或修正 CIF 后，同步更新 `SOURCES.md` 和
+`library.json` 里的 `cif_count`，**递增版本号**再发布：
+
+```bash
+python scripts/publish_phase_library.py \
+  --folder data/mineral_phases \
+  --id mineral-phases \
+  --name "矿物 / 造岩矿物" \
+  --version 1.1 \
+  --materials "矿物,造岩矿物,地质,矿石,黏土" \
+  --description "石英、长石、云母、黏土、辉石/角闪石、橄榄石、碳酸盐、硫酸盐、氧化物、硫化物与磷灰石等 66 张常见矿物 CIF；天然矿物多为固溶体，仅供峰位筛相，不做定量或最终晶胞精修。" \
+  --license "AMCSD / COD / UniFFBench; see SOURCES.md"
+```
+
+用户端已装 1.0 时，`[刷新列表]` 会显示「可更新」；选中该行按钮变为
+`[更新相库]`，确认后原子替换用户目录里的旧版本。别用
+`scripts/build_phase_library_packs.py` 更新这个库：它只重建最初的 5 个
+方向库并会重写 `index.json`。
+
 ## 版本规则
 
 - 包内容有变化就必须递增 `--version`；App 只提示“远端比本地新”的更新。

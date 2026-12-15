@@ -10,6 +10,8 @@ data/*
 !data/salt_phases/
 # 例外：MXene/MAX + 常见杂相库（2026-12-03；来源见 data/mxene_2d/SOURCES.md）
 !data/mxene_2d/
+# 例外：矿物 / 造岩矿物候选相库（2026-12-15；来源见 data/mineral_phases/SOURCES.md）
+!data/mineral_phases/
 outputs/
 # outputs/ 是脚本的本地工作区（按数据文件名分文件夹，带运行编号），不上传
 # （保护实验数据隐私）；README 展示用的精选图统一放在 showcase/ 里提交

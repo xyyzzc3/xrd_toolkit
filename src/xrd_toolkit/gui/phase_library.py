@@ -142,7 +142,7 @@ class PhaseLibraryDialog(QDialog):
 
     # ── 列表 ─────────────────────────────────────────────
     def _add_row(self, name, direction, status, detail, *, kind,
-                 lib_id=None, path=None):
+                 lib_id=None, path=None, update=False):
         r = self.table.rowCount()
         self.table.insertRow(r)
         for c, text in enumerate((name, direction, status, detail)):
@@ -151,7 +151,7 @@ class PhaseLibraryDialog(QDialog):
                 item.setData(Qt.UserRole, r)
             self.table.setItem(r, c, item)
         self._rows[r] = {"kind": kind, "id": lib_id, "path": path,
-                         "name": name}
+                         "name": name, "update": bool(update)}
         return r
 
     def _selected(self):
@@ -214,7 +214,8 @@ class PhaseLibraryDialog(QDialog):
                         f"{entry.get('name') or lid}（可更新）",
                         "、".join(entry.get("materials") or []) or "扩展",
                         "可更新", reason,
-                        kind="remote", lib_id=lid)
+                        kind="remote", lib_id=lid,
+                        path=Path(local["path"]), update=True)
                 continue
             size = entry.get("size")
             size_text = f"，{size / 1024:.0f} KB" if isinstance(size, (int, float)) else ""
@@ -284,6 +285,9 @@ class PhaseLibraryDialog(QDialog):
         # 下载进行中不许再点：避免第二个任务覆盖 _download_task
         self.btn_download.setEnabled(
             kind == "remote" and self._download_task is None)
+        # 已安装库的远端新版本，菜单直接写“更新相库”，别再叫“下载并安装”
+        self.btn_download.setText(
+            "更新相库" if (sel and sel.get("update")) else "下载并安装")
 
     # ── 动作 ─────────────────────────────────────────────
     def _use(self):
@@ -317,12 +321,18 @@ class PhaseLibraryDialog(QDialog):
         entry = self._remote.get(sel["id"])
         if entry is None:
             return
+        is_update = bool(sel.get("update"))
+        title = "更新相库" if is_update else "下载相库"
+        action = "更新" if is_update else "下载并安装"
+        body = f"{action}「{entry.get('name') or sel['id']}」？\n"
+        if is_update:
+            body += ("会替换用户目录里已安装的旧版本，不动内置库和你的"
+                     "原始 CIF。\n")
+        body += (f"{entry.get('description') or ''}\n"
+                 f"许可：{entry.get('license') or '见库内 SOURCES.md'}")
         answer = QMessageBox.question(
-            self, "下载相库",
-            f"下载并安装「{entry.get('name') or sel['id']}」？\n"
-            f"{entry.get('description') or ''}\n"
-            f"许可：{entry.get('license') or '见库内 SOURCES.md'}",
-            QMessageBox.Yes | QMessageBox.No, QMessageBox.Yes)
+            self, title, body, QMessageBox.Yes | QMessageBox.No,
+            QMessageBox.Yes)
         if answer != QMessageBox.Yes:
             return
         need = entry.get("size")
@@ -340,7 +350,9 @@ class PhaseLibraryDialog(QDialog):
                     f"安装这个库需要约 {int(need) / 1024 ** 2:.1f} MB，"
                     f"当前磁盘剩余约 {free / 1024 ** 2:.1f} MB。")
                 return
-        self._status.setText(f"正在下载「{entry.get('name') or sel['id']}」…")
+        self._status.setText(
+            f"正在{'更新' if is_update else '下载'}"
+            f"「{entry.get('name') or sel['id']}」…")
         self.btn_download.setEnabled(False)
         self.progress.setVisible(True)
 
@@ -348,8 +360,9 @@ class PhaseLibraryDialog(QDialog):
             self._download_task = None
             self.progress.setVisible(False)
             self.reload()
+            verb = "已更新" if is_update else "已安装"
             self._status.setText(
-                f"已安装「{info['name']}」（{info['cif_count']} 张 CIF）")
+                f"{verb}「{info['name']}」（{info['cif_count']} 张 CIF）")
 
         def error(msg):
             self._download_task = None

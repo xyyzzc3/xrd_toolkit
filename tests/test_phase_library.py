@@ -133,3 +133,28 @@ class TestLibraryContents(unittest.TestCase):
                 self.assertNotIn("LaB6.cif", text)
             finally:
                 dlg.close()
+
+    def test_newer_remote_mineral_library_offers_update(self):
+        """已装旧版矿物库时，随包/在线 manifest 的新版本要显示可更新。"""
+        from xrd_toolkit.gui.phase_library import PhaseLibraryDialog
+        from xrd_toolkit.services import phase_libraries as libs
+        fake_installed = [{
+            "id": "mineral-phases", "name": "矿物 / 造岩矿物",
+            "version": "0.9", "cif_count": 60,
+            "materials": ["矿物"], "path": "/tmp/fake-mineral-lib",
+        }]
+        with mock.patch.object(libs, "installed_libraries",
+                               return_value=fake_installed), \
+                mock.patch.object(PhaseLibraryDialog, "_fetch_remote",
+                                  lambda self: None):
+            dlg = PhaseLibraryDialog(current=paths.phase_library_dir())
+            try:
+                rows = [r for r, info in dlg._rows.items()
+                        if info.get("update")]
+                self.assertTrue(rows, "应有可更新的矿物库行")
+                dlg.table.selectRow(rows[0])
+                QApplication.processEvents()
+                self.assertEqual(dlg.btn_download.text(), "更新相库")
+                self.assertTrue(dlg.btn_download.isEnabled())
+            finally:
+                dlg.close()
