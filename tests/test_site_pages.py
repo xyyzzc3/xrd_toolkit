@@ -86,6 +86,9 @@ class TestLandingPages(unittest.TestCase):
             self.assertIn('class="btn star-btn" '
                           'href="https://github.com/xyyzzc3/xrd_toolkit"',
                           page)
+            # 2026-12-15：标语挪到 workflow 前面（首屏附近）
+            self.assertLess(page.index('id="star"'),
+                            page.index('id="workflow"'))
 
     def test_phase_library_guide_in_both_pages(self):
         """扩展相库三路教程 + 外部晶体库链接两页同步。"""
