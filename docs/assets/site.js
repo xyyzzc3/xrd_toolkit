@@ -62,14 +62,25 @@
     });
   })();
 
-  // 语言切换：保留当前 section 锚点（两页的 id 相同）
+  // 语言切换：按点击时真正看见的 section 带锚点（两页的 id 相同）。
+  // 不用 location.hash：点过导航后 hash 会一直留在地址栏，滚回顶部再切语言
+  // 会被旧锚点（例如 #download）带走。
   (function () {
     var links = document.querySelectorAll('a.lang');
     Array.prototype.forEach.call(links, function (link) {
       link.addEventListener('click', function () {
-        if (window.location.hash) {
-          link.href = link.href.split('#')[0] + window.location.hash;
+        var base = link.href.split('#')[0];
+        var hash = '';
+        var y = window.scrollY || document.documentElement.scrollTop || 0;
+        if (y > 80) {
+          var sections = document.querySelectorAll('main section[id]');
+          for (var i = 0; i < sections.length; i += 1) {
+            if (sections[i].getBoundingClientRect().top <= 140) {
+              hash = '#' + sections[i].id;
+            }
+          }
         }
+        link.href = base + hash;
       });
     });
   })();
