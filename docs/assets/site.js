@@ -277,7 +277,8 @@
     var INTERVAL = 5000;
     var index = 0;
     var timer = null;
-    var paused = false;
+    var hovered = false;
+    var focused = false;
     var inView = true;
     var switching = false;
     var dots = [];
@@ -324,9 +325,13 @@
       });
     }
 
+    function canRun() {
+      return inView && !hovered && !focused && !document.hidden;
+    }
+
     function schedule() {
       if (timer) { clearTimeout(timer); timer = null; }
-      if (paused || !inView || document.hidden) { return; }
+      if (!canRun()) { return; }
       timer = setTimeout(function () {
         show((index + 1) % slides.length);
       }, INTERVAL);
@@ -349,8 +354,13 @@
       });
     }
 
-    function setPaused(value) {
-      paused = value;
+    function setHover(value) {
+      hovered = value;
+      schedule();
+    }
+
+    function setFocus(value) {
+      focused = value;
       schedule();
     }
 
@@ -361,7 +371,11 @@
       dot.setAttribute('aria-label', zh
         ? ('查看第 ' + (i + 1) + ' 张展示图')
         : ('Show image ' + (i + 1) + ' of ' + slides.length));
-      dot.addEventListener('click', function () { show(i); });
+      dot.addEventListener('click', function (event) {
+        show(i);
+        // 鼠标点圆点后归还焦点，轮播继续；键盘操作仍保持暂停
+        if (event.detail > 0) { dot.blur(); }
+      });
       dotsWrap.appendChild(dot);
       dots.push(dot);
     });
@@ -369,15 +383,13 @@
     syncAria();
     updateDots();
 
-    hero.addEventListener('mouseenter', function () { setPaused(true); });
-    hero.addEventListener('mouseleave', function () { setPaused(false); });
-    hero.addEventListener('focusin', function () { setPaused(true); });
+    hero.addEventListener('mouseenter', function () { setHover(true); });
+    hero.addEventListener('mouseleave', function () { setHover(false); });
+    hero.addEventListener('focusin', function () { setFocus(true); });
     hero.addEventListener('focusout', function (event) {
-      if (!hero.contains(event.relatedTarget)) { setPaused(false); }
+      if (!hero.contains(event.relatedTarget)) { setFocus(false); }
     });
-    document.addEventListener('visibilitychange', function () {
-      setPaused(false);
-    });
+    document.addEventListener('visibilitychange', schedule);
     if (window.IntersectionObserver) {
       var io = new IntersectionObserver(function (entries) {
         inView = entries[0].isIntersecting;
