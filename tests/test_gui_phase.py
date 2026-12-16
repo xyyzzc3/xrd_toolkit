@@ -44,9 +44,12 @@ def setUpModule():
 def _synth(path, geom, npt):
     structure = load_structure(str(LAB6_CIF))
     b_iso = b_iso_from_cif(str(LAB6_CIF)) or None
+    lam = float(geom["wavelength_m"]) * 1e10
+    # 默认实验室内置方案（Cu Kα）用 5–90°；同步辐射保持 1–8°
+    rng = (5.0, 90.0) if lam >= 1.0 else (1.0, 8.0)
     tth, y, _peaks, _hex = simulate_pattern_gsas(
-        structure, wavelength=float(geom["wavelength_m"]) * 1e10,
-        two_theta_range=(1.0, 8.0), step_deg=0.005, b_iso=b_iso,
+        structure, wavelength=lam,
+        two_theta_range=rng, step_deg=0.005, b_iso=b_iso,
         normalize=False)
     return tth, y + 50.0
 
@@ -611,7 +614,7 @@ class TestPhaseWorkbench(unittest.TestCase):
         # 界面显示相对分：第一名固定 1.000，绝对分保留在 raw_score
         self.assertAlmostEqual(editor.rows[0].score, 1.0)
         self.assertGreater(editor.rows[0].raw_score, 0.0)
-        self.assertIn("高角峰未覆盖", editor.status.text())
+        self.assertIn("筛相完成", editor.status.text())
         self.assertIn("化学约束未启用", editor.chem_hint.text())
         text = QApplication.clipboard().text()
         self.assertIn("score", text)

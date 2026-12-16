@@ -88,7 +88,8 @@ from xrd_toolkit.cli import CURVE_EXTS, SUPPORTED_EXTS   # 文件夹导入的格
 from xrd_toolkit.gui.theme import apply_app_theme, brand_subwindow
 from xrd_toolkit.config import CONFIGS, DEFAULT_CONFIG, entry_display
 from xrd_toolkit.presets import (
-    active_preset_name, get_preset, migrate_legacy_recipes)
+    active_preset_name, get_preset, migrate_legacy_recipes, scene_defaults,
+    scene_of)
 # ── 兼容再导出（见模块 docstring）：测试继续经本模块访问 ──
 from xrd_toolkit.gui.plot_export import (
     _ask_save_options, _build_export_dialog, _checked_1d_results,
@@ -729,6 +730,8 @@ def _open_refine_workbench(window: QMainWindow) -> None:
         RefineWorkbench, _RefineSubWindow)
     if getattr(window, "refine_editor", None) is None:
         window.refine_editor = RefineWorkbench(window)
+        from xrd_toolkit.gui import ui_state
+        ui_state.restore_workbench_layout(window.refine_editor, "refine")
     dock = getattr(window, "refine_dock", None)
     if dock is None:
         dock = _RefineSubWindow(window)
@@ -761,7 +764,9 @@ def _enter_refine_mode(window: QMainWindow) -> None:
     window._refine_dock_saved = {
         name: window._dock_intent.get(name, False)
         for name in ("文件", "参数", "日志")}
-    window._dock_intent["文件"] = True
+    # 窗口化（2026-12-16）：窄窗口（<1200）工作台自动收起文件栏，
+    # 给物相/精修/批处理的最小内容宽腾地方；工具栏 [文件] 仍可展开。
+    window._dock_intent["文件"] = window.width() >= 1200
     window._dock_intent["参数"] = False
     window._dock_intent["日志"] = False
     _resync_docks(window)
@@ -816,6 +821,8 @@ def _open_phase_workbench(window: QMainWindow) -> None:
         PhaseWorkbench, _PhaseSubWindow)
     if getattr(window, "phase_editor", None) is None:
         window.phase_editor = PhaseWorkbench(window)
+        from xrd_toolkit.gui import ui_state
+        ui_state.restore_workbench_layout(window.phase_editor, "phase")
     dock = getattr(window, "phase_dock", None)
     if dock is None:
         dock = _PhaseSubWindow(window)
@@ -845,7 +852,9 @@ def _enter_phase_mode(window: QMainWindow) -> None:
     window._phase_dock_saved = {
         name: window._dock_intent.get(name, False)
         for name in ("文件", "参数", "日志")}
-    window._dock_intent["文件"] = True
+    # 窗口化（2026-12-16）：窄窗口（<1200）工作台自动收起文件栏，
+    # 给物相/精修/批处理的最小内容宽腾地方；工具栏 [文件] 仍可展开。
+    window._dock_intent["文件"] = window.width() >= 1200
     window._dock_intent["参数"] = False
     window._dock_intent["日志"] = False
     _resync_docks(window)
@@ -902,6 +911,8 @@ def _open_insitu_workbench(window: QMainWindow) -> None:
         InSituWorkbench, _InSituSubWindow)
     if getattr(window, "insitu_editor", None) is None:
         window.insitu_editor = InSituWorkbench(window)
+        from xrd_toolkit.gui import ui_state
+        ui_state.restore_workbench_layout(window.insitu_editor, "insitu")
     dock = getattr(window, "insitu_dock", None)
     if dock is None:
         dock = _InSituSubWindow(window)
@@ -929,7 +940,9 @@ def _enter_insitu_mode(window: QMainWindow) -> None:
     window._insitu_dock_saved = {
         name: window._dock_intent.get(name, False)
         for name in ("文件", "参数", "日志")}
-    window._dock_intent["文件"] = True
+    # 窗口化（2026-12-16）：窄窗口（<1200）工作台自动收起文件栏，
+    # 给物相/精修/批处理的最小内容宽腾地方；工具栏 [文件] 仍可展开。
+    window._dock_intent["文件"] = window.width() >= 1200
     window._dock_intent["参数"] = False
     window._dock_intent["日志"] = False
     _resync_docks(window)
@@ -1450,7 +1463,10 @@ def create_window() -> QMainWindow:
     # 用户文件（2026-12-02 工作区续接）。
     window._session_enabled = False
     window.setWindowTitle("XRD Toolkit")
-    window.resize(1200, 800)
+    # 窗口化初始尺寸：按屏幕可用区留边（离屏测试保持旧 1200×800）；
+    # 有保存的窗口几何且与当前屏幕有交集时恢复上次位置/大小。
+    from xrd_toolkit.gui import ui_state
+    ui_state.restore_initial_geometry(window)
     # 关窗即销毁 C++ 对象：窗口自己的 dict 里挂满了捕获自己的闭包
     # （点选/作图/保存等回调），Python 引用计数环永远归不了零；而
     # shiboken 的 C++→Python 绑定映射在 C++ 对象存活期间持有包装
@@ -1571,6 +1587,7 @@ def create_window() -> QMainWindow:
     # 不该有"改用户文件"的副作用；迁移放在 main()，真启动时才跑一次。
     window.preset_name = active_preset_name()
     window.preset = get_preset(window.preset_name)
+    window.scene = scene_of(window.preset)
     window.open_entry_in_workbench = (
         lambda item: _open_entry_in_workbench(window, item))
     window.param_dock = _build_param_dock(window)
@@ -1613,6 +1630,12 @@ def create_window() -> QMainWindow:
                 save_session(window)
             except Exception as err:             # noqa: BLE001
                 _log(window, f"保存上次任务失败：{err}")
+            try:
+                from xrd_toolkit.gui import ui_defaults, ui_state
+                ui_defaults.save_current_scene(window)
+                ui_state.save_window_state(window)
+            except Exception as err:             # noqa: BLE001
+                _log(window, f"保存窗口状态失败：{err}")
         busy = _running_tasks(window)
         if busy:
             choice = _confirm_busy_close(window, len(busy))
@@ -1645,16 +1668,29 @@ def create_window() -> QMainWindow:
     window.resizeDocks([window.file_dock, window.param_dock],
                        [dock_w, dock_w], Qt.Horizontal)
     window.resizeDocks([window.log_dock], [140], Qt.Vertical)
+    # 有保存的坞尺寸（ui_state.json）时覆盖默认同宽；参数坞初始隐藏，
+    # 宽度要等它第一次显示时再套（隐藏时 resizeDocks 不生效）
+    ui_state.apply_saved_dock_sizes(window)
+    window.param_dock.visibilityChanged.connect(
+        lambda _visible: ui_state.apply_pending_dock_widths(window))
 
-    # 启动即应用预设里的几何条目（没有预设时就是内置默认）：参数坞
-    # 初值来自注册表（如初始距离 1595.80 mm），而不是写死的占位默认值；
-    # [删除] 按钮随选中条目同步置灰（默认条目是内置的 → 初始不可删）。
-    preset_key = window.preset.get("geometry") or DEFAULT_CONFIG
+    # 启动即应用预设里的几何条目（默认实验室内置方案 = cu_lab_1d）：
+    # 参数坞初值来自注册表（如初始距离 1595.80 mm），而不是写死的
+    # 占位默认值；[删除] 按钮随选中条目同步置灰。
+    scene_geom = (scene_defaults(window.preset).get("geometry")
+                  or DEFAULT_CONFIG)
+    preset_key = window.preset.get("geometry") or scene_geom
     if preset_key not in CONFIGS:
-        preset_key = DEFAULT_CONFIG
+        preset_key = scene_geom if scene_geom in CONFIGS else DEFAULT_CONFIG
     set_geometry(window, preset_key)
     for warning in window.preset.get("warnings") or []:
         _log(window, f"方案提示：{warning}")
+    # 场景默认（实验室 1D：2θ 5–90°、Kα2 开；同步辐射：1–8°、关）
+    try:
+        from xrd_toolkit.gui import ui_defaults
+        ui_defaults.apply_scene_defaults(window, scene_of(window.preset))
+    except Exception as err:                     # noqa: BLE001
+        _log(window, f"场景默认值应用失败：{err}")
     # 出图按钮上的"勾选 N 个"与原图页那句构成说明：开局填一次（此时一条
     # 都没勾），之后每次勾选变化由 _sync_select_label 刷新。放在最后：
     # 按钮与那句说明都归参数坞，要等它建好

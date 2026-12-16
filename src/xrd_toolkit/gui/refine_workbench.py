@@ -681,6 +681,34 @@ class RefineWorkbench(QWidget):
         self.refresh_curves()
         self.refresh_cifs()
 
+    # ── 侧栏收起/展开 ───────────────────────────────────────
+    def _on_side_toggle(self, visible):
+        self.set_side_visible(bool(visible))
+
+    def set_side_visible(self, visible):
+        scroll = getattr(self, "left_scroll", None)
+        split = getattr(self, "main_split", None)
+        if scroll is None:
+            return
+        visible = bool(visible)
+        if self.side_toggle.isChecked() != visible:
+            self.side_toggle.blockSignals(True)
+            self.side_toggle.setChecked(visible)
+            self.side_toggle.blockSignals(False)
+        if visible == scroll.isVisible():
+            self._side_collapsed = not visible
+            return
+        if visible:
+            scroll.setVisible(True)
+            w = min(max(int(getattr(self, "_side_w_before", 330)),
+                        self._side_min), self._side_max)
+            if split is not None and split.width() > w + 100:
+                split.setSizes([split.width() - w, w])
+        else:
+            self._side_w_before = max(scroll.width(), self._side_min)
+            scroll.setVisible(False)
+        self._side_collapsed = not visible
+
     # ── 界面组装 ─────────────────────────────────────────────
     def _build_ui(self):
         root = QVBoxLayout(self)
@@ -691,7 +719,7 @@ class RefineWorkbench(QWidget):
         top.setSpacing(6)
         top.addWidget(QLabel("曲线"))
         self.curve_combo = QComboBox()
-        self.curve_combo.setMinimumWidth(150)
+        self.curve_combo.setMinimumWidth(110)
         self.curve_combo.currentIndexChanged.connect(self._on_curve_changed)
         top.addWidget(self.curve_combo, 1)
         self.use_focus_btn = QPushButton("用当前图")
@@ -701,7 +729,7 @@ class RefineWorkbench(QWidget):
         top.addSpacing(10)
         top.addWidget(QLabel("结构"))
         self.cif_combo = QComboBox()
-        self.cif_combo.setMinimumWidth(160)
+        self.cif_combo.setMinimumWidth(120)
         self.cif_combo.currentIndexChanged.connect(self._refresh_sites)
         top.addWidget(self.cif_combo, 1)
         self.open_cif_btn = QPushButton("打开 CIF…")
@@ -727,7 +755,7 @@ class RefineWorkbench(QWidget):
         geo_row.addWidget(QLabel("几何"))
         self.geometry_combo = _BelowCombo()
         self.geometry_combo.setObjectName("refine_geometry_combo")
-        self.geometry_combo.setMinimumWidth(200)
+        self.geometry_combo.setMinimumWidth(140)
         self.geometry_combo.setSizePolicy(QSizePolicy.Ignored,
                                           QSizePolicy.Preferred)
         for name, entry in config.CONFIGS.items():
@@ -742,6 +770,12 @@ class RefineWorkbench(QWidget):
         self.lambda_label.setToolTip(
             "波长跟随第二行「几何」；换几何后旧精修结果会失效")
         geo_row.addWidget(self.lambda_label, 1)
+        self.side_toggle = QPushButton("侧栏")
+        self.side_toggle.setCheckable(True)
+        self.side_toggle.setChecked(True)
+        self.side_toggle.setToolTip("显示/收起右侧参数栏（窄窗口给图让地方）")
+        self.side_toggle.toggled.connect(self._on_side_toggle)
+        geo_row.addWidget(self.side_toggle)
         root.addLayout(geo_row)
         self._refresh_geometry_combo()
 
@@ -753,10 +787,18 @@ class RefineWorkbench(QWidget):
         left_scroll.setWidgetResizable(True)
         left_scroll.setFrameShape(QFrame.NoFrame)
         left_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
-        # 固定侧栏宽度：诊断文字一长/一短时不再把分割条推来推去。
-        # 320 比原来的 236–330 动态宽度更宽，长参数名和提示不必左右蹭。
-        left_scroll.setFixedWidth(330)
-        left_scroll.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Expanding)
+        # 侧栏默认 330 px，允许拖宽（260–440）或收起；诊断文字变化时
+        # 不再把分割条推来推去（min/max 夹住，文字换行）。
+        left_scroll.setMinimumWidth(260)
+        left_scroll.setMaximumWidth(440)
+        left_scroll.setSizePolicy(QSizePolicy.Preferred,
+                                  QSizePolicy.Expanding)
+        self.left_scroll = left_scroll
+        self._side_min = 260
+        self._side_max = 440
+        self._side_default = 330
+        self._side_w_before = 330
+        self._side_collapsed = False
         # 常驻竖滚动条：诊断卡出现/消失时视口宽度不变，文字不会左右重排。
         left_scroll.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOn)
         left = QWidget()
@@ -1145,6 +1187,8 @@ class RefineWorkbench(QWidget):
         split.setStretchFactor(0, 1)
         split.setStretchFactor(1, 0)
         split.setSizes([760, 330])
+        split.setChildrenCollapsible(False)
+        self.main_split = split
 
         status_row = QHBoxLayout()
         status_row.setContentsMargins(0, 0, 0, 0)

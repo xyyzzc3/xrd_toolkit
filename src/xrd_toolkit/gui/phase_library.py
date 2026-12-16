@@ -202,6 +202,8 @@ class PhaseLibraryDialog(QDialog):
                             for e in bundled.get("libraries", [])
                             if e.get("id")}
         self.reload()
+        from xrd_toolkit.gui import ui_state
+        ui_state.clamp_dialog_to_screen(self)
         if self._remote:
             self._status.setText(
                 "已加载随包离线库；正在检查在线更新…")

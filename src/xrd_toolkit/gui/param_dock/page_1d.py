@@ -152,11 +152,15 @@ def build_1d_page(window, form_1d, btns_1d):
     add_caption(form_1d, "数据与出图")
     # [恢复默认] + [应用] 并排：[恢复默认] 只把参数复位（几何回到
     # 当前配置条目、区间/点数回到初值），不计算；[应用] 才重算焦点视图
-    data_defaults = {
-        "2θ 下限 (°)": 1.0,
-        "2θ 上限 (°)": 8.0,
-        "输出点数": 3000,
-    }
+    def _scene_defaults():
+        from xrd_toolkit.gui import ui_defaults
+        from xrd_toolkit.presets import scene_defaults
+        d = scene_defaults(ui_defaults.scene_of_window(window))
+        return {
+            "2θ 下限 (°)": float(d["angle_lo"]),
+            "2θ 上限 (°)": float(d["angle_hi"]),
+            "输出点数": int(d["points"]),
+        }
     auto_range_chk = QCheckBox("自动范围（2D 宽角）")
     auto_range_chk.setChecked(True)
     auto_range_chk.setToolTip(
@@ -226,9 +230,9 @@ def build_1d_page(window, form_1d, btns_1d):
 
     def reset_data():
         set_geometry(window, window.config_name)
-        for name, value in data_defaults.items():
+        for name, value in _scene_defaults().items():
             window.params[name].setValue(value)
-        _log(window, "数据参数已恢复默认（未计算，点 [重算这张图] 生效）")
+        _log(window, "数据参数已恢复当前场景默认（未计算，点 [重算这张图] 生效）")
 
     btn_reset_data.clicked.connect(reset_data)
 

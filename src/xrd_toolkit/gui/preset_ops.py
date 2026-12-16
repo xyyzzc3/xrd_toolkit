@@ -44,9 +44,10 @@ from xrd_toolkit.gui.periodic_table import PeriodicTableDialog, sort_elements
 from xrd_toolkit.gui.tasks import user_error_text
 from xrd_toolkit.gui.theme import set_role
 from xrd_toolkit.presets import (
-    DEFAULT_PRESET_NAME, blank_preset, get_preset, is_builtin, mask_ref,
-    preset_names, preset_phase_library, remove_user_preset, resolve_mask_ref,
-    save_user_preset, set_active_preset)
+    DEFAULT_ACTIVE_PRESET, DEFAULT_PRESET_NAME, LAB_PRESET_NAME,
+    SCENE_LAB_1D, SCENE_ORDER, SCENES, blank_preset, get_preset, is_builtin,
+    mask_ref, preset_names, preset_phase_library, remove_user_preset,
+    resolve_mask_ref, save_user_preset, scene_of, set_active_preset)
 from xrd_toolkit.services import process, recipes
 from xrd_toolkit.services.mask import RECIPE_SUFFIX, is_recipe
 
@@ -145,7 +146,9 @@ def current_preset_values(window, base_name=None) -> dict:
         else:
             elements_required = str(base_required or "")
             elements_possible = str(base_possible or "")
+    active = getattr(window, "preset", None) or {}
     values = {
+        "scene": scene_of(active if active else base),
         "geometry": (str(getattr(window, "config_name", "") or "")
                      or str(base.get("geometry") or "")),
         "second_phase_cif": str(base.get("second_phase_cif") or ""),
@@ -228,10 +231,13 @@ def refresh_preset_combo(window, select=None) -> None:
             Qt.ToolTipRole)
     for name in preset_names():
         combo.addItem(name, name)
-        combo.setItemData(
-            combo.count() - 1,
-            "内置预设（不可删除）" if is_builtin(name) else "用户预设",
-            Qt.ToolTipRole)
+        if is_builtin(name):
+            scene = scene_of(get_preset(name))
+            tip = (f"内置方案 · {SCENES[scene]['label']}（不可删除；"
+                   f"默认方案：{LAB_PRESET_NAME}）")
+        else:
+            tip = "用户方案"
+        combo.setItemData(combo.count() - 1, tip, Qt.ToolTipRole)
     if dirty or not current:
         combo.setCurrentIndex(0)
     else:
@@ -263,6 +269,7 @@ def apply_preset(window, name, *, persist=True) -> bool:
 
     window.preset_name = preset["name"]
     window.preset = preset
+    window.scene = scene_of(preset)
     if preset["geometry"]:
         set_geometry(window, preset["geometry"])
         geometry_text = preset["geometry"]
@@ -276,6 +283,12 @@ def apply_preset(window, name, *, persist=True) -> bool:
         editor = getattr(window, attr, None)
         if editor is not None and hasattr(editor, method):
             getattr(editor, method)(preset)
+    # 场景默认值（实验室 1D vs 同步辐射）随方案切换
+    try:
+        from xrd_toolkit.gui import ui_defaults
+        ui_defaults.apply_scene_defaults(window, scene_of(preset))
+    except Exception as err:                       # noqa: BLE001
+        _log(window, f"场景默认值应用失败：{user_error_text(err)}")
     if persist:
         try:
             set_active_preset(preset["name"])
@@ -471,7 +484,8 @@ class PresetManagerDialog(QDialog):
 
         root = QVBoxLayout(self)
         hint = QLabel(
-            "方案 = 八项输入的一组快照：几何、第二相 CIF、相库目录、"
+            "方案 = 场景 + 八项输入的一组快照：场景（实验室普通 XRD / "
+            "同步辐射 2D）、几何、第二相 CIF、相库目录、"
             "样品元素（一定有 / 可能有）、处理设置、帧序列目录、批处理掩膜、"
             "掩膜工程。换方案 = 一起换，不用一项一项改。\n"
             "每一项都能在下面手动选：选好点 [保存方案] 写进这份用户方案"
@@ -499,6 +513,26 @@ class PresetManagerDialog(QDialog):
         hl = QVBoxLayout(host)
         hl.setContentsMargins(0, 0, 4, 0)
         hl.setSpacing(6)
+
+        # ── 场景（2026-12-16：场景和方案合在一起）──────────
+        scene_box = QGroupBox("场景")
+        sl = QVBoxLayout(scene_box)
+        scene_row = QHBoxLayout()
+        scene_row.addWidget(QLabel("场景"))
+        self.scene_combo = QComboBox()
+        self.scene_combo.setObjectName("preset_scene_combo")
+        for key in SCENE_ORDER:
+            self.scene_combo.addItem(SCENES[key]["label"], key)
+        self.scene_combo.currentIndexChanged.connect(self._on_scene_changed)
+        scene_row.addWidget(self.scene_combo, 1)
+        sl.addLayout(scene_row)
+        scene_hint = QLabel(
+            "场景决定默认几何、2θ 范围/点数、Kα2 双线与物相默认容差；"
+            "切场景时几何若还是旧场景默认值会一起换到新场景默认条目。")
+        scene_hint.setWordWrap(True)
+        scene_hint.setStyleSheet("color: gray;")
+        sl.addWidget(scene_hint)
+        hl.addWidget(scene_box)
 
         # ── 几何 ────────────────────────────────────────────
         geom_box = QGroupBox("几何")
@@ -669,6 +703,11 @@ class PresetManagerDialog(QDialog):
         self.delete_btn = QPushButton("删除方案")
         set_role(self.delete_btn, "danger")
         self.delete_btn.clicked.connect(self._delete)
+        self.reset_defaults_btn = QPushButton("恢复默认设置")
+        self.reset_defaults_btn.setToolTip(
+            "清空当前场景记住的默认参数（2θ/背景/平滑/寻峰/拟合等），"
+            "恢复该场景出厂默认；方案、文件和已有结果不动")
+        self.reset_defaults_btn.clicked.connect(self._reset_defaults)
         save_btn = QPushButton("保存当前…")
         save_btn.clicked.connect(self._save_current)
         close_btn = QPushButton("关闭")
@@ -677,12 +716,15 @@ class PresetManagerDialog(QDialog):
         buttons.addWidget(self.save_scheme_btn)
         buttons.addWidget(self.update_btn)
         buttons.addWidget(self.delete_btn)
+        buttons.addWidget(self.reset_defaults_btn)
         buttons.addWidget(save_btn)
         buttons.addStretch(1)
         buttons.addWidget(close_btn)
         root.addLayout(buttons)
 
         self._refresh()
+        from xrd_toolkit.gui import ui_state
+        ui_state.clamp_dialog_to_screen(self)
 
     def closeEvent(self, event):
         if getattr(self.window, "_preset_manager", None) is self:
@@ -739,6 +781,10 @@ class PresetManagerDialog(QDialog):
         """把一份方案的八项填进编辑器（内置方案也会填，只是置灰）。"""
         self._loading = True
         try:
+            scene = scene_of(preset)
+            idx = self.scene_combo.findData(scene)
+            if idx >= 0:
+                self.scene_combo.setCurrentIndex(idx)
             self.refresh_geometry_combo(preset.get("geometry"))
             self.lib_edit.setText(str(preset.get("phase_library") or ""))
             second = str(preset.get("second_phase_cif") or "")
@@ -769,6 +815,7 @@ class PresetManagerDialog(QDialog):
         if second == "（无）":
             second = ""
         return {
+            "scene": self.scene_combo.currentData() or SCENE_LAB_1D,
             "geometry": self._geom_key() or "",
             "second_phase_cif": second,
             "phase_library": self.lib_edit.text().strip(),
@@ -790,7 +837,8 @@ class PresetManagerDialog(QDialog):
         self.update_btn.setEnabled(on)
         self.delete_btn.setEnabled(on)
         for widget in (
-                self.geom_combo, self.lib_edit, self.lib_pick_btn,
+                self.scene_combo, self.geom_combo, self.lib_edit,
+                self.lib_pick_btn,
                 self.lib_reset_btn, self.second_combo,
                 self.second_browse_btn, self.insitu_dir_edit,
                 self.insitu_dir_pick_btn, self.insitu_dir_clear_btn,
@@ -807,6 +855,26 @@ class PresetManagerDialog(QDialog):
         self._on_geom_changed()   # 删除按钮按选中条目是否内置决定
 
     # ── 八项编辑器的按钮 ────────────────────────────────────
+    def _on_scene_changed(self, _index=0) -> None:
+        """场景改了：几何若还停在旧场景默认条目，就顺手换到新场景默认。"""
+        if self._loading:
+            return
+        key = self.scene_combo.currentData()
+        if key not in SCENES:
+            return
+        current_geom = self._geom_key()
+        old_defaults = {SCENES[s]["geometry"] for s in SCENES}
+        target = SCENES[key]["geometry"]
+        if (current_geom in old_defaults
+                and self.geom_combo.findData(target) >= 0):
+            self._loading = True
+            try:
+                self.geom_combo.setCurrentIndex(
+                    self.geom_combo.findData(target))
+            finally:
+                self._loading = False
+            self._on_geom_changed()
+
     def _pick_library(self) -> None:
         chosen = QFileDialog.getExistingDirectory(
             self, "选择相库目录",
@@ -1032,11 +1100,25 @@ class PresetManagerDialog(QDialog):
             return
         _log(self.window, f"方案已删除：{name}")
         if getattr(self.window, "preset_name", None) == name:
-            # 删的是当前方案：回到"未选择方案"，几何保持当前不变
-            self.window.preset_name = ""
-            self.window.preset = blank_preset()
+            # 删的是当前方案：回到默认实验室内置方案（不再留空）
+            fallback = get_preset(DEFAULT_ACTIVE_PRESET)
+            self.window.preset_name = fallback["name"]
+            self.window.preset = fallback
+            self.window.scene = scene_of(fallback)
             refresh_preset_combo(self.window)
         self._refresh()
+
+    def _reset_defaults(self):
+        answer = QMessageBox.question(
+            self, "恢复默认设置",
+            "清空当前场景记住的默认参数，恢复该场景的出厂默认？\n"
+            "（方案、已打开的文件和已有结果不动）",
+            QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
+        if answer != QMessageBox.Yes:
+            return
+        from xrd_toolkit.gui import ui_defaults
+        ui_defaults.reset_scene_defaults(self.window)
+        _log(self.window, "已恢复当前场景默认设置")
 
     def _save_current(self):
         save_preset_dialog(self.window)

@@ -45,9 +45,12 @@ def _synth(path, geom, npt):
     """用仓库自带的 LaB₆ CIF 合成一条 1D 曲线（λ 跟随当前几何）。"""
     structure = load_structure(str(LAB6_CIF))
     b_iso = b_iso_from_cif(str(LAB6_CIF)) or None
+    lam = float(geom["wavelength_m"]) * 1e10
+    # 默认实验室内置方案（Cu Kα）用 5–90°；同步辐射保持 1–8°
+    rng = (5.0, 90.0) if lam >= 1.0 else (1.0, 8.0)
     tth, y, _peaks, _hex = simulate_pattern_gsas(
-        structure, wavelength=float(geom["wavelength_m"]) * 1e10,
-        two_theta_range=(1.0, 8.0), step_deg=0.005, b_iso=b_iso,
+        structure, wavelength=lam,
+        two_theta_range=rng, step_deg=0.005, b_iso=b_iso,
         normalize=False)
     return tth, y + 50.0
 
@@ -67,6 +70,12 @@ class TestRefineWorkbench(unittest.TestCase):
         self._baseline_env.start()
         self.addCleanup(self._baseline_env.stop)
         self.w = create_window()
+        # 本文件的合成曲线是 1–8°、LaB₆ 同步辐射口径：用内置同步辐射
+        # 方案（与旧测试意图一致，也避免 Cu 5–90° 全谱精修拖慢用例）。
+        from xrd_toolkit import presets
+        from xrd_toolkit.gui import preset_ops
+        preset_ops.apply_preset(self.w, presets.DEFAULT_PRESET_NAME,
+                                persist=False)
         self.w.show()
         QApplication.processEvents()
 

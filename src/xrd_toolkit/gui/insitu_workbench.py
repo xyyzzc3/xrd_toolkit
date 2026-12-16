@@ -433,6 +433,13 @@ class InSituWorkbench(QWidget):
         self._appearances = [{}, {}, {}, {}, {}]   # 五视图各自的图外观
 
         self._build_ui()
+        # 场景默认（实验室 5–90° / 同步辐射 1–8°、点数、背景/分数记忆）
+        try:
+            from xrd_toolkit.gui import ui_defaults
+            ui_defaults.apply_to_insitu(
+                self, ui_defaults.scene_of_window(self.main))
+        except Exception:                              # noqa: BLE001
+            pass
         self._refresh_mask_label()
         self._refresh_data_label()
         self._refresh_instrument_label()
@@ -497,6 +504,34 @@ class InSituWorkbench(QWidget):
                 self.mask_label.setText("掩膜：不遮")
                 self.mask_label.setToolTip("")
 
+    # ── 侧栏收起/展开 ───────────────────────────────────────
+    def _on_side_toggle(self, visible):
+        self.set_side_visible(bool(visible))
+
+    def set_side_visible(self, visible):
+        scroll = getattr(self, "left_scroll", None)
+        split = getattr(self, "main_split", None)
+        if scroll is None:
+            return
+        visible = bool(visible)
+        if self.side_toggle.isChecked() != visible:
+            self.side_toggle.blockSignals(True)
+            self.side_toggle.setChecked(visible)
+            self.side_toggle.blockSignals(False)
+        if visible == scroll.isVisible():
+            self._side_collapsed = not visible
+            return
+        if visible:
+            scroll.setVisible(True)
+            w = min(max(int(getattr(self, "_side_w_before", 290)),
+                        self._side_min), self._side_max)
+            if split is not None and split.width() > w + 100:
+                split.setSizes([split.width() - w, w])
+        else:
+            self._side_w_before = max(scroll.width(), self._side_min)
+            scroll.setVisible(False)
+        self._side_collapsed = not visible
+
     # ── 界面组装 ─────────────────────────────────────────────
     def _build_ui(self):
         root = QVBoxLayout(self)
@@ -546,6 +581,12 @@ class InSituWorkbench(QWidget):
         self.load_scheme_btn.clicked.connect(self._load_scheme)
         top.addWidget(self.load_scheme_btn)
         top.addStretch(1)
+        self.side_toggle = QPushButton("侧栏")
+        self.side_toggle.setCheckable(True)
+        self.side_toggle.setChecked(True)
+        self.side_toggle.setToolTip("显示/收起右侧参数栏（窄窗口给图让地方）")
+        self.side_toggle.toggled.connect(self._on_side_toggle)
+        top.addWidget(self.side_toggle)
         self.mask_label = _ElideLabel("掩膜：不遮", Qt.ElideMiddle)
         self.mask_label.setStyleSheet(HINT_CSS)
         self.mask_label.setMinimumWidth(170)
@@ -602,7 +643,13 @@ class InSituWorkbench(QWidget):
         left_scroll.setFrameShape(QFrame.NoFrame)
         left_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         left_scroll.setMinimumWidth(250)
-        left_scroll.setMaximumWidth(340)
+        left_scroll.setMaximumWidth(420)
+        self.left_scroll = left_scroll
+        self._side_min = 250
+        self._side_max = 420
+        self._side_default = 290
+        self._side_w_before = 290
+        self._side_collapsed = False
         left = QWidget()
         left_lay = QVBoxLayout(left)
         left_lay.setContentsMargins(8, 2, 2, 2)
@@ -690,13 +737,13 @@ class InSituWorkbench(QWidget):
         self.frame_nfev.setValue(FRAME_NFEV)
         left_lay.addLayout(_labeled_row("后续帧迭代", self.frame_nfev))
         self.tth_min = QDoubleSpinBox()
-        self.tth_min.setRange(0.0, 20.0)
+        self.tth_min.setRange(0.0, 150.0)
         self.tth_min.setDecimals(2)
         self.tth_min.setSingleStep(0.1)
         self.tth_min.setValue(1.0)
         left_lay.addLayout(_labeled_row("2θ 下限", self.tth_min))
         self.tth_max = QDoubleSpinBox()
-        self.tth_max.setRange(1.0, 40.0)
+        self.tth_max.setRange(1.0, 180.0)
         self.tth_max.setDecimals(2)
         self.tth_max.setSingleStep(0.1)
         self.tth_max.setValue(8.0)
@@ -863,6 +910,8 @@ class InSituWorkbench(QWidget):
         split.setStretchFactor(0, 1)
         split.setStretchFactor(1, 0)
         split.setSizes([760, 290])
+        split.setChildrenCollapsible(False)
+        self.main_split = split
 
         # 底栏：状态文字 + 帧进度条（2026-11-17 用户："原位十几分钟只有
         # 一行字"）。总帧数一开始就知道，直接给 k/n 确定进度。

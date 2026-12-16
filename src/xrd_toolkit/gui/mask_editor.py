@@ -599,7 +599,7 @@ class MaskWorkbench(QWidget):
         self.scope_combo.addItem("所有原始图", "all")
         self.scope_combo.addItem("选择文件…", "choose")
         self.scope_combo.setCurrentIndex(
-            self.scope_combo.findData("current"))
+            self.scope_combo.findData("checked"))
         self.scope_combo.setToolTip(
             "生成掩膜 2D 的范围：勾选的原始图（文件栏打对号的，默认）/ "
             "当前图像 / 所有原始图 / 自己挑一个清单；"

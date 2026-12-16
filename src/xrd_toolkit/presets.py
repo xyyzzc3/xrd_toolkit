@@ -43,12 +43,50 @@ from pathlib import Path
 from xrd_toolkit import paths
 from xrd_toolkit.services import recipes
 
-DEFAULT_PRESET_NAME = "LMFP 三相"
+DEFAULT_PRESET_NAME = "LMFP 三相"          # 同步辐射内置方案（旧名保留兼容）
+LAB_PRESET_NAME = "实验室 1D · Cu Kα"       # 实验室内置方案（默认）
+DEFAULT_ACTIVE_PRESET = LAB_PRESET_NAME
+
+# 场景：2026-12-16 起和方案结合——每份方案带一个 scene 字段；
+# 内置两份：实验室 1D（Cu Kα，默认）与同步辐射 / 2D（LMFP 三相）。
+# 场景决定一组“普通数据常见默认值”（几何、2θ/点数、Kα2、容差等）。
+SCENE_LAB_1D = "lab_1d"
+SCENE_SYNCHROTRON_2D = "synchrotron_2d"
+SCENE_ORDER = (SCENE_LAB_1D, SCENE_SYNCHROTRON_2D)
+SCENES = {
+    SCENE_LAB_1D: {
+        "label": "实验室普通 XRD（1D · Cu Kα）",
+        "short": "实验室 1D",
+        "geometry": "cu_lab_1d",
+        # 普通 Cu Kα 粉末扫描常用 5–90°；Jade/HighScore 等默认显示
+        # 多在 10–80°，这里取 5–90° 兼顾低角黏土/矿物峰，用户可改并记住。
+        "angle_lo": 5.0,
+        "angle_hi": 90.0,
+        "points": 3000,
+        "phase_tolerance": 0.10,
+        "ka2_default": True,
+        "insitu_angle_lo": 5.0,
+        "insitu_angle_hi": 90.0,
+    },
+    SCENE_SYNCHROTRON_2D: {
+        "label": "同步辐射 / 2D",
+        "short": "同步辐射",
+        "geometry": "lmfp1_lab6",
+        "angle_lo": 1.0,
+        "angle_hi": 8.0,
+        "points": 3000,
+        "phase_tolerance": 0.04,
+        "ka2_default": False,
+        "insitu_angle_lo": 1.0,
+        "insitu_angle_hi": 8.0,
+    },
+}
 
 # 预设字段的默认值：**空就是空**，不再给缺字段补 LMFP 专用值。
 # 新建/手写方案没写某项 = 未设置；应用空几何时保持当前几何不变。
-# 内置「LMFP 三相」是显式示例（见 BUILTIN_PRESETS），不是全局默认。
 DEFAULTS = {
+    # 场景（lab_1d / synchrotron_2d）；缺省或未知时按几何推断
+    "scene": SCENE_LAB_1D,
     # 几何配置 key（config.CONFIGS 的条目）；空 = 本方案不指定几何
     "geometry": "",
     # 物相筛选时视为"第二相"、不参与主相候选的 CIF 文件名
@@ -79,10 +117,25 @@ OPTIONAL_DEFAULTS = {
 }
 
 BUILTIN_PRESETS = {
-    # 显式示例：LMFP 数据的一套完整输入。它**不会**作为全局默认自动
-    # 选中；用户不选方案时，方案字段保持未设置（空就是空）。
+    # 默认内置方案：实验室普通 1D 粉末（Cu Kα），只读。
+    LAB_PRESET_NAME: {
+        "name": LAB_PRESET_NAME,
+        "scene": SCENE_LAB_1D,
+        "geometry": "cu_lab_1d",
+        "second_phase_cif": "",
+        "insitu_dir": "",
+        "insitu_mask_name": "",
+        "phase_library": "",
+        **OPTIONAL_DEFAULTS,
+        "refine_recipe": None,
+        "sample_elements": "",
+        "sample_elements_required": "",
+        "sample_elements_possible": "",
+    },
+    # 同步辐射 / 2D 内置方案（原「LMFP 三相」示例，只读）。
     DEFAULT_PRESET_NAME: {
         "name": DEFAULT_PRESET_NAME,
+        "scene": SCENE_SYNCHROTRON_2D,
         "geometry": "lmfp1_lab6",
         "second_phase_cif": "",
         "insitu_dir": "~/Data/XRD/lmfpdata",
@@ -105,6 +158,32 @@ BUILTIN_PRESETS = {
 }
 # 旧代码直接读 PROJECT_PRESET；保留为内置预设的副本（不随用户选择变化）
 PROJECT_PRESET = dict(BUILTIN_PRESETS[DEFAULT_PRESET_NAME])
+
+
+def scene_of(value) -> str:
+    """从方案 dict 或场景名得到合法场景；旧方案按几何推断。
+
+    实验室 1D 占位几何（`*_lab_1d`）或无几何 → lab_1d；其余非空
+    几何（同步辐射/2D 自定义）→ synchrotron_2d。
+    """
+    if isinstance(value, dict):
+        scene = str(value.get("scene") or "").strip()
+        if scene in SCENES:
+            return scene
+        geom = str(value.get("geometry") or "").strip()
+    else:
+        scene = str(value or "").strip()
+        if scene in SCENES:
+            return scene
+        geom = scene  # 也接受直接传几何 key
+    if not geom or geom.endswith("_lab_1d"):
+        return SCENE_LAB_1D
+    return SCENE_SYNCHROTRON_2D
+
+
+def scene_defaults(value) -> dict:
+    """场景的默认值副本（value 可以是场景名或方案 dict）。"""
+    return dict(SCENES[scene_of(value)])
 
 
 def _default_user_presets_path() -> Path:
@@ -221,6 +300,11 @@ def _clean_preset(raw, fallback_name="") -> dict:
     for key in _FIELDS:
         value = raw.get(key, DEFAULTS[key])
         out[key] = value.strip() if isinstance(value, str) else DEFAULTS[key]
+    raw_scene = str(raw.get("scene") or "").strip()
+    if raw_scene in SCENES:
+        out["scene"] = raw_scene
+    else:
+        out["scene"] = scene_of({"scene": "", "geometry": out.get("geometry", "")})
     out["processing"] = _clean_processing(raw.get("processing"))
     out["refine_recipe"] = _clean_refine_recipe(raw.get("refine_recipe"))
     mask = raw.get("mask_recipe", "")
@@ -375,7 +459,9 @@ def resolve_preset(raw) -> dict:
     preset = _clean_preset(raw)
     warnings = []
     if preset["geometry"] and preset["geometry"] not in CONFIGS:
-        fallback = (DEFAULT_CONFIG if DEFAULT_CONFIG in CONFIGS
+        scene_geom = SCENES.get(preset.get("scene"), {}).get("geometry", "")
+        fallback = (scene_geom if scene_geom in CONFIGS else
+                    DEFAULT_CONFIG if DEFAULT_CONFIG in CONFIGS
                     else next(iter(CONFIGS), DEFAULT_CONFIG))
         warnings.append(
             f"几何配置 {preset['geometry']!r} 不存在，已改用 {fallback}")
@@ -445,13 +531,13 @@ def get_preset(name=None, path=None) -> dict:
         return blank_preset()
     raw = raw_preset(target, path)
     if raw is None:
-        raw = dict(BUILTIN_PRESETS[DEFAULT_PRESET_NAME])
+        raw = dict(BUILTIN_PRESETS[LAB_PRESET_NAME])
     return resolve_preset(raw)
 
 
 def active_preset_name(path=None) -> str:
-    """上次使用的预设名；没有记录/记录失效时返回空串（不自动选方案）。"""
-    return _read_state(path)["active"]
+    """上次使用的 preset 名；没有记录/失效时回到默认实验室内置方案。"""
+    return _read_state(path)["active"] or DEFAULT_ACTIVE_PRESET
 
 
 def set_active_preset(name, path=None) -> None:

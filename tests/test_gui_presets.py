@@ -57,15 +57,18 @@ class TestPresetWindow(unittest.TestCase):
         presets.USER_PRESETS_PATH = self._old_presets_path
         self._tmp.cleanup()
 
-    def test_no_preset_selected_at_startup(self):
-        """启动不自动选内置 LMFP 方案；几何仍用应用层默认条目。"""
-        self.assertEqual(self.w.preset_name, "")
-        self.assertEqual(self.w.config_name, "lmfp1_lab6")
+    def test_default_lab_preset_selected_at_startup(self):
+        """2026-12-16：启动默认选内置实验室内置方案（Cu Kα）。"""
+        self.assertEqual(self.w.preset_name, presets.LAB_PRESET_NAME)
+        self.assertEqual(self.w.config_name, "cu_lab_1d")
+        self.assertEqual(self.w.scene, presets.SCENE_LAB_1D)
         self.assertGreaterEqual(self.w.preset_combo.count(), 1)
         self.assertEqual(self.w.preset_combo.currentText(),
-                         preset_ops.NO_PRESET_TEXT)
+                         presets.LAB_PRESET_NAME)
         self.assertGreaterEqual(
             self.w.preset_combo.findData(presets.DEFAULT_PRESET_NAME), 0)
+        self.assertGreaterEqual(
+            self.w.preset_combo.findData(presets.LAB_PRESET_NAME), 0)
 
     def test_create_window_does_not_migrate_legacy_recipes(self):
         """迁移只在 main() 跑：测试/脚本调 create_window 不许改用户文件。"""
@@ -304,8 +307,11 @@ class TestPresetWindow(unittest.TestCase):
         dialog = preset_ops.PresetManagerDialog(self.w)
         try:
             self.assertGreaterEqual(dialog.list.count(), 1)
-            self.assertTrue(dialog.list.item(0).text().startswith(
-                presets.DEFAULT_PRESET_NAME))
+            def_names = [
+                dialog.list.item(i).data(Qt.UserRole)
+                for i in range(dialog.list.count())]
+            self.assertIn(presets.DEFAULT_PRESET_NAME, def_names)
+            self.assertIn(presets.LAB_PRESET_NAME, def_names)
             self.assertEqual(dialog.geom_combo.currentData(), "lmfp1_lab6")
             self.assertFalse(dialog.save_scheme_btn.isEnabled())
             self.assertFalse(dialog.geom_combo.isEnabled())
@@ -393,7 +399,7 @@ class TestPresetWindow(unittest.TestCase):
         finally:
             dialog.close()
         self.assertEqual(presets.get_preset("空几何")["geometry"], "")
-        self.assertEqual(self.w.config_name, "lmfp1_lab6",
+        self.assertEqual(self.w.config_name, "cu_lab_1d",
                          "应用空几何方案不应改当前几何")
 
     def test_manager_edits_all_fields(self):

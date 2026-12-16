@@ -604,6 +604,34 @@ class PhaseWorkbench(QWidget):
             self.preset_hint.setToolTip("")
         self.preset_hint.setText(text)
 
+    # ── 侧栏收起/展开 ───────────────────────────────────────
+    def _on_side_toggle(self, visible):
+        self.set_side_visible(bool(visible))
+
+    def set_side_visible(self, visible):
+        scroll = getattr(self, "left_scroll", None)
+        split = getattr(self, "main_split", None)
+        if scroll is None:
+            return
+        visible = bool(visible)
+        if self.side_toggle.isChecked() != visible:
+            self.side_toggle.blockSignals(True)
+            self.side_toggle.setChecked(visible)
+            self.side_toggle.blockSignals(False)
+        if visible == scroll.isVisible():
+            self._side_collapsed = not visible
+            return
+        if visible:
+            scroll.setVisible(True)
+            w = min(max(int(getattr(self, "_side_w_before", 280)),
+                        self._side_min), self._side_max)
+            if split is not None and split.width() > w + 100:
+                split.setSizes([split.width() - w, w])
+        else:
+            self._side_w_before = max(scroll.width(), self._side_min)
+            scroll.setVisible(False)
+        self._side_collapsed = not visible
+
     # ── 界面组装 ─────────────────────────────────────────────
     def _build_ui(self):
         root = QVBoxLayout(self)
@@ -614,7 +642,7 @@ class PhaseWorkbench(QWidget):
         top.setSpacing(6)
         top.addWidget(QLabel("曲线"))
         self.curve_combo = QComboBox()
-        self.curve_combo.setMinimumWidth(220)
+        self.curve_combo.setMinimumWidth(160)
         self.curve_combo.currentIndexChanged.connect(
             lambda _i: self._on_curve_changed(clear=True))
         top.addWidget(self.curve_combo, 1)
@@ -634,7 +662,7 @@ class PhaseWorkbench(QWidget):
         lib_row.addWidget(QLabel("相库"))
         self.lib_label = _ElideLabel("", Qt.ElideMiddle, min_cap=200)
         self.lib_label.setStyleSheet(HINT_CSS)
-        self.lib_label.setMinimumWidth(120)
+        self.lib_label.setMinimumWidth(80)
         self.lib_label.setMaximumWidth(240)
         self.lib_label.setSizePolicy(
             QSizePolicy.Preferred, QSizePolicy.Preferred)
@@ -670,7 +698,7 @@ class PhaseWorkbench(QWidget):
         geo_row.addWidget(QLabel("几何"))
         self.geometry_combo = _BelowCombo()
         self.geometry_combo.setObjectName("phase_geometry_combo")
-        self.geometry_combo.setMinimumWidth(180)
+        self.geometry_combo.setMinimumWidth(140)
         self.geometry_combo.setSizePolicy(QSizePolicy.Ignored,
                                           QSizePolicy.Preferred)
         for name, entry in config.CONFIGS.items():
@@ -683,6 +711,12 @@ class PhaseWorkbench(QWidget):
         self.wavelength_label.setWordWrap(True)
         self.wavelength_label.setStyleSheet(HINT_CSS)
         geo_row.addWidget(self.wavelength_label, 2)
+        self.side_toggle = QPushButton("侧栏")
+        self.side_toggle.setCheckable(True)
+        self.side_toggle.setChecked(True)
+        self.side_toggle.setToolTip("显示/收起左侧候选栏（窄窗口给图让地方）")
+        self.side_toggle.toggled.connect(self._on_side_toggle)
+        geo_row.addWidget(self.side_toggle)
         root.addLayout(geo_row)
 
         row2 = QHBoxLayout()
@@ -750,10 +784,18 @@ class PhaseWorkbench(QWidget):
         left_scroll.setWidgetResizable(True)
         left_scroll.setFrameShape(QFrame.NoFrame)
         left_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
-        # 左栏固定宽度：候选/说明文字变化时不再让 QSplitter 重新分配
-        # 宽度，避免“用着用着页面变胖”。文字仍可换行。
-        left_scroll.setFixedWidth(280)
-        left_scroll.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Expanding)
+        # 侧栏默认 280 px，但允许拖宽（230–420）或收起；文字变化时
+        # 仍需保持当前宽度（用 min/max + splitter 控，不自动变胖）
+        left_scroll.setMinimumWidth(230)
+        left_scroll.setMaximumWidth(420)
+        left_scroll.setSizePolicy(QSizePolicy.Preferred,
+                                  QSizePolicy.Expanding)
+        self.left_scroll = left_scroll
+        self._side_min = 230
+        self._side_max = 420
+        self._side_default = 280
+        self._side_w_before = 280
+        self._side_collapsed = False
         left = QWidget()
         left_lay = QVBoxLayout(left)
         left_lay.setContentsMargins(8, 2, 2, 2)
@@ -949,6 +991,8 @@ class PhaseWorkbench(QWidget):
         split.setStretchFactor(0, 1)
         split.setStretchFactor(1, 0)
         split.setSizes([780, 280])
+        split.setChildrenCollapsible(False)
+        self.main_split = split
 
         # 工作台底部状态行（日志坞收起时它是唯一的口信）：常驻、不自动
         # 消失，下一条状态才覆盖它。可选中/复制 + 允许换行，长句不至于

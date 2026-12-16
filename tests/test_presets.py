@@ -105,7 +105,9 @@ class TestPresetService(unittest.TestCase):
                                  path=path)
         presets.set_active_preset("临时", path)
         self.assertTrue(presets.remove_user_preset("临时", path=path))
-        self.assertEqual(presets.active_preset_name(path), "")
+        # 删掉当前用户方案后 active 清空 → 回到默认实验室内置方案
+        self.assertEqual(presets.active_preset_name(path),
+                         presets.LAB_PRESET_NAME)
 
     def test_corrupt_file_ignored_with_warning(self):
         path = _tmp_path()
@@ -113,8 +115,9 @@ class TestPresetService(unittest.TestCase):
         with redirect_stderr(io.StringIO()) as buf:
             names = presets.preset_names(path)
             active = presets.active_preset_name(path)
-        self.assertEqual(names, [presets.DEFAULT_PRESET_NAME])
-        self.assertEqual(active, "")
+        self.assertEqual(names, [presets.LAB_PRESET_NAME,
+                                 presets.DEFAULT_PRESET_NAME])
+        self.assertEqual(active, presets.LAB_PRESET_NAME)
         self.assertIn("读取失败", buf.getvalue())
 
     def test_legacy_plain_dict_file(self):
@@ -125,7 +128,8 @@ class TestPresetService(unittest.TestCase):
         self.assertIn("旧预设", presets.preset_names(path))
         self.assertEqual(presets.get_preset("旧预设", path)["insitu_dir"],
                          "~/old")
-        self.assertEqual(presets.active_preset_name(path), "")
+        self.assertEqual(presets.active_preset_name(path),
+                         presets.LAB_PRESET_NAME)
 
     def test_phase_library_falls_back_to_builtin(self):
         from xrd_toolkit import paths
@@ -279,3 +283,66 @@ class TestPresetService(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestScenesAndLabBuiltin(unittest.TestCase):
+    """2026-12-16：两个内置方案（默认实验室 1D + LMFP 同步辐射）+ scene 字段。"""
+
+    def test_lab_builtin_is_default_and_readonly(self):
+        self.assertEqual(presets.LAB_PRESET_NAME, "实验室 1D · Cu Kα")
+        preset = presets.get_preset(presets.LAB_PRESET_NAME)
+        self.assertEqual(preset["scene"], presets.SCENE_LAB_1D)
+        self.assertEqual(preset["geometry"], "cu_lab_1d")
+        self.assertEqual(preset["sample_elements"], "")
+        self.assertIsNone(preset["processing"])
+        self.assertTrue(presets.is_builtin(presets.LAB_PRESET_NAME))
+        self.assertEqual(presets.DEFAULT_ACTIVE_PRESET,
+                         presets.LAB_PRESET_NAME)
+
+    def test_sync_builtin_scene(self):
+        preset = presets.get_preset(presets.DEFAULT_PRESET_NAME)
+        self.assertEqual(preset["scene"], presets.SCENE_SYNCHROTRON_2D)
+        self.assertEqual(preset["geometry"], "lmfp1_lab6")
+
+    def test_default_active_is_lab_when_no_record(self):
+        path = _tmp_path()
+        self.assertEqual(presets.active_preset_name(path),
+                         presets.LAB_PRESET_NAME)
+
+    def test_scene_inferred_from_geometry_for_old_presets(self):
+        self.assertEqual(presets.scene_of({"geometry": "cu_lab_1d"}),
+                         presets.SCENE_LAB_1D)
+        self.assertEqual(presets.scene_of({"geometry": "co_lab_1d"}),
+                         presets.SCENE_LAB_1D)
+        self.assertEqual(presets.scene_of({"geometry": "lmfp1_lab6"}),
+                         presets.SCENE_SYNCHROTRON_2D)
+        self.assertEqual(presets.scene_of({"geometry": ""}),
+                         presets.SCENE_LAB_1D)
+
+    def test_scene_roundtrip_in_user_preset(self):
+        path = _tmp_path()
+        presets.save_user_preset("同步测试", {
+            "scene": presets.SCENE_SYNCHROTRON_2D,
+            "geometry": "lmfp1_lab6",
+        }, path=path)
+        self.assertEqual(
+            presets.get_preset("同步测试", path)["scene"],
+            presets.SCENE_SYNCHROTRON_2D)
+        presets.save_user_preset("实验室测试", {
+            "geometry": "cu_lab_1d",
+        }, path=path)
+        self.assertEqual(
+            presets.get_preset("实验室测试", path)["scene"],
+            presets.SCENE_LAB_1D)
+
+    def test_bad_geometry_falls_back_to_scene_default(self):
+        preset = presets.resolve_preset({
+            "name": "坏同步几何",
+            "scene": presets.SCENE_SYNCHROTRON_2D,
+            "geometry": "does-not-exist"})
+        self.assertEqual(preset["geometry"], "lmfp1_lab6")
+        lab = presets.resolve_preset({
+            "name": "坏实验室几何",
+            "scene": presets.SCENE_LAB_1D,
+            "geometry": "does-not-exist"})
+        self.assertEqual(lab["geometry"], "cu_lab_1d")

@@ -67,9 +67,11 @@ class WelcomeCard(QWidget):
         grid.setHorizontalSpacing(12)
         grid.setVerticalSpacing(12)
         steps = (
-            ("打开数据", "文件栏 [打开…]，或把文件拖进来"),
-            ("校准几何", "[校准] 用标样（LaB₆/CeO₂/Si 等）定束心与距离"),
-            ("生成 1D", "勾选原始数据，点 [1D] 出图"),
+            ("打开数据", "文件栏 [打开…] 或拖入 1D 曲线 / 2D 图像"),
+            ("选对几何", "默认方案「实验室 1D · Cu Kα」用 Cu 靶；"
+                        "同步辐射在顶部「方案」切换"),
+            ("开始分析", "普通 1D 直接 [物相] / [精修]；"
+                        "2D 先 [校准] → [掩膜] → [1D]"),
         )
         for index, (step_title, step_hint) in enumerate(steps):
             badge = QLabel(str(index + 1))
@@ -96,9 +98,10 @@ class WelcomeCard(QWidget):
 
         lay.addSpacing(14)
         one_d = QLabel(
-            "普通 1D：导入 txt/uxd/asc/ras → 几何选 Cu/Co/Mo/Cr/Fe/Ni/Ag "
-            "对应条目 → [物相] 直接筛相；没有标样时 [校准] 可用已知相 CIF "
-            "内标或手动 zero。")
+            "普通 1D（txt/uxd/asc/ras）：默认方案已选 Cu Kα；换靶材/同步"
+            "辐射时在顶部「方案」或「几何」选 Cu/Co/Mo/Cr/Fe/Ni/Ag 对应条目"
+            " → [物相] 直接筛相；没有标样时 [校准] 可用已知相 CIF 内标或"
+            "手动 zero。")
         one_d.setWordWrap(True)
         one_d.setStyleSheet(f"color: {MUTED}; font-size: 8.8pt;")
         lay.addWidget(one_d)

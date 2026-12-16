@@ -85,11 +85,11 @@ QToolBar {{
     background: {BG};
     border: 0;
     border-bottom: 1px solid {BORDER_STRONG};
-    padding: 5px 8px;
-    spacing: 4px;
+    padding: 5px 6px;
+    spacing: 2px;
 }}
 QToolBar QPushButton {{
-    padding: 5px 11px;
+    padding: 5px 8px;
     border-radius: 6px;
     color: {TEXT};
 }}
@@ -103,7 +103,7 @@ QToolBar QPushButton:pressed {{ background: #cfdff2; }}
 QToolBar::separator {{
     background: {BORDER};
     width: 1px;
-    margin: 5px 6px;
+    margin: 5px 4px;
 }}
 
 QPushButton[role="primary"] {{

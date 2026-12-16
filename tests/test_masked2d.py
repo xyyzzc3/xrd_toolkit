@@ -169,6 +169,11 @@ class TestMasked2DGui(unittest.TestCase):
         self.raw = Path(self._td.name) / "frame.edf"
         _write(self.raw, _image())
         self.w = create_window()
+        # 本文件沿用 1–8° 同步辐射夹具（与旧默认一致）
+        from xrd_toolkit import presets
+        from xrd_toolkit.gui import preset_ops
+        preset_ops.apply_preset(self.w, presets.DEFAULT_PRESET_NAME,
+                                persist=False)
         self.w.show()
         self.w.add_files([str(self.raw)], select=True)
         QApplication.processEvents()

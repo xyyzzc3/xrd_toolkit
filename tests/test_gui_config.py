@@ -53,9 +53,10 @@ class TestConfigSelector(unittest.TestCase):
             w.close()
 
     def test_default_selected(self):
+        """2026-12-16：新用户默认实验室内置方案 = cu_lab_1d。"""
         w = create_window()
         try:
-            self.assertEqual(w.config_name, DEFAULT_CONFIG)
+            self.assertEqual(w.config_name, "cu_lab_1d")
         finally:
             w.close()
 
@@ -67,8 +68,8 @@ class TestConfigSelector(unittest.TestCase):
         """
         w = create_window()
         try:
-            geom = CONFIGS[DEFAULT_CONFIG]["geometry"]
-            self.assertEqual(w.config, CONFIGS[DEFAULT_CONFIG])
+            geom = CONFIGS["cu_lab_1d"]["geometry"]
+            self.assertEqual(w.config, CONFIGS["cu_lab_1d"])
             tip = w.geom_row.toolTip()
             self.assertIn(f"{geom['dist_m'] * 1e3:.2f} mm", tip)
             self.assertIn(f"{geom['wavelength_m'] * 1e10:.4f}", tip)
@@ -120,7 +121,7 @@ class TestConfigSwitch(unittest.TestCase):
         try:
             # 偏离提示要有"方案"作参照：先显式应用内置示例
             from xrd_toolkit import presets
-            gui_preset_ops.apply_preset(w, presets.DEFAULT_PRESET_NAME)
+            gui_preset_ops.apply_preset(w, presets.DEFAULT_PRESET_NAME, persist=False)
             # 唯一入口 = set_geometry(key)：状态写 window.config，灰字跟着换。
             set_geometry(w, self.FAKE_KEY)
             self.assertEqual(w.config_name, self.FAKE_KEY)
@@ -189,17 +190,17 @@ class TestResetButtons(unittest.TestCase):
         w = create_window()
         try:
             cfg = w.config["geometry"]
-            w.params["2θ 下限 (°)"].setValue(5.0)
+            w.params["2θ 下限 (°)"].setValue(10.0)
             w.params["输出点数"].setValue(5000)
             w.findChild(QPushButton, "reset_data_btn").click()
-            # 区间/点数回到初值；几何仍 = 当前配置条目（[恢复默认] 走的
-            # 是 _apply_config，几何字段本身已不在面板上，读数看提示行）
-            self.assertEqual(w.params["2θ 下限 (°)"].value(), 1.0)
-            self.assertEqual(w.params["2θ 上限 (°)"].value(), 8.0)
+            # 区间/点数回到当前场景默认（实验室 1D：5–90° / 3000 点）
+            self.assertEqual(w.params["2θ 下限 (°)"].value(), 5.0)
+            self.assertEqual(w.params["2θ 上限 (°)"].value(), 90.0)
             self.assertEqual(w.params["输出点数"].value(), 3000)
             self.assertIn(f"{cfg['dist_m'] * 1e3:.2f} mm",
                           w.geom_row.toolTip())
-            self.assertIn("数据参数已恢复默认", w.log_text.toPlainText())
+            self.assertIn("数据参数已恢复当前场景默认",
+                          w.log_text.toPlainText())
         finally:
             w.close()
 

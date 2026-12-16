@@ -54,6 +54,8 @@ os.environ.setdefault("XRD_MASK_PARAMS",
                       str(_TEST_STATE / "mask_params.json"))
 os.environ.setdefault("XRD_INSTRUMENT_BASELINE",
                       str(_TEST_STATE / "instrument_baseline.json"))
+os.environ.setdefault("XRD_UI_STATE",
+                      str(_TEST_STATE / "ui_state.json"))
 
 # --fast 跳过的模块前缀：GUI 集成套件（594 条，占全量约 99% 时间）。
 # 不带下划线，旧的单文件 test_gui_integration.py 和拆分后的

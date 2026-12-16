@@ -53,3 +53,6 @@ dist/
 
 # Claude Code 本机设置（含完成提醒 hook），不进仓库
 .claude/settings.local.json
+
+# 窗口几何与场景默认记忆（2026-12-16；个人界面状态，本地保留）
+src/xrd_toolkit/ui_state.json
