@@ -128,7 +128,13 @@ def _build_center(window: QMainWindow) -> None:
     strip.setAttribute(Qt.WA_StyledBackground, True)
     strip.setStyleSheet(
         f"QWidget#bottom_strip {{ background: {BG};"
-        f" border-bottom: 1px solid {BORDER_STRONG}; }}")
+        f" border-bottom: 1px solid {BORDER_STRONG}; }}"
+        # 2026-12-16 窗口化：按钮默认最小宽 80 px 会把中央最小宽顶到 577，
+        # 参数栏一开窗口最小宽 1153（1024 屏直接超屏）；这里压紧
+        # padding/min-width，横带最小宽 577→约 227，且保留与 [全部关闭]
+        # 的防手滑间距。
+        " QWidget#bottom_strip QPushButton {"
+        " padding: 1px 4px; min-width: 0px; }")
     srow = QHBoxLayout(strip)
     srow.setContentsMargins(4, 2, 4, 2)
     srow.setSpacing(4)

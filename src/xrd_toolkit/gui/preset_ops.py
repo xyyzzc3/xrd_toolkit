@@ -1100,12 +1100,25 @@ class PresetManagerDialog(QDialog):
             return
         _log(self.window, f"方案已删除：{name}")
         if getattr(self.window, "preset_name", None) == name:
-            # 删的是当前方案：回到默认实验室内置方案（不再留空）
+            # 删的是当前方案：回到默认实验室内置方案，并且**真正应用**
+            # 它的几何/场景默认（否则界面写着实验室方案、实际还停在
+            # 被删方案的几何和 2θ 上）。
             fallback = get_preset(DEFAULT_ACTIVE_PRESET)
-            self.window.preset_name = fallback["name"]
-            self.window.preset = fallback
-            self.window.scene = scene_of(fallback)
-            refresh_preset_combo(self.window)
+            if not apply_preset(self.window, fallback["name"]):
+                # 工作台正忙等导致 apply_preset 拒绝时，至少把窗口状态
+                # 切回默认方案，不留"方案名与输入不一致"的半状态
+                self.window.preset_name = fallback["name"]
+                self.window.preset = fallback
+                self.window.scene = scene_of(fallback)
+                if fallback.get("geometry"):
+                    set_geometry(self.window, fallback["geometry"])
+                try:
+                    from xrd_toolkit.gui import ui_defaults
+                    ui_defaults.apply_scene_defaults(
+                        self.window, scene_of(fallback))
+                except Exception:                      # noqa: BLE001
+                    pass
+                refresh_preset_combo(self.window)
         self._refresh()
 
     def _reset_defaults(self):

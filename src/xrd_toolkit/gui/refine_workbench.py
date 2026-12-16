@@ -695,7 +695,11 @@ class RefineWorkbench(QWidget):
             self.side_toggle.blockSignals(True)
             self.side_toggle.setChecked(visible)
             self.side_toggle.blockSignals(False)
-        if visible == scroll.isVisible():
+        # 用 isHidden() 判断“是否被显式隐藏”：编辑器刚建、父窗口还没
+        # show 时 isVisible() 恒为 False，会把“恢复折叠”误判成已经隐藏
+        # 而早退（2026-12-16 重启恢复侧栏 bug）。
+        currently_shown = not scroll.isHidden()
+        if visible == currently_shown:
             self._side_collapsed = not visible
             return
         if visible:
@@ -705,7 +709,8 @@ class RefineWorkbench(QWidget):
             if split is not None and split.width() > w + 100:
                 split.setSizes([split.width() - w, w])
         else:
-            self._side_w_before = max(scroll.width(), self._side_min)
+            if scroll.isVisible():
+                self._side_w_before = max(scroll.width(), self._side_min)
             scroll.setVisible(False)
         self._side_collapsed = not visible
 

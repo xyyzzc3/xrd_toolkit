@@ -22,7 +22,8 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "src"), str(ROOT), str(ROOT / "tests")]
 
-from PySide6.QtWidgets import QApplication  # noqa: E402
+from PySide6.QtCore import QPoint, Qt  # noqa: E402
+from PySide6.QtWidgets import QApplication, QMessageBox  # noqa: E402
 
 try:
     from tests import _gui_integration_support as _support
@@ -37,6 +38,11 @@ from xrd_toolkit.gui import preset_ops, ui_defaults, ui_state  # noqa: E402
 
 def setUpModule():
     _support.setUpModule()
+
+
+def app_events():
+    for _ in range(3):
+        QApplication.processEvents()
 
 
 class TestUiStatePure(unittest.TestCase):
@@ -234,6 +240,130 @@ class TestSceneDefaultsWindow(unittest.TestCase):
         self.assertLessEqual(dlg.width(), int(avail.width() * 0.94) + 1)
         self.assertLessEqual(dlg.height(), int(avail.height() * 0.90) + 1)
         dlg.close()
+
+    def test_param_dock_visible_min_width_fits_960_window(self):
+        """修 #1：参数栏打开后窗口最小宽不再被底部横带顶到 1153。"""
+        w = self.w
+        w.resize(960, 648)
+        app_events()
+        self.assertLessEqual(w.minimumSizeHint().width(), 960)
+        w.entrance_buttons["1D"].click()
+        app_events()
+        self.assertEqual(w.width(), 960)
+        self.assertLessEqual(w.minimumSizeHint().width(), 960)
+        strip = w._bottom_strip
+        def x_of(widget):
+            return widget.mapTo(strip, QPoint(0, 0)).x()
+        # 宽窗下 [全部关闭] 仍与 [横排/竖排] 拉开防手滑距离
+        w.resize(1440, 860)
+        app_events()
+        self.assertGreater(
+            x_of(w.close_all_btn)
+            - x_of(w.arrange_buttons["竖排"]), 100)
+
+    def test_insitu_minimum_width_fits_960_window(self):
+        """修 #4：序列批处理最小内容宽收紧到 960 窗口可容纳。"""
+        w = self.w
+        w.resize(960, 648)
+        app_events()
+        w.insitu_btn.click()
+        app_events()
+        editor = w.insitu_editor
+        self.assertLessEqual(editor.minimumSizeHint().width(), 940)
+        self.assertGreaterEqual(editor.width(), editor.minimumSizeHint().width())
+        w.insitu_btn.click()
+        app_events()
+
+    def test_delete_current_user_preset_applies_fallback_scheme(self):
+        """修 #2：删当前用户方案 → 真正应用默认实验室内置方案。"""
+        w = self.w
+        presets.save_user_preset("待删方案", {
+            "geometry": "lmfp1_lab6",
+            "scene": presets.SCENE_SYNCHROTRON_2D,
+        })
+        self.assertTrue(preset_ops.apply_preset(w, "待删方案"))
+        app_events()
+        self.assertEqual(w.config_name, "lmfp1_lab6")
+        self.assertEqual(w.scene, presets.SCENE_SYNCHROTRON_2D)
+        dlg = preset_ops.PresetManagerDialog(w)
+        try:
+            for i in range(dlg.list.count()):
+                if dlg.list.item(i).data(Qt.UserRole) == "待删方案":
+                    dlg.list.setCurrentRow(i)
+                    break
+            with mock.patch.object(QMessageBox, "question",
+                                   return_value=QMessageBox.Yes):
+                dlg._delete()
+            app_events()
+            self.assertEqual(w.preset_name, presets.LAB_PRESET_NAME)
+            self.assertEqual(w.config_name, "cu_lab_1d")
+            self.assertEqual(w.scene, presets.SCENE_LAB_1D)
+            self.assertEqual(w.preset_combo.currentText(),
+                             presets.LAB_PRESET_NAME)
+            self.assertEqual(w.params["2θ 下限 (°)"].value(), 5.0)
+            self.assertEqual(w.params["2θ 上限 (°)"].value(), 90.0)
+        finally:
+            dlg.close()
+
+    def test_restore_collapsed_sidebar_and_width(self):
+        """修 #3：重启后侧栏折叠状态生效，展开回原宽度。"""
+        w = self.w
+        w.resize(1366, 768)
+        app_events()
+        w.phase_btn.click()
+        app_events()
+        editor = w.phase_editor
+        editor.main_split.setSizes([700, 360])
+        app_events()
+        editor.side_toggle.click()
+        app_events()
+        w._session_enabled = True
+        ui_state.save_window_state(w)
+        w._session_enabled = False
+        w.close()
+        app_events()
+        w2 = create_window()
+        self.w = w2          # 旧窗口已 WA_DeleteOnClose 销毁，交给 tearDown 关新窗
+        try:
+            w2.resize(1366, 768)
+            w2.show()
+            app_events()
+            w2.phase_btn.click()
+            app_events()
+            ed2 = w2.phase_editor
+            self.assertTrue(ed2._side_collapsed)
+            self.assertTrue(ed2.left_scroll.isHidden())
+            self.assertFalse(ed2.left_scroll.isVisible())
+            ed2.side_toggle.click()
+            app_events()
+            self.assertTrue(ed2.left_scroll.isVisible())
+            self.assertEqual(ed2.left_scroll.width(), 360)
+        finally:
+            _ = None
+
+    def test_scene_switch_resets_manual_phase_overrides(self):
+        """修 #5：切换场景清掉用户手改容差/位移 k 旗标，回到场景默认。"""
+        w = self.w
+        w.resize(1200, 760)
+        app_events()
+        w.phase_btn.click()
+        app_events()
+        editor = w.phase_editor
+        editor.tolerance.setValue(0.07)
+        editor.refine_k_chk.setChecked(False)
+        app_events()
+        self.assertTrue(preset_ops.apply_preset(
+            w, presets.DEFAULT_PRESET_NAME, persist=False))
+        app_events()
+        self.assertAlmostEqual(editor.tolerance.value(), 0.04, places=3)
+        self.assertFalse(editor.refine_k_chk.isEnabled())
+        self.assertFalse(editor.refine_k_chk.isChecked())
+        self.assertTrue(preset_ops.apply_preset(
+            w, presets.LAB_PRESET_NAME, persist=False))
+        app_events()
+        self.assertAlmostEqual(editor.tolerance.value(), 0.10, places=3)
+        self.assertTrue(editor.refine_k_chk.isEnabled())
+        self.assertTrue(editor.refine_k_chk.isChecked())
 
     def test_mask_scope_defaults_to_checked_when_available(self):
         """掩膜生成范围默认「勾选的原始图」；一个都没勾时回退当前图像。"""

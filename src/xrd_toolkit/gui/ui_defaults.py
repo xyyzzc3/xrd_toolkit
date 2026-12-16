@@ -176,8 +176,19 @@ def apply_scene_defaults(window, scene: str | None = None) -> None:
             ui_state.save_scene_memory(old_scene, capture_scene_values(window))
         except Exception:                              # noqa: BLE001
             pass
+    scene_changed = bool(old_scene and old_scene != new_scene)
     window.scene = new_scene
     window._ui_scene = new_scene
+    if scene_changed:
+        # 切场景 = 回场景默认：物相工作台“用户手改过容差/位移 k 就
+        # 不再自动”的旗标清掉，让 0.10/0.04 与位移 k 跟着场景走。
+        phase = getattr(window, "phase_editor", None)
+        reset = getattr(phase, "reset_scene_overrides", None)
+        if callable(reset):
+            try:
+                reset()
+            except Exception:                          # noqa: BLE001
+                pass
     # 数据参数兜底默认（plot/runners/curves 从 panel_state.DATA_PARAM_DEFAULTS 读）
     # 跟着当前场景走，原地更新同一 dict 对象
     try:
@@ -202,6 +213,13 @@ def reset_scene_defaults(window) -> None:
     """清掉当前场景记忆并恢复场景出厂默认（[恢复默认设置]）。"""
     scene = scene_of_window(window)
     ui_state.clear_scene_memory(scene)
+    phase = getattr(window, "phase_editor", None)
+    reset = getattr(phase, "reset_scene_overrides", None)
+    if callable(reset):
+        try:
+            reset()
+        except Exception:                              # noqa: BLE001
+            pass
     apply_to_params(window, scene)
     editor = getattr(window, "insitu_editor", None)
     if editor is not None:

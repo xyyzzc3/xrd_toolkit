@@ -268,9 +268,25 @@ def restore_workbench_splitter(editor, name: str) -> bool:
 
 
 def restore_workbench_layout(editor, name: str) -> None:
-    """恢复工作台主分栏 + 侧栏折叠状态（编辑器刚建好时调用）。"""
+    """恢复工作台主分栏 + 侧栏宽度/折叠状态（编辑器刚建好时调用）。"""
+    state = window_state()
+    saved_w = (state.get("side_widths") or {}).get(name)
+    try:
+        saved_w = int(saved_w or 0)
+    except (TypeError, ValueError):
+        saved_w = 0
+    if saved_w > 0 and hasattr(editor, "_side_w_before"):
+        editor._side_w_before = saved_w
+    else:
+        sizes = (state.get("splitters") or {}).get(name)
+        if isinstance(sizes, (list, tuple)) and len(sizes) >= 2:
+            try:
+                if int(sizes[1]) > 0 and hasattr(editor, "_side_w_before"):
+                    editor._side_w_before = int(sizes[1])
+            except (TypeError, ValueError):
+                pass
     restore_workbench_splitter(editor, name)
-    collapsed = (window_state().get("side_collapsed") or {}).get(name)
+    collapsed = (state.get("side_collapsed") or {}).get(name)
     if collapsed and hasattr(editor, "set_side_visible"):
         editor.set_side_visible(False)
 
@@ -294,6 +310,7 @@ def capture_window_state(window) -> dict:
     previous = window_state()
     splitters = dict(previous.get("splitters") or {})
     collapsed = dict(previous.get("side_collapsed") or {})
+    side_widths = dict(previous.get("side_widths") or {})
     for name, attr in (("phase", "phase_editor"),
                        ("refine", "refine_editor"),
                        ("insitu", "insitu_editor")):
@@ -306,11 +323,20 @@ def capture_window_state(window) -> dict:
             if len(sizes) >= 2 and sum(sizes) > 0:
                 splitters[name] = sizes
         if hasattr(editor, "_side_collapsed"):
-            collapsed[name] = bool(editor._side_collapsed)
+            is_collapsed = bool(editor._side_collapsed)
+            collapsed[name] = is_collapsed
+            scroll = getattr(editor, "left_scroll", None)
+            if scroll is not None:
+                width = (int(getattr(editor, "_side_w_before", 0))
+                         if is_collapsed else int(scroll.width()))
+                if width > 0:
+                    side_widths[name] = width
     if splitters:
         data["splitters"] = splitters
     if collapsed:
         data["side_collapsed"] = collapsed
+    if side_widths:
+        data["side_widths"] = side_widths
     return data
 
 
