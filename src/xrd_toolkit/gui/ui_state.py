@@ -31,7 +31,8 @@ STATE_PATH = Path(os.environ.get("XRD_UI_STATE", _default_path()))
 
 
 def _empty_state() -> dict:
-    return {"version": 1, "window": {}, "scenes": {}}
+    # theme：外观设置（主题模式、背景照片等，2026-12-17 起）
+    return {"version": 1, "window": {}, "scenes": {}, "theme": {}}
 
 
 def _clean_state(raw) -> dict:
@@ -51,6 +52,13 @@ def _clean_state(raw) -> dict:
             str(name): dict(values)
             for name, values in scenes.items()
             if isinstance(name, str) and isinstance(values, dict)
+        }
+    theme = raw.get("theme")
+    if isinstance(theme, dict):
+        out["theme"] = {
+            str(k): v for k, v in theme.items()
+            if isinstance(k, str)
+            and isinstance(v, (str, int, float, bool, list, dict))
         }
     return out
 

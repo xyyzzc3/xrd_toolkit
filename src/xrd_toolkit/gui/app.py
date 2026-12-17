@@ -85,6 +85,7 @@ from PySide6.QtWidgets import (
 
 from xrd_toolkit import config, paths
 from xrd_toolkit.cli import CURVE_EXTS, SUPPORTED_EXTS   # 文件夹导入的格式白名单（与 CLI 菜单一致）
+from xrd_toolkit.gui.appearance_dialog import _open_appearance_dialog
 from xrd_toolkit.gui.theme import apply_app_theme, brand_subwindow
 from xrd_toolkit.config import CONFIGS, DEFAULT_CONFIG, entry_display
 from xrd_toolkit.presets import (
@@ -1151,6 +1152,14 @@ def _build_toolbar(window: QMainWindow) -> None:
     # 菜单栏那条保留：macOS 的「关于」必须住在系统应用菜单里（AboutRole），
     # F1 快捷键也归它管，删了会破坏平台惯例。
     tb.addSeparator()
+    # [外观]：主题切换（跟随系统 / 日间 / 夜间，即时生效；2026-12-17）
+    btn_appearance = QPushButton("外观")
+    btn_appearance.setObjectName("appearance_btn")
+    btn_appearance.setToolTip("主题：跟随系统 / 日间 / 夜间（即时生效）")
+    btn_appearance.clicked.connect(
+        lambda: _open_appearance_dialog(window))
+    tb.addWidget(btn_appearance)
+    window.appearance_btn = btn_appearance
     # 用 QPushButton（不是 QToolButton）：工具栏里其余按钮都是 QPushButton，
     # 同一个外观（QToolButton 在 macOS 上是无边框的，混在一排里像少了壳）
     btn_help = QPushButton("帮助")

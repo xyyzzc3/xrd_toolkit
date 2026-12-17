@@ -60,6 +60,15 @@ sys.path.insert(0, str(ROOT / "src"))
 _SCRATCH = Path(tempfile.mkdtemp(prefix="xrd_shots_"))
 os.environ.setdefault("XRD_STAGE_CACHE", str(_SCRATCH / "stage"))
 os.environ.setdefault("XRD_RECIPES", str(_SCRATCH / "recipes.json"))
+# 2026-12-17：主题偏好存在 ui_state.json；README/说明书展示图固定用日间
+# 主题，不读用户自己的 ui_state.json（否则用户切过夜间、或系统深色时，
+# 重拍的展示图会突然全变夜间）。
+if not os.environ.get("XRD_UI_STATE"):
+    _UI_STATE = _SCRATCH / "ui_state.json"
+    _UI_STATE.write_text(
+        '{"version": 1, "window": {}, "scenes": {}, '
+        '"theme": {"mode": "light"}}', encoding="utf-8")
+    os.environ["XRD_UI_STATE"] = str(_UI_STATE)
 # 精修截图会点 [存为仪器基线]；别写进用户的真实基线文件（2026-11-19）。
 # 先复制一份开发机基线进临时目录，原位截图还能用上它。
 _BASELINE_SRC = ROOT / "src" / "xrd_toolkit" / "instrument_baseline.json"

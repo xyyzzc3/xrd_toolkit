@@ -18,6 +18,8 @@ from PySide6.QtWidgets import (
     QCheckBox, QDialog, QGridLayout, QHBoxLayout, QLabel, QPushButton,
     QVBoxLayout, QWidget)
 
+from xrd_toolkit.gui import theme
+
 # 118 个元素，按原子序数排列（Z 即下标 + 1）
 SYMBOLS = tuple("""
 H He Li Be B C N O F Ne Na Mg Al Si P S Cl Ar K Ca Sc Ti V Cr Mn Fe Co
@@ -100,15 +102,18 @@ class PeriodicTableDialog(QDialog):
         self.setWindowTitle("元素周期表")
         self.setMinimumWidth(760)
         self.screen_requested = False
-        self.setStyleSheet(
-            'QPushButton[element="true"] {'
+        theme.style(
+            self,
+            'QPushButton[element="true"] {{'
             ' min-width: 28px; min-height: 22px; padding: 1px 2px;'
-            ' font-size: 11px; }'
-            'QPushButton[element="true"][elementState="required"] {'
-            ' background-color: #2f6fd0; color: white; }'
-            'QPushButton[element="true"][elementState="possible"] {'
-            ' background-color: #dce9fb; color: #1f4f9a;'
-            ' border: 1px solid #7aa7e8; }')
+            ' font-size: 11px; }}'
+            'QPushButton[element="true"][elementState="required"] {{'
+            ' background-color: {PERIODIC_SELECTED_BG};'
+            ' color: {PERIODIC_SELECTED_TEXT}; }}'
+            'QPushButton[element="true"][elementState="possible"] {{'
+            ' background-color: {PERIODIC_MATCH_BG};'
+            ' color: {PERIODIC_MATCH_TEXT};'
+            ' border: 1px solid {PERIODIC_MATCH_BORDER}; }}')
 
         root = QVBoxLayout(self)
         hint = QLabel(
@@ -120,7 +125,7 @@ class PeriodicTableDialog(QDialog):
             "「一定有」还用来标注结果——一个都不含的相标「可能为衬底/"
             "杂质」。不确定就留空（= 不按元素筛选）。")
         hint.setWordWrap(True)
-        hint.setStyleSheet("color: gray;")
+        theme.hint(hint)
         root.addWidget(hint)
 
         grid_host = QWidget()
@@ -142,19 +147,19 @@ class PeriodicTableDialog(QDialog):
                                (6, "89–103", "锕系：Ac–Lr（见下方一行）")):
             label = QLabel(text)
             label.setAlignment(Qt.AlignCenter)
-            label.setStyleSheet("color: gray; font-size: 10px;")
+            theme.hint(label, size="10px")
             label.setToolTip(tip)
             grid.addWidget(label, row, 2)
         for row, text in ((8, "镧系"), (9, "锕系")):
             label = QLabel(text)
             label.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
-            label.setStyleSheet("color: gray;")
+            theme.hint(label)
             grid.addWidget(label, row, 0, 1, 2)
         root.addWidget(grid_host)
 
         self.summary = QLabel("")
         self.summary.setWordWrap(True)
-        self.summary.setStyleSheet("color: gray;")
+        theme.hint(self.summary)
         root.addWidget(self.summary)
         self.strict_chk = QCheckBox(
             "严格要求「一定有」元素（缺一个就排除这个相）")

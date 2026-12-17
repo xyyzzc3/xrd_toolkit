@@ -50,7 +50,8 @@ from xrd_toolkit.gui.figure_appearance import (
 from xrd_toolkit.gui.panel_state import _collect_geometry, _log, set_geometry
 from xrd_toolkit.gui.panel_widgets import _BelowCombo
 from xrd_toolkit.gui.plot_export import save_figure_with_options
-from xrd_toolkit.gui.theme import HINT_CSS, section_header, set_role
+from xrd_toolkit.gui import theme
+from xrd_toolkit.gui.theme import section_header, set_role
 from xrd_toolkit.gui.tasks import BackgroundTask, user_error_text
 from xrd_toolkit.services.background import estimate_baseline_sliding
 from xrd_toolkit.services.curve_qc import find_isolated_spikes
@@ -771,7 +772,7 @@ class RefineWorkbench(QWidget):
         geo_row.addWidget(self.geometry_combo, 1)
         self.lambda_label = QLabel("λ")
         self.lambda_label.setWordWrap(True)
-        self.lambda_label.setStyleSheet(HINT_CSS)
+        theme.hint(self.lambda_label)
         self.lambda_label.setToolTip(
             "波长跟随第二行「几何」；换几何后旧精修结果会失效")
         geo_row.addWidget(self.lambda_label, 1)
@@ -814,18 +815,18 @@ class RefineWorkbench(QWidget):
         left_lay.addWidget(section_header("数据", first=True))
         self.range_label = QLabel("还没有选曲线")
         self.range_label.setWordWrap(True)
-        self.range_label.setStyleSheet(HINT_CSS)
+        theme.hint(self.range_label)
         self.range_label.setToolTip(
             "精修用这条 1D 曲线的积分数据，背景由工作台自己估计；"
             "波长取顶部选中的几何配置。")
         left_lay.addWidget(self.range_label)
         self.source_mode_label = QLabel("")
         self.source_mode_label.setWordWrap(True)
-        self.source_mode_label.setStyleSheet(HINT_CSS)
+        theme.hint(self.source_mode_label)
         left_lay.addWidget(self.source_mode_label)
         self.qc_label = QLabel("")
         self.qc_label.setWordWrap(True)
-        self.qc_label.setStyleSheet(HINT_CSS)
+        theme.hint(self.qc_label)
         left_lay.addWidget(self.qc_label)
 
         left_lay.addWidget(section_header("数据检查"))
@@ -837,7 +838,7 @@ class RefineWorkbench(QWidget):
         left_lay.addWidget(self.diag_btn)
         self.diag_label = QLabel("选曲线后点一下；只读，不改选项。")
         self.diag_label.setWordWrap(True)
-        self.diag_label.setStyleSheet(HINT_CSS)
+        theme.hint(self.diag_label)
         self.diag_label.setTextInteractionFlags(Qt.TextSelectableByMouse)
         left_lay.addWidget(self.diag_label)
         # 精修后诊断：没有结果时整段隐藏，避免把“数据事实”误当成
@@ -847,7 +848,7 @@ class RefineWorkbench(QWidget):
         left_lay.addWidget(self.result_diag_header)
         self.result_diag_label = QLabel("")
         self.result_diag_label.setWordWrap(True)
-        self.result_diag_label.setStyleSheet(HINT_CSS)
+        theme.hint(self.result_diag_label)
         self.result_diag_label.setTextInteractionFlags(Qt.TextSelectableByMouse)
         self.result_diag_label.setVisible(False)
         left_lay.addWidget(self.result_diag_label)
@@ -956,7 +957,7 @@ class RefineWorkbench(QWidget):
         left_lay.addWidget(self.chk_fix_instrument)
         self.instrument_label = QLabel("仪器基线：未保存")
         self.instrument_label.setWordWrap(True)
-        self.instrument_label.setStyleSheet(HINT_CSS)
+        theme.hint(self.instrument_label)
         left_lay.addWidget(self.instrument_label)
         self.save_instrument_btn = QPushButton("存为仪器基线")
         self.save_instrument_btn.setEnabled(False)
@@ -1010,7 +1011,7 @@ class RefineWorkbench(QWidget):
 
         self.rwp_label = QLabel("Rwp = —")
         self.rwp_label.setWordWrap(True)
-        self.rwp_label.setStyleSheet("font-size: 15px; font-weight: 600;")
+        theme.style(self.rwp_label, "font-size: 15px; font-weight: 600;")
         self.rwp_label.setToolTip(
             "Rwp/Rp：标准 Rietveld 拟合优度（加权/未加权剖面 R）。\n"
             "GoF：约化 χ² = (Rwp/Rexp)²，越接近 1 说明残差只剩计数噪声；"
@@ -1018,7 +1019,7 @@ class RefineWorkbench(QWidget):
         left_lay.addWidget(self.rwp_label)
         self.quality_hint = QLabel("")
         self.quality_hint.setWordWrap(True)
-        self.quality_hint.setStyleSheet("color: #c0392b;")
+        theme.tone(self.quality_hint, "danger")
         self.quality_hint.setMinimumWidth(0)
         self.quality_hint.setSizePolicy(QSizePolicy.Ignored,
                                         QSizePolicy.Preferred)
@@ -1103,7 +1104,7 @@ class RefineWorkbench(QWidget):
         site_lay.setSpacing(4)
         self.site_hint = QLabel("切到本页时列出当前 CIF 可精修的位点")
         self.site_hint.setWordWrap(True)
-        self.site_hint.setStyleSheet(HINT_CSS)
+        theme.hint(self.site_hint)
         site_lay.addWidget(self.site_hint)
         self.site_table = QTableWidget(0, 4)
         self.site_table.setHorizontalHeaderLabels(
@@ -1153,7 +1154,7 @@ class RefineWorkbench(QWidget):
         extra_hint = QLabel("其他相可选结构因子/Le Bail、晶胞、峰形、B；"
                             "原子坐标/占位仍只精修主相")
         extra_hint.setWordWrap(True)
-        extra_hint.setStyleSheet(HINT_CSS)
+        theme.hint(extra_hint)
         extra_lay.addWidget(extra_hint)
         self.extra_dialog.hide()
 
@@ -1163,12 +1164,13 @@ class RefineWorkbench(QWidget):
         summary_lay.setContentsMargins(8, 6, 8, 6)
         summary_lay.setSpacing(6)
         self.summary_headline = QLabel("精修完成后这里显示摘要")
-        self.summary_headline.setStyleSheet(
-            "font-size: 16px; font-weight: 600; color: #1f2933;")
+        theme.style(
+            self.summary_headline,
+            "font-size: 16px; font-weight: 600; color: {TEXT};")
         self.summary_headline.setWordWrap(True)
         self.summary_detail = QLabel("")
         self.summary_detail.setWordWrap(True)
-        self.summary_detail.setStyleSheet(HINT_CSS)
+        theme.hint(self.summary_detail)
         summary_lay.addWidget(self.summary_headline)
         summary_lay.addWidget(self.summary_detail)
         self.weight_fig = Figure(figsize=(5.6, 1.6))
@@ -1198,7 +1200,7 @@ class RefineWorkbench(QWidget):
         status_row = QHBoxLayout()
         status_row.setContentsMargins(0, 0, 0, 0)
         self.status = QLabel("选一条 1D 曲线和一张 CIF，点 [开始精修]")
-        self.status.setStyleSheet(HINT_CSS)
+        theme.hint(self.status)
         status_row.addWidget(self.status, 1)
         self.fit_progress = QProgressBar()
         self.fit_progress.setObjectName("refine_progress")
@@ -1466,7 +1468,7 @@ class RefineWorkbench(QWidget):
         hint = QLabel("原子坐标/占位：其他相暂不支持；主相在 [结构参数] 里改。"
                       "多相定量会自动出现在 wt% 表。")
         hint.setWordWrap(True)
-        hint.setStyleSheet(HINT_CSS)
+        theme.hint(hint)
         lay.addWidget(hint)
         row_btn = QHBoxLayout()
         row_btn.addStretch(1)
@@ -1728,7 +1730,7 @@ class RefineWorkbench(QWidget):
             self.bg_window.setEnabled(False)
             # 处理产物是"红利警告"（不可定量），1D 产物走灰字普通提示
             # （2026-11-18 用户："处理产物拟合太差，而且不弹红字"）。
-            self.source_mode_label.setStyleSheet("color: #c0392b;")
+            theme.tone(self.source_mode_label, "danger")
             self.source_mode_label.setText(
                 "处理产物：已扣过背景/可能平滑过。本次不再次扣背景、"
                 "用等权；Rwp/esd/wt% 只作相对参考，定量请选 1D 产物。")
@@ -1739,7 +1741,7 @@ class RefineWorkbench(QWidget):
                 idx = self.bg_combo.findData("auto")
                 if idx >= 0:
                     self.bg_combo.setCurrentIndex(idx)
-            self.source_mode_label.setStyleSheet("color: #b35c00;")
+            theme.tone(self.source_mode_label, "warn")
             self.source_mode_label.setText(
                 "外部 1D 曲线：无法确认是否已扣背景/平滑过。若已处理，"
                 "Rwp/esd/wt% 只能作相对参考；定量请用原始 1D 产物。")
@@ -1750,7 +1752,7 @@ class RefineWorkbench(QWidget):
                 idx = self.bg_combo.findData("auto")
                 if idx >= 0:
                     self.bg_combo.setCurrentIndex(idx)
-            self.source_mode_label.setStyleSheet(HINT_CSS)
+            theme.hint(self.source_mode_label)
             self.source_mode_label.setText(
                 "1D 产物/面板积分曲线：原始计数数据，可用 Poisson 权重"
                 "和自动背景做全谱定量。")
@@ -1903,12 +1905,12 @@ class RefineWorkbench(QWidget):
         tth, y = curve
         _pos, clusters = find_isolated_spikes(tth, y)
         if not clusters:
-            self.qc_label.setStyleSheet(HINT_CSS)
+            theme.hint(self.qc_label)
             self.qc_label.setText("输入体检：未发现明显的孤立尖峰。")
             return
         shown = ", ".join(f"{c[2]:.2f}°" for c in clusters[:6])
         more = "…" if len(clusters) > 6 else ""
-        self.qc_label.setStyleSheet("color: #b36b00;")
+        theme.tone(self.qc_label, "warn")
         self.qc_label.setText(
             f"输入体检：{len(clusters)} 处疑似未掩膜坏点/尖峰"
             f"（2θ {shown}{more}）。建议先回掩膜工作台 [孤立坏点]，"
@@ -2392,7 +2394,7 @@ class RefineWorkbench(QWidget):
             _log(self.main, "晶胞提示：" + cell_warning)
             if not self.quality_hint.isVisible():
                 self.quality_hint.setText(cell_warning)
-                self.quality_hint.setStyleSheet("color: #b35c00;")
+                theme.tone(self.quality_hint, "warn")
                 self.quality_hint.setVisible(True)
         self.save_btn.setEnabled(True)
         self.copy_btn.setEnabled(True)
@@ -2408,9 +2410,8 @@ class RefineWorkbench(QWidget):
                         f"（{self.cif_combo.currentText()}）{suffix}")
 
     def _reset_quality_hint(self):
-        self.rwp_label.setStyleSheet(
-            "font-size: 15px; font-weight: 600;")
-        self.quality_hint.setStyleSheet("color: #c0392b;")
+        theme.style(self.rwp_label, "font-size: 15px; font-weight: 600;")
+        theme.tone(self.quality_hint, "danger")
         self.quality_hint.clear()
         self.quality_hint.setVisible(False)
 
@@ -2423,8 +2424,8 @@ class RefineWorkbench(QWidget):
         if not (rwp == rwp) or rwp <= _RWP_WARN_PERCENT:
             self._reset_quality_hint()
             return
-        self.rwp_label.setStyleSheet(
-            "font-size: 15px; font-weight: 600; color: #c0392b;")
+        theme.tone(self.rwp_label, "danger",
+                   extra="font-size: 15px; font-weight: 600;")
         if processed:
             text = ("Rwp 偏高，且这是处理产物：Rwp 只作相对参考。定量或需要"
                     "低 Rwp 时，请改用同一条数据的 1D 产物（原始计数）重新"
@@ -2432,7 +2433,7 @@ class RefineWorkbench(QWidget):
         else:
             text = ("Rwp 偏高：检查背景、其他相（如集流体/基片）和晶胞初值"
                     "是否合适。")
-        self.quality_hint.setStyleSheet("color: #c0392b;")
+        theme.tone(self.quality_hint, "danger")
         self.quality_hint.setText(text)
         self.quality_hint.setVisible(True)
 
@@ -2852,8 +2853,8 @@ class RefineWorkbench(QWidget):
                     except (TypeError, ValueError, ZeroDivisionError):
                         rel = float("nan")
                     if np.isfinite(rel) and rel > 0.10:
-                        item.setForeground(QBrush(QColor(
-                            "#c0392b" if rel > 0.25 else "#b35c00")))
+                        theme.tone_item(
+                            item, "danger" if rel > 0.25 else "warn")
                         item.setToolTip(
                             f"相对 esd {rel * 100:.0f}%：该参数约束较弱，"
                             "结合拟合图和诊断判断")

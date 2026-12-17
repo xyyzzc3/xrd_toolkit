@@ -58,7 +58,8 @@ from xrd_toolkit.gui.figure_layout import compact_margins
 from xrd_toolkit.gui.image_utils import downsample_max
 from xrd_toolkit.gui.panel_state import _collect_geometry, _log
 from xrd_toolkit.gui.tasks import BackgroundTask
-from xrd_toolkit.gui.theme import HINT_CSS, TEXT, section_header, set_role
+from xrd_toolkit.gui import theme
+from xrd_toolkit.gui.theme import TEXT, section_header, set_role
 from xrd_toolkit.paths import OUTPUTS_DIR
 from xrd_toolkit.services.data_loader import load_diffraction_image
 from xrd_toolkit.services.hot_pixels import mask_hot_pixels, mask_suspicion
@@ -323,7 +324,7 @@ class MaskWorkbench(QWidget):
         status_row.addWidget(self.lbl_legend)
         root.addLayout(status_row)
         self.lbl_hint = QLabel("")
-        self.lbl_hint.setStyleSheet(HINT_CSS)
+        theme.hint(self.lbl_hint)
         self.lbl_hint.setTextInteractionFlags(Qt.TextSelectableByMouse)
         self.lbl_hint.setWordWrap(True)
         root.addWidget(self.lbl_hint)

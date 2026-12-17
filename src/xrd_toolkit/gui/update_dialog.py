@@ -15,6 +15,7 @@ from PySide6.QtWidgets import (
     QDialog, QHBoxLayout, QLabel, QMessageBox, QPlainTextEdit,
     QProgressBar, QPushButton, QVBoxLayout)
 
+from xrd_toolkit.gui import theme
 from xrd_toolkit.gui.panel_state import _log
 from xrd_toolkit.gui.tasks import BackgroundTask
 from xrd_toolkit.services import updates
@@ -116,7 +117,7 @@ class UpdateDialog(QDialog):
         root.addWidget(head)
         if info.released:
             when = QLabel(f"发布日期：{info.released}")
-            when.setStyleSheet("color: gray;")
+            theme.hint(when)
             root.addWidget(when)
         self.notes = QPlainTextEdit()
         self.notes.setReadOnly(True)
@@ -140,7 +141,7 @@ class UpdateDialog(QDialog):
         root.addWidget(self.progress)
         self.status = QLabel("")
         self.status.setWordWrap(True)
-        self.status.setStyleSheet("color: gray;")
+        theme.hint(self.status)
         root.addWidget(self.status)
 
         buttons = QHBoxLayout()

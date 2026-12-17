@@ -21,6 +21,7 @@ from PySide6.QtWidgets import (
     QGroupBox, QHBoxLayout, QLabel, QLineEdit, QMessageBox, QProgressDialog,
     QPushButton, QVBoxLayout, QWidget)
 
+from xrd_toolkit.gui import theme
 from xrd_toolkit import __version__, paths
 from xrd_toolkit.gui.fit_view import BACKGROUND_LABELS, SHAPE_LABELS
 from xrd_toolkit.gui.panel_state import (
@@ -734,7 +735,7 @@ class ReportDialog(QDialog):
         form.addRow("分析曲线", self.curve_combo)
         if not self.curves:
             hint = QLabel("还没有算好的 1D 曲线：先勾选数据、点 [1D] 出图")
-            hint.setStyleSheet("color: gray;")
+            theme.hint(hint)
             form.addRow("", hint)
 
         out_row = QWidget()
@@ -769,7 +770,7 @@ class ReportDialog(QDialog):
         root.addWidget(self.open_after)
 
         self.status = QLabel("")
-        self.status.setStyleSheet("color: #b45309;")
+        theme.tone(self.status, "warn")
         root.addWidget(self.status)
 
         buttons = QHBoxLayout()

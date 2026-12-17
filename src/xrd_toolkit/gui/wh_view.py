@@ -26,6 +26,7 @@ from PySide6.QtWidgets import (
     QVBoxLayout)
 
 from xrd_toolkit import paths
+from xrd_toolkit.gui import theme
 from xrd_toolkit.gui.panel_state import _log, _panel_param
 from xrd_toolkit.gui.peak_view import _wavelength_for
 from xrd_toolkit.gui.plot_export import (
@@ -62,7 +63,7 @@ def _set_labels(window, result, note="", total=None, inst_note=""):
             e_label.setText("ε = —")
         if note_label is not None:
             note_label.setText(note or "—")
-            note_label.setStyleSheet("color: gray;")
+            theme.hint(note_label)
         return
     size = float(result.size_nm)
     strain = float(result.strain)
@@ -80,15 +81,17 @@ def _set_labels(window, result, note="", total=None, inst_note=""):
         if result.warning:
             text += f"；{result.warning}"
         note_label.setText(text)
-        note_label.setStyleSheet(
-            "color: #b7791f;" if result.warning else "color: gray;")
+        if result.warning:
+            theme.tone(note_label, "warn")
+        else:
+            theme.hint(note_label)
 
 
 def _set_scherrer_label(window, text):
     label = getattr(window, "wh_scherrer_label", None)
     if label is not None:
         label.setText(text)
-        label.setStyleSheet("color: gray;")
+        theme.hint(label)
 
 
 def _instrument_baseline(window):

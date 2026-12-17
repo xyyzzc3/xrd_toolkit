@@ -43,7 +43,8 @@ from xrd_toolkit.gui.config_ops import (
 from xrd_toolkit import config
 from xrd_toolkit.core.processor import find_ring_center, fit_center_from_rings
 from xrd_toolkit.gui.panels import _settle
-from xrd_toolkit.gui.theme import HINT_CSS, set_role
+from xrd_toolkit.gui import theme
+from xrd_toolkit.gui.theme import set_role
 from xrd_toolkit.gui.panel_state import (
     _auto_contrast_values, _collect_geometry, _log, _reload_config_combo)
 from xrd_toolkit.gui.tasks import BackgroundTask, user_error_text
@@ -311,7 +312,7 @@ def _build_calib_form(window: QMainWindow) -> QWidget:
     name_edit.setText(_default_config_name(window))
     window._calib_name_auto = name_edit.text()   # 上次预填值：用户改过就不再覆盖
     save_hint = QLabel("还没有校准结果")
-    save_hint.setStyleSheet(HINT_CSS)
+    theme.hint(save_hint)
     save_hint.setWordWrap(True)
     for w_ in (name_edit, save_hint):
         ops.addWidget(w_)
@@ -385,7 +386,7 @@ def _build_calib_form(window: QMainWindow) -> QWidget:
                                         _calib_sync(window)))
     warn_pix = QLabel("⚠ 未核对，建议先核对")
     warn_pix.setWordWrap(True)
-    warn_pix.setStyleSheet("color: #c0392b;")
+    theme.tone(warn_pix, "danger")
     pix_row = QHBoxLayout()
     pix_row.addWidget(chk_pix)
     pix_row.addWidget(warn_pix, 1)
@@ -425,7 +426,7 @@ def _build_calib_form(window: QMainWindow) -> QWidget:
             (("current", "当前配置"), ("A", "A"), ("B", "B")), start=1):
         hdr = QLabel(text)
         hdr.setAlignment(Qt.AlignCenter)
-        hdr.setStyleSheet(HINT_CSS)
+        theme.hint(hdr)
         grid.addWidget(hdr, 0, c)
         combo = QComboBox()
         combo.setToolTip({
@@ -455,7 +456,7 @@ def _build_calib_form(window: QMainWindow) -> QWidget:
             for c, slot in enumerate(("current", "A", "B"), start=1):
                 label = QLabel("—")
                 label.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
-                label.setStyleSheet(HINT_CSS)
+                theme.hint(label)
                 grid.addWidget(label, row_idx, c)
                 window.calib_vals["delta"].setdefault(key_, {})[slot] = label
             row_idx += 1
@@ -469,7 +470,7 @@ def _build_calib_form(window: QMainWindow) -> QWidget:
     # 比"选一个基准再看结论"少一步，也不会再出现"基准列写着 A、结论在讲 B"。
     delta_note = QLabel("Δ = 该列 − 当前配置；结论同样以「当前配置」为准")
     delta_note.setWordWrap(True)
-    delta_note.setStyleSheet(HINT_CSS)
+    theme.hint(delta_note)
     tb.addWidget(delta_note)
 
     verdict = QLabel("结论：—")
@@ -477,7 +478,7 @@ def _build_calib_form(window: QMainWindow) -> QWidget:
     tb.addWidget(verdict)
     hint = QLabel(COMPARE_HINT)
     hint.setWordWrap(True)
-    hint.setStyleSheet(HINT_CSS)
+    theme.hint(hint)
     tb.addWidget(hint)
     lay.addWidget(intro)
     # 数据表（三列表 + Δ + 结论）**放最下**（用户 2026-09-30："校准数据放最下，

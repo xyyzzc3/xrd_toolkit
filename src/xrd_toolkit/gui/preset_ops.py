@@ -42,6 +42,7 @@ from xrd_toolkit.gui.config_ops import (
 from xrd_toolkit.gui.panel_state import _log, set_geometry
 from xrd_toolkit.gui.periodic_table import PeriodicTableDialog, sort_elements
 from xrd_toolkit.gui.tasks import user_error_text
+from xrd_toolkit.gui import theme
 from xrd_toolkit.gui.theme import set_role
 from xrd_toolkit.presets import (
     DEFAULT_ACTIVE_PRESET, DEFAULT_PRESET_NAME, LAB_PRESET_NAME,
@@ -492,7 +493,7 @@ class PresetManagerDialog(QDialog):
             "（如果它正是当前方案，立即生效）。内置方案只读——先用 "
             "[保存当前…] 另存一份再改。")
         hint.setWordWrap(True)
-        hint.setStyleSheet("color: gray;")
+        theme.hint(hint)
         root.addWidget(hint)
 
         body = QHBoxLayout()
@@ -503,7 +504,7 @@ class PresetManagerDialog(QDialog):
         right = QVBoxLayout()
         self.summary = QLabel("")
         self.summary.setWordWrap(True)
-        self.summary.setStyleSheet("color: gray;")
+        theme.hint(self.summary)
         right.addWidget(self.summary)
 
         scroll = QScrollArea()
@@ -530,7 +531,7 @@ class PresetManagerDialog(QDialog):
             "场景决定默认几何、2θ 范围/点数、Kα2 双线与物相默认容差；"
             "切场景时几何若还是旧场景默认值会一起换到新场景默认条目。")
         scene_hint.setWordWrap(True)
-        scene_hint.setStyleSheet("color: gray;")
+        theme.hint(scene_hint)
         sl.addWidget(scene_hint)
         hl.addWidget(scene_box)
 
@@ -657,7 +658,7 @@ class PresetManagerDialog(QDialog):
         elem_row.addWidget(self.elements_clear_btn)
         el.addLayout(elem_row)
         hint_elem = QLabel("筛相资格取两组并集；「一定有」还用于结果标注。")
-        hint_elem.setStyleSheet("color: gray;")
+        theme.hint(hint_elem)
         el.addWidget(hint_elem)
         hl.addWidget(elem_box)
 
@@ -666,7 +667,7 @@ class PresetManagerDialog(QDialog):
         pl = QVBoxLayout(proc_box)
         self.proc_label = QLabel("（未设置）")
         self.proc_label.setWordWrap(True)
-        self.proc_label.setStyleSheet("color: gray;")
+        theme.hint(self.proc_label)
         pl.addWidget(self.proc_label)
         proc_row = QHBoxLayout()
         self.proc_take_btn = QPushButton("用当前处理页设置")
@@ -971,10 +972,10 @@ class PresetManagerDialog(QDialog):
     def _refresh_proc_label(self) -> None:
         if self._processing:
             self.proc_label.setText(process.chain_label(self._processing))
-            self.proc_label.setStyleSheet("")
+            theme.clear_style(self.proc_label)
         else:
             self.proc_label.setText("（未设置）")
-            self.proc_label.setStyleSheet("color: gray;")
+            theme.hint(self.proc_label)
 
     def refresh_geometry_combo(self, select_key=None) -> None:
         """重建几何下拉（注册表变化 / 选中方案变化时用）。

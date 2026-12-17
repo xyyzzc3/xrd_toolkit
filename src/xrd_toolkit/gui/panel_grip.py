@@ -7,6 +7,7 @@ from PySide6.QtCore import QEvent, QObject, Qt
 from PySide6.QtGui import QCursor
 from PySide6.QtWidgets import QApplication, QLabel, QMainWindow
 
+from xrd_toolkit.gui import theme
 from xrd_toolkit.gui.panel_state import _content
 
 
@@ -204,7 +205,7 @@ def _install_resize_grip(window: QMainWindow, key: str, content,
     """
     grip = QLabel("▙", content)
     grip.setCursor(Qt.SizeFDiagCursor)
-    grip.setStyleSheet("color: #808080; background: transparent;")
+    theme.style(grip, "color: {MUTED}; background: transparent;")
     grip.setFixedSize(18, 18)
     grip.move(max(content.width() - 20, 0), max(content.height() - 20, 0))
     content.setMouseTracking(True)

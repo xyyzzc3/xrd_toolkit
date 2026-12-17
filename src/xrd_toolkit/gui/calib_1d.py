@@ -15,6 +15,7 @@ from PySide6.QtWidgets import (
     QHBoxLayout, QLabel, QMessageBox, QPlainTextEdit, QPushButton,
     QVBoxLayout, QWidget)
 
+from xrd_toolkit.gui import theme
 from xrd_toolkit import config, paths
 from xrd_toolkit.gui import sources as gui_sources
 from xrd_toolkit.gui.panel_state import (
@@ -78,7 +79,7 @@ class Calib1DDialog(QDialog):
             "同一套条目；1D 校准只用到 λ，距离/束心/倾斜角不参与。"
             "峰按 Kα1 处理；Kα2/Kβ 目前只记录在报告/校正曲线头里。")
         hint.setWordWrap(True)
-        hint.setStyleSheet("color: gray;")
+        theme.hint(hint)
         lay.addWidget(hint)
 
         geo_row = QHBoxLayout()

@@ -48,7 +48,8 @@ from xrd_toolkit.gui.insitu_phase_table import (
 from xrd_toolkit.gui.panel_state import _log
 from xrd_toolkit.gui.panel_widgets import _ElideLabel
 from xrd_toolkit.gui.plot_export import save_figure_with_options
-from xrd_toolkit.gui.theme import HINT_CSS, section_header, set_role
+from xrd_toolkit.gui import theme
+from xrd_toolkit.gui.theme import section_header, set_role
 from xrd_toolkit.gui.tasks import BackgroundTask, user_error_text
 from xrd_toolkit.presets import (
     DEFAULT_PRESET_NAME, PROJECT_PRESET, resolve_mask_ref)
@@ -549,7 +550,7 @@ class InSituWorkbench(QWidget):
         # 长路径用省略号标签，并给数据/掩膜各留上限；否则长路径会把
         # 右上角的 mask 灰字压到按钮底下（2026-11-03 用户报“遮盖灰字”）。
         self.data_label = _ElideLabel("", Qt.ElideMiddle)
-        self.data_label.setStyleSheet(HINT_CSS)
+        theme.hint(self.data_label)
         self.data_label.setMinimumWidth(0)
         self.data_label.setMaximumWidth(420)
         top.addWidget(self.data_label, 1)
@@ -593,7 +594,7 @@ class InSituWorkbench(QWidget):
         self.side_toggle.toggled.connect(self._on_side_toggle)
         top.addWidget(self.side_toggle)
         self.mask_label = _ElideLabel("掩膜：不遮", Qt.ElideMiddle)
-        self.mask_label.setStyleSheet(HINT_CSS)
+        theme.hint(self.mask_label)
         self.mask_label.setMinimumWidth(170)
         self.mask_label.setMaximumWidth(260)
         # 必须用 Preferred：_ElideLabel 默认 Ignored，布局会把它的宽度
@@ -682,7 +683,7 @@ class InSituWorkbench(QWidget):
             self._on_instrument_mode_changed)
         left_lay.addLayout(_labeled_row("来源", self.instrument_mode))
         self.instrument_label = QLabel("—")
-        self.instrument_label.setStyleSheet(HINT_CSS)
+        theme.hint(self.instrument_label)
         self.instrument_label.setWordWrap(True)
         self.instrument_label.setMinimumWidth(0)
         self.instrument_label.setSizePolicy(QSizePolicy.Ignored,
@@ -693,7 +694,7 @@ class InSituWorkbench(QWidget):
         self.lab6_btn.clicked.connect(self._choose_lab6)
         left_lay.addWidget(self.lab6_btn)
         self.instrument_params_label = QLabel("")
-        self.instrument_params_label.setStyleSheet(HINT_CSS)
+        theme.hint(self.instrument_params_label)
         self.instrument_params_label.setWordWrap(True)
         self.instrument_params_label.setMinimumWidth(0)
         self.instrument_params_label.setSizePolicy(QSizePolicy.Ignored,
@@ -802,7 +803,7 @@ class InSituWorkbench(QWidget):
 
         left_lay.addWidget(section_header("输出"))
         self.out_label = QLabel(str(self.outdir))
-        self.out_label.setStyleSheet(HINT_CSS)
+        theme.hint(self.out_label)
         self.out_label.setWordWrap(True)
         self.out_label.setMinimumWidth(0)
         self.out_label.setSizePolicy(QSizePolicy.Ignored,
@@ -844,7 +845,7 @@ class InSituWorkbench(QWidget):
                       "就采用），通常几秒/帧，两相区更慢；晶胞只在相占"
                       "多数时可信。")
         hint.setWordWrap(True)
-        hint.setStyleSheet(HINT_CSS)
+        theme.hint(hint)
         hint.setMinimumWidth(0)
         hint.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
         left_lay.addWidget(hint)
@@ -900,7 +901,7 @@ class InSituWorkbench(QWidget):
         self.table.customContextMenuRequested.connect(self._table_menu)
         # 表头短名的图例（2026-11-19 手测：13 列时机器标签太长太挤）。
         self.table_legend = QLabel("")
-        self.table_legend.setStyleSheet(HINT_CSS)
+        theme.hint(self.table_legend)
         self.table_legend.setWordWrap(True)
         self.table_legend.setMinimumWidth(0)
         self.table_legend.setSizePolicy(QSizePolicy.Ignored,
@@ -931,7 +932,7 @@ class InSituWorkbench(QWidget):
         status_row.setContentsMargins(0, 0, 0, 0)
         status_row.setSpacing(6)
         self.status = QLabel("选帧目录，点 [开始]")
-        self.status.setStyleSheet(HINT_CSS)
+        theme.hint(self.status)
         self.status.setSizePolicy(QSizePolicy.Ignored,
                                   QSizePolicy.Preferred)
         status_row.addWidget(self.status, 1)
@@ -1725,9 +1726,9 @@ class InSituWorkbench(QWidget):
                 item.setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
             if key == "status" and (status.startswith("error")
                                     or status.startswith("high_rwp")):
-                item.setForeground(QBrush(QColor("#c0392b")))
+                theme.tone_item(item, "danger")
             elif key == "status" and status != "ok":
-                item.setForeground(QBrush(QColor("#b7791f")))
+                theme.tone_item(item, "warn")
             if key == "status":
                 tip = f"原始状态：{status}"
                 if note:

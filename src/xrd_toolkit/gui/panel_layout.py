@@ -10,7 +10,7 @@ from PySide6.QtWidgets import (
     QMdiSubWindow, QPushButton, QVBoxLayout, QWidget)
 
 from xrd_toolkit.gui.panel_state import _content, _log
-from xrd_toolkit.gui.theme import BG, BORDER_STRONG, MDI_BG
+from xrd_toolkit.gui import theme
 from xrd_toolkit.gui.panel_container import (
     _FloatedWindow, _PlotSubWindow, _apply_panel_chrome, _close_all_panels,
     _copy_panel_attrs)
@@ -35,7 +35,7 @@ def _build_center(window: QMainWindow) -> None:
     mdi.setVerticalScrollBarPolicy(Qt.ScrollBarAsNeeded)
     # 底色必须走 setBackground：QSS 的 QMdiArea { background } 只刷外框，
     # viewport 仍画 Fusion 的 #9f9f9f（2026-11-28 离屏取样确认）。
-    mdi.setBackground(QBrush(QColor(MDI_BG)))
+    mdi.setBackground(QBrush(QColor(theme.tokens()["MDI_BG"])))
     window.mdi = mdi
     # 空态欢迎卡：viewport 的子控件（不是 MDI 子窗口），随子窗口增删
     # 显示/隐藏，见 gui/welcome_card.py。
@@ -116,25 +116,27 @@ def _build_center(window: QMainWindow) -> None:
     window.coord_label = _CoordReadout()
     window.coord_label.setObjectName("coord_label")
     window.coord_label.setFrameShape(QFrame.Shape.StyledPanel)
-    window.coord_label.setStyleSheet(
+    theme.style(
+        window.coord_label,
         "font-family: Menlo, Consolas, 'Microsoft YaHei', "
         "'PingFang SC', monospace; padding: 1px 4px;"
-        "QLabel[coord_placeholder=\"true\"] { color: #888888; }")
+        "QLabel[coord_placeholder=\"true\"] {{ color: {PLACEHOLDER}; }}")
 
     strip = QWidget()
     strip.setObjectName("bottom_strip")
     # 横带与日志坞之间补一条划分线（2026-12-01 用户：这一栏没有线）。
     # MDI 那一侧已经有 QMdiArea 的边框，所以只画底边，避免双线。
     strip.setAttribute(Qt.WA_StyledBackground, True)
-    strip.setStyleSheet(
-        f"QWidget#bottom_strip {{ background: {BG};"
-        f" border-bottom: 1px solid {BORDER_STRONG}; }}"
+    theme.style(
+        strip,
+        "QWidget#bottom_strip {{ background: {BG};"
+        " border-bottom: 1px solid {BORDER_STRONG}; }}"
         # 2026-12-16 窗口化：按钮默认最小宽 80 px 会把中央最小宽顶到 577，
         # 参数栏一开窗口最小宽 1153（1024 屏直接超屏）；这里压紧
         # padding/min-width，横带最小宽 577→约 227，且保留与 [全部关闭]
         # 的防手滑间距。
-        " QWidget#bottom_strip QPushButton {"
-        " padding: 1px 4px; min-width: 0px; }")
+        " QWidget#bottom_strip QPushButton {{"
+        " padding: 1px 4px; min-width: 0px; }}")
     srow = QHBoxLayout(strip)
     srow.setContentsMargins(4, 2, 4, 2)
     srow.setSpacing(4)

@@ -10,8 +10,7 @@ from PySide6.QtWidgets import (
     QSizePolicy, QToolButton, QVBoxLayout, QWidget)
 
 from xrd_toolkit.gui.param_dock.helpers import _fit_max_width
-from xrd_toolkit.gui.theme import (
-    ACCENT_HOVER, BORDER, HINT_CSS, MUTED, SECTION_TEXT)
+from xrd_toolkit.gui import theme
 
 
 def make_page():
@@ -55,11 +54,11 @@ def add_caption(form, text):
     也一起吃这套。
     """
     cap = QLabel(text)
-    cap.setStyleSheet(f"color: {SECTION_TEXT}; font-weight: 600;")
+    theme.style(cap, "color: {SECTION_TEXT}; font-weight: 600;")
     line = QFrame()
     line.setFixedHeight(1)
     # 裸 QFrame 上给 color 画不出来（实测）——固定 1px 高 + 背景色
-    line.setStyleSheet(f"background-color: {BORDER};")
+    theme.style(line, "background-color: {BORDER};")
     row = QWidget()
     box = QVBoxLayout(row)
     # 2026-11-03：小节之间多留一点呼吸；线只有这一条（1D 页的
@@ -86,15 +85,16 @@ def add_collapsible_hint(form, text, title="说明"):
     btn.setChecked(False)
     btn.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
     btn.setArrowType(Qt.RightArrow)
-    btn.setStyleSheet(
-        f"QToolButton {{ border: none; color: {MUTED};"
-        f" font-size: 9pt; padding: 2px 0; }}"
-        f"QToolButton:hover {{ color: {ACCENT_HOVER}; }}")
+    theme.style(
+        btn,
+        "QToolButton {{ border: none; color: {MUTED};"
+        " font-size: 9pt; padding: 2px 0; }}"
+        "QToolButton:hover {{ color: {ACCENT_HOVER}; }}")
     btn.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
     btn.setToolTip("点开看这段说明")
     label = QLabel(text)
     label.setWordWrap(True)
-    label.setStyleSheet(HINT_CSS)
+    theme.hint(label)
     form.addRow(btn)
     form.addRow(label)
     form.setRowVisible(label, False)
@@ -128,7 +128,7 @@ def add_float(window, form, name, lo, hi, value, decimals=2,
         # 程序 setValue 照常工作，快照回放不受影响。
         box.setReadOnly(True)
         box.setButtonSymbols(QDoubleSpinBox.NoButtons)
-        box.setStyleSheet("color: gray;")
+        theme.style(box, "color: {MUTED};")
     _fit_max_width(box)          # 上限 = 完整显示量程最长文本所需
     window.params[name] = box
     form.addRow(label if label is not None else name, box)
@@ -211,8 +211,10 @@ def add_section_toggle(form, text, tooltip="", checked=False):
     btn.setChecked(checked)
     btn.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
     btn.setArrowType(Qt.DownArrow if checked else Qt.RightArrow)
-    btn.setStyleSheet(f"QToolButton {{ border: none; color: {SECTION_TEXT};"
-                      " font-weight: 600; padding: 2px 0; }")
+    theme.style(
+        btn,
+        "QToolButton {{ border: none; color: {SECTION_TEXT};"
+        " font-weight: 600; padding: 2px 0; }}")
     btn.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
     if tooltip:
         btn.setToolTip(tooltip)

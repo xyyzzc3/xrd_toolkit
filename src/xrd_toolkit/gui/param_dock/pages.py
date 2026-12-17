@@ -13,7 +13,7 @@ from xrd_toolkit.config import CONFIGS, entry_display, is_1d_only
 from xrd_toolkit.gui import sources as gui_sources
 from xrd_toolkit.gui.panel_state import _log
 from xrd_toolkit.gui.plot_views import _plot_view, _refresh_proc
-from xrd_toolkit.gui.theme import HINT_CSS
+from xrd_toolkit.gui import theme
 
 
 def _refresh_dock_geom_combo(window: QMainWindow) -> None:
@@ -93,8 +93,10 @@ def _sync_geom_row(window: QMainWindow) -> None:
             combo.setCurrentIndex(idx)
             combo.blockSignals(False)
         combo.setToolTip(tip)
-        combo.setStyleSheet(
-            "color: #c0392b;" if drift else "")
+        if drift:
+            theme.tone(combo, "danger")
+        else:
+            theme.clear_style(combo)
     geom_label = getattr(window, "geom_label", None)
     if geom_label is not None:
         geom_label.setText("未写进方案" if drift else "")
@@ -139,12 +141,14 @@ def _sync_data_row(window: QMainWindow) -> None:
     # 外部 1D 文本自带 2θ：它不吃"2D 积分范围/点数/自动范围"。置灰而不是
     # 隐藏，是为了说明"这两项还在，只是对当前曲线不适用"。
     curve_only = _focus_is_external_curve(window)
-    dim = "color: #8a8a8a;" if curve_only else ""
     for key in ("2θ 下限 (°)", "2θ 上限 (°)", "输出点数"):
         widget = window.params.get(key)
         if widget is not None:
             widget.setEnabled(not curve_only)
-            widget.setStyleSheet(dim)
+            if curve_only:
+                theme.tone(widget, "disabled")
+            else:
+                theme.clear_style(widget)
     auto_chk = window.params.get("自动范围（2D）")
     if auto_chk is not None:
         auto_chk.setEnabled(not curve_only)
@@ -156,7 +160,10 @@ def _sync_data_row(window: QMainWindow) -> None:
         "只对 2D 图像积分生效" if curve_only else "")
     for lbl in window.data_row.findChildren(QLabel):
         lbl.setEnabled(not curve_only)
-        lbl.setStyleSheet(dim)
+        if curve_only:
+            theme.tone(lbl, "disabled")
+        else:
+            theme.clear_style(lbl)
 
 def _select_plot_type(window: QMainWindow, name: str) -> None:
     """点某个类型按钮：高亮它 + 立即出图（沿用旧工具栏手感）。
@@ -217,7 +224,7 @@ def _build_check_summary(window: QMainWindow) -> QWidget:
     lbl = QLabel("")
     lbl.setObjectName("check_summary_lbl")
     lbl.setWordWrap(True)
-    lbl.setStyleSheet(HINT_CSS)
+    theme.hint(lbl)
     lbl.setToolTip("点条目行：勾这一条；点组那一行：整组一起勾；"
                    "对号方块可以取消勾选。出图按钮只画勾选的条目。")
     window.check_summary_lbl = lbl

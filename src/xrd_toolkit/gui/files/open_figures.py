@@ -8,6 +8,7 @@ from PySide6.QtGui import QBrush, QColor, QIcon, QPainter, QPixmap
 from PySide6.QtWidgets import QMainWindow
 
 from xrd_toolkit.gui import sources as gui_sources
+from xrd_toolkit.gui import theme
 from xrd_toolkit.gui.files.model import (
     PANEL_KEY_ROLE, FileItem, _group_title, _make_group)
 
@@ -106,7 +107,7 @@ def _open_dot_icon() -> QIcon:
         pm.fill(QColor(0, 0, 0, 0))          # 透明
         painter = QPainter(pm)
         painter.setRenderHint(QPainter.Antialiasing, True)
-        painter.setBrush(QBrush(QColor("#1a6fd4")))
+        painter.setBrush(QBrush(QColor(theme.tokens()["ACCENT"])))
         painter.setPen(Qt.NoPen)
         painter.drawEllipse(1, 1, 8, 8)
         painter.end()

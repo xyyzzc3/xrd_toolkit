@@ -31,6 +31,7 @@ from xrd_toolkit.gui.panels import (_apply_area_zoom, _apply_panel_chrome,
                                     _panel_extra, _PlotSubWindow, _settle,
                                     _toggle_pop_out)
 from xrd_toolkit.gui.plot_export import _ask_save_options, _resolution_note
+from xrd_toolkit.gui import theme
 from xrd_toolkit.gui.theme import (
     ACCENT_SOFT, BORDER_STRONG, SURFACE, SURFACE_ALT, TEXT)
 # 画布辅助与交互层（2026-10-21 从本文件原样搬出；再导出，plot_views 与
@@ -130,8 +131,11 @@ class _SlimToolbar(QWidget):
         self._panel_key = key
         icon_dir = Path(get_data_path()) / "images"
         self._actions = {}
+        self._icon_paths = {}
         for name, text, tip, icon in self.ACTION_SPECS:
-            action = QAction(QIcon(str(icon_dir / f"{icon}.png")), text, self)
+            path = str(icon_dir / f"{icon}.png")
+            self._icon_paths[name] = path
+            action = QAction(theme.tinted_icon(path), text, self)
             action.setToolTip(tip)
             self._actions[name] = action
         # 放大镜只当纯开关：点击只翻亮灭 + 写日志（旧版还要断开 mpl 的
@@ -154,6 +158,13 @@ class _SlimToolbar(QWidget):
     def _open_customize(self):
         if self._window is not None and self._panel_key is not None:
             _open_customize_dialog(self._window, self._panel_key)
+
+    def _on_theme_changed(self):
+        """换主题时重染自绘标题栏上的四个图标。"""
+        for name, path in getattr(self, "_icon_paths", {}).items():
+            action = self._actions.get(name)
+            if action is not None:
+                action.setIcon(theme.tinted_icon(path))
 
     @contextmanager
     def _wait_cursor_for_draw_cm(self):
@@ -307,7 +318,8 @@ def _save_panel(window: QMainWindow, key: str, get_dock=None) -> None:
         name += f".{ext}"
     try:
         Path(name).parent.mkdir(parents=True, exist_ok=True)
-        figure.savefig(name, dpi=options["dpi"])
+        from xrd_toolkit.simulation import plot_style
+        plot_style.savefig_paper(figure, name, dpi=options["dpi"])
     except OSError as err:
         _log(window, f"保存失败 {dock.windowTitle()} → {name}（{err}）")
         return
@@ -359,39 +371,39 @@ def _build_slim_bar(window: QMainWindow, key: str, content) -> QWidget:
     bar.setFixedHeight(PANEL_BAR_H)
     # 纯 QWidget 要显式开这个才让样式表画背景（Qt 的老规矩）
     bar.setAttribute(Qt.WA_StyledBackground, True)
-    bar.setStyleSheet(f"""
+    theme.style(bar, lambda t: f"""
         QWidget#panel_bar {{
-            background: {PANEL_BAR_BG};
-            border-bottom: 1px solid {PANEL_BAR_LINE};
+            background: {t['PANEL_BAR_BG']};
+            border-bottom: 1px solid {t['PANEL_BAR_LINE']};
         }}
         QWidget#panel_bar[active="true"] {{
-            background: {PANEL_BAR_ACTIVE};
+            background: {t['PANEL_BAR_ACTIVE']};
         }}
         QWidget#panel_bar QLabel {{
-            color: {PANEL_BAR_TEXT}; font-size: 11px;
+            color: {t['PANEL_BAR_TEXT']}; font-size: 11px;
         }}
         QWidget#panel_bar QToolButton {{
             border: none; border-radius: 3px; padding: 1px 3px;
         }}
-        QWidget#panel_bar QToolButton:hover {{ background: {PANEL_BAR_HOVER}; }}
+        QWidget#panel_bar QToolButton:hover {{ background: {t['PANEL_BAR_HOVER']}; }}
         QWidget#panel_bar QToolButton:pressed {{
-            background: {PANEL_BAR_PRESS};
+            background: {t['PANEL_BAR_PRESS']};
         }}
         QWidget#panel_bar QToolButton:checked {{
-            background: {PANEL_BAR_PRESS};
-            border: 1px solid {PANEL_BAR_LINE};
+            background: {t['PANEL_BAR_PRESS']};
+            border: 1px solid {t['PANEL_BAR_LINE']};
         }}
         QWidget#panel_bar QToolButton#panel_bar_close:hover {{
-            background: {PANEL_BAR_CLOSE_HOVER}; color: white;
+            background: {t['PANEL_BAR_CLOSE_HOVER']}; color: white;
         }}
         QWidget#panel_bar QPushButton {{
             border: none; border-radius: 3px; padding: 1px 5px;
-            background: transparent; color: {PANEL_BAR_TEXT};
+            background: transparent; color: {t['PANEL_BAR_TEXT']};
             font-size: 11px;
         }}
-        QWidget#panel_bar QPushButton:hover {{ background: {PANEL_BAR_HOVER}; }}
+        QWidget#panel_bar QPushButton:hover {{ background: {t['PANEL_BAR_HOVER']}; }}
         QWidget#panel_bar QPushButton:pressed {{
-            background: {PANEL_BAR_PRESS};
+            background: {t['PANEL_BAR_PRESS']};
         }}
     """)
     row = QHBoxLayout(bar)
@@ -485,9 +497,10 @@ def _build_canvas_panel(window: QMainWindow, key: str, ax_attr: str,
     # 部件矩形里，子控件默认会盖住它（离屏取样验证过）。
     widget.setObjectName("plotContent")
     widget.setAttribute(Qt.WA_StyledBackground, True)
-    widget.setStyleSheet(
-        f"QWidget#plotContent {{ background: {SURFACE};"
-        f" border: 1px solid {BORDER_STRONG}; }}")
+    theme.style(
+        widget,
+        "QWidget#plotContent {{ background: {SURFACE};"
+        " border: 1px solid {BORDER_STRONG}; }}")
     box = QVBoxLayout(widget)
     box.setContentsMargins(1, 1, 1, 1)
     box.setSpacing(0)

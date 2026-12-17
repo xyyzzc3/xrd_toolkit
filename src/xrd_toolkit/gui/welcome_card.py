@@ -13,8 +13,7 @@ from PySide6.QtWidgets import (
     QFrame, QGridLayout, QHBoxLayout, QLabel, QVBoxLayout, QWidget)
 
 from xrd_toolkit import __version__
-from xrd_toolkit.gui.theme import (
-    ACCENT, ACCENT_SOFT, BORDER_STRONG, MUTED, SURFACE, TEXT)
+from xrd_toolkit.gui import theme
 
 
 class WelcomeCard(QWidget):
@@ -25,12 +24,13 @@ class WelcomeCard(QWidget):
         self.setObjectName("welcomeCard")
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         self.setFixedWidth(520)
-        self.setStyleSheet(
-            f"QWidget#welcomeCard {{"
-            f" background: {SURFACE};"
-            f" border: 1px solid {BORDER_STRONG};"
-            f" border-radius: 10px; }}"
-            f"QLabel {{ background: transparent; border: none; }}")
+        theme.style(
+            self,
+            "QWidget#welcomeCard {{"
+            " background: {SURFACE};"
+            " border: 1px solid {BORDER_STRONG};"
+            " border-radius: 10px; }}"
+            "QLabel {{ background: transparent; border: none; }}")
 
         lay = QVBoxLayout(self)
         lay.setContentsMargins(28, 24, 28, 22)
@@ -40,25 +40,25 @@ class WelcomeCard(QWidget):
         head.setContentsMargins(0, 0, 0, 0)
         head.setSpacing(8)
         title = QLabel("XRD Toolkit")
-        title.setStyleSheet(
-            f"color: {TEXT}; font-size: 18pt; font-weight: 600;")
+        theme.style(
+            title, "color: {TEXT}; font-size: 18pt; font-weight: 600;")
         head.addWidget(title)
         head.addStretch(1)
         version = QLabel(f"v{__version__}")
-        version.setStyleSheet(
-            f"color: {MUTED}; font-size: 9pt; padding-top: 7px;")
+        theme.style(
+            version, "color: {MUTED}; font-size: 9pt; padding-top: 7px;")
         head.addWidget(version, 0, Qt.AlignmentFlag.AlignTop)
         lay.addLayout(head)
 
         subtitle = QLabel("粉末衍射数据处理与 Rietveld 分析")
-        subtitle.setStyleSheet(f"color: {MUTED}; font-size: 10pt;")
+        theme.style(subtitle, "color: {MUTED}; font-size: 10pt;")
         lay.addWidget(subtitle)
 
         lay.addSpacing(14)
         rule = QFrame()
         rule.setFixedHeight(1)
-        rule.setStyleSheet(
-            f"background: {BORDER_STRONG}; border: none;")
+        theme.style(
+            rule, "background: {BORDER_STRONG}; border: none;")
         lay.addWidget(rule)
         lay.addSpacing(14)
 
@@ -77,21 +77,22 @@ class WelcomeCard(QWidget):
             badge = QLabel(str(index + 1))
             badge.setFixedSize(22, 22)
             badge.setAlignment(Qt.AlignmentFlag.AlignCenter)
-            badge.setStyleSheet(
-                f"background: {ACCENT_SOFT}; color: {ACCENT};"
-                f" border-radius: 11px; font-weight: 600;"
-                f" font-size: 9pt;")
+            theme.style(
+                badge,
+                "background: {ACCENT_SOFT}; color: {ACCENT};"
+                " border-radius: 11px; font-weight: 600;"
+                " font-size: 9pt;")
             grid.addWidget(badge, index, 0,
                            Qt.AlignmentFlag.AlignTop)
             text = QVBoxLayout()
             text.setContentsMargins(0, 0, 0, 0)
             text.setSpacing(1)
             name = QLabel(step_title)
-            name.setStyleSheet(f"color: {TEXT}; font-weight: 600;")
+            theme.style(name, "color: {TEXT}; font-weight: 600;")
             text.addWidget(name)
             hint = QLabel(step_hint)
             hint.setWordWrap(True)
-            hint.setStyleSheet(f"color: {MUTED}; font-size: 9pt;")
+            theme.style(hint, "color: {MUTED}; font-size: 9pt;")
             text.addWidget(hint)
             grid.addLayout(text, index, 1)
         lay.addLayout(grid)
@@ -103,17 +104,17 @@ class WelcomeCard(QWidget):
             " → [物相] 直接筛相；没有标样时 [校准] 可用已知相 CIF 内标或"
             "手动 zero。")
         one_d.setWordWrap(True)
-        one_d.setStyleSheet(f"color: {MUTED}; font-size: 8.8pt;")
+        theme.style(one_d, "color: {MUTED}; font-size: 8.8pt;")
         lay.addWidget(one_d)
         warn = QLabel(
             "*_lab_1d 是 1D 占位几何，不要用它积分 2D；2D 必须先拿标样图标定。")
         warn.setWordWrap(True)
-        warn.setStyleSheet(f"color: {ACCENT}; font-size: 8.5pt;")
+        theme.style(warn, "color: {ACCENT}; font-size: 8.5pt;")
         lay.addWidget(warn)
 
         lay.addSpacing(14)
         note = QLabel("所有数据只在本机处理 · 按 [帮助] 查看完整说明")
-        note.setStyleSheet(f"color: {MUTED}; font-size: 8.5pt;")
+        theme.style(note, "color: {MUTED}; font-size: 8.5pt;")
         lay.addWidget(note)
 
         self.adjustSize()

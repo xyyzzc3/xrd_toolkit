@@ -19,6 +19,8 @@ from PySide6.QtWidgets import (
     QHeaderView, QLabel, QLineEdit, QPushButton, QTableWidget,
     QTableWidgetItem, QWidget)
 
+from xrd_toolkit.gui import theme
+
 COLUMNS = ("角色", "相", "晶胞", "强度", "计入分数", "B/峰宽")
 ROLE_SAMPLE = "sample"
 ROLE_REFERENCE = "reference"
@@ -59,7 +61,7 @@ class _NamesDialog(QDialog):
         self.plot_edit.setPlaceholderText("图例/布拉格刻度行用，建议英文")
         form.addRow("图内名称", self.plot_edit)
         hint = QLabel("图内名称留空 = 用界面显示名。")
-        hint.setStyleSheet("color: gray;")
+        theme.hint(hint)
         hint.setWordWrap(True)
         form.addRow(hint)
         buttons = QDialogButtonBox(
@@ -131,7 +133,7 @@ class _DetailsDialog(QDialog):
         cell0_hint = QLabel(
             "不勾 = 用 CIF 晶胞；参考相要按实测值固定时可勾上"
             "（例如 Al 填 4.061）")
-        cell0_hint.setStyleSheet("color: gray;")
+        theme.hint(cell0_hint)
         cell0_hint.setWordWrap(True)
         form.addRow(cell0_hint)
 

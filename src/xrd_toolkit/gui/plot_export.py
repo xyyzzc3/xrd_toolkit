@@ -28,6 +28,7 @@ from PySide6.QtWidgets import (
 
 from xrd_toolkit import paths
 from xrd_toolkit.gui import sources as gui_sources
+from xrd_toolkit.gui import theme
 from xrd_toolkit.gui.panel_state import (_content, _log, _proc_curve,
                                             _proc_settings)
 from xrd_toolkit.services import export as data_export
@@ -111,7 +112,8 @@ def save_figure_with_options(window: QMainWindow, figure, stem: str,
         name += f".{ext}"
     try:
         Path(name).parent.mkdir(parents=True, exist_ok=True)
-        figure.savefig(name, dpi=options["dpi"])
+        from xrd_toolkit.simulation import plot_style
+        plot_style.savefig_paper(figure, name, dpi=options["dpi"])
     except OSError as err:
         _log(window, f"保存失败 {Path(name).name}（{err}）")
         return None
@@ -157,7 +159,8 @@ def _save_figures(window: QMainWindow) -> bool:
             name += f".{ext}"
         try:
             Path(name).parent.mkdir(parents=True, exist_ok=True)
-            _content(dock).figure.savefig(name, dpi=options["dpi"])
+            from xrd_toolkit.simulation import plot_style
+            plot_style.savefig_paper(_content(dock).figure, name, dpi=options["dpi"])
         except OSError as err:
             _log(window, f"保存失败 {dock.windowTitle()} → {name}（{err}）")
             skipped += 1
@@ -388,7 +391,7 @@ def _build_export_dialog(window: QMainWindow, n_results: int, results=None):
     preview = QLabel()
     preview.setObjectName("export_name_preview")
     preview.setWordWrap(True)
-    preview.setStyleSheet("color: gray;")
+    theme.hint(preview)
 
     def sync_name_preview(*_args):
         text = name_edit.text().strip()

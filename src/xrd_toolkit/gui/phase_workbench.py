@@ -48,7 +48,8 @@ from xrd_toolkit.gui.panel_state import (
 from xrd_toolkit.gui.panel_widgets import _BelowCombo, _ElideLabel
 from xrd_toolkit.gui.periodic_table import PeriodicTableDialog, sort_elements
 from xrd_toolkit.gui.tasks import BackgroundTask, user_error_text
-from xrd_toolkit.gui.theme import HINT_CSS, section_header, set_role
+from xrd_toolkit.gui import theme
+from xrd_toolkit.gui.theme import section_header, set_role
 from xrd_toolkit.presets import PROJECT_PRESET, preset_phase_library
 from xrd_toolkit.services.curve_loader import (
     load_curve_file as _load_text_curve)
@@ -469,7 +470,7 @@ class PhaseWorkbench(QWidget):
         self._clear_residual_note()
         self._clear_phase_info()
         self.best_label.setText("还没有筛相")
-        self.best_label.setStyleSheet(HINT_CSS)
+        theme.hint(self.best_label)
         self.near_label.clear()
         self.near_label.setVisible(False)
         self._refresh_lib_label()
@@ -534,7 +535,7 @@ class PhaseWorkbench(QWidget):
         self._clear_quality_hint()
         self._clear_phase_info()
         self.best_label.setText("还没有筛相")
-        self.best_label.setStyleSheet(HINT_CSS)
+        theme.hint(self.best_label)
         self.near_label.clear()
         self.near_label.setVisible(False)
         if self.curve is not None:
@@ -567,14 +568,14 @@ class PhaseWorkbench(QWidget):
             self.wavelength_label.setText(
                 "⚠ 当前几何没有波长：在参数栏顶部「几何」里选一条"
                 "（普通 Cu 靶选 cu_lab_1d）")
-            self.wavelength_label.setStyleSheet("color: #c0392b;")
+            theme.tone(self.wavelength_label, "danger")
             self.wavelength_label.setToolTip(
                 "外部 1D 曲线自带 2θ，但没有波长元数据；物相/精修必须"
                 "选对几何配置的 λ")
             return
         name = str(getattr(self.main, "config_name", "") or "—")
         text = f"波长 λ = {lam:.4f} Å（几何 {name}）"
-        style = HINT_CSS
+        warn_style = False
         # 普通 1D 最常踩的坑：默认几何还是同步辐射 λ=0.1223 Å，却拿
         # 5–90° 的 Cu 靶数据来筛相。短 λ + 高角范围不一定是错（高能
         # 同步辐射也能到高角），所以只提示"确认"，不拦。
@@ -590,9 +591,12 @@ class PhaseWorkbench(QWidget):
         if lam < 0.5 and tmax is not None and tmax > 30.0:
             text = (f"⚠ λ = {lam:.4f} Å 很短，但曲线到 {tmax:.1f}°："
                     "确认顶部「几何」是否选错（普通 Cu 靶选 cu_lab_1d）")
-            style = "color: #b36b00;"
+            warn_style = True
         self.wavelength_label.setText(text)
-        self.wavelength_label.setStyleSheet(style)
+        if warn_style:
+            theme.tone(self.wavelength_label, "warn")
+        else:
+            theme.hint(self.wavelength_label)
         self.wavelength_label.setToolTip(
             "物相/精修用的波长来自顶部「几何」当前条目。普通 Cu 靶选 "
             "cu_lab_1d（1.5406 Å）；同步辐射 1D 选对应几何。")
@@ -673,7 +677,7 @@ class PhaseWorkbench(QWidget):
         lib_row.setSpacing(4)
         lib_row.addWidget(QLabel("相库"))
         self.lib_label = _ElideLabel("", Qt.ElideMiddle, min_cap=200)
-        self.lib_label.setStyleSheet(HINT_CSS)
+        theme.hint(self.lib_label)
         self.lib_label.setMinimumWidth(80)
         self.lib_label.setMaximumWidth(240)
         self.lib_label.setSizePolicy(
@@ -699,7 +703,7 @@ class PhaseWorkbench(QWidget):
             "内置库是通用精选；专业方向相（如 MXene/MAX、盐类）"
             "可在 [相库…] 安装对应方向库后切换。")
         self.lib_hint.setWordWrap(True)
-        self.lib_hint.setStyleSheet("color: gray; font-size: 8.5pt;")
+        theme.hint(self.lib_hint, size="8.5pt")
         self.lib_hint.setVisible(False)
         root.addWidget(self.lib_hint)
         # 物相模式里参数坞是收起的，坞顶那行「几何」看不见；这里给一个
@@ -721,7 +725,7 @@ class PhaseWorkbench(QWidget):
         geo_row.addWidget(self.geometry_combo, 1)
         self.wavelength_label = QLabel("")
         self.wavelength_label.setWordWrap(True)
-        self.wavelength_label.setStyleSheet(HINT_CSS)
+        theme.hint(self.wavelength_label)
         geo_row.addWidget(self.wavelength_label, 2)
         self.side_toggle = QPushButton("侧栏")
         self.side_toggle.setCheckable(True)
@@ -786,7 +790,7 @@ class PhaseWorkbench(QWidget):
             self._sync_strict_availability)
         self.chem_hint = QLabel("")
         self.chem_hint.setWordWrap(True)
-        self.chem_hint.setStyleSheet(HINT_CSS)
+        theme.hint(self.chem_hint)
         root.addWidget(self.chem_hint)
 
         split = QSplitter(Qt.Horizontal)
@@ -865,28 +869,28 @@ class PhaseWorkbench(QWidget):
         left_lay.addWidget(section_header("结果"))
         self.best_label = QLabel("还没有筛相")
         self.best_label.setWordWrap(True)
-        self.best_label.setStyleSheet(HINT_CSS)
+        theme.hint(self.best_label)
         left_lay.addWidget(self.best_label)
         # 相对分把第一名归一成 1.000；低覆盖时必须明确说"别当识别成功"
         self.quality_hint = QLabel("")
         self.quality_hint.setSizePolicy(QSizePolicy.Ignored,
                                              QSizePolicy.Preferred)
         self.quality_hint.setWordWrap(True)
-        self.quality_hint.setStyleSheet("color: #b36b00;")
+        theme.tone(self.quality_hint, "warn")
         self.quality_hint.setVisible(False)
         left_lay.addWidget(self.quality_hint)
         self.phase_info = QLabel("")
         self.phase_info.setSizePolicy(QSizePolicy.Ignored,
                                              QSizePolicy.Preferred)
         self.phase_info.setWordWrap(True)
-        self.phase_info.setStyleSheet("color: gray; font-size: 8.5pt;")
+        theme.hint(self.phase_info, size="8.5pt")
         self.phase_info.setVisible(False)
         left_lay.addWidget(self.phase_info)
         self.near_label = QLabel("")
         self.near_label.setSizePolicy(QSizePolicy.Ignored,
                                              QSizePolicy.Preferred)
         self.near_label.setWordWrap(True)
-        self.near_label.setStyleSheet(HINT_CSS)
+        theme.hint(self.near_label)
         self.near_label.setVisible(False)
         left_lay.addWidget(self.near_label)
         # [扣主相再筛] 的结论常驻在这里（对话框关掉后还能一眼看到）
@@ -894,7 +898,7 @@ class PhaseWorkbench(QWidget):
         self.residual_label.setSizePolicy(QSizePolicy.Ignored,
                                              QSizePolicy.Preferred)
         self.residual_label.setWordWrap(True)
-        self.residual_label.setStyleSheet("color: #1f5fa8;")
+        theme.tone(self.residual_label, "info")
         self.residual_label.setVisible(False)
         left_lay.addWidget(self.residual_label)
         # 2026-12-04：候选动作按“验证当前相 → 精修晶胞 → 扣主相再筛”
@@ -965,7 +969,7 @@ class PhaseWorkbench(QWidget):
         self.preset_hint.setSizePolicy(QSizePolicy.Ignored,
                                              QSizePolicy.Preferred)
         self.preset_hint.setWordWrap(True)
-        self.preset_hint.setStyleSheet(HINT_CSS)
+        theme.hint(self.preset_hint)
         left_lay.addWidget(self.preset_hint)
         left_lay.addStretch(1)
         left_scroll.setWidget(left)
@@ -1014,7 +1018,7 @@ class PhaseWorkbench(QWidget):
         status_row.setContentsMargins(0, 0, 0, 0)
         status_row.setSpacing(6)
         self.status = QLabel("选一条 1D 曲线，点 [开始筛相]")
-        self.status.setStyleSheet(HINT_CSS)
+        theme.hint(self.status)
         self.status.setWordWrap(True)
         self.status.setTextInteractionFlags(Qt.TextSelectableByMouse)
         self.status.setSizePolicy(QSizePolicy.Ignored,
@@ -1121,7 +1125,7 @@ class PhaseWorkbench(QWidget):
             self._clear_residual_note()
             self._clear_phase_info()
             self.best_label.setText("还没有筛相")
-            self.best_label.setStyleSheet(HINT_CSS)
+            theme.hint(self.best_label)
             self.near_label.clear()
             self.near_label.setVisible(False)
             if curve is not None:
@@ -1229,7 +1233,7 @@ class PhaseWorkbench(QWidget):
         self._clear_residual_note()
         self._clear_phase_info()
         self.best_label.setText("还没有筛相")
-        self.best_label.setStyleSheet(HINT_CSS)
+        theme.hint(self.best_label)
         self.near_label.clear()
         self.near_label.setVisible(False)
         self._set_status("已切换到内置精选相库，点 [开始筛相]")
@@ -1250,7 +1254,7 @@ class PhaseWorkbench(QWidget):
         self._clear_residual_note()
         self._clear_phase_info()
         self.best_label.setText("还没有筛相")
-        self.best_label.setStyleSheet(HINT_CSS)
+        theme.hint(self.best_label)
         self.near_label.clear()
         self.near_label.setVisible(False)
         self._set_status(
@@ -1273,7 +1277,7 @@ class PhaseWorkbench(QWidget):
         self._clear_residual_note()
         self._clear_phase_info()
         self.best_label.setText("还没有筛相")
-        self.best_label.setStyleSheet(HINT_CSS)
+        theme.hint(self.best_label)
         self.near_label.clear()
         self.near_label.setVisible(False)
         self._set_status("相库已切换，点 [开始筛相]")
@@ -1382,12 +1386,13 @@ class PhaseWorkbench(QWidget):
         second = self._second_phase_cif()
         required, possible = self._element_texts()
         if not required.strip():
-            self.chem_hint.setStyleSheet("color: #b36b00;")
+            theme.tone(self.chem_hint, "warn")
             self.chem_hint.setText(
                 "化学约束未启用：未填「一定有」元素；填上样品中确定的"
                 "元素后，缺元素的相才会降权（或严格模式删除）。")
         else:
             self.chem_hint.clear()
+            theme.hint(self.chem_hint)
         task = BackgroundTask(
             _screen_worker, tth, y, str(self.lib_dir),
             self._elements_union_text(), wavelength,
@@ -1586,7 +1591,7 @@ class PhaseWorkbench(QWidget):
                 f"绝对分 {best.raw_score:.3f}\n"
                 f"coverage {best.coverage:.2f} / purity {best.purity:.2f}"
                 f"{chem}")
-            self.best_label.setStyleSheet("color: #1f5fa8; font-weight: 600;")
+            theme.tone(self.best_label, "info", extra="font-weight: 600;")
             quality = _confidence_note(best)
             self.quality_hint.setText(quality)
             self.quality_hint.setVisible(bool(quality))
@@ -1616,7 +1621,7 @@ class PhaseWorkbench(QWidget):
                     if tmax is not None and tmax < 30.0 else ""))
         else:
             self.best_label.setText("没有候选相能匹配观测峰")
-            self.best_label.setStyleSheet(HINT_CSS)
+            theme.hint(self.best_label)
             self._clear_quality_hint()
             self.send_btn.setEnabled(False)
             self.cell_btn.setEnabled(False)
@@ -1650,10 +1655,9 @@ class PhaseWorkbench(QWidget):
             text = ("⚠ 元素表可能漏了元素：" + text +
                     f"，高于当前最佳 {rows[0].score:.3f}；"
                     "若样品确实含这些元素，把它们加进「样品元素」再筛")
-            self.near_label.setStyleSheet(
-                "color: #b35c00; font-weight: 600;")
+            theme.tone(self.near_label, "warn", extra="font-weight: 600;")
         else:
-            self.near_label.setStyleSheet(HINT_CSS)
+            theme.hint(self.near_label)
         self.near_label.setText(text)
         self.near_label.setVisible(True)
         _log(self.main, "被样品元素表排除的相近相："
@@ -1934,7 +1938,7 @@ class PhaseWorkbench(QWidget):
         lay = QVBoxLayout(dlg)
         summary = QLabel(result.conclusion())
         summary.setWordWrap(True)
-        summary.setStyleSheet(HINT_CSS)
+        theme.hint(summary)
         lay.addWidget(summary)
         text = result.report()
         view = QPlainTextEdit()

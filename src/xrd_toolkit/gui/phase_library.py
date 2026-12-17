@@ -15,6 +15,7 @@ from PySide6.QtWidgets import (
     QLabel, QLineEdit, QMessageBox, QPlainTextEdit, QProgressBar,
     QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout)
 
+from xrd_toolkit.gui import theme
 from xrd_toolkit import paths
 from xrd_toolkit.gui.tasks import BackgroundTask, user_error_text
 from xrd_toolkit.services import phase_libraries as libs
@@ -63,7 +64,7 @@ class ExternalSourcesDialog(QDialog):
             note = QLabel(str(source.get("note") or ""))
             note.setWordWrap(True)
             note.setFixedWidth(580)
-            note.setStyleSheet("color: gray;")
+            theme.hint(note)
             root.addWidget(note)
             self.link_buttons[url] = btn
         usage = QLabel(self.USAGE)
@@ -124,7 +125,7 @@ class PhaseLibraryDialog(QDialog):
         self._rows = {}          # row → {"kind": ..., "id": ..., "path": ...}
         self._status = QLabel("")
         self._status.setWordWrap(True)
-        self._status.setStyleSheet("color: gray;")
+        theme.hint(self._status)
         root = QVBoxLayout(self)
         hint = QLabel(
             "内置精选相库随软件发布；扩展库按材料方向单独下载，装到用户"

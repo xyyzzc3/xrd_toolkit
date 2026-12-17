@@ -19,7 +19,7 @@ from xrd_toolkit.gui.panel_widgets import _WrappedLabel
 from xrd_toolkit.gui.param_dock.widgets import (
     _toggle_section, add_caption, add_collapsible_hint, add_float,
     add_range, add_section_toggle)
-from xrd_toolkit.gui.theme import BORDER, CARD_BG, HINT_CSS, SECTION_TEXT
+from xrd_toolkit.gui import theme
 from xrd_toolkit.gui.peak_view import (
     TABLE_COLUMNS, copy_peak_table, install_peak_view, zoom_to_peak)
 from xrd_toolkit.gui.plot_views import (
@@ -330,9 +330,10 @@ def build_1d_page(window, form_1d, btns_1d):
     peak_box.setFrameShape(QFrame.NoFrame)
     # 卡片式分组：浅底 + 细边 + 圆角；不再用横线（用户 2026-11-03：
     # “双横线分割改好看一点”）。横线只留给 add_caption 的小节标题。
-    peak_box.setStyleSheet(
-        f"QFrame#peak_section {{ background: {CARD_BG};"
-        f" border: 1px solid {BORDER}; border-radius: 6px; }}")
+    theme.style(
+        peak_box,
+        "QFrame#peak_section {{ background: {CARD_BG};"
+        " border: 1px solid {BORDER}; border-radius: 6px; }}")
     peak_lay = QVBoxLayout(peak_box)
     peak_lay.setContentsMargins(8, 8, 8, 8)
     peak_lay.setSpacing(6)
@@ -397,8 +398,7 @@ def build_1d_page(window, form_1d, btns_1d):
 
     # ── 峰形拟合（2026-10-30）：峰表给峰位，这里逐个拟合 ─────────
     fit_title = QLabel("峰形拟合（峰高 / 半高宽）")
-    fit_title.setStyleSheet(
-        f"color: {SECTION_TEXT}; font-weight: 600;")
+    theme.style(fit_title, "color: {SECTION_TEXT}; font-weight: 600;")
     shape_combo = QComboBox()
     for text, key in (("伪 Voigt", "pseudovoigt"),
                       ("高斯", "gaussian"),
@@ -517,15 +517,15 @@ def build_1d_page(window, form_1d, btns_1d):
         "至少需要 3 根已拟合的峰。")
     wh_card = QFrame()
     wh_card.setObjectName("wh_section")
-    wh_card.setStyleSheet(
-        f"QFrame#wh_section {{ background: {CARD_BG};"
-        f" border: 1px solid {BORDER}; border-radius: 6px; }}")
+    theme.style(
+        wh_card,
+        "QFrame#wh_section {{ background: {CARD_BG};"
+        " border: 1px solid {BORDER}; border-radius: 6px; }}")
     wh_lay = QVBoxLayout(wh_card)
     wh_lay.setContentsMargins(8, 8, 8, 8)
     wh_lay.setSpacing(5)
     wh_title = QLabel("Williamson–Hall")
-    wh_title.setStyleSheet(
-        f"color: {SECTION_TEXT}; font-weight: 600;")
+    theme.style(wh_title, "color: {SECTION_TEXT}; font-weight: 600;")
     wh_instr = QDoubleSpinBox()
     wh_instr.setRange(0.0, 1.0)
     wh_instr.setDecimals(3)
@@ -566,9 +566,9 @@ def build_1d_page(window, form_1d, btns_1d):
     wh_scherrer.setToolTip(
         "用一样的勾选峰和仪器宽度逐峰算 D = Kλ/(β cosθ)（K=0.9）；"
         "只统计有限值，范围与中位便于和 W-H 结果对照")
-    wh_scherrer.setStyleSheet(HINT_CSS)
+    theme.hint(wh_scherrer)
     wh_note = _WrappedLabel("再拟合几根峰（至少 3 根）")
-    wh_note.setStyleSheet(HINT_CSS)
+    theme.hint(wh_note)
     wh_view = QPushButton("查看 W-H 图")
     wh_view.setEnabled(False)
     wh_view.setToolTip("在窗口里看 W-H 图（参与/排除的点、拟合线、R²）")
