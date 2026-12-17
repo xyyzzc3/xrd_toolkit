@@ -187,10 +187,15 @@ def _transform_rgba(rgba, kind: str, cache: dict | None = None):
             return (*_mix((r, g, b), (1.0, 1.0, 1.0), 0.22), a)
         return rgba
     # line / edge / text：亮的保持，深的往白提亮（保留色相）
-    target = 0.74 if kind == "text" else 0.68
-    if lum >= target - 0.04:
+    if kind == "text":
+        if lum >= 0.70:
+            return rgba
+        return (*_mix((r, g, b), (1.0, 1.0, 1.0), 0.60), a)
+    # 曲线/描边用固定混白比例，不把不同深浅的曲线压到同一个亮度：
+    # 对比图的渐变系列（基色加深 ↔ 混白）夜间仍能分出一条比一条浅。
+    if lum >= 0.62:
         return rgba
-    t = min(0.78, max(0.0, (target - lum) / max(1e-6, 1.0 - lum)))
+    t = 0.58 if lum < 0.10 else 0.42
     return (*_mix((r, g, b), (1.0, 1.0, 1.0), t), a)
 
 

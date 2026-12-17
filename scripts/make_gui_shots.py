@@ -15,6 +15,7 @@
 docs/使用说明.md）：
     gui_welcome     刚打开软件：中央欢迎卡、参数坞收起      → 使用说明 §1
     gui_main        LaB₆ 积到 1D，右侧参数坞（1D 页）        → README
+    gui_theme_dark  夜间主题示例（同一张 1D 主界面）          → 使用说明「外观」
     gui_peaks       1D 寻峰：标签 + 峰表                      → 使用说明 §5
     gui_calib       校准页三列 + Δ + 结论（自动取点两轮）     → README / 使用说明 §3
     gui_compare_heat 同一批 8 个文件：堆叠对比（左）+ 热图（右）→ README / 使用说明 §7
@@ -306,6 +307,33 @@ def shot_main(window) -> None:
     settle(400)
     fit_panel(window, key)
     save(window, "gui_main")
+
+
+def shot_theme_dark(window) -> None:
+    """夜间主题示例（说明书「外观」节配图）：同一张 LaB₆ 1D 主界面。
+
+    展示脚本默认用日间主题；这里临时切到夜间拍一张，拍完立刻切回，
+    不写用户偏好（persist=False）。
+    """
+    from PySide6.QtWidgets import QApplication
+    from xrd_toolkit.gui import theme
+    add_all(window, [LAB6], entrance="1D")
+    window.view_buttons["1D"].click()
+    key = "1D|" + LAB6
+    wait_for(lambda: key in window.plot_docks
+             and len(content_of(window, key).axes_1d.lines) > 0)
+    window.resize(1600, 1000)
+    settle(400)
+    fit_panel(window, key)
+    try:
+        theme.set_preference("dark", app=QApplication.instance(),
+                             persist=False)
+        settle(500)
+        save(window, "gui_theme_dark")
+    finally:
+        theme.set_preference("light", app=QApplication.instance(),
+                             persist=False)
+        settle(200)
 
 
 def shot_peaks(window) -> None:
@@ -1026,6 +1054,7 @@ def shot_wh(window) -> None:
 
 
 SHOTS = {"gui_welcome": shot_welcome, "gui_main": shot_main,
+         "gui_theme_dark": shot_theme_dark,
          "gui_peaks": shot_peaks,
          "gui_compare": shot_compare, "gui_compare_heat": shot_compare_heat,
          "gui_panel_bar": shot_panel_bar, "gui_customize": shot_customize,

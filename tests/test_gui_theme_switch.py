@@ -262,6 +262,59 @@ class TestThemeSwitch(unittest.TestCase):
         finally:
             canvas.deleteLater()
 
+    def test_dark_line_brightening_preserves_gradient_order(self):
+        """对比图色系（基色加深 ↔ 混白）夜间提亮后仍要一条比一条浅。"""
+        from matplotlib import colors as mcolors
+        from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg
+        from matplotlib.figure import Figure
+        from xrd_toolkit.gui.plot.colors import _gradient_color
+        from xrd_toolkit.simulation import plot_style
+        c0 = _gradient_color("蓝", 0, 2)
+        c1 = _gradient_color("蓝", 1, 2)
+        fig = Figure()
+        canvas = FigureCanvasQTAgg(fig)
+        ax = fig.add_subplot(111)
+        l0, = ax.plot([0, 1], [0, 1], color=c0)
+        l1, = ax.plot([0, 1], [1, 0], color=c1)
+        try:
+            plot_style.set_display_mode("dark")
+            canvas.draw()
+            def lum(line):
+                r, g, b, _a = mcolors.to_rgba(line.get_color())
+                return 0.299 * r + 0.587 * g + 0.114 * b
+            self.assertGreater(lum(l1) - lum(l0), 0.02,
+                               "渐变两端被提亮成同一个亮度了")
+            self.assertGreater(lum(l0), 0.45)
+            plot_style.set_display_mode("light")
+            canvas.draw()
+            self.assertEqual(mcolors.to_hex(l0.get_color()),
+                             mcolors.to_hex(c0))
+            self.assertEqual(mcolors.to_hex(l1.get_color()),
+                             mcolors.to_hex(c1))
+        finally:
+            canvas.deleteLater()
+
+    def test_table_item_tones_follow_theme(self):
+        from PySide6.QtWidgets import QTableWidget, QTableWidgetItem
+        table = QTableWidget(1, 1)
+        item = QTableWidgetItem("异常")
+        table.setItem(0, 0, item)
+        theme.tone_item(item, "danger")
+        try:
+            self.assertEqual(item.foreground().color().name(),
+                             theme.LIGHT_TOKENS["DANGER_TEXT"])
+            theme.set_preference("dark", persist=False)
+            self.assertEqual(item.foreground().color().name(),
+                             theme.DARK_TOKENS["DANGER_TEXT"])
+            theme.tone_item(item, "warn")
+            self.assertEqual(item.foreground().color().name(),
+                             theme.DARK_TOKENS["WARN"])
+            theme.set_preference("light", persist=False)
+            self.assertEqual(item.foreground().color().name(),
+                             theme.LIGHT_TOKENS["WARN"])
+        finally:
+            table.deleteLater()
+
     def test_savefig_paper_stays_white_in_dark_mode(self):
         from matplotlib import colors as mcolors
         from matplotlib.image import imread
