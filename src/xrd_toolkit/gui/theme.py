@@ -576,20 +576,26 @@ QDockWidget#log_dock::title {{
 }}
 /* 2026-12-18 方案 A：日志坞贴住左右侧栏。相接边改直角，玻璃透明度
    统一为 0.66（主窗口把 6px 分隔热区补画成同色玻璃，视觉无缝）。 */
-QDockWidget#file_dock::title, QDockWidget#param_dock::title {{
-    border-top-left-radius: 8px;
+/* 2026-12-18 用户反馈：靠窗口外侧的角露出底色很难看——外角保持
+   直角（贴住窗口边缘），圆角只留在朝向工作区的内侧角。 */
+QDockWidget#file_dock::title {{
+    border-top-left-radius: 0;
     border-top-right-radius: 8px;
+}}
+QDockWidget#param_dock::title {{
+    border-top-left-radius: 8px;
+    border-top-right-radius: 0;
 }}
 QDockWidget#log_dock::title {{ border-radius: 0; }}
 QWidget#file_dock_content {{
     background: {css_rgba(t['BG'], 0.66)};
-    border-bottom-left-radius: 8px;
+    border-bottom-left-radius: 0;
     border-bottom-right-radius: 0;
 }}
 QWidget#param_content {{
     background: {css_rgba(t['BG'], 0.66)};
     border-bottom-left-radius: 0;
-    border-bottom-right-radius: 8px;
+    border-bottom-right-radius: 0;
 }}
 QWidget#log_dock_content {{
     background: {css_rgba(t['BG'], 0.66)};

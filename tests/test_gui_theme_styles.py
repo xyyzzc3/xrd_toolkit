@@ -236,6 +236,51 @@ class TestThemeStyleIntegration(unittest.TestCase):
             self.assertLessEqual(diff, 2,
                                  (gap_r.getRgb(), other.getRgb()))
 
+    def test_dock_outer_window_corners_stay_square(self):
+        """靠窗口外侧的角保持直角——不能做出圆角把窗口底色露出来。"""
+        backdrop.save_settings(style="forest")
+        backdrop.notify_photo_changed()
+        w = self._window(show=False)
+        w.param_dock.show()
+        w.resize(1400, 860)
+        w.show()
+        QApplication.processEvents()
+        QApplication.processEvents()
+        shot = w.grab().toImage()
+
+        def _diff(c1, c2):
+            return max(abs(c1.red() - c2.red()),
+                       abs(c1.green() - c2.green()),
+                       abs(c1.blue() - c2.blue()))
+
+        fd = w.file_dock
+        ft = fd.mapTo(w, QPoint(0, 0))
+        # 文件坞：左上标题角 + 左下内容角（x=1/2 处仍应是玻璃色，
+        # 不能是窗口渐变底图）。对比同排/同列的卡片内部像素。
+        tl = shot.pixelColor(ft.x() + 2, ft.y() + 2)
+        tl_in = shot.pixelColor(ft.x() + 2, ft.y() + 14)
+        self.assertLessEqual(_diff(tl, tl_in), 12,
+                             (tl.getRgb(), tl_in.getRgb()))
+        bl = shot.pixelColor(ft.x() + 2,
+                             ft.y() + fd.height() - 2)
+        bl_in = shot.pixelColor(ft.x() + 14,
+                                ft.y() + fd.height() - 2)
+        self.assertLessEqual(_diff(bl, bl_in), 12,
+                             (bl.getRgb(), bl_in.getRgb()))
+        # 参数坞：右上标题角 + 右下内容角
+        pd = w.param_dock
+        pt = pd.mapTo(w, QPoint(0, 0))
+        tr = shot.pixelColor(pt.x() + pd.width() - 3, pt.y() + 2)
+        tr_in = shot.pixelColor(pt.x() + pd.width() - 3, pt.y() + 14)
+        self.assertLessEqual(_diff(tr, tr_in), 12,
+                             (tr.getRgb(), tr_in.getRgb()))
+        br = shot.pixelColor(pt.x() + pd.width() - 3,
+                             pt.y() + pd.height() - 2)
+        br_in = shot.pixelColor(pt.x() + pd.width() - 15,
+                                pt.y() + pd.height() - 2)
+        self.assertLessEqual(_diff(br, br_in), 12,
+                             (br.getRgb(), br_in.getRgb()))
+
     def test_style_persists_across_window_creation(self):
         backdrop.save_settings(style="sunset")
         backdrop.notify_photo_changed()
