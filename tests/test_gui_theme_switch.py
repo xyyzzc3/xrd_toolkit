@@ -39,6 +39,7 @@ class TestThemeSwitch(unittest.TestCase):
         self._orig_mode = theme._active_mode
         theme._preference = "system"
         theme._active_mode = "light"
+        theme.set_photo_tokens(None, None)
         from xrd_toolkit.simulation import plot_style
         plot_style.set_display_mode("light")
 
@@ -47,6 +48,7 @@ class TestThemeSwitch(unittest.TestCase):
         plot_style.set_display_mode("light")
         theme._preference = self._orig_pref
         theme._active_mode = self._orig_mode
+        theme.set_photo_tokens(None, None)
         self.app.setPalette(self.orig_palette)
         self.app.setStyleSheet(self.orig_stylesheet)
         ui_state.STATE_PATH = self.orig_state_path

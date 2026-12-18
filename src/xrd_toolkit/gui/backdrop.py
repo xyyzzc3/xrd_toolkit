@@ -13,7 +13,10 @@ simulation.plot_style 的论文白底接管）。
       photo_opacity 0..1（默认 0.80）
       photo_dim     0..1（默认 0.35）
   * 文件丢失 / 损坏 / 读不出来 → 自动回退纯色主题（MDI_BG），不抛错；
-    外观对话框会提示失效原因。
+    外观对话框会提示失效原因；
+  * `photo_theme`（默认 True）：界面配色跟随照片主色调——由
+    `photo_theme.py` 从照片派生日/夜两套令牌并交给 `theme` 覆盖；
+    关掉则只铺照片、界面回默认品牌蓝。
 """
 from __future__ import annotations
 
@@ -74,17 +77,21 @@ def load_settings() -> dict:
             section = raw
     except Exception:                                  # noqa: BLE001
         section = {}
+    raw_theme = section.get("photo_theme", True)
+    photo_theme = raw_theme if isinstance(raw_theme, bool) else True
     return {
         "photo": _clean_filename(section.get("photo")),
         "photo_opacity": _clamp01(section.get("photo_opacity"),
                                   _DEFAULT_OPACITY),
         "photo_dim": _clamp01(section.get("photo_dim"), _DEFAULT_DIM),
+        "photo_theme": photo_theme,
     }
 
 
 def save_settings(*, photo: str | None = None,
                   opacity: float | None = None,
-                  dim: float | None = None) -> None:
+                  dim: float | None = None,
+                  photo_theme: bool | None = None) -> None:
     """局部更新并写回 ui_state.json（失败静默，不挡界面）。"""
     update = {}
     if photo is not None:
@@ -93,6 +100,8 @@ def save_settings(*, photo: str | None = None,
         update["photo_opacity"] = _clamp01(opacity, _DEFAULT_OPACITY)
     if dim is not None:
         update["photo_dim"] = _clamp01(dim, _DEFAULT_DIM)
+    if photo_theme is not None:
+        update["photo_theme"] = bool(photo_theme)
     if not update:
         return
     try:
@@ -136,6 +145,47 @@ def photo_state() -> dict:
     }
 
 
+# ── 照片派生配色同步 ──────────────────────────────────────────
+def sync_photo_tokens() -> bool:
+    """按当前设置把照片派生配色交给 theme（不主动重刷界面）。
+
+    返回覆盖令牌是否变化。照片无效/未启用/开关关闭 → 清除覆盖回默认。
+    """
+    from xrd_toolkit.gui import theme
+    st = load_settings()
+    path = stored_path(st["photo"])
+    pair = None
+    if st["photo"] and st["photo_theme"] and path is not None:
+        if path.is_file():
+            try:
+                from xrd_toolkit.gui import photo_theme
+                pair = photo_theme.tokens_for_file(path)
+            except Exception:                          # noqa: BLE001
+                pair = None
+    if pair is None:
+        return theme.set_photo_tokens(None, None)
+    return theme.set_photo_tokens(pair["light"], pair["dark"])
+
+
+def notify_photo_changed() -> None:
+    """照片或「配色跟随照片」开关变了：整窗重套主题（即时生效）。"""
+    from xrd_toolkit.gui import theme
+    app = QApplication.instance()
+    if app is None:
+        sync_photo_tokens()
+        return
+    try:
+        theme.apply_theme(app, theme.effective_mode())
+    except Exception:                                  # noqa: BLE001
+        sync_photo_tokens()
+
+
+def set_theme_follow_photo(enabled: bool) -> None:
+    """开关「界面配色跟随照片」并即时生效。"""
+    save_settings(photo_theme=bool(enabled))
+    notify_photo_changed()
+
+
 # ── 选图 / 清除 ────────────────────────────────────────────────
 def install_photo(source: str | Path) -> tuple[bool, str]:
     """校验并复制用户照片到用户目录；成功返回 (True, 说明)。"""
@@ -177,7 +227,8 @@ def install_photo(source: str | Path) -> tuple[bool, str]:
                 old_path.unlink()
             except OSError:
                 pass
-    save_settings(photo=dest.name)
+    save_settings(photo=dest.name, photo_theme=True)
+    notify_photo_changed()
     return True, f"已设置背景照片（已复制到用户目录：{dest.name}）"
 
 
@@ -193,6 +244,7 @@ def clear_photo() -> None:
             except OSError:
                 pass
     save_settings(photo="")
+    notify_photo_changed()
 
 
 # ── 单窗口背景控制器 ──────────────────────────────────────────

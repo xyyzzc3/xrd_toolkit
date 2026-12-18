@@ -13,8 +13,8 @@ from pathlib import Path
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
-    QComboBox, QDialog, QFileDialog, QFormLayout, QGroupBox, QHBoxLayout,
-    QLabel, QPushButton, QSlider, QVBoxLayout)
+    QCheckBox, QComboBox, QDialog, QFileDialog, QFormLayout, QGroupBox,
+    QHBoxLayout, QLabel, QPushButton, QSlider, QVBoxLayout)
 
 from xrd_toolkit.gui import backdrop, theme
 
@@ -97,6 +97,34 @@ class AppearanceDialog(QDialog):
         pl.addLayout(btn_row)
 
         settings = backdrop.load_settings()
+        # 界面配色跟随照片（默认开；关掉只铺照片，界面回默认品牌蓝）
+        theme_row = QHBoxLayout()
+        theme_row.setContentsMargins(0, 0, 0, 0)
+        self.photo_theme_chk = QCheckBox("界面配色跟随照片")
+        self.photo_theme_chk.setObjectName("appearance_photo_theme_chk")
+        self.photo_theme_chk.setToolTip(
+            "根据照片主色调生成整套界面配色（日间/夜间决定明暗）；"
+            "取消勾选则只铺照片，界面配色回到默认品牌蓝")
+        self.photo_theme_chk.setChecked(bool(settings["photo_theme"]))
+        self.photo_theme_chk.toggled.connect(self._on_photo_theme_toggled)
+        theme_row.addWidget(self.photo_theme_chk)
+        theme_row.addStretch(1)
+        swatch_caption = QLabel("配色")
+        theme.hint(swatch_caption)
+        theme_row.addWidget(swatch_caption)
+        self._swatches = []
+        for token in ("BG", "SURFACE", "ACCENT", "ACCENT_TEXT"):
+            chip = QLabel()
+            chip.setObjectName(f"appearance_swatch_{token.lower()}")
+            chip.setFixedSize(16, 16)
+            chip.setToolTip("当前配色预览：" + token)
+            theme.style(
+                chip,
+                f"background: {{{token}}};"
+                " border: 1px solid {BORDER_STRONG}; border-radius: 3px;")
+            theme_row.addWidget(chip)
+            self._swatches.append(chip)
+        pl.addLayout(theme_row)
         self.opacity_slider, self.opacity_value = self._slider_row(
             pl, "照片透明度", int(round(settings["photo_opacity"] * 100)),
             self._on_opacity_changed)
@@ -174,6 +202,10 @@ class AppearanceDialog(QDialog):
             theme.tone(self.photo_status, "danger")
             self.photo_clear_btn.setEnabled(True)
         self.photo_status.setText(text)
+        self.photo_theme_chk.blockSignals(True)
+        self.photo_theme_chk.setChecked(bool(st.get("photo_theme", True)))
+        self.photo_theme_chk.blockSignals(False)
+        self.photo_theme_chk.setEnabled(bool(st["valid"]))
         return text
 
     def _choose_photo(self) -> None:
@@ -193,6 +225,10 @@ class AppearanceDialog(QDialog):
         backdrop.clear_photo()
         backdrop.refresh_all()
         self._refresh_photo_status()
+
+    def _on_photo_theme_toggled(self, checked: bool) -> None:
+        backdrop.set_theme_follow_photo(bool(checked))
+        self._refresh_status()
 
     def _on_opacity_changed(self, value: int) -> None:
         self.opacity_value.setText(f"{int(value)}%")

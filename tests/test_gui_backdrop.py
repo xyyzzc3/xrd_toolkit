@@ -42,6 +42,7 @@ class TestBackdrop(unittest.TestCase):
         ui_state.STATE_PATH = self.tmpdir / "ui_state.json"
         theme._preference = "light"
         theme._active_mode = "light"
+        theme.set_photo_tokens(None, None)
         theme.apply_theme(self.app, "light")
         plot_style.set_display_mode("light")
         self._windows = []
@@ -59,6 +60,7 @@ class TestBackdrop(unittest.TestCase):
         plot_style.set_display_mode("light")
         theme._preference = self.orig_pref
         theme._active_mode = self.orig_mode
+        theme.set_photo_tokens(None, None)
         self.app.setPalette(self.orig_palette)
         self.app.setStyleSheet(self.orig_stylesheet)
         ui_state.STATE_PATH = self.orig_state_path
@@ -143,9 +145,9 @@ class TestBackdrop(unittest.TestCase):
         self.assertEqual(self._mdi_pixel(w, shot).name(), "#ff00ff")
         # 主窗口外缘画框（左上角 2,2）也是照片
         self.assertEqual(shot.pixelColor(2, 2).name(), "#ff00ff")
-        # 欢迎卡本体仍是主题卡片底色（白）
+        # 欢迎卡本体仍是派生主题的卡片底色（照片主题默认开）
         center = shot.pixelColor(w.width() // 2, w.height() // 2)
-        self.assertEqual(center.name(), "#ffffff")
+        self.assertEqual(center.name(), theme.tokens()["SURFACE"])
 
     def test_opacity_and_dim_control_render_and_persist(self):
         backdrop.install_photo(self.photo)

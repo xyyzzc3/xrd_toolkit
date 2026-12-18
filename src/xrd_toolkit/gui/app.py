@@ -1476,6 +1476,12 @@ def _confirm_busy_close(window, n_tasks: int) -> str:
 # ══ 主窗口组装 ════════════════════════════════════════════
 def create_window() -> QMainWindow:
     """组装主框架：文件坞 + 参数坞 + 日志坞 + 工具栏 + 中央面板区。"""
+    # 先按已保存的背景照片派生主题令牌，后续控件构造直接拿到协调配色
+    from xrd_toolkit.gui import backdrop as gui_backdrop
+    try:
+        gui_backdrop.sync_photo_tokens()
+    except Exception:                                  # noqa: BLE001
+        pass
     window = _MainWindow()
     # 只有真正的 main() 入口才写 session；测试/脚本 create_window 不碰
     # 用户文件（2026-12-02 工作区续接）。

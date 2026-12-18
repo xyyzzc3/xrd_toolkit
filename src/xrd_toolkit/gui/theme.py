@@ -70,6 +70,14 @@ LIGHT_TOKENS = {
     "PANEL_BAR_HOVER": "#e6edf6",
     "PANEL_BAR_PRESS": "#cfdff2",
     "PANEL_BAR_CLOSE_HOVER": "#d64545",
+    # 图表显示层（屏上）配色；日间基线保持论文白底
+    "PLOT_FIG_BG": "#ffffff",
+    "PLOT_AXES_BG": "#ffffff",
+    "PLOT_AXIS_EDGE": "#5b6773",
+    "PLOT_GRID": "#d9e0e8",
+    "PLOT_TEXT": "#1c2733",
+    "PLOT_MUTED": "#5b6773",
+    "PLOT_ANNOT_BG": "#ffffff",
 }
 
 # 夜间主题（2026-12-18 柔和化）：PyCharm 新 UI 风格的中性炭灰
@@ -121,6 +129,13 @@ DARK_TOKENS = {
     "PANEL_BAR_HOVER": "#33363a",
     "PANEL_BAR_PRESS": "#3c4045",
     "PANEL_BAR_CLOSE_HOVER": "#b85a58",
+    "PLOT_FIG_BG": "#1e1f22",
+    "PLOT_AXES_BG": "#2b2d30",
+    "PLOT_AXIS_EDGE": "#5a5e66",
+    "PLOT_GRID": "#3b3e43",
+    "PLOT_TEXT": "#d8dbe0",
+    "PLOT_MUTED": "#989ca4",
+    "PLOT_ANNOT_BG": "#34373b",
 }
 
 # 兼容旧代码/测试的日间常量（导入期快照，只读用途；动态取色一律走 tokens()）
@@ -154,6 +169,9 @@ _PREFS = ("system", "light", "dark")
 _preference = "system"
 _active_mode: str | None = None
 _listener_installed = False
+# 照片派生配色覆盖（None = 用内置日/夜令牌）
+_photo_light: dict | None = None
+_photo_dark: dict | None = None
 
 
 # ── 主题状态与持久化 ────────────────────────────────────────────
@@ -223,7 +241,26 @@ def effective_mode(app=None) -> str:
 
 def tokens(mode: str | None = None) -> dict:
     mode = mode or effective_mode()
-    return DARK_TOKENS if mode == "dark" else LIGHT_TOKENS
+    if mode == "dark":
+        return _photo_dark if _photo_dark is not None else DARK_TOKENS
+    return _photo_light if _photo_light is not None else LIGHT_TOKENS
+
+
+def photo_theme_active() -> bool:
+    """当前是否启用了照片派生配色。"""
+    return _photo_light is not None or _photo_dark is not None
+
+
+def set_photo_tokens(light_tokens: dict | None, dark_tokens: dict | None
+                     ) -> bool:
+    """设置/清除照片派生令牌；返回是否有变化（不触发重刷界面）。"""
+    global _photo_light, _photo_dark
+    new_light = dict(light_tokens) if light_tokens is not None else None
+    new_dark = dict(dark_tokens) if dark_tokens is not None else None
+    changed = (new_light != _photo_light) or (new_dark != _photo_dark)
+    _photo_light = new_light
+    _photo_dark = new_dark
+    return changed
 
 
 # ── QPalette / QSS ──────────────────────────────────────────────
@@ -550,6 +587,12 @@ def _apply_plot_mode(mode: str) -> None:
 def apply_theme(app=None, mode: str | None = None) -> None:
     """套用主题（即时生效）：QPalette + 全局 QSS + 控件样式 + 图表显示层。"""
     app = app or QApplication.instance()
+    # 先按当前照片/开关刷新派生令牌（缓存命中时几乎零开销）
+    try:
+        from xrd_toolkit.gui import backdrop
+        backdrop.sync_photo_tokens()
+    except Exception:                                  # noqa: BLE001
+        pass
     global _active_mode
     _active_mode = mode if mode in ("light", "dark") else resolve_mode(
         _preference, app)
