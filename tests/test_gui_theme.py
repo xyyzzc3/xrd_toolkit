@@ -10,6 +10,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
+from PySide6.QtCore import Qt  # noqa: E402
 from PySide6.QtGui import QPalette  # noqa: E402
 from PySide6.QtWidgets import (  # noqa: E402
     QApplication, QFrame, QLabel, QMdiSubWindow, QPushButton)
@@ -58,6 +59,22 @@ class TestThemeTokens(unittest.TestCase):
         button = QPushButton("开始")
         theme.set_role(button, "primary")
         self.assertEqual(button.property("role"), "primary")
+
+    def test_glass_splitter_uses_dotted_handle(self):
+        from PySide6.QtWidgets import QLabel
+        from xrd_toolkit.gui.polish import (
+            GlassSplitter, GlassSplitterHandle)
+        split = GlassSplitter(Qt.Orientation.Horizontal)
+        try:
+            split.addWidget(QLabel("a"))
+            split.addWidget(QLabel("b"))
+            split.resize(200, 80)
+            split.show()
+            handle = split.handle(1)
+            self.assertIsInstance(handle, GlassSplitterHandle)
+        finally:
+            split.hide()
+            split.deleteLater()
 
     def test_brand_subwindow_does_not_require_an_icon(self):
         # 没有应用图标时不能炸；有图标时由真实入口设置（这里只测防御）。

@@ -49,6 +49,7 @@ from xrd_toolkit.gui.panel_widgets import _BelowCombo, _ElideLabel
 from xrd_toolkit.gui.periodic_table import PeriodicTableDialog, sort_elements
 from xrd_toolkit.gui.tasks import BackgroundTask, user_error_text
 from xrd_toolkit.gui import theme
+from xrd_toolkit.gui.polish import GlassSplitter
 from xrd_toolkit.gui.theme import section_header, set_role
 from xrd_toolkit.presets import PROJECT_PRESET, preset_phase_library
 from xrd_toolkit.services.curve_loader import (
@@ -793,7 +794,7 @@ class PhaseWorkbench(QWidget):
         theme.hint(self.chem_hint)
         root.addWidget(self.chem_hint)
 
-        split = QSplitter(Qt.Horizontal)
+        split = GlassSplitter(Qt.Horizontal)
         root.addWidget(split, 1)
 
         left_scroll = QScrollArea()
@@ -974,7 +975,7 @@ class PhaseWorkbench(QWidget):
         left_lay.addStretch(1)
         left_scroll.setWidget(left)
 
-        right = QSplitter(Qt.Vertical)
+        right = GlassSplitter(Qt.Vertical)
         self.fig = Figure(figsize=(6.8, 4.2))
         self.canvas = FigureCanvasQTAgg(self.fig)
         self.canvas.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)

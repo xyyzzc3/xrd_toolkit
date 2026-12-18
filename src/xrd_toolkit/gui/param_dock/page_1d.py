@@ -20,6 +20,7 @@ from xrd_toolkit.gui.param_dock.widgets import (
     _toggle_section, add_caption, add_collapsible_hint, add_float,
     add_range, add_section_toggle)
 from xrd_toolkit.gui import theme
+from xrd_toolkit.gui.polish import add_soft_shadow
 from xrd_toolkit.gui.peak_view import (
     TABLE_COLUMNS, copy_peak_table, install_peak_view, zoom_to_peak)
 from xrd_toolkit.gui.plot_views import (
@@ -335,7 +336,10 @@ def build_1d_page(window, form_1d, btns_1d):
         lambda t: (
             "QFrame#peak_section {"
             f" background: {theme.css_rgba(t['CARD_BG'], 0.70)};"
-            f" border: 1px solid {t['BORDER']}; border-radius: 6px; }}"))
+            f" border: 1px solid {theme.css_rgba(t['BORDER_STRONG'], 0.55)};"
+            " border-radius: 8px; }"))
+    add_soft_shadow(peak_box, blur=12, dy=2, alpha_light=26,
+                    alpha_dark=62)
     peak_lay = QVBoxLayout(peak_box)
     peak_lay.setContentsMargins(8, 8, 8, 8)
     peak_lay.setSpacing(6)
@@ -524,7 +528,10 @@ def build_1d_page(window, form_1d, btns_1d):
         lambda t: (
             "QFrame#wh_section {"
             f" background: {theme.css_rgba(t['CARD_BG'], 0.70)};"
-            f" border: 1px solid {t['BORDER']}; border-radius: 6px; }}"))
+            f" border: 1px solid {theme.css_rgba(t['BORDER_STRONG'], 0.55)};"
+            " border-radius: 8px; }"))
+    add_soft_shadow(wh_card, blur=12, dy=2, alpha_light=26,
+                    alpha_dark=62)
     wh_lay = QVBoxLayout(wh_card)
     wh_lay.setContentsMargins(8, 8, 8, 8)
     wh_lay.setSpacing(5)

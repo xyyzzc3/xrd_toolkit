@@ -49,6 +49,7 @@ from xrd_toolkit.gui.panel_state import _log
 from xrd_toolkit.gui.panel_widgets import _ElideLabel
 from xrd_toolkit.gui.plot_export import save_figure_with_options
 from xrd_toolkit.gui import theme
+from xrd_toolkit.gui.polish import GlassSplitter
 from xrd_toolkit.gui.theme import section_header, set_role
 from xrd_toolkit.gui.tasks import BackgroundTask, user_error_text
 from xrd_toolkit.presets import (
@@ -648,7 +649,7 @@ class InSituWorkbench(QWidget):
         phase_row.addLayout(phase_side)
         root.addLayout(phase_row)
 
-        split = QSplitter(Qt.Horizontal)
+        split = GlassSplitter(Qt.Horizontal)
         root.addWidget(split, 1)
 
         left_scroll = QScrollArea()
@@ -852,7 +853,7 @@ class InSituWorkbench(QWidget):
         left_lay.addStretch(1)
         left_scroll.setWidget(left)
 
-        right = QSplitter(Qt.Vertical)
+        right = GlassSplitter(Qt.Vertical)
         self.view_tabs = QTabWidget()
         self.view_tabs.setObjectName("insitu_view_tabs")
         # figsize 与脚本产物一致：画布缩小显示，[保存当前图…] 仍按

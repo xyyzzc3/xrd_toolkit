@@ -3,8 +3,9 @@
 2026-10-21 从 panels.py 原样搬出（只改结构，不动逻辑）。
 panels 再导出，plot_panels 与 app 照旧经 gui_panels 取用。
 """
-from PySide6.QtCore import QEvent, QObject, Qt
-from PySide6.QtGui import QBrush, QColor, QResizeEvent
+from PySide6.QtCore import QEvent, QObject, QRectF, Qt
+from PySide6.QtGui import (QBrush, QColor, QPainterPath, QRegion,
+                            QResizeEvent)
 from PySide6.QtWidgets import (
     QApplication, QFrame, QHBoxLayout, QLabel, QMainWindow, QMdiArea,
     QMdiSubWindow, QPushButton, QVBoxLayout, QWidget)
@@ -19,6 +20,31 @@ from xrd_toolkit.gui.welcome_card import (
     WelcomeCard, WelcomeCardFilter, sync_welcome)
 
 
+class _RoundedMdiArea(QMdiArea):
+    """圆角工作区画布：用圆角遮罩裁掉四角，配合外层卡片边框。"""
+
+    def __init__(self, *args, radius: float = 7.0, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._mask_radius = radius
+
+    def resizeEvent(self, event):                     # noqa: N802
+        super().resizeEvent(event)
+        self._update_round_mask()
+
+    def showEvent(self, event):                       # noqa: N802
+        super().showEvent(event)
+        self._update_round_mask()
+
+    def _update_round_mask(self) -> None:
+        w, h = self.width(), self.height()
+        if w <= 0 or h <= 0:
+            return
+        path = QPainterPath()
+        path.addRoundedRect(QRectF(0, 0, w, h),
+                            self._mask_radius, self._mask_radius)
+        self.setMask(QRegion(path.toFillPolygon().toPolygon()))
+
+
 def _build_center(window: QMainWindow) -> None:
     """中央绘图区 = QMdiArea：每张图一个子窗口，各拖各的互不牵连。
 
@@ -27,7 +53,7 @@ def _build_center(window: QMainWindow) -> None:
     的根源，参数上无解，换成子窗口才治本。底部细条放模式提示
     （左）+ 横排/竖排按钮（右，替代旧内层状态栏）。
     """
-    mdi = QMdiArea()
+    mdi = _RoundedMdiArea()
     mdi.setObjectName("plot_area")
     # 滚动条策略必须显式设（默认策略下溢出区域的滚动条不出现，
     # 探针验证）；平铺只摆位置不缩放，放不下就靠滚动条看
@@ -132,7 +158,8 @@ def _build_center(window: QMainWindow) -> None:
         lambda t: (
             "QWidget#bottom_strip {"
             f" background: {theme.css_rgba(t['BG'], 0.68)};"
-            " border: none; }"
+            f" border: 1px solid {theme.css_rgba(t['BORDER_STRONG'], 0.28)};"
+            " border-radius: 8px; }"
             # 2026-12-16 窗口化：按钮默认最小宽 80 px 会把中央最小宽顶到 577，
             # 参数栏一开窗口最小宽 1153（1024 屏直接超屏）；这里压紧
             # padding/min-width，横带最小宽 577→约 227，且保留与 [全部关闭]
@@ -140,7 +167,7 @@ def _build_center(window: QMainWindow) -> None:
             " QWidget#bottom_strip QPushButton {"
             " padding: 1px 4px; min-width: 0px; }"))
     srow = QHBoxLayout(strip)
-    srow.setContentsMargins(4, 2, 4, 2)
+    srow.setContentsMargins(6, 2, 6, 2)
     srow.setSpacing(4)
     # 从左到右（用户 2026-10-07 定的排法）：模式提示 | 坐标读数（吃剩余宽）|
     # 横排/竖排 | 缩放 −100%+ | 最右：全部关闭
@@ -154,11 +181,27 @@ def _build_center(window: QMainWindow) -> None:
     srow.addWidget(btn_close_all)
 
     center = QWidget()
+    center.setObjectName("centerRoot")
     lay = QVBoxLayout(center)
-    lay.setContentsMargins(0, 0, 0, 0)
-    lay.setSpacing(0)
-    lay.addWidget(mdi, 1)
+    # 2026-12-18 阶段 2：工作区内缩圆角画布（四周 6px 留白，卡片细描边）
+    lay.setContentsMargins(6, 6, 6, 4)
+    lay.setSpacing(4)
+    card = QFrame()
+    card.setObjectName("workspaceCard")
+    card.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+    theme.style(
+        card,
+        lambda t: (
+            "QFrame#workspaceCard { background: transparent;"
+            f" border: 1px solid {theme.css_rgba(t['BORDER_STRONG'], 0.42)};"
+            " border-radius: 8px; }"))
+    cl = QVBoxLayout(card)
+    cl.setContentsMargins(1, 1, 1, 1)
+    cl.setSpacing(0)
+    cl.addWidget(mdi)
+    lay.addWidget(card, 1)
     lay.addWidget(strip)
+    window._workspace_card = card
     window._bottom_strip = strip
     window.setCentralWidget(center)
     sync_welcome(window)

@@ -75,6 +75,7 @@ def _build_file_dock(window: QMainWindow) -> QDockWidget:
     content = QWidget()
     content.setObjectName("file_dock_content")
     lay = QVBoxLayout(content)
+    lay.setContentsMargins(6, 4, 6, 6)
     # 按钮：[打开…]（文件 / 文件夹收进一个下拉——用户 2026-09-27：
     # "打开文件文件夹合一"）+ [保存][删除][导出数据] 一排。后三个按钮把
     # 文件列最小宽度锁在 ≈ 3×80+间距（270），与参数列一致——别把它们

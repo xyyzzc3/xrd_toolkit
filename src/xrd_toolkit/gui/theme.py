@@ -566,18 +566,25 @@ QStatusBar {{
     background: {css_rgba(t['BG'], 0.72)};
 }}
 QDockWidget#file_dock, QDockWidget#param_dock, QDockWidget#log_dock {{
-    background: {css_rgba(t['BG'], 0.64)};
+    background: transparent;
+    border: none;
 }}
 QDockWidget#file_dock::title, QDockWidget#param_dock::title,
 QDockWidget#log_dock::title {{
     background: {css_rgba(t['BG'], 0.68)};
+    border-top-left-radius: 8px;
+    border-top-right-radius: 8px;
+    padding: 3px 6px;
 }}
-QWidget#file_dock_content, QWidget#param_content {{
+QWidget#file_dock_content, QWidget#param_content,
+QWidget#log_dock_content {{
     background: {css_rgba(t['BG'], 0.64)};
+    border-bottom-left-radius: 8px;
+    border-bottom-right-radius: 8px;
 }}
 QPlainTextEdit#log_text {{
-    background: {css_rgba(t['SURFACE'], 0.58)};
-    border: 1px solid {t['BORDER']};
+    background: transparent;
+    border: none;
 }}
 QScrollArea#param_scroll, QScrollArea#calib_scroll {{
     background: transparent;

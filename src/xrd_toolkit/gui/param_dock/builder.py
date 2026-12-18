@@ -65,7 +65,8 @@ def _build_param_dock(window: QMainWindow) -> QDockWidget:
     content = QWidget()
     content.setObjectName("param_content")
     lay = QVBoxLayout(content)
-    lay.setContentsMargins(0, 0, 0, 0)
+    # 阶段 2：圆角玻璃卡片留一点内边距，控件不贴圆角
+    lay.setContentsMargins(6, 4, 6, 6)
 
     # 参数坞 = 三行固定件（编辑对象 / 方案 / 灰字几何）+ **五个入口页**（校准 │
     # 原图 / 1D / 处理 / 对比）。工具栏那五个入口按钮翻页（位置 A =

@@ -70,10 +70,10 @@ matplotlib.rcParams["font.family"] = ["DejaVu Sans"] + _cjk_fonts
 # 用 TrueType 嵌入字体（默认 Type 3 会被不少期刊的投稿系统拒收）。
 matplotlib.rcParams["pdf.fonttype"] = 42
 matplotlib.rcParams["ps.fonttype"] = 42
-from PySide6.QtCore import (QEvent, QLibraryInfo, QObject, Qt, QSize,
-                            QTranslator, QUrl)
+from PySide6.QtCore import (QEvent, QLibraryInfo, QObject, QPoint,
+                            QRectF, Qt, QSize, QTranslator, QUrl)
 from PySide6.QtGui import (QAction, QColor, QDesktopServices, QIcon,
-                            QKeySequence, QPainter, QShortcut)
+                            QKeySequence, QPainter, QPainterPath, QShortcut)
 from PySide6.QtWidgets import (
     QAbstractItemView, QCheckBox, QComboBox, QDialog, QDoubleSpinBox,
     QFileDialog, QFormLayout, QFrame, QGroupBox, QHBoxLayout,
@@ -244,20 +244,55 @@ class _MainWindow(QMainWindow):
         self.setAcceptDrops(True)
 
     def paintEvent(self, event):                      # noqa: N802
-        """用户背景照片：整窗底层画模糊照片（工具栏/侧栏的玻璃透出它）。"""
+        """底层：背景照片（模糊）或主题底色，再给卡片/坞画很淡的阴影。"""
+        painted = False
         bd = getattr(self, "_photo_backdrop", None)
         if bd is not None:
             try:
                 if bd.active:
                     painter = QPainter(self)
                     try:
-                        if bd.paint_window_background(painter, self.rect()):
-                            return
+                        painted = bd.paint_window_background(
+                            painter, self.rect())
                     finally:
                         painter.end()
             except RuntimeError:
-                pass
-        super().paintEvent(event)
+                painted = False
+        if not painted:
+            super().paintEvent(event)
+        self._paint_card_shadows()
+
+    def _paint_card_shadows(self):                    # noqa: N802
+        """在卡片/侧栏圆角玻璃后面画很淡的柔和阴影（阶段 2）。"""
+        targets = [getattr(self, attr, None) for attr in
+                   ("file_dock", "param_dock", "log_dock",
+                    "_workspace_card", "_bottom_strip")]
+        painter = QPainter(self)
+        try:
+            dark = gui_theme.effective_mode() == "dark"
+            base_alpha = 60 if dark else 30
+            for w in targets:
+                if w is None:
+                    continue
+                try:
+                    if w.isHidden() or w.width() <= 0 or w.height() <= 0:
+                        continue
+                    top = w.mapTo(self, QPoint(0, 0))
+                    rect = QRectF(top.x(), top.y(), w.width(), w.height())
+                    weight = 0.55 if w is getattr(
+                        self, "_bottom_strip", None) else 1.0
+                    for spread, frac in ((4.0, 0.32), (2.0, 0.60),
+                                         (0.0, 1.0)):
+                        r = rect.adjusted(-spread, -spread + 2.0,
+                                          spread, spread + 2.0)
+                        path = QPainterPath()
+                        path.addRoundedRect(r, 8.0 + spread, 8.0 + spread)
+                        alpha = int(round(base_alpha * frac * weight))
+                        painter.fillPath(path, QColor(0, 0, 0, alpha))
+                except RuntimeError:
+                    continue
+        finally:
+            painter.end()
 
     def _on_theme_changed(self):
         """换主题时同步重刷背景照片与文件栏打开标记的颜色。"""
@@ -341,7 +376,13 @@ def _build_log_dock(window: QMainWindow) -> QDockWidget:
     # 文本编辑器默认接受拖放：不关掉的话，文件拖到日志区会被它
     # 吞掉（塞成文字），到不了顶层窗口的"拖入文件"入口
     window.log_text.setAcceptDrops(False)
-    dock.setWidget(window.log_text)
+    # 2026-12-18 阶段 2：日志内容包一层圆角玻璃卡片（底部圆角/内边距）
+    log_content = QWidget()
+    log_content.setObjectName("log_dock_content")
+    ll = QVBoxLayout(log_content)
+    ll.setContentsMargins(4, 2, 4, 4)
+    ll.addWidget(window.log_text)
+    dock.setWidget(log_content)
     window.addDockWidget(Qt.BottomDockWidgetArea, dock)
     return dock
 

@@ -20,6 +20,7 @@
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
+from matplotlib.ticker import Locator
 import numpy as np
 
 from xrd_toolkit.simulation.core import format_hkls
@@ -268,6 +269,38 @@ def _display_intensity(values, yscale):
     return arr
 
 
+class _MirrorTicksLocator(Locator):
+    """差值轴刻度镜像自主图：随主图位置/尺寸变化实时对齐步长。
+
+    以前是把主图当时的刻度步长复制成固定列表，主图尺寸一变（如窗口
+    缩放/内缩画布）自带的 AutoLocator 会换步长，两边就对不上了。
+    """
+
+    def __init__(self, source_axes, view_axis):
+        super().__init__()
+        self._source = source_axes
+        self._view = view_axis
+
+    def __call__(self):
+        try:
+            ticks = np.asarray(self._source.get_yticks(), dtype=float)
+        except Exception:                              # noqa: BLE001
+            return []
+        if ticks.size == 0:
+            return []
+        lo, hi = self._view.get_view_interval()
+        if lo > hi:
+            lo, hi = hi, lo
+        eps = 1e-9 * max(1.0, abs(lo), abs(hi))
+        return ticks[(ticks >= lo - eps) & (ticks <= hi + eps)]
+
+    def tick_values(self, vmin, vmax):
+        ticks = np.asarray(self(), dtype=float)
+        if ticks.size == 0:
+            return ticks
+        return ticks[(ticks >= min(vmin, vmax)) & (ticks <= max(vmin, vmax))]
+
+
 def draw_fit(fig, result, title, zoom=None, exclude_ranges=None,
              bragg="auto", bragg_labels=None, resid_scale=1.0,
              yscale="linear"):
@@ -374,13 +407,10 @@ def draw_fit(fig, result, title, zoom=None, exclude_ranges=None,
     if main_span > 0:
         axr.set_ylim(-0.5 * main_span, 0.5 * main_span)
         if yscale == "linear":
-            # 刻度步长也跟随主图，读者不用在两块之间换算比例尺。
-            main_ticks = np.asarray(ax.get_yticks(), dtype=float)
-            if main_ticks.size >= 2:
-                step = float(np.median(np.diff(main_ticks)))
-                if step > 0:
-                    n = int(np.floor((0.5 * main_span) / step))
-                    axr.set_yticks(np.arange(-n, n + 1) * step)
+            # 刻度步长实时镜像主图（主图缩放换步长时也跟着变），
+            # 读者不用在两块之间换算比例尺。
+            axr.yaxis.set_major_locator(
+                _MirrorTicksLocator(ax, axr.yaxis))
 
     xlbl = r"2$\theta$ (degrees)"
     if axb is not None:

@@ -15,6 +15,7 @@ from PySide6.QtWidgets import (
 
 from xrd_toolkit import __version__
 from xrd_toolkit.gui import theme
+from xrd_toolkit.gui.polish import add_soft_shadow
 
 
 class WelcomeCard(QWidget):
@@ -117,6 +118,8 @@ class WelcomeCard(QWidget):
         theme.style(note, "color: {MUTED}; font-size: 8.5pt;")
         lay.addWidget(note)
 
+        add_soft_shadow(self, blur=18, dy=3, alpha_light=38,
+                        alpha_dark=72)
         self.adjustSize()
 
 

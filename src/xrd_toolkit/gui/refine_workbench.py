@@ -51,6 +51,7 @@ from xrd_toolkit.gui.panel_state import _collect_geometry, _log, set_geometry
 from xrd_toolkit.gui.panel_widgets import _BelowCombo
 from xrd_toolkit.gui.plot_export import save_figure_with_options
 from xrd_toolkit.gui import theme
+from xrd_toolkit.gui.polish import GlassSplitter
 from xrd_toolkit.gui.theme import section_header, set_role
 from xrd_toolkit.gui.tasks import BackgroundTask, user_error_text
 from xrd_toolkit.services.background import estimate_baseline_sliding
@@ -785,7 +786,7 @@ class RefineWorkbench(QWidget):
         root.addLayout(geo_row)
         self._refresh_geometry_combo()
 
-        split = QSplitter(Qt.Horizontal)
+        split = GlassSplitter(Qt.Horizontal)
         root.addWidget(split, 1)
 
         self.side_scroll = QScrollArea()
@@ -1035,7 +1036,7 @@ class RefineWorkbench(QWidget):
         left_lay.addStretch(1)
         left_scroll.setWidget(left)
 
-        right = QSplitter(Qt.Vertical)
+        right = GlassSplitter(Qt.Vertical)
         self.fig = Figure(figsize=(7.2, 5.2))
         self.canvas = FigureCanvasQTAgg(self.fig)
         self.canvas.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
