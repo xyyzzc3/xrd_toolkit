@@ -259,6 +259,42 @@ class TestThemeStyleIntegration(unittest.TestCase):
         self.assertGreaterEqual(diff, 8,
                                 (line.getRgb(), bg.getRgb()))
 
+    def test_sidebar_seam_caps_join_single_continuous_border(self):
+        """日志坞顶/底边在 6px 接缝热区处也要连续（不能断一截露缝）。"""
+        backdrop.save_settings(style="forest")
+        backdrop.notify_photo_changed()
+        w = self._window(show=False)
+        w.param_dock.show()
+        w.resize(1400, 860)
+        w.show()
+        QApplication.processEvents()
+        QApplication.processEvents()
+        shot = w.grab().toImage()
+        log = w.log_dock
+        lt = log.mapTo(w, QPoint(0, 0))
+        fd = w.file_dock
+        file_right = (fd.mapTo(w, QPoint(0, 0)).x() + fd.width())
+        log_left = lt.x()
+        mx = (file_right + log_left) // 2
+        self.assertGreater(log_left, file_right,
+                           "拖动热区应保留")
+        for y_edge, y_in in ((lt.y(), lt.y() + 4),
+                             (lt.y() + log.height() - 1,
+                              lt.y() + log.height() - 5)):
+            cap = shot.pixelColor(mx, y_edge)
+            inside = shot.pixelColor(mx, y_in)
+            diff = max(abs(cap.red() - inside.red()),
+                       abs(cap.green() - inside.green()),
+                       abs(cap.blue() - inside.blue()))
+            self.assertGreaterEqual(diff, 8,
+                                    (cap.getRgb(), inside.getRgb()))
+            log_edge = shot.pixelColor(log_left + 20, y_edge)
+            join = max(abs(cap.red() - log_edge.red()),
+                       abs(cap.green() - log_edge.green()),
+                       abs(cap.blue() - log_edge.blue()))
+            self.assertLessEqual(join, 12,
+                                 (cap.getRgb(), log_edge.getRgb()))
+
     def test_side_dock_cards_have_visible_outlines(self):
         """文件/参数/日志同时打开时，每张侧栏卡片要有 1px 细描边分界。"""
         backdrop.save_settings(style="forest")

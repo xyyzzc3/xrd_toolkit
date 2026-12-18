@@ -145,8 +145,6 @@ def _open_calib_panel(window: QMainWindow, path: Path) -> None:
     sub.setObjectName("calib_panel")
     window.mdi.addSubWindow(sub)
     brand_subwindow(sub)
-    from xrd_toolkit.gui.polish import install_card_rim
-    install_card_rim(sub, radius=8.0, mask=True)
     content = QWidget()
     lay = QVBoxLayout(content)
     lay.setContentsMargins(0, 0, 0, 0)

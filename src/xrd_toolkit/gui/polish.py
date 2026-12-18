@@ -41,23 +41,41 @@ def _rounded_region(rect, radius: float) -> QRegion:
     return QRegion(path.toFillPolygon().toPolygon())
 
 
-def rim_colors(tokens=None):
-    """双层玻璃边颜色：暗外线 + 亮内线（按日/夜调浓度）。"""
+def _mix(c1: QColor, c2: QColor, frac: float) -> QColor:
+    f = max(0.0, min(1.0, float(frac)))
+    return QColor(int(round(c1.red() * (1 - f) + c2.red() * f)),
+                  int(round(c1.green() * (1 - f) + c2.green() * f)),
+                  int(round(c1.blue() * (1 - f) + c2.blue() * f)))
+
+
+def rim_colors(tokens=None, *, emphasis: bool = False):
+    """双层玻璃边颜色：暗外线 + 亮内线（按日/夜调浓度）。
+
+    emphasis=True 是侧栏 dock 专用：外线往正文色方向混一点、提高不透明度，
+    内高光更亮，让文件/参数/日志三栏的轮廓在浅色/夜间/照片下都一眼可见。
+    """
     t = tokens or theme.tokens()
     dark = theme.effective_mode() == "dark"
-    outer = QColor(t["BORDER_STRONG"])
-    outer.setAlpha(235 if dark else 220)
+    base = QColor(t["BORDER_STRONG"])
     hi = QColor(255, 255, 255)
-    hi.setAlpha(36 if dark else 190)
+    if emphasis:
+        outer = _mix(base, QColor(t["TEXT"]), 0.22 if dark else 0.20)
+        outer.setAlpha(248 if dark else 242)
+        hi.setAlpha(50 if dark else 230)
+    else:
+        outer = base
+        outer.setAlpha(235 if dark else 220)
+        hi.setAlpha(36 if dark else 190)
     return outer, hi, t
 
 
 def paint_card_rim(painter: QPainter, rect: QRectF, *,
                    radii=(8.0, 8.0, 8.0, 8.0),
                    sides=("top", "right", "bottom", "left"),
-                   active: bool = False) -> None:
-    """画卡片轮廓：1px 外线 + 内缩 1px 的渐隐高光线（焦点的外线用强调色）。"""
-    outer, hi, t = rim_colors()
+                   active: bool = False,
+                   emphasis: bool = False) -> None:
+    """画卡片轮廓：1px 外线 + 内缩 1px 的渐隐高光线（可加焦点强调色）。"""
+    outer, hi, t = rim_colors(emphasis=emphasis)
     if active:
         outer = QColor(t["ACCENT"])
         outer.setAlpha(235)
@@ -121,12 +139,14 @@ class CardRimOverlay(QWidget):
 
     def __init__(self, parent, *, radii=(8.0, 8.0, 8.0, 8.0),
                  sides=("top", "right", "bottom", "left"),
-                 mask_radius: float | None = None):
+                 mask_radius: float | None = None,
+                 emphasis: bool = False):
         super().__init__(parent)
         self._radii = tuple(float(r) for r in radii)
         self._sides = tuple(sides)
         self._active = False
         self._mask_radius = mask_radius
+        self._emphasis = bool(emphasis)
         self.setObjectName("cardRimOverlay")
         self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents,
                          True)
@@ -170,7 +190,8 @@ class CardRimOverlay(QWidget):
         try:
             paint_card_rim(painter, QRectF(self.rect()),
                            radii=self._radii, sides=self._sides,
-                           active=self._active)
+                           active=self._active,
+                           emphasis=self._emphasis)
         finally:
             painter.end()
 
@@ -180,13 +201,14 @@ class CardRimOverlay(QWidget):
 
 def install_card_rim(widget, *, radius: float = 8.0, radii=None,
                      sides=("top", "right", "bottom", "left"),
-                     mask: bool = False) -> CardRimOverlay:
+                     mask: bool = False,
+                     emphasis: bool = False) -> CardRimOverlay:
     """给卡片挂上双层玻璃边覆盖层（可选圆角遮罩裁掉方角）。"""
     if radii is None:
         radii = (radius, radius, radius, radius)
     overlay = CardRimOverlay(
         widget, radii=radii, sides=sides,
-        mask_radius=radius if mask else None)
+        mask_radius=radius if mask else None, emphasis=emphasis)
     widget._card_rim = overlay
     return overlay
 

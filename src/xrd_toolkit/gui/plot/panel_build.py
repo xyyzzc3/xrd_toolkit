@@ -32,7 +32,6 @@ from xrd_toolkit.gui.panels import (_apply_area_zoom, _apply_panel_chrome,
                                     _toggle_pop_out)
 from xrd_toolkit.gui.plot_export import _ask_save_options, _resolution_note
 from xrd_toolkit.gui import theme
-from xrd_toolkit.gui.polish import install_card_rim
 from xrd_toolkit.gui.theme import (
     ACCENT_SOFT, BORDER_STRONG, SURFACE, SURFACE_ALT, TEXT)
 # 画布辅助与交互层（2026-10-21 从本文件原样搬出；再导出，plot_views 与
@@ -498,9 +497,6 @@ def _sync_bar_active(window: QMainWindow, prev: str, cur: str) -> None:
         bar.style().unpolish(bar)
         bar.style().polish(bar)
         bar.update()
-        rim = getattr(_content(dock), "_card_rim", None) if dock else None
-        if rim is not None:
-            rim.set_active(active)
 
 def _build_canvas_panel(window: QMainWindow, key: str, ax_attr: str,
                         hover: bool, sync: str) -> QWidget:
@@ -538,9 +534,6 @@ def _build_canvas_panel(window: QMainWindow, key: str, ax_attr: str,
     theme.style(
         widget,
         "QWidget#plotContent {{ background: {SURFACE}; border: none; }}")
-    # 2026-12-18：图面板统一圆角 8px + 双层玻璃边（暗外线/亮内线），
-    # 当前编辑对象的外线换强调色（见 _sync_bar_active）。
-    install_card_rim(widget, radius=8.0, mask=True)
     box = QVBoxLayout(widget)
     box.setContentsMargins(1, 1, 1, 1)
     box.setSpacing(0)

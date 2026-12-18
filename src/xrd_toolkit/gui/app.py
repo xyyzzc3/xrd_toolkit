@@ -88,7 +88,8 @@ from xrd_toolkit.cli import CURVE_EXTS, SUPPORTED_EXTS   # 文件夹导入的格
 from xrd_toolkit.gui.appearance_dialog import _open_appearance_dialog
 from xrd_toolkit.gui.theme import apply_app_theme, brand_subwindow
 from xrd_toolkit.gui import theme as gui_theme
-from xrd_toolkit.gui.polish import ToolbarSeparator, install_card_rim
+from xrd_toolkit.gui.polish import (
+    ToolbarSeparator, install_card_rim, paint_card_rim)
 from xrd_toolkit.config import CONFIGS, DEFAULT_CONFIG, entry_display
 from xrd_toolkit.presets import (
     active_preset_name, get_preset, migrate_legacy_recipes, scene_defaults,
@@ -286,8 +287,14 @@ class _MainWindow(QMainWindow):
                         continue
                     top = w.mapTo(self, QPoint(0, 0))
                     rect = QRectF(top.x(), top.y(), w.width(), w.height())
-                    weight = 0.55 if w is getattr(
-                        self, "_bottom_strip", None) else 1.0
+                    if w is getattr(self, "_bottom_strip", None):
+                        weight = 0.55
+                    elif w in (getattr(self, "file_dock", None),
+                               getattr(self, "param_dock", None),
+                               getattr(self, "log_dock", None)):
+                        weight = 1.15
+                    else:
+                        weight = 0.9
                     # 阴影只画在卡片外侧：卡片本身是半透明玻璃，若把
                     # 阴影也铺到它下面，整张卡的玻璃色会偏暗，并且与无
                     # 阴影处补画的连接玻璃（分隔热区）对不上色。
@@ -374,6 +381,11 @@ class _MainWindow(QMainWindow):
             painter.setPen(Qt.PenStyle.NoPen)
             for rect in rects:
                 painter.fillRect(rect, glass)
+            # 分隔热区上下边补上同款侧栏描边，和日志坞上下边接成一条线
+            # （否则日志顶边在 6px 热区处会断一截、看着像露缝）
+            for rect in rects:
+                paint_card_rim(painter, rect, radii=(0.0, 0.0, 0.0, 0.0),
+                               sides=("top", "bottom"), emphasis=True)
         finally:
             painter.end()
 
@@ -757,7 +769,6 @@ def _open_mask_workbench(window: QMainWindow) -> None:
         dock.setWidget(window.mask_editor)
         window.mdi.addSubWindow(dock)
         brand_subwindow(dock)
-        install_card_rim(dock, radius=8.0, mask=True)
         window.mask_dock = dock
         dock.setWindowTitle("掩膜工作台")
         area = window.mdi.viewport().size()
@@ -945,7 +956,6 @@ def _open_refine_workbench(window: QMainWindow) -> None:
         dock.setWidget(window.refine_editor)
         window.mdi.addSubWindow(dock)
         brand_subwindow(dock)
-        install_card_rim(dock, radius=8.0, mask=True)
         window.refine_dock = dock
         dock.setWindowTitle("精修工作台")
         area = window.mdi.viewport().size()
@@ -1037,7 +1047,6 @@ def _open_phase_workbench(window: QMainWindow) -> None:
         dock.setWidget(window.phase_editor)
         window.mdi.addSubWindow(dock)
         brand_subwindow(dock)
-        install_card_rim(dock, radius=8.0, mask=True)
         window.phase_dock = dock
         dock.setWindowTitle("物相工作台")
         area = window.mdi.viewport().size()
@@ -1128,7 +1137,6 @@ def _open_insitu_workbench(window: QMainWindow) -> None:
         dock.setWidget(window.insitu_editor)
         window.mdi.addSubWindow(dock)
         brand_subwindow(dock)
-        install_card_rim(dock, radius=8.0, mask=True)
         window.insitu_dock = dock
         dock.setWindowTitle("序列批处理工作台（通用多相）")
         area = window.mdi.viewport().size()
@@ -1838,14 +1846,17 @@ def create_window() -> QMainWindow:
     # 用户背景照片 / 内置渐变风格（2026-12-18）：全窗毛玻璃背景
     from xrd_toolkit.gui import backdrop as gui_backdrop
     window._photo_backdrop = gui_backdrop.attach_backdrop(window)
-    # 2026-12-18：侧栏 + 中央工作区统一双层玻璃边（暗外线/亮内线；
-    # 日志坞只画上下边，左右由侧栏的右边/左边作为单条接缝线）
-    from xrd_toolkit.gui.polish import install_card_rim
-    install_card_rim(window._workspace_card, radius=8.0)
-    install_card_rim(window.file_dock, radii=(0.0, 8.0, 0.0, 0.0))
-    install_card_rim(window.param_dock, radii=(8.0, 0.0, 0.0, 0.0))
+    # 2026-12-18：用户澄清重点是文件/参数/日志三栏外轮廓——侧栏用加重
+    # 版双层玻璃边（emphasis=True），中央工作区保持轻量中性边；日志坞
+    # 只画上下边，左右由侧栏的右边/左边作为单条接缝线。
+    install_card_rim(window._workspace_card, radius=8.0,
+                     emphasis=False)
+    install_card_rim(window.file_dock, radii=(0.0, 8.0, 0.0, 0.0),
+                     emphasis=True)
+    install_card_rim(window.param_dock, radii=(8.0, 0.0, 0.0, 0.0),
+                     emphasis=True)
     install_card_rim(window.log_dock, radii=(0.0, 0.0, 0.0, 0.0),
-                     sides=("top", "bottom"))
+                     sides=("top", "bottom"), emphasis=True)
     # 欢迎页的 [打开数据…] / [查看上手说明] 复用现有入口（文件栏打开动作 /
     # [帮助 → 使用说明]），不另造文件选择流程。
     card = getattr(window, "welcome_card", None)
