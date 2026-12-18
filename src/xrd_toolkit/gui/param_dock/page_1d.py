@@ -332,8 +332,10 @@ def build_1d_page(window, form_1d, btns_1d):
     # “双横线分割改好看一点”）。横线只留给 add_caption 的小节标题。
     theme.style(
         peak_box,
-        "QFrame#peak_section {{ background: {CARD_BG};"
-        " border: 1px solid {BORDER}; border-radius: 6px; }}")
+        lambda t: (
+            "QFrame#peak_section {"
+            f" background: {theme.css_rgba(t['CARD_BG'], 0.70)};"
+            f" border: 1px solid {t['BORDER']}; border-radius: 6px; }}"))
     peak_lay = QVBoxLayout(peak_box)
     peak_lay.setContentsMargins(8, 8, 8, 8)
     peak_lay.setSpacing(6)
@@ -519,8 +521,10 @@ def build_1d_page(window, form_1d, btns_1d):
     wh_card.setObjectName("wh_section")
     theme.style(
         wh_card,
-        "QFrame#wh_section {{ background: {CARD_BG};"
-        " border: 1px solid {BORDER}; border-radius: 6px; }}")
+        lambda t: (
+            "QFrame#wh_section {"
+            f" background: {theme.css_rgba(t['CARD_BG'], 0.70)};"
+            f" border: 1px solid {t['BORDER']}; border-radius: 6px; }}"))
     wh_lay = QVBoxLayout(wh_card)
     wh_lay.setContentsMargins(8, 8, 8, 8)
     wh_lay.setSpacing(5)

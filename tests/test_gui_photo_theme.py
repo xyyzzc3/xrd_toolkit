@@ -196,8 +196,7 @@ class TestPhotoThemeIntegration(unittest.TestCase):
             self.app.palette().color(QPalette.ColorRole.Window).name(),
             derived_light["BG"])
         w = self._window(show=True)
-        card_css = w.welcome_card.styleSheet()
-        self.assertIn(derived_light["SURFACE"], card_css)
+        self.assertIn(derived_light["MUTED"], w.focus_label.styleSheet())
         # 关掉开关：照片还在（背景仍铺），界面配色回默认品牌蓝
         backdrop.set_theme_follow_photo(False)
         self.assertFalse(backdrop.load_settings()["photo_theme"])
@@ -250,8 +249,8 @@ class TestPhotoThemeIntegration(unittest.TestCase):
         self.assertFalse(theme.photo_theme_active())
         w = self._window()
         self.assertTrue(theme.photo_theme_active())
-        self.assertIn(theme.tokens("light")["SURFACE"],
-                      w.welcome_card.styleSheet())
+        self.assertIn(theme.tokens("light")["MUTED"],
+                      w.focus_label.styleSheet())
         self.assertEqual(ui_state.load_state()["theme"]["photo_theme"], True)
 
     def test_corrupt_stored_photo_falls_back_to_brand_tokens(self):

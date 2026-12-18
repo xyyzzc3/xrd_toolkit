@@ -15,7 +15,7 @@ from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg
 from matplotlib.patches import Rectangle
 from matplotlib.figure import Figure
 from PySide6.QtCore import QSize, Qt
-from PySide6.QtGui import QAction, QIcon
+from PySide6.QtGui import QAction, QColor, QIcon, QPainter
 from PySide6.QtWidgets import (QFileDialog, QHBoxLayout, QLabel, QMainWindow,
                                QMdiSubWindow, QPushButton, QToolButton,
                                QVBoxLayout, QWidget)
@@ -349,6 +349,42 @@ def _build_view_widget(window: QMainWindow, name: str, key: str,
     _install_resize_grip(window, key, widget)
     return widget
 
+class _GlassPanelBar(QWidget):
+    """面板自绘标题栏：有背景照片时毛玻璃（模糊照片 + 半透明底色）。"""
+
+    def __init__(self):
+        super().__init__()
+        self._frosted = True
+
+    def paintEvent(self, event):                      # noqa: N802
+        painter = QPainter(self)
+        try:
+            tokens = theme.tokens()
+            active = self.property("active") == "true"
+            tint = (tokens["PANEL_BAR_ACTIVE"] if active
+                    else tokens["PANEL_BAR_BG"])
+            painted = False
+            try:
+                win = self.window()
+                bd = getattr(win, "_photo_backdrop", None) \
+                    if win is not None else None
+                if bd is not None and getattr(bd, "active", False):
+                    painted = bd.paint_frosted_widget(
+                        painter, self, self.rect(), tint_hex=tint,
+                        tint_alpha=0.74)
+            except RuntimeError:
+                painted = False
+            if not painted:
+                painter.fillRect(self.rect(), QColor(tint))
+            painter.fillRect(0, self.height() - 1, self.width(), 1,
+                             QColor(tokens["PANEL_BAR_LINE"]))
+        finally:
+            painter.end()
+
+    def _on_theme_changed(self):
+        self.update()
+
+
 def _build_slim_bar(window: QMainWindow, key: str, content) -> QWidget:
     """面板的单行标题栏：标题 + [Home][Zoom][Customize][Save] + [弹出][关闭]。
 
@@ -366,18 +402,14 @@ def _build_slim_bar(window: QMainWindow, key: str, content) -> QWidget:
     拖动/双击最大化由 panels._PanelBarFilter 挂在**本行**上，所以
     按在按钮上不会误拖（见该过滤器说明）。
     """
-    bar = QWidget()
+    bar = _GlassPanelBar()
     bar.setObjectName("panel_bar")
     bar.setFixedHeight(PANEL_BAR_H)
-    # 纯 QWidget 要显式开这个才让样式表画背景（Qt 的老规矩）
-    bar.setAttribute(Qt.WA_StyledBackground, True)
+    # 背景与底边线在 _GlassPanelBar.paintEvent 里画（毛玻璃/纯色自适应）
     theme.style(bar, lambda t: f"""
         QWidget#panel_bar {{
-            background: {t['PANEL_BAR_BG']};
-            border-bottom: 1px solid {t['PANEL_BAR_LINE']};
-        }}
-        QWidget#panel_bar[active="true"] {{
-            background: {t['PANEL_BAR_ACTIVE']};
+            background: transparent;
+            border: none;
         }}
         QWidget#panel_bar QLabel {{
             color: {t['PANEL_BAR_TEXT']}; font-size: 11px;
@@ -463,6 +495,7 @@ def _sync_bar_active(window: QMainWindow, prev: str, cur: str) -> None:
         # 动态属性变了要重新求值样式表（Qt 不自动重画）
         bar.style().unpolish(bar)
         bar.style().polish(bar)
+        bar.update()
 
 def _build_canvas_panel(window: QMainWindow, key: str, ax_attr: str,
                         hover: bool, sync: str) -> QWidget:

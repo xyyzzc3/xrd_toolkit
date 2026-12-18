@@ -11,7 +11,7 @@ from unittest import mock
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtCore import QPoint, Qt  # noqa: E402
-from PySide6.QtGui import QColor, QImage  # noqa: E402
+from PySide6.QtGui import QColor, QImage, QPixmap  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
 from xrd_toolkit.gui import backdrop, theme, ui_state  # noqa: E402
@@ -70,6 +70,7 @@ class TestBackdrop(unittest.TestCase):
     def _window(self, *, show=True):
         w = gui_app.create_window()
         self._windows.append(w)
+        w.menuBar().setVisible(False)
         if show:
             w.resize(1000, 700)
             w.show()
@@ -98,8 +99,8 @@ class TestBackdrop(unittest.TestCase):
         self.assertTrue(bd.active)
         self.assertEqual(w.mdi.background().style(),
                          Qt.BrushStyle.TexturePattern)
-        self.assertTrue(bd.frame.isVisible())
-        self.assertEqual(bd.frame.geometry(), w.rect())
+        self.assertFalse(bd._blurred.isNull(),
+                         "毛玻璃底图（模糊照片）应随原图生成")
 
     def test_photo_survives_restart(self):
         backdrop.install_photo(self.photo)
@@ -129,26 +130,63 @@ class TestBackdrop(unittest.TestCase):
             self.assertEqual(
                 w.mdi.background().color().name(),
                 theme.LIGHT_TOKENS["MDI_BG"])
-            self.assertFalse(w._photo_backdrop.frame.isVisible())
             self.assertIn("未设置", dialog.photo_status.text())
             self.assertFalse(dialog.photo_clear_btn.isEnabled())
         finally:
             dialog.deleteLater()
 
     # ── 绘制：工作区 + 外缘 + 透明度/压暗 ─────────────────────
-    def test_photo_paints_workspace_and_window_edge(self):
+    def test_photo_paints_workspace_and_frosted_chrome(self):
+        from PySide6.QtWidgets import QToolBar
         backdrop.install_photo(self.photo)
         backdrop.save_settings(opacity=1.0, dim=0.0)
-        w = self._window()
+        w = self._window(show=True)
         w.grab()
         shot = w.grab().toImage()
-        # MDI 空工作区（欢迎卡外）是原图洋红
+        # MDI 空工作区（欢迎卡外）是原图洋红（清晰照片）
         self.assertEqual(self._mdi_pixel(w, shot).name(), "#ff00ff")
-        # 主窗口外缘画框（左上角 2,2）也是照片
-        self.assertEqual(shot.pixelColor(2, 2).name(), "#ff00ff")
-        # 欢迎卡本体仍是派生主题的卡片底色（照片主题默认开）
-        center = shot.pixelColor(w.width() // 2, w.height() // 2)
-        self.assertEqual(center.name(), theme.tokens()["SURFACE"])
+
+        def px(widget, x, y):
+            return shot.pixelColor(widget.mapTo(w, QPoint(x, y)))
+
+        # 有文字/控件的区域是半透明毛玻璃：透出洋红（R=B 明显高于 G），
+        # 不是纯照片、也不是纯底色
+        card = w.welcome_card
+        card_px = px(card, card.width() // 2, card.height() - 8)
+        self.assertGreater(card_px.red(), card_px.green() + 20)
+        self.assertNotEqual(card_px.name(), "#ff00ff")
+        tb = w.findChild(QToolBar)
+        tb_px = px(tb, tb.width() - 20, 10)
+        self.assertGreater(tb_px.red(), tb_px.green() + 40)
+        self.assertNotEqual(tb_px.name(), "#ff00ff")
+        fl = w.file_list
+        fl_px = px(fl, 20, fl.height() - 10)
+        self.assertGreater(fl_px.red(), fl_px.green() + 15)
+        lt = w.log_text
+        lt_px = px(lt, lt.width() - 50, lt.height() - 8)
+        self.assertGreater(lt_px.red(), lt_px.green() + 30)
+        # 不再有外缘照片画框：窗口最外圈也是玻璃底色，不是照片被裁漏/溢出
+        self.assertFalse(hasattr(w._photo_backdrop, "frame"))
+        corner = shot.pixelColor(1, 1)
+        self.assertNotEqual(corner.name(), "#ff00ff")
+        self.assertGreater(corner.red(), corner.green() + 30)
+
+    def test_blurred_pixmap_reduces_hard_edges(self):
+        from PySide6.QtGui import QImage
+        img = QImage(64, 16, QImage.Format.Format_RGB32)
+        for x in range(64):
+            color = QColor("#000000") if x < 32 else QColor("#ffffff")
+            for y in range(16):
+                img.setPixelColor(x, y, color)
+        sharp = QPixmap.fromImage(img)
+        blurred = backdrop._blur_pixmap(sharp)
+        self.assertFalse(blurred.isNull())
+        bimg = blurred.toImage()
+        mid = max(1, bimg.width() // 2)
+        col = bimg.pixelColor(mid, bimg.height() // 2)
+        # 原来的硬边（黑|白）被抹成中间灰
+        self.assertGreater(col.red(), 40)
+        self.assertLess(col.red(), 215)
 
     def test_opacity_and_dim_control_render_and_persist(self):
         backdrop.install_photo(self.photo)
@@ -182,17 +220,19 @@ class TestBackdrop(unittest.TestCase):
         finally:
             dialog.deleteLater()
 
-    def test_frame_mouse_transparent_and_tracks_resize(self):
+    def test_workspace_background_tracks_resize_without_overflow(self):
         backdrop.install_photo(self.photo)
-        w = self._window()
-        bd = w._photo_backdrop
-        self.assertTrue(bd.frame.testAttribute(
-            Qt.WidgetAttribute.WA_TransparentForMouseEvents))
-        w.resize(820, 560)
+        backdrop.save_settings(opacity=1.0, dim=0.0)
+        w = self._window(show=True)
+        w.resize(900, 620)
         QApplication.processEvents()
-        self.assertEqual(bd.frame.geometry(), w.rect())
+        w.grab()
+        bd = w._photo_backdrop
+        self.assertTrue(bd.active)
         self.assertEqual(w.mdi.background().style(),
                          Qt.BrushStyle.TexturePattern)
+        shot = w.grab().toImage()
+        self.assertEqual(self._mdi_pixel(w, shot, 8, 8).name(), "#ff00ff")
 
     # ── 选图校验与外观对话框 ──────────────────────────────────
     def test_choose_photo_rejects_bad_files(self):
@@ -236,7 +276,6 @@ class TestBackdrop(unittest.TestCase):
                          Qt.BrushStyle.SolidPattern)
         self.assertEqual(w.mdi.background().color().name(),
                          theme.LIGHT_TOKENS["MDI_BG"])
-        self.assertFalse(bd.frame.isVisible())
         (self.tmpdir / "theme_background.png").write_bytes(b"broken")
         backdrop.refresh_all()
         QApplication.processEvents()
@@ -261,7 +300,6 @@ class TestBackdrop(unittest.TestCase):
         self.assertTrue(bd.active)
         self.assertEqual(w.mdi.background().style(),
                          Qt.BrushStyle.TexturePattern)
-        self.assertTrue(bd.frame.isVisible())
         # 全不透明 + 不压暗时照片色不随主题变
         self.assertEqual(self._mdi_pixel(w, shot).name(), "#ff00ff")
         # 半透明时按夜间 MDI 底色混合（仍保留照片，不是纯色）

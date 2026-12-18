@@ -1,10 +1,12 @@
-"""用户背景照片（2026-12-18 阶段 3）。
+"""用户背景照片（2026-12-18 阶段 3；2026-12-18 晚改为全窗玻璃照片）。
 
-把用户选的一张照片作为界面背景，铺两处：
-  * 空工作区 / 欢迎页（QMdiArea 的 viewport 背景；有面板时露在面板周围）；
-  * 主窗口外缘（5 px 画框：上/下/左/右最外圈；鼠标穿透，不挡按钮）。
-不铺进图表画布，也不影响保存的图片和 HTML 报告（那些仍由
-simulation.plot_style 的论文白底接管）。
+把用户选的一张照片作为整个窗口的背景：
+  * 主窗口底层画**模糊**照片；工具栏、文件区、参数区、日志区、状态栏、
+    底部横带、欢迎卡片、面板标题条等半透明磨砂（玻璃）透出它；
+  * 中央 MDI 空工作区（欢迎页 / 面板周围）画**清晰**照片（同一窗口坐标
+    裁切，和窗口底图对齐；面板/画布本体不铺照片）；
+  * 不再有外缘 5 px 画框叠加（之前看起来像照片溢出/没封边）。
+不铺进图表画布，也不影响保存的图片和 HTML 报告（仍论文白底）。
 
 存储与回退：
   * 选图后复制到 `ui_state.json` 同目录，命名 `theme_background.<ext>`；
@@ -23,14 +25,13 @@ from __future__ import annotations
 import shutil
 from pathlib import Path
 
-from PySide6.QtCore import QEvent, QObject, QRect, QRectF, Qt
+from PySide6.QtCore import QEvent, QObject, QPoint, QRect, QRectF, Qt
 from PySide6.QtGui import (
-    QBrush, QColor, QImageReader, QPainter, QPixmap, QRegion)
+    QBrush, QColor, QImage, QImageReader, QPainter, QPainterPath, QPixmap)
 from PySide6.QtWidgets import QApplication, QWidget
 
 from xrd_toolkit.gui import theme
 
-FRAME_PX = 5              # 主窗口外缘画框厚度（px）
 _DEFAULT_OPACITY = 0.80
 _DEFAULT_DIM = 0.35
 _ALLOWED_EXTS = {".png", ".jpg", ".jpeg", ".bmp", ".webp", ".tif", ".tiff"}
@@ -247,40 +248,48 @@ def clear_photo() -> None:
     notify_photo_changed()
 
 
-# ── 单窗口背景控制器 ──────────────────────────────────────────
-class _PhotoFrame(QWidget):
-    """主窗口外缘画框：只画最外圈 FRAME_PX 像素，鼠标穿透。"""
-
-    def __init__(self, parent, controller: "PhotoBackdrop"):
-        super().__init__(parent)
-        self._controller = controller
-        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents,
-                          True)
-        self.setAttribute(Qt.WidgetAttribute.WA_NoSystemBackground, True)
-        self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        self.setObjectName("photo_frame")
-
-    def paintEvent(self, event):                      # noqa: N802
-        bd = self._controller
-        if not bd.active:
-            return
-        rect = self.rect()
-        t = bd.frame_thickness(rect)
-        if t <= 0:
-            return
-        inner = rect.adjusted(t, t, -t, -t)
-        region = QRegion(rect) - QRegion(inner)
-        painter = QPainter(self)
-        try:
-            painter.setClipRegion(region)
-            bd.paint_photo(painter, rect,
-                           base_color=theme.tokens()["BG"])
-        finally:
-            painter.end()
+# ── 模糊助手 ────────────────────────────────────────────────────
+def _blur_pixmap(pixmap: QPixmap) -> QPixmap:
+    """把照片缩到小图做 3 轮均值模糊再放大：低成本毛玻璃底图。"""
+    if pixmap.isNull() or pixmap.width() <= 0 or pixmap.height() <= 0:
+        return QPixmap()
+    w, h = pixmap.width(), pixmap.height()
+    if w >= h:
+        sw = 96
+        sh = max(1, int(round(h * 96.0 / w)))
+    else:
+        sh = 96
+        sw = max(1, int(round(w * 96.0 / h)))
+    small = pixmap.scaled(sw, sh,
+                          Qt.AspectRatioMode.KeepAspectRatio,
+                          Qt.TransformationMode.SmoothTransformation)
+    image = small.toImage().convertToFormat(QImage.Format.Format_RGB32)
+    bpl = image.bytesPerLine()
+    try:
+        import numpy as np
+        buf = np.frombuffer(image.constBits(), dtype=np.uint8,
+                            count=bpl * sh)
+        arr = buf.reshape(sh, bpl)[:, :sw * 4].reshape(sh, sw, 4)
+        arr = arr.astype(np.float32).copy()
+        for _ in range(3):
+            pad = np.pad(arr, ((1, 1), (1, 1), (0, 0)), mode="edge")
+            arr = (pad[:-2, :-2] + pad[:-2, 1:-1] + pad[:-2, 2:]
+                   + pad[1:-1, :-2] + pad[1:-1, 1:-1] + pad[1:-1, 2:]
+                   + pad[2:, :-2] + pad[2:, 1:-1] + pad[2:, 2:]) / 9.0
+        out_arr = np.clip(arr, 0, 255).astype(np.uint8)
+        out = QImage(out_arr.tobytes(), sw, sh, sw * 4,
+                     QImage.Format.Format_RGB32).copy()
+        return QPixmap.fromImage(out)
+    except Exception:                                  # noqa: BLE001
+        # 极端情况下退回「缩到 16px 再放大」的软糊效果
+        tiny = pixmap.scaled(16, 16,
+                             Qt.AspectRatioMode.KeepAspectRatio,
+                             Qt.TransformationMode.SmoothTransformation)
+        return QPixmap.fromImage(tiny.toImage())
 
 
 class PhotoBackdrop(QObject):
-    """一个主窗口的背景照片：MDI 工作区背景 + 外缘画框。"""
+    """一个主窗口的背景照片：窗口模糊底 + 工作区清晰底 + 玻璃面板。"""
 
     def __init__(self, window):
         super().__init__(window)
@@ -289,14 +298,12 @@ class PhotoBackdrop(QObject):
         self._viewport = (self.mdi.viewport() if self.mdi is not None
                           else None)
         self._pixmap = QPixmap()
+        self._blurred = QPixmap()
         self._image_key = None
         self.opacity = _DEFAULT_OPACITY
         self.dim = _DEFAULT_DIM
         self.active = False
         self.filename = ""
-        self.frame = _PhotoFrame(window, self)
-        self.frame.setGeometry(window.rect())
-        self.frame.hide()
         if self.mdi is not None and self._viewport is not None:
             self.mdi._backdrop_managed = True
             self._viewport.installEventFilter(self)
@@ -304,15 +311,36 @@ class PhotoBackdrop(QObject):
         self.refresh()
 
     # 公开状态 ------------------------------------------------------
-    def frame_thickness(self, rect: QRect | None = None) -> int:
-        rect = rect or self.frame.rect()
-        return max(0, min(FRAME_PX, rect.width() // 4, rect.height() // 4))
+    def _cover_rect(self, pixmap: QPixmap, window_rect: QRect) -> QRectF:
+        """照片在给定窗口矩形里按 cover 居中裁切后的源矩形。"""
+        pw, ph = float(pixmap.width()), float(pixmap.height())
+        rw, rh = float(window_rect.width()), float(window_rect.height())
+        if pw <= 0 or ph <= 0 or rw <= 0 or rh <= 0:
+            return QRectF()
+        target_ratio = rw / rh
+        src_ratio = pw / ph
+        if src_ratio > target_ratio:
+            sw = ph * target_ratio
+            sh = ph
+            sx, sy = (pw - sw) / 2.0, 0.0
+        else:
+            sw = pw
+            sh = pw / target_ratio
+            sx, sy = 0.0, (ph - sh) / 2.0
+        return QRectF(sx, sy, sw, sh)
 
-    def paint_photo(self, painter: QPainter, rect: QRectF | QRect, *,
-                    base_color: str | None = None,
-                    opacity: float | None = None,
-                    dim: float | None = None) -> None:
-        """按 cover 裁切铺照片 + 透明度 + 压暗（只负责 rect 区域）。"""
+    def paint_region(self, painter: QPainter, rect: QRectF | QRect, *,
+                     window_rect: QRect | None = None,
+                     offset: QPoint | None = None,
+                     blurred: bool = False,
+                     base_color: str | None = None,
+                     opacity: float | None = None,
+                     dim: float | None = None) -> None:
+        """画照片区域：按窗口坐标取同一次 cover 裁切的对应子矩形。
+
+        这样窗口模糊底、MDI 清晰区、玻璃卡片/面板标题条都是同一张照片
+        的同一位置，不会各画各的造成错位/溢出。
+        """
         if rect.isEmpty():
             return
         base = base_color or theme.tokens()["BG"]
@@ -320,30 +348,76 @@ class PhotoBackdrop(QObject):
         dm = self.dim if dim is None else dim
         painter.save()
         painter.fillRect(rect, QColor(base))
-        if not self._pixmap.isNull() and op > 0.0:
-            painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform,
-                                  True)
-            painter.setOpacity(op)
-            pw, ph = self._pixmap.width(), self._pixmap.height()
-            rw, rh = float(rect.width()), float(rect.height())
-            if pw > 0 and ph > 0 and rw > 0 and rh > 0:
-                target_ratio = rw / rh
-                src_ratio = pw / ph
-                if src_ratio > target_ratio:
-                    src_w = max(1, int(round(ph * target_ratio)))
-                    sx, sy, sw, sh = (pw - src_w) // 2, 0, src_w, ph
-                else:
-                    src_h = max(1, int(round(pw / target_ratio)))
-                    sx, sy, sw, sh = 0, (ph - src_h) // 2, pw, src_h
-                painter.drawPixmap(QRectF(rect), self._pixmap,
-                                   QRectF(sx, sy, sw, sh))
-            painter.setOpacity(1.0)
+        pm = (self._blurred if (blurred and not self._blurred.isNull())
+              else self._pixmap)
+        if not pm.isNull() and op > 0.0:
+            win_rect = window_rect if window_rect is not None else QRect(rect)
+            off = offset if offset is not None else QPoint(0, 0)
+            full = self._cover_rect(pm, win_rect)
+            wr, wh = win_rect.width(), win_rect.height()
+            if not full.isEmpty() and wr > 0 and wh > 0:
+                sx = full.width() / wr
+                sy = full.height() / wh
+                sub = QRectF(full.x() + off.x() * sx,
+                             full.y() + off.y() * sy,
+                             rect.width() * sx,
+                             rect.height() * sy)
+                painter.setRenderHint(
+                    QPainter.RenderHint.SmoothPixmapTransform, True)
+                painter.setOpacity(op)
+                painter.drawPixmap(QRectF(rect), pm, sub)
+                painter.setOpacity(1.0)
             if dm > 0.0:
                 overlay = QColor(10, 11, 13)
                 overlay.setAlpha(int(round(
                     max(0.0, min(1.0, dm * op)) * 255)))
                 painter.fillRect(rect, overlay)
         painter.restore()
+
+    def paint_photo(self, painter: QPainter, rect: QRectF | QRect, *,
+                    base_color: str | None = None,
+                    opacity: float | None = None,
+                    dim: float | None = None) -> None:
+        """兼容旧接口：区域局部 cover 画清晰照片（不模糊）。"""
+        self.paint_region(painter, rect, base_color=base_color,
+                          opacity=opacity, dim=dim, blurred=False)
+
+    def paint_window_background(self, painter: QPainter, rect: QRect) -> bool:
+        """主窗口底层：整窗模糊照片（未启用返回 False）。"""
+        if not self.active:
+            return False
+        self.paint_region(
+            painter, rect, window_rect=rect, offset=QPoint(0, 0),
+            blurred=True, base_color=theme.tokens()["BG"])
+        return True
+
+    def paint_frosted_widget(self, painter: QPainter, widget,
+                             rect: QRectF | QRect, *, tint_hex: str,
+                             tint_alpha: float = 0.72,
+                             radius: float = 0.0) -> bool:
+        """给叠在清晰工作区上的控件（欢迎卡/面板标题条）画毛玻璃底。"""
+        if not self.active:
+            return False
+        try:
+            off = widget.mapTo(self.window, rect.topLeft())
+            win_rect = self.window.rect()
+        except RuntimeError:
+            return False
+        painter.save()
+        if radius > 0.0:
+            path = QPainterPath()
+            path.addRoundedRect(QRectF(rect).adjusted(0.5, 0.5, -0.5, -0.5),
+                                radius, radius)
+            painter.setClipPath(path)
+        self.paint_region(
+            painter, rect, window_rect=win_rect, offset=off, blurred=True,
+            base_color=theme.tokens()["BG"])
+        overlay = QColor(tint_hex)
+        overlay.setAlpha(int(round(
+            max(0.0, min(1.0, tint_alpha)) * 255)))
+        painter.fillRect(rect, overlay)
+        painter.restore()
+        return True
 
     # 刷新 ----------------------------------------------------------
     def _reload_pixmap(self) -> None:
@@ -364,6 +438,7 @@ class PhotoBackdrop(QObject):
             return
         self._image_key = key
         self._pixmap = QPixmap()
+        self._blurred = QPixmap()
         if key is None or path is None:
             return
         reader = QImageReader(str(path))
@@ -376,15 +451,23 @@ class PhotoBackdrop(QObject):
                                        max(1, int(size.height() * scale))))
         image = reader.read()
         if not image.isNull():
-            self._pixmap = QPixmap.fromImage(image)
+            pm = QPixmap.fromImage(image)
+            self._pixmap = pm
+            self._blurred = _blur_pixmap(pm)
 
     def refresh(self) -> None:
-        """重读设置/图片，重画 MDI 背景与外缘画框（换主题/改滑块时调用）。"""
+        """重读设置/图片，重画工作区与窗口底图（换主题/改滑块时调用）。"""
         try:
             self._reload_pixmap()
             self.active = not self._pixmap.isNull()
             self.update_workspace()
-            self.update_frame()
+            self.window.update()
+            try:
+                for child in self.window.findChildren(QWidget):
+                    if getattr(child, "_frosted", False):
+                        child.update()
+            except RuntimeError:
+                pass
         except RuntimeError:
             pass          # 窗口/控件已销毁
 
@@ -410,26 +493,15 @@ class PhotoBackdrop(QObject):
             pm.setDevicePixelRatio(dpr)
             painter = QPainter(pm)
             try:
-                self.paint_photo(
+                off = viewport.mapTo(self.window, QPoint(0, 0))
+                self.paint_region(
                     painter, QRectF(0, 0, size.width(), size.height()),
-                    base_color=tokens["MDI_BG"])
+                    window_rect=self.window.rect(), offset=off,
+                    blurred=False, base_color=tokens["MDI_BG"])
             finally:
                 painter.end()
             self.mdi.setBackground(QBrush(pm))
             viewport.update()
-        except RuntimeError:
-            pass
-
-    def update_frame(self) -> None:
-        try:
-            rect = self.window.rect()
-            self.frame.setGeometry(rect)
-            if self.active and self.frame_thickness(rect) > 0:
-                self.frame.show()
-                self.frame.raise_()
-                self.frame.update()
-            else:
-                self.frame.hide()
         except RuntimeError:
             pass
 
@@ -439,11 +511,11 @@ class PhotoBackdrop(QObject):
             if obj is self.window:
                 if et in (QEvent.Type.Resize, QEvent.Type.Show,
                           QEvent.Type.WindowStateChange):
-                    self.update_frame()
-                    if et == QEvent.Type.Resize:
-                        self.update_workspace()
+                    self.update_workspace()
+                    self.window.update()
             elif self._viewport is not None and obj is self._viewport:
-                if et in (QEvent.Type.Resize, QEvent.Type.Show):
+                if et in (QEvent.Type.Resize, QEvent.Type.Show,
+                          QEvent.Type.Move):
                     self.update_workspace()
         except RuntimeError:
             return False

@@ -72,8 +72,8 @@ matplotlib.rcParams["pdf.fonttype"] = 42
 matplotlib.rcParams["ps.fonttype"] = 42
 from PySide6.QtCore import (QEvent, QLibraryInfo, QObject, Qt, QSize,
                             QTranslator, QUrl)
-from PySide6.QtGui import (QAction, QDesktopServices, QIcon, QKeySequence,
-                            QShortcut)
+from PySide6.QtGui import (QAction, QColor, QDesktopServices, QIcon,
+                            QKeySequence, QPainter, QShortcut)
 from PySide6.QtWidgets import (
     QAbstractItemView, QCheckBox, QComboBox, QDialog, QDoubleSpinBox,
     QFileDialog, QFormLayout, QFrame, QGroupBox, QHBoxLayout,
@@ -87,6 +87,7 @@ from xrd_toolkit import config, paths
 from xrd_toolkit.cli import CURVE_EXTS, SUPPORTED_EXTS   # 文件夹导入的格式白名单（与 CLI 菜单一致）
 from xrd_toolkit.gui.appearance_dialog import _open_appearance_dialog
 from xrd_toolkit.gui.theme import apply_app_theme, brand_subwindow
+from xrd_toolkit.gui import theme as gui_theme
 from xrd_toolkit.config import CONFIGS, DEFAULT_CONFIG, entry_display
 from xrd_toolkit.presets import (
     active_preset_name, get_preset, migrate_legacy_recipes, scene_defaults,
@@ -168,6 +169,32 @@ from xrd_toolkit.gui.param_dock.builder import _build_param_dock
 
 VIEW_NAMES = ("2D", "剖面", "1D", "瀑布")   # 四个图面板（作图按钮的顺序）
 
+class _GlassToolBar(QToolBar):
+    """主工具栏：有背景照片时毛玻璃（模糊照片 + 半透明底色）。"""
+
+    def paintEvent(self, event):                      # noqa: N802
+        try:
+            win = self.window()
+            bd = getattr(win, "_photo_backdrop", None) \
+                if win is not None else None
+            if bd is not None and getattr(bd, "active", False):
+                tokens = gui_theme.tokens()
+                painter = QPainter(self)
+                try:
+                    if bd.paint_frosted_widget(
+                            painter, self, self.rect(),
+                            tint_hex=tokens["BG"], tint_alpha=0.66):
+                        painter.fillRect(0, self.height() - 1,
+                                         self.width(), 1,
+                                         QColor(tokens["BORDER_STRONG"]))
+                        return
+                finally:
+                    painter.end()
+        except RuntimeError:
+            pass
+        super().paintEvent(event)
+
+
 class _MainWindow(QMainWindow):
     """顶层窗口：接受拖入文件或文件夹（拖到窗口任意位置）。
 
@@ -204,6 +231,22 @@ class _MainWindow(QMainWindow):
         self.drop_callback = None
         self.drop_folder = None
         self.setAcceptDrops(True)
+
+    def paintEvent(self, event):                      # noqa: N802
+        """用户背景照片：整窗底层画模糊照片（工具栏/侧栏的玻璃透出它）。"""
+        bd = getattr(self, "_photo_backdrop", None)
+        if bd is not None:
+            try:
+                if bd.active:
+                    painter = QPainter(self)
+                    try:
+                        if bd.paint_window_background(painter, self.rect()):
+                            return
+                    finally:
+                        painter.end()
+            except RuntimeError:
+                pass
+        super().paintEvent(event)
 
     def _on_theme_changed(self):
         """换主题时同步重刷背景照片与文件栏打开标记的颜色。"""
@@ -281,6 +324,7 @@ def _build_log_dock(window: QMainWindow) -> QDockWidget:
     dock = QDockWidget("日志", window)
     dock.setObjectName("log_dock")
     window.log_text = QPlainTextEdit()
+    window.log_text.setObjectName("log_text")
     window.log_text.setReadOnly(True)
     window.log_text.setMaximumBlockCount(5000)   # 只留最近 5000 行，防涨爆
     # 文本编辑器默认接受拖放：不关掉的话，文件拖到日志区会被它
@@ -1038,7 +1082,7 @@ def _build_toolbar(window: QMainWindow) -> None:
     按钮；1D / 对比 / 热图各回自己的家（兼容别名：window.view_buttons
     ["1D"] / compare_btn / heat_btn 指向那三颗产出按钮）。
     """
-    tb = QToolBar("主工具栏", window)
+    tb = _GlassToolBar("主工具栏", window)
     tb.setMovable(False)
     window.addToolBar(tb)
 

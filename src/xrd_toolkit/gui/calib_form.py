@@ -259,6 +259,7 @@ def _build_calib_form(window: QMainWindow) -> QWidget:
     from xrd_toolkit.gui.calib_mode import (
         _choose_calib_file, _on_calib_file_changed)   # 破循环
     page = QWidget()
+    page.setObjectName("calib_page")
     lay = QVBoxLayout(page)
     lay.setContentsMargins(4, 4, 4, 4)
     lay.setSpacing(4)
@@ -569,6 +570,7 @@ def _build_calib_form(window: QMainWindow) -> QWidget:
     # window.calib_exit_btn），永远可见。
 
     scroll = QScrollArea()
+    scroll.setObjectName("calib_scroll")
     scroll.setWidgetResizable(True)
     scroll.setFrameShape(QFrame.NoFrame)
     scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAsNeeded)   # 窄窗口兜底

@@ -8,7 +8,8 @@ subWindowList、被平铺/弹出/关闭影响，也会被测试当成一张图�
 """
 from __future__ import annotations
 
-from PySide6.QtCore import QEvent, QObject, Qt, QTimer
+from PySide6.QtCore import QEvent, QObject, QRectF, Qt, QTimer
+from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import (
     QFrame, QGridLayout, QHBoxLayout, QLabel, QVBoxLayout, QWidget)
 
@@ -22,14 +23,13 @@ class WelcomeCard(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setObjectName("welcomeCard")
+        self._frosted = True
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         self.setFixedWidth(520)
+        # 背景/圆角边框由 paintEvent 画（有照片时是毛玻璃，无照片时纯色）
         theme.style(
             self,
-            "QWidget#welcomeCard {{"
-            " background: {SURFACE};"
-            " border: 1px solid {BORDER_STRONG};"
-            " border-radius: 10px; }}"
+            "QWidget#welcomeCard {{ background: transparent; border: none; }}"
             "QLabel {{ background: transparent; border: none; }}")
 
         lay = QVBoxLayout(self)
@@ -118,6 +118,40 @@ class WelcomeCard(QWidget):
         lay.addWidget(note)
 
         self.adjustSize()
+
+
+    def paintEvent(self, event):                      # noqa: N802
+        painter = QPainter(self)
+        try:
+            painter.setRenderHint(
+                QPainter.RenderHint.Antialiasing, True)
+            tokens = theme.tokens()
+            rect = QRectF(self.rect())
+            path = QPainterPath()
+            path.addRoundedRect(rect.adjusted(0.5, 0.5, -0.5, -0.5),
+                                10, 10)
+            painted = False
+            try:
+                win = self.window()
+                bd = getattr(win, "_photo_backdrop", None) \
+                    if win is not None else None
+                if bd is not None and getattr(bd, "active", False):
+                    painted = bd.paint_frosted_widget(
+                        painter, self, rect,
+                        tint_hex=tokens["SURFACE"], tint_alpha=0.78,
+                        radius=10.0)
+            except RuntimeError:
+                painted = False
+            if not painted:
+                painter.fillPath(path, QColor(tokens["SURFACE"]))
+            painter.setPen(QPen(QColor(tokens["BORDER_STRONG"]), 1))
+            painter.setBrush(Qt.BrushStyle.NoBrush)
+            painter.drawPath(path)
+        finally:
+            painter.end()
+
+    def _on_theme_changed(self):
+        self.update()
 
 
 def sync_welcome(window) -> None:

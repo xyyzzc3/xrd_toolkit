@@ -72,6 +72,7 @@ def _build_file_dock(window: QMainWindow) -> QDockWidget:
                      | QDockWidget.DockWidgetClosable)
 
     content = QWidget()
+    content.setObjectName("file_dock_content")
     lay = QVBoxLayout(content)
     # 按钮：[打开…]（文件 / 文件夹收进一个下拉——用户 2026-09-27：
     # "打开文件文件夹合一"）+ [保存][删除][导出数据] 一排。后三个按钮把
@@ -175,6 +176,7 @@ def _build_file_dock(window: QMainWindow) -> QDockWidget:
     lay.addLayout(grid)
 
     window.file_list = FileTree()   # 覆盖了 minimumSizeHint，可以收窄
+    window.file_list.setObjectName("file_list")
     window._check_syncing = False   # 组↔子项联动期间别再记账（防递归）
     # 排序状态（2026-10-08）：模式只活在本次会话（不落盘，用户拍板）；
     # _import_seq 给条目盖"第几个进来的"序号（选回「导入顺序」要用）

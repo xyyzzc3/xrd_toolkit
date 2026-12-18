@@ -19,20 +19,24 @@ def make_page():
     返回 (页面, 表单, 底部行的布局)：参数一律加到表单上，按钮加到
     返回的布局里（固定最下方，不随滚动走）。"""
     page = QWidget()
+    page.setObjectName("param_page")
     pv = QVBoxLayout(page)
     pv.setContentsMargins(0, 0, 0, 0)
     pv.setSpacing(0)
     scroll = QScrollArea()
+    scroll.setObjectName("param_scroll")
     scroll.setWidgetResizable(True)   # 条目随滚动区宽度自动重排
     scroll.setFrameShape(QFrame.NoFrame)
     scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
     # 滚动内容 = 竖直布局：表单在上，页面可以在下面再挂一个可伸缩的
     # 块（1D 页的峰表）。QFormLayout 本身不会把多余高度分给某一行。
     fields = QWidget()
+    fields.setObjectName("param_fields")
     outer = QVBoxLayout(fields)
     outer.setContentsMargins(0, 0, 0, 0)
     outer.setSpacing(0)
     host = QWidget()
+    host.setObjectName("param_form_host")
     form = QFormLayout(host)
     form.setContentsMargins(2, 1, 2, 1)
     outer.addWidget(host, 0)

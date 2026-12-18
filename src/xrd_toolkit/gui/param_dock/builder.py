@@ -63,6 +63,7 @@ def _build_param_dock(window: QMainWindow) -> QDockWidget:
                      | QDockWidget.DockWidgetClosable)
 
     content = QWidget()
+    content.setObjectName("param_content")
     lay = QVBoxLayout(content)
     lay.setContentsMargins(0, 0, 0, 0)
 
@@ -79,6 +80,7 @@ def _build_param_dock(window: QMainWindow) -> QDockWidget:
     # 控件与键名全部沿用拆分前（window.params 白名单、快照回放、测试
     # 都按这些键找控件），变的只是"住在哪一页"。
     window.param_stack = QStackedWidget()
+    window.param_stack.setObjectName("param_stack")
     window.PARAM_PAGES = {"校准": 0, "1D": 1, "处理": 2, "对比": 3,
                           "原图": 4}
 

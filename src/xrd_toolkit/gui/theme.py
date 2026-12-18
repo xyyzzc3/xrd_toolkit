@@ -377,6 +377,19 @@ def build_palette(mode: str | None = None) -> QPalette:
     return palette
 
 
+def css_rgba(hex_color: str, alpha: float) -> str:
+    """#rrggbb + 0..1 alpha → Qt 样式表可用的 rgba(r, g, b, 0-255)。"""
+    h = str(hex_color).lstrip("#")
+    if len(h) == 3:
+        h = "".join(c * 2 for c in h)
+    try:
+        r, g, b = (int(h[i:i + 2], 16) for i in (0, 2, 4))
+    except (ValueError, IndexError):
+        return str(hex_color)
+    a = max(0, min(255, int(round(max(0.0, min(1.0, float(alpha))) * 255))))
+    return f"rgba({r}, {g}, {b}, {a})"
+
+
 def build_stylesheet(mode: str | None = None) -> str:
     """全局 QSS：全部从令牌拼，日/夜各自生成。"""
     t = tokens(mode)
@@ -489,6 +502,42 @@ QToolTip {{
     color: {t['TEXT']};
     border: 1px solid {t['BORDER_STRONG']};
     padding: 3px 5px;
+}}
+
+/* 用户背景照片（2026-12-18）：主窗口底层是模糊照片；工具栏/侧栏/卡片
+   用半透明玻璃色 + 模糊透出照片，文字区域保持可读（无照片时与底色相同）。 */
+QStatusBar {{
+    background: {css_rgba(t['BG'], 0.72)};
+}}
+QDockWidget#file_dock, QDockWidget#param_dock, QDockWidget#log_dock {{
+    background: {css_rgba(t['BG'], 0.64)};
+}}
+QDockWidget#file_dock::title, QDockWidget#param_dock::title,
+QDockWidget#log_dock::title {{
+    background: {css_rgba(t['BG'], 0.68)};
+}}
+QWidget#file_dock_content, QWidget#param_content {{
+    background: {css_rgba(t['BG'], 0.64)};
+}}
+QTreeWidget#file_list {{
+    background: {css_rgba(t['SURFACE'], 0.62)};
+    border: 1px solid {t['BORDER']};
+}}
+QPlainTextEdit#log_text {{
+    background: {css_rgba(t['SURFACE'], 0.58)};
+    border: 1px solid {t['BORDER']};
+}}
+QScrollArea#param_scroll, QScrollArea#calib_scroll {{
+    background: transparent;
+    border: none;
+}}
+QScrollArea#param_scroll > QWidget > QWidget,
+QScrollArea#calib_scroll > QWidget > QWidget {{
+    background: transparent;
+}}
+QStackedWidget#param_stack, QWidget#param_page,
+QWidget#param_fields, QWidget#param_form_host, QWidget#calib_page {{
+    background: transparent;
 }}
 """
 
