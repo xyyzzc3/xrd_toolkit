@@ -52,6 +52,15 @@
   白底论文配色。照片文件丢失或损坏自动回退纯色主题并在外观对话框提示。
   设置存 `ui_state.json` 的 `theme` 节（`photo` / `photo_opacity` /
   `photo_dim`），支持多窗口刷新；使用说明「界面外观」一节已同步更新。
+- **全局控件配色统一（2026-12-19）**：P1/P2 配色和谐延伸——普通
+  `QPushButton` 统一为 SURFACE 轻边圆角按钮（hover 提亮、checked
+  淡强调、disabled 用 SURFACE_ALT/MUTED）；`QLineEdit`/`QComboBox`/
+  `QSpinBox`/`QDoubleSpinBox` 统一 SURFACE 底 + BORDER 边 + 5px 圆角，
+  聚焦 `ACCENT` 边，下拉弹层同主题；`QGroupBox` 淡边圆角小标题；
+  `QMenu` 圆角主题化；滚动条改细圆角主题样式；工具栏/分析条 hover
+  统一淡强调色；文件树列表底色改为与参数/日志同一档 0.66 玻璃；
+  状态栏 0.72→0.66；小节标题统一 SECTION_TEXT；欢迎页重开胶囊半径
+  12px。工作台原生标题栏保持轻量不改，内部控件跟随全局样式。
 - **分析条配色与读数格调和（2026-12-19）**：底栏改用与侧栏/日志同档
   的 0.66 玻璃底，外框换成与中央工作区一致的中性双层描边；坐标读数格
   （coord_label）去掉 Fusion 硬边框，改成 6px 圆角轻玻璃底 + 无边框，

@@ -218,7 +218,7 @@ class WelcomeReopenButton(QPushButton):
                 f" color: {t['ACCENT_TEXT']};"
                 " border: 1px solid"
                 f" {theme.css_rgba(t['BORDER_STRONG'], 0.65)};"
-                " border-radius: 13px; padding: 5px 14px;"
+                " border-radius: 12px; padding: 5px 14px;"
                 " font-size: 9.5pt; }"
                 "QPushButton#welcomeReopenBtn:hover {"
                 f" background: {theme.css_rgba(t['ACCENT_SOFT'], 0.96)};"

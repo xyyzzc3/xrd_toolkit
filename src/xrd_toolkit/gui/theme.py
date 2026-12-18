@@ -423,15 +423,140 @@ QToolBar {{
 QToolBar QPushButton {{
     padding: 5px 8px;
     border-radius: 6px;
+    border: 1px solid transparent;
+    background: transparent;
     color: {t['TEXT']};
 }}
-QToolBar QPushButton:hover {{ background: {t['HOVER_BG']}; }}
+QToolBar QPushButton:hover {{
+    background: {css_rgba(t['ACCENT'], 0.13)};
+}}
 QToolBar QPushButton:checked {{
     background: {t['ACCENT_SOFT']};
+    border-color: transparent;
     color: {t['ACCENT_TEXT']};
     font-weight: bold;
 }}
-QToolBar QPushButton:pressed {{ background: {t['PRESS_BG']}; }}
+QToolBar QPushButton:pressed {{
+    background: {css_rgba(t['ACCENT'], 0.22)};
+}}
+
+/* 2026-12-19：分析条/工具栏调和的延伸——普通按钮、输入框、下拉、
+   数字框、分组框、菜单、滚动条都用同一套主题令牌的轻圆角样式，
+   不再靠 Fusion 原生灰按钮/系统焦点框。 */
+QPushButton {{
+    background: {t['SURFACE']};
+    color: {t['TEXT']};
+    border: 1px solid {t['BORDER']};
+    border-radius: 6px;
+    padding: 3px 7px;
+}}
+QPushButton:hover {{
+    background: {t['HOVER_BG']};
+    border-color: {t['BORDER_STRONG']};
+}}
+QPushButton:pressed {{ background: {t['PRESS_BG']}; }}
+QPushButton:checked {{
+    background: {t['ACCENT_SOFT']};
+    border-color: {css_rgba(t['ACCENT'], 0.35)};
+    color: {t['ACCENT_TEXT']};
+}}
+QPushButton:disabled {{
+    background: {t['SURFACE_ALT']};
+    border-color: {t['BORDER']};
+    color: {t['MUTED']};
+}}
+QLineEdit, QComboBox, QSpinBox, QDoubleSpinBox {{
+    background: {t['SURFACE']};
+    color: {t['TEXT']};
+    border: 1px solid {t['BORDER']};
+    border-radius: 5px;
+    padding: 2px 4px;
+    selection-background-color: {t['SELECT']};
+    selection-color: {t['SELECT_TEXT']};
+}}
+QLineEdit:hover, QComboBox:hover, QSpinBox:hover, QDoubleSpinBox:hover {{
+    border-color: {t['BORDER_STRONG']};
+}}
+QLineEdit:focus, QComboBox:focus, QSpinBox:focus, QDoubleSpinBox:focus {{
+    border-color: {t['ACCENT']};
+}}
+QLineEdit:disabled, QComboBox:disabled, QSpinBox:disabled,
+QDoubleSpinBox:disabled {{
+    background: {t['SURFACE_ALT']};
+    color: {t['MUTED']};
+    border-color: {t['BORDER']};
+}}
+QComboBox::drop-down {{ border: none; width: 15px; }}
+QComboBox QAbstractItemView {{
+    background: {t['SURFACE']};
+    color: {t['TEXT']};
+    border: 1px solid {t['BORDER_STRONG']};
+    selection-background-color: {t['SELECT']};
+    selection-color: {t['SELECT_TEXT']};
+    outline: 0;
+}}
+QGroupBox {{
+    background: transparent;
+    border: 1px solid {css_rgba(t['BORDER_STRONG'], 0.32)};
+    border-radius: 8px;
+    margin-top: 12px;
+    padding-top: 8px;
+    font-weight: 600;
+}}
+QGroupBox::title {{
+    subcontrol-origin: margin;
+    subcontrol-position: top left;
+    left: 10px;
+    padding: 0 4px;
+    color: {t['SECTION_TEXT']};
+}}
+QMenu {{
+    background: {t['SURFACE']};
+    color: {t['TEXT']};
+    border: 1px solid {t['BORDER_STRONG']};
+    border-radius: 6px;
+    padding: 4px;
+}}
+QMenu::item {{
+    padding: 5px 22px 5px 10px;
+    border-radius: 5px;
+}}
+QMenu::item:selected {{
+    background: {css_rgba(t['ACCENT'], 0.15)};
+    color: {t['TEXT']};
+}}
+QMenu::item:disabled {{ color: {t['MUTED']}; }}
+QMenu::separator {{
+    height: 1px; background: {t['BORDER']}; margin: 4px 6px;
+}}
+QScrollBar:vertical {{
+    background: transparent; width: 10px; margin: 2px;
+}}
+QScrollBar::handle:vertical {{
+    background: {css_rgba(t['BORDER_STRONG'], 0.78)};
+    border-radius: 3px; min-height: 24px;
+}}
+QScrollBar::handle:vertical:hover {{
+    background: {css_rgba(t['ACCENT'], 0.65)};
+}}
+QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{ height: 0; }}
+QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {{
+    background: transparent;
+}}
+QScrollBar:horizontal {{
+    background: transparent; height: 10px; margin: 2px;
+}}
+QScrollBar::handle:horizontal {{
+    background: {css_rgba(t['BORDER_STRONG'], 0.78)};
+    border-radius: 3px; min-width: 24px;
+}}
+QScrollBar::handle:horizontal:hover {{
+    background: {css_rgba(t['ACCENT'], 0.65)};
+}}
+QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal {{ width: 0; }}
+QScrollBar::add-page:horizontal, QScrollBar::sub-page:horizontal {{
+    background: transparent;
+}}
 
 QPushButton[role="primary"] {{
     background: {t['ACCENT']};
@@ -478,7 +603,7 @@ QFrame#sectionBar {{
     border-radius: 1px;
 }}
 QLabel#sectionLabel {{
-    color: {t['MUTED']};
+    color: {t['SECTION_TEXT']};
     font-weight: 600;
 }}
 
@@ -558,7 +683,7 @@ QToolTip {{
 /* 用户背景照片（2026-12-18）：主窗口底层是模糊照片；工具栏/侧栏/卡片
    用半透明玻璃色 + 模糊透出照片，文字区域保持可读（无照片时与底色相同）。 */
 QStatusBar {{
-    background: {css_rgba(t['BG'], 0.72)};
+    background: {css_rgba(t['BG'], 0.66)};
 }}
 QDockWidget#file_dock, QDockWidget#param_dock, QDockWidget#log_dock {{
     background: transparent;

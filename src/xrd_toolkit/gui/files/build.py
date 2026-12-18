@@ -185,7 +185,7 @@ def _build_file_dock(window: QMainWindow) -> QDockWidget:
     theme.style(
         window.file_list.viewport(),
         lambda t: (
-            f"background: {theme.css_rgba(t['SURFACE'], 0.62)};"))
+            f"background: {theme.css_rgba(t['BG'], 0.66)};"))
     window._check_syncing = False   # 组↔子项联动期间别再记账（防递归）
     # 排序状态（2026-10-08）：模式只活在本次会话（不落盘，用户拍板）；
     # _import_seq 给条目盖"第几个进来的"序号（选回「导入顺序」要用）

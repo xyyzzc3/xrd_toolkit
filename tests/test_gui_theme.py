@@ -37,6 +37,24 @@ class TestThemeTokens(unittest.TestCase):
         self.assertIn('[role="danger"]', theme._STYLE_SHEET)
         self.assertIn("QToolBar", theme._STYLE_SHEET)
 
+    def test_global_controls_use_harmonized_theme_styles(self):
+        qss = theme.build_stylesheet("light")
+        for selector in (
+                "QPushButton {",
+                "QLineEdit, QComboBox, QSpinBox, QDoubleSpinBox {",
+                "QComboBox QAbstractItemView {",
+                "QGroupBox {",
+                "QMenu {",
+                "QScrollBar:vertical {",
+                "QScrollBar:horizontal {"):
+            self.assertIn(selector, qss)
+        self.assertIn(
+            "QStatusBar {\n    background: "
+            + theme.css_rgba(theme.LIGHT_TOKENS["BG"], 0.66),
+            qss)
+        section = qss.split("QLabel#sectionLabel {", 1)[1].split("}", 1)[0]
+        self.assertIn(theme.LIGHT_TOKENS["SECTION_TEXT"], section)
+
     def test_style_sheet_draws_region_dividers(self):
         # 工作台框和 splitter 线是“补画”的，不是换色就能有的。
         self.assertIn(theme.BORDER_STRONG, theme._STYLE_SHEET)
