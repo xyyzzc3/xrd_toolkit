@@ -571,16 +571,29 @@ QDockWidget#file_dock, QDockWidget#param_dock, QDockWidget#log_dock {{
 }}
 QDockWidget#file_dock::title, QDockWidget#param_dock::title,
 QDockWidget#log_dock::title {{
-    background: {css_rgba(t['BG'], 0.68)};
-    border-top-left-radius: 8px;
-    border-top-right-radius: 8px;
+    background: {css_rgba(t['BG'], 0.66)};
     padding: 3px 6px;
 }}
-QWidget#file_dock_content, QWidget#param_content,
-QWidget#log_dock_content {{
-    background: {css_rgba(t['BG'], 0.64)};
+/* 2026-12-18 方案 A：日志坞贴住左右侧栏。相接边改直角，玻璃透明度
+   统一为 0.66（主窗口把 6px 分隔热区补画成同色玻璃，视觉无缝）。 */
+QDockWidget#file_dock::title, QDockWidget#param_dock::title {{
+    border-top-left-radius: 8px;
+    border-top-right-radius: 8px;
+}}
+QDockWidget#log_dock::title {{ border-radius: 0; }}
+QWidget#file_dock_content {{
+    background: {css_rgba(t['BG'], 0.66)};
     border-bottom-left-radius: 8px;
+    border-bottom-right-radius: 0;
+}}
+QWidget#param_content {{
+    background: {css_rgba(t['BG'], 0.66)};
+    border-bottom-left-radius: 0;
     border-bottom-right-radius: 8px;
+}}
+QWidget#log_dock_content {{
+    background: {css_rgba(t['BG'], 0.66)};
+    border-radius: 0;
 }}
 QPlainTextEdit#log_text {{
     background: transparent;

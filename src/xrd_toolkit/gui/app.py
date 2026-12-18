@@ -261,12 +261,18 @@ class _MainWindow(QMainWindow):
         if not painted:
             super().paintEvent(event)
         self._paint_card_shadows()
+        self._paint_dock_connectors()
 
     def _paint_card_shadows(self):                    # noqa: N802
         """在卡片/侧栏圆角玻璃后面画很淡的柔和阴影（阶段 2）。"""
         targets = [getattr(self, attr, None) for attr in
                    ("file_dock", "param_dock", "log_dock",
                     "_workspace_card", "_bottom_strip")]
+        connectors = []
+        for rect in self._dock_connector_rects():
+            pth = QPainterPath()
+            pth.addRect(rect)
+            connectors.append(pth)
         painter = QPainter(self)
         try:
             dark = gui_theme.effective_mode() == "dark"
@@ -281,16 +287,91 @@ class _MainWindow(QMainWindow):
                     rect = QRectF(top.x(), top.y(), w.width(), w.height())
                     weight = 0.55 if w is getattr(
                         self, "_bottom_strip", None) else 1.0
+                    # 阴影只画在卡片外侧：卡片本身是半透明玻璃，若把
+                    # 阴影也铺到它下面，整张卡的玻璃色会偏暗，并且与无
+                    # 阴影处补画的连接玻璃（分隔热区）对不上色。
+                    outer_base = QPainterPath()
+                    outer_base.addRoundedRect(rect, 8.0, 8.0)
                     for spread, frac in ((4.0, 0.32), (2.0, 0.60),
                                          (0.0, 1.0)):
                         r = rect.adjusted(-spread, -spread + 2.0,
                                           spread, spread + 2.0)
                         path = QPainterPath()
                         path.addRoundedRect(r, 8.0 + spread, 8.0 + spread)
+                        shell = path.subtracted(outer_base)
+                        for cut in connectors:
+                            shell = shell.subtracted(cut)
                         alpha = int(round(base_alpha * frac * weight))
-                        painter.fillPath(path, QColor(0, 0, 0, alpha))
+                        painter.fillPath(shell, QColor(0, 0, 0, alpha))
                 except RuntimeError:
                     continue
+        finally:
+            painter.end()
+
+    def _dock_connector_rects(self):
+        """日志坞与左右侧栏之间 6px 分隔热区的矩形（方案 A 无缝玻璃）。"""
+        log = getattr(self, "log_dock", None)
+        if log is None:
+            return []
+        try:
+            if log.isHidden() or log.isFloating() or log.width() <= 0:
+                return []
+            log_top = log.mapTo(self, QPoint(0, 0))
+            log_left = float(log_top.x())
+            log_right = log_left + log.width()
+            log_y1 = float(log_top.y())
+            log_y2 = log_y1 + log.height()
+        except RuntimeError:
+            return []
+        rects = []
+        for attr, side in (("file_dock", "left"),
+                           ("param_dock", "right")):
+            dock = getattr(self, attr, None)
+            if dock is None:
+                continue
+            try:
+                if (dock.isHidden() or dock.isFloating()
+                        or dock.width() <= 0):
+                    continue
+                top = dock.mapTo(self, QPoint(0, 0))
+                d_left = float(top.x())
+                d_right = d_left + dock.width()
+                d_y1 = float(top.y())
+                d_y2 = d_y1 + dock.height()
+            except RuntimeError:
+                continue
+            y1 = max(log_y1, d_y1)
+            y2 = min(log_y2, d_y2)
+            if y2 <= y1:
+                continue
+            if side == "left":
+                x1, x2 = d_right, log_left
+            else:
+                x1, x2 = log_right, d_left
+            if x2 <= x1:
+                continue
+            rects.append(QRectF(x1, y1, x2 - x1, y2 - y1))
+        return rects
+
+    def _paint_dock_connectors(self):                 # noqa: N802
+        """方案 A：把日志坞与左右侧栏之间的 6px 分隔热区补成同色玻璃。
+
+        QMainWindow 的分隔条必须保留 6px 才能拖动调宽（隐藏热区），
+        但它原来是一段透明缝；这里按与侧栏相同的 0.66 透明度补画
+        玻璃色（照片/渐变主题下透出同款模糊背景），视觉上让日志栏
+        贴住文件栏/参数栏。画布四周的 6px 内缩保持不变。
+        """
+        rects = self._dock_connector_rects()
+        if not rects:
+            return
+        tokens = gui_theme.tokens()
+        glass = QColor(tokens["BG"])
+        glass.setAlpha(int(round(0.66 * 255)))
+        painter = QPainter(self)
+        try:
+            painter.setPen(Qt.PenStyle.NoPen)
+            for rect in rects:
+                painter.fillRect(rect, glass)
         finally:
             painter.end()
 

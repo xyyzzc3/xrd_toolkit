@@ -189,6 +189,53 @@ class TestThemeStyleIntegration(unittest.TestCase):
         theme.set_preference("light", app=self.app, persist=False)
         self.assertEqual(theme.tokens("light"), light_tokens)
 
+    def test_log_dock_joins_sidebars_without_seam(self):
+        """方案 A：日志坞与左右侧栏之间的 6px 分隔热区补成同色玻璃。"""
+        backdrop.save_settings(style="forest")
+        backdrop.notify_photo_changed()
+        w = self._window(show=False)
+        w.param_dock.show()
+        w.resize(1400, 860)
+        w.show()
+        QApplication.processEvents()
+        QApplication.processEvents()
+        rects = w._dock_connector_rects()
+        self.assertEqual(len(rects), 2,
+                         "左右两个分隔热区都应补画连接玻璃")
+        for r in rects:
+            self.assertGreaterEqual(r.width(), 5.0,
+                                    "拖动热区宽度要保留")
+        shot = w.grab().toImage()
+        log = w.log_dock
+        log_left = log.mapTo(w, QPoint(0, 0)).x()
+        log_top = log.mapTo(w, QPoint(0, 0)).y()
+        y = log_top + log.height() // 2
+        # 左：文件坞玻璃右缘 ↔ 连接玻璃 ↔ 日志坞玻璃左缘
+        file_d = w.file_dock
+        file_right = (file_d.mapTo(w, QPoint(0, 0)).x()
+                      + file_d.width())
+        near_file = shot.pixelColor(file_right - 3, y)
+        gap = shot.pixelColor((file_right + log_left) // 2, y)
+        near_log = shot.pixelColor(log_left + 3, y)
+        for other in (near_file, near_log):
+            diff = max(abs(gap.red() - other.red()),
+                       abs(gap.green() - other.green()),
+                       abs(gap.blue() - other.blue()))
+            self.assertLessEqual(diff, 2, (gap.getRgb(), other.getRgb()))
+        # 右：参数坞玻璃左缘 ↔ 连接玻璃 ↔ 日志坞玻璃右缘
+        param = w.param_dock
+        param_left = (param.mapTo(w, QPoint(0, 0)).x())
+        log_right = log_left + log.width()
+        near_param = shot.pixelColor(param_left + 3, y)
+        gap_r = shot.pixelColor((log_right + param_left) // 2, y)
+        near_log_r = shot.pixelColor(log_right - 3, y)
+        for other in (near_param, near_log_r):
+            diff = max(abs(gap_r.red() - other.red()),
+                       abs(gap_r.green() - other.green()),
+                       abs(gap_r.blue() - other.blue()))
+            self.assertLessEqual(diff, 2,
+                                 (gap_r.getRgb(), other.getRgb()))
+
     def test_style_persists_across_window_creation(self):
         backdrop.save_settings(style="sunset")
         backdrop.notify_photo_changed()
