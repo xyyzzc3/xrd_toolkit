@@ -236,6 +236,29 @@ class TestThemeStyleIntegration(unittest.TestCase):
             self.assertLessEqual(diff, 2,
                                  (gap_r.getRgb(), other.getRgb()))
 
+    def test_toolbar_group_separators_are_visible_fading_lines(self):
+        """顶部工具栏分组竖线：毛玻璃模式下也要画出可见的渐隐发丝线。"""
+        from PySide6.QtWidgets import QToolBar
+        from xrd_toolkit.gui.polish import ToolbarSeparator
+        backdrop.save_settings(style="forest")
+        backdrop.notify_photo_changed()
+        w = self._window(show=True)
+        tb = w.findChild(QToolBar)
+        seps = tb.findChildren(ToolbarSeparator)
+        self.assertEqual(len(seps), 6, "6 处分组都应有竖线")
+        sep = seps[0]
+        self.assertEqual(sep.width(), 11)
+        shot = w.grab().toImage()
+        pt = sep.mapTo(w, QPoint(0, 0))
+        mid_y = pt.y() + sep.height() // 2
+        line = shot.pixelColor(pt.x() + sep.width() // 2, mid_y)
+        bg = shot.pixelColor(pt.x() + 2, mid_y)
+        diff = max(abs(line.red() - bg.red()),
+                   abs(line.green() - bg.green()),
+                   abs(line.blue() - bg.blue()))
+        self.assertGreaterEqual(diff, 8,
+                                (line.getRgb(), bg.getRgb()))
+
     def test_dock_outer_window_corners_stay_square(self):
         """靠窗口外侧的角保持直角——不能做出圆角把窗口底色露出来。"""
         backdrop.save_settings(style="forest")

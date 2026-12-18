@@ -1,12 +1,65 @@
 """界面精致化小件（2026-12-18 分界线阶段 2）：悬停小圆点把手 + 轻阴影。"""
 from __future__ import annotations
 
-from PySide6.QtCore import QPointF, Qt
-from PySide6.QtGui import QColor, QPainter
+from PySide6.QtCore import QPointF, QSize, Qt
+from PySide6.QtGui import QColor, QLinearGradient, QPainter, QPen
 from PySide6.QtWidgets import (
-    QGraphicsDropShadowEffect, QSplitter, QSplitterHandle)
+    QGraphicsDropShadowEffect, QSizePolicy, QSplitter, QSplitterHandle,
+    QWidget)
 
 from xrd_toolkit.gui import theme
+
+
+class ToolbarSeparator(QWidget):
+    """主工具栏分组竖线：一根上下渐隐的 1px 发丝线（毛玻璃上也画得出）。
+
+    阶段 1 曾改成 8px 纯留白，用户反馈顶部几个分区分不清了；这里用
+    「11px 留白 + 中间一根渐隐竖线」代替整条硬竖线，和底边发丝线同款。
+    """
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setObjectName("toolbarSeparator")
+        self.setFixedWidth(11)
+        self.setSizePolicy(QSizePolicy.Policy.Fixed,
+                           QSizePolicy.Policy.Preferred)
+        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents,
+                         True)
+
+    def sizeHint(self):                               # noqa: N802
+        return QSize(11, 24)
+
+    def paintEvent(self, event):                      # noqa: N802
+        h = self.height()
+        if h <= 2:
+            return
+        base = QColor(theme.tokens()["BORDER_STRONG"])
+        y1 = 6.0
+        y2 = max(y1 + 1.0, h - 6.0)
+        x = self.width() / 2.0
+        grad = QLinearGradient(x, y1, x, y2)
+        clear = QColor(base)
+        clear.setAlpha(0)
+        side = QColor(base)
+        side.setAlpha(150)
+        mid = QColor(base)
+        mid.setAlpha(225)
+        grad.setColorAt(0.0, clear)
+        grad.setColorAt(0.22, side)
+        grad.setColorAt(0.5, mid)
+        grad.setColorAt(0.78, side)
+        grad.setColorAt(1.0, clear)
+        painter = QPainter(self)
+        try:
+            painter.setRenderHint(
+                QPainter.RenderHint.Antialiasing, True)
+            painter.setPen(QPen(grad, 1.0))
+            painter.drawLine(QPointF(x, y1), QPointF(x, y2))
+        finally:
+            painter.end()
+
+    def _on_theme_changed(self):
+        self.update()
 
 
 class GlassSplitterHandle(QSplitterHandle):

@@ -88,6 +88,7 @@ from xrd_toolkit.cli import CURVE_EXTS, SUPPORTED_EXTS   # 文件夹导入的格
 from xrd_toolkit.gui.appearance_dialog import _open_appearance_dialog
 from xrd_toolkit.gui.theme import apply_app_theme, brand_subwindow
 from xrd_toolkit.gui import theme as gui_theme
+from xrd_toolkit.gui.polish import ToolbarSeparator
 from xrd_toolkit.config import CONFIGS, DEFAULT_CONFIG, entry_display
 from xrd_toolkit.presets import (
     active_preset_name, get_preset, migrate_legacy_recipes, scene_defaults,
@@ -1190,6 +1191,12 @@ def _on_insitu_mode(window: QMainWindow, on: bool) -> None:
         _exit_insitu_mode(window)
 
 
+def _toolbar_sep(tb) -> None:
+    """工具栏分组分隔：留白 + 上下渐隐的竖发丝线（QToolBar::separator
+    在毛玻璃自绘模式下不会被画出来，所以用真正的子控件）。"""
+    tb.addWidget(ToolbarSeparator(tb))
+
+
 def _build_toolbar(window: QMainWindow) -> None:
     """工具栏 = 五个入口 + [掩膜] / [精修] / [物相] / [序列批处理] 工作台 + 面板开关 + [帮助]。
 
@@ -1243,7 +1250,7 @@ def _build_toolbar(window: QMainWindow) -> None:
     btn_mask.toggled.connect(lambda on: _on_mask_mode(window, on))
     tb.addWidget(btn_mask)
     window.mask_btn = btn_mask
-    tb.addSeparator()      # 设置 │ 干活的循环（见 docstring 的分组说明）
+    _toolbar_sep(tb)      # 设置 │ 干活的循环（见 docstring 的分组说明）
     for name in ("原图", "1D", "处理", "对比"):
         btn = QPushButton(name)
         btn.setCheckable(True)
@@ -1257,7 +1264,7 @@ def _build_toolbar(window: QMainWindow) -> None:
     # entrance_buttons / PARAM_PAGES）。可勾选：点亮 = 该模式，再点一次
     # = 退出。顺序按数据流：先认相（物相），再定量精修，最后逐帧批处理
     # （物相工作台的 [送去精修] 就是把 CIF 交给精修）。
-    tb.addSeparator()
+    _toolbar_sep(tb)
 
     window._phase_active = False
     window._phase_prev_entrance = None
@@ -1281,7 +1288,7 @@ def _build_toolbar(window: QMainWindow) -> None:
 
     # 序列批处理与物相/精修分开：它处理的是"一串帧"，不是单张曲线/
     # 单个结构，工具栏上加一条竖线单独成组（用户 2026-12-02）。
-    tb.addSeparator()
+    _toolbar_sep(tb)
 
     window._insitu_active = False
     window._insitu_prev_entrance = None
@@ -1302,7 +1309,7 @@ def _build_toolbar(window: QMainWindow) -> None:
     # [报告]：把当前会话的 1D / 峰表 / 拟合 / W-H / 物相 / 精修 /
     # 序列批处理汇成一份自包含 HTML（2026-11-08；v1.1 加精修/批处理）。
     # 普通动作按钮，不进工作台模式——它只读当前结果，不改变任何面板状态。
-    tb.addSeparator()
+    _toolbar_sep(tb)
     btn_report = QPushButton("报告")
     btn_report.setObjectName("report_btn")
     btn_report.setToolTip(
@@ -1312,7 +1319,7 @@ def _build_toolbar(window: QMainWindow) -> None:
     tb.addWidget(btn_report)
     window.report_btn = btn_report
 
-    tb.addSeparator()
+    _toolbar_sep(tb)
 
     # 面板开关：[文件][参数][日志] 三个勾选按钮，收起/展开对应坞。
     # 全收起来 = 中央只剩绘图区，看图视野最大。双向同步：按钮点
@@ -1341,7 +1348,7 @@ def _build_toolbar(window: QMainWindow) -> None:
     # 关于）。与菜单栏那两个 QAction **同一批对象**——两条入口，一份行为。
     # 菜单栏那条保留：macOS 的「关于」必须住在系统应用菜单里（AboutRole），
     # F1 快捷键也归它管，删了会破坏平台惯例。
-    tb.addSeparator()
+    _toolbar_sep(tb)
     # [外观]：主题切换（跟随系统 / 日间 / 夜间，即时生效；2026-12-17）
     btn_appearance = QPushButton("外观")
     btn_appearance.setObjectName("appearance_btn")

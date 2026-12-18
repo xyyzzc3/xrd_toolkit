@@ -432,11 +432,6 @@ QToolBar QPushButton:checked {{
     font-weight: bold;
 }}
 QToolBar QPushButton:pressed {{ background: {t['PRESS_BG']}; }}
-QToolBar::separator {{
-    background: transparent;
-    width: 8px;
-    margin: 0;
-}}
 
 QPushButton[role="primary"] {{
     background: {t['ACCENT']};
