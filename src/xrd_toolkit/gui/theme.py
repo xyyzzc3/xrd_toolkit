@@ -519,10 +519,6 @@ QDockWidget#log_dock::title {{
 QWidget#file_dock_content, QWidget#param_content {{
     background: {css_rgba(t['BG'], 0.64)};
 }}
-QTreeWidget#file_list {{
-    background: {css_rgba(t['SURFACE'], 0.62)};
-    border: 1px solid {t['BORDER']};
-}}
 QPlainTextEdit#log_text {{
     background: {css_rgba(t['SURFACE'], 0.58)};
     border: 1px solid {t['BORDER']};

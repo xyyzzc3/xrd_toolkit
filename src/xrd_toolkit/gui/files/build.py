@@ -29,6 +29,7 @@ from xrd_toolkit.gui.files.sorting import (
     _sync_sort_menu)
 from xrd_toolkit.gui.panel_state import _log
 from xrd_toolkit.gui.plot_export import _run_export, _save_figures
+from xrd_toolkit.gui import theme
 from xrd_toolkit.gui.theme import set_role
 from xrd_toolkit.services import stage_cache
 
@@ -177,6 +178,13 @@ def _build_file_dock(window: QMainWindow) -> QDockWidget:
 
     window.file_list = FileTree()   # 覆盖了 minimumSizeHint，可以收窄
     window.file_list.setObjectName("file_list")
+    # 2026-12-18：玻璃背景只染 viewport——若把样式表挂在 QTreeWidget 自身，
+    # Fusion 下条目勾选框会被画成实心黑块（日/夜都有）；viewport 单独设
+    # 半透明背景则勾选框保持原生绘制。
+    theme.style(
+        window.file_list.viewport(),
+        lambda t: (
+            f"background: {theme.css_rgba(t['SURFACE'], 0.62)};"))
     window._check_syncing = False   # 组↔子项联动期间别再记账（防递归）
     # 排序状态（2026-10-08）：模式只活在本次会话（不落盘，用户拍板）；
     # _import_seq 给条目盖"第几个进来的"序号（选回「导入顺序」要用）

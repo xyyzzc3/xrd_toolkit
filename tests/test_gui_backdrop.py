@@ -171,6 +171,29 @@ class TestBackdrop(unittest.TestCase):
         self.assertNotEqual(corner.name(), "#ff00ff")
         self.assertGreater(corner.red(), corner.green() + 30)
 
+    def test_file_tree_glass_does_not_blacken_checkbox(self):
+        """玻璃背景只设在 viewport 上，QTreeWidget 本身不许挂样式表
+        （挂上后 Fusion 的条目勾选框会变成实心黑块，日/夜都有）。"""
+        w = self._window(show=True)
+        self.assertEqual(w.file_list.styleSheet(), "")
+        self.assertIn("rgba(", w.file_list.viewport().styleSheet())
+        self.assertNotIn("QTreeWidget#file_list", self.app.styleSheet())
+        # 日间未勾选状态：渲染出来的勾选框区域不能是实心黑块
+        w.grab()
+        shot = w.grab().toImage()
+        rect = w.file_list.visualItemRect(w.file_list.raw_group)
+        origin = w.file_list.viewport().mapTo(w, rect.topLeft())
+        # 勾选框在行首约 0..20px 的中间区域
+        dark = 0
+        for dx in range(2, 18):
+            for dy in range(3, max(4, rect.height() - 3)):
+                c = shot.pixelColor(origin.x() + dx, origin.y() + dy)
+                if c.red() < 40 and c.green() < 40 and c.blue() < 40:
+                    dark += 1
+        total = 16 * max(1, rect.height() - 6)
+        self.assertLess(dark / float(total), 0.35,
+                        "文件栏勾选框被画成了黑块")
+
     def test_blurred_pixmap_reduces_hard_edges(self):
         from PySide6.QtGui import QImage
         img = QImage(64, 16, QImage.Format.Format_RGB32)
