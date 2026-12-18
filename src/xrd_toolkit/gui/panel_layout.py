@@ -95,6 +95,9 @@ def _build_center(window: QMainWindow) -> None:
 
     window.mode_label = QLabel("分析模式")   # 默认：分析工作台
     window.mode_label.setAlignment(Qt.AlignCenter)
+    theme.style(
+        window.mode_label,
+        "color: {SECTION_TEXT}; font-weight: 600; padding: 0 2px;")
 
     arrange_box = QWidget()
     row = QHBoxLayout(arrange_box)
@@ -128,6 +131,9 @@ def _build_center(window: QMainWindow) -> None:
     window.zoom_label = QLabel("100%")
     window.zoom_label.setMinimumWidth(40)
     window.zoom_label.setAlignment(Qt.AlignCenter)
+    theme.style(
+        window.zoom_label,
+        "color: {TEXT}; font-weight: 600; padding: 0 2px;")
     window.zoom_buttons = {}   # 登记按钮（测试用）
     for name in ("−", "+"):
         btn = QPushButton(name)
@@ -149,11 +155,22 @@ def _build_center(window: QMainWindow) -> None:
     window.coord_label = _CoordReadout()
     window.coord_label.setObjectName("coord_label")
     window.coord_label.setFrameShape(QFrame.Shape.StyledPanel)
+    # 2026-12-19：读数格不再用 Fusion 的硬边框白框——改成与分析条同款
+    # 的轻玻璃底 + 6px 圆角、无边框，空态灰字和正文层次也按主题令牌走。
     theme.style(
         window.coord_label,
-        "font-family: Menlo, Consolas, 'Microsoft YaHei', "
-        "'PingFang SC', monospace; padding: 1px 4px;"
-        "QLabel[coord_placeholder=\"true\"] {{ color: {PLACEHOLDER}; }}")
+        lambda t: (
+            "QLabel#coord_label {"
+            " font-family: Menlo, Consolas, 'Microsoft YaHei',"
+            " 'PingFang SC', monospace;"
+            " padding: 2px 8px;"
+            f" background: {theme.css_rgba(t['SURFACE'], 0.42)};"
+            f" color: {t['TEXT']};"
+            " border: none; border-radius: 6px;"
+            " }"
+            "QLabel#coord_label[coord_placeholder=\"true\"] {"
+            f" color: {t['MUTED']};"
+            " }"))
 
     strip = QWidget()
     strip.setObjectName("bottom_strip")
@@ -164,15 +181,32 @@ def _build_center(window: QMainWindow) -> None:
         strip,
         lambda t: (
             "QWidget#bottom_strip {"
-            f" background: {theme.css_rgba(t['BG'], 0.68)};"
-            f" border: 1px solid {theme.css_rgba(t['BORDER_STRONG'], 0.28)};"
-            " border-radius: 8px; }"
+            # 和侧栏/日志同一档玻璃深度；外框交给 CardRimOverlay（与
+            # 中央工作区同款中性双层边），不再用自己一套淡描边
+            f" background: {theme.css_rgba(t['BG'], 0.66)};"
+            " border: none; border-radius: 8px;"
+            " }"
             # 2026-12-16 窗口化：按钮默认最小宽 80 px 会把中央最小宽顶到 577，
             # 参数栏一开窗口最小宽 1153（1024 屏直接超屏）；这里压紧
             # padding/min-width，横带最小宽 577→约 227，且保留与 [全部关闭]
             # 的防手滑间距。
-            " QWidget#bottom_strip QPushButton {"
-            " padding: 1px 4px; min-width: 0px; }"))
+            # 2026-12-19：条内按钮统一成无框文字钮 + 淡强调 hover，和
+            # 坐标读数/模式文字同一套颜色层次（不跳出来）。
+            "QWidget#bottom_strip QPushButton {"
+            " padding: 1px 5px; min-width: 0px;"
+            " background: transparent; border: none; border-radius: 5px;"
+            f" color: {t['SECTION_TEXT']};"
+            " }"
+            "QWidget#bottom_strip QPushButton:hover {"
+            f" background: {theme.css_rgba(t['ACCENT'], 0.13)};"
+            f" color: {t['TEXT']};"
+            " }"
+            "QWidget#bottom_strip QPushButton:pressed {"
+            f" background: {theme.css_rgba(t['ACCENT'], 0.22)};"
+            " }"
+            "QWidget#bottom_strip QPushButton:disabled {"
+            f" color: {t['MUTED']};"
+            " }"))
     srow = QHBoxLayout(strip)
     srow.setContentsMargins(6, 2, 6, 2)
     srow.setSpacing(4)

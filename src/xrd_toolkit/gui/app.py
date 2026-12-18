@@ -1851,6 +1851,8 @@ def create_window() -> QMainWindow:
     # 只画上下边，左右由侧栏的右边/左边作为单条接缝线。
     install_card_rim(window._workspace_card, radius=8.0,
                      emphasis=False)
+    install_card_rim(window._bottom_strip, radius=8.0,
+                     emphasis=False)
     install_card_rim(window.file_dock, radii=(0.0, 8.0, 0.0, 0.0),
                      emphasis=True)
     install_card_rim(window.param_dock, radii=(8.0, 0.0, 0.0, 0.0),

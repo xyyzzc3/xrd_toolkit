@@ -259,6 +259,21 @@ class TestThemeStyleIntegration(unittest.TestCase):
         self.assertGreaterEqual(diff, 8,
                                 (line.getRgb(), bg.getRgb()))
 
+    def test_bottom_strip_and_coord_readout_are_harmonized(self):
+        """分析条以轻玻璃 + 中性双层边呈现；坐标读数无硬边框、柔和圆角。"""
+        w = self._window(show=True)
+        strip = w._bottom_strip
+        self.assertIsNotNone(getattr(strip, "_card_rim", None),
+                             "分析条应与其他卡片共用双层描边")
+        css = strip.styleSheet()
+        self.assertIn("border: none", css)
+        self.assertIn("rgba(", css)
+        coord_css = w.coord_label.styleSheet()
+        self.assertIn("border: none", coord_css)
+        self.assertIn("border-radius: 6px", coord_css)
+        self.assertIn("background: rgba(", coord_css)
+        self.assertIn("Microsoft YaHei", coord_css)
+
     def test_bottom_strip_aligns_with_log_and_is_fully_rounded(self):
         """底栏横条与日志坞同宽、四角都圆角 8px（完整圆角条），并与日志留间距。"""
         backdrop.save_settings(style="forest")
