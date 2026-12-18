@@ -1,50 +1,85 @@
-data_global
-_chemical_name_mineral 'Kaolinite'
+#------------------------------------------------------------------------------
+#$Date: 2016-02-14 16:26:36 +0200 (Sun, 14 Feb 2016) $
+#$Revision: 176435 $
+#$URL: svn://www.crystallography.net/cod/cif/1/01/10/1011045.cif $
+#------------------------------------------------------------------------------
+#
+# This file is available in the Crystallography Open Database (COD),
+# http://www.crystallography.net/
+#
+# All data on this site have been placed in the public domain by the
+# contributors.
+#
+data_1011045
 loop_
 _publ_author_name
-'Gruner W'
-_journal_name_full 'Zeitschrift fur Kristallographie'
-_journal_volume 83 
-_journal_year 1932
-_journal_page_first 75
-_journal_page_last 88
-_publ_section_title
+'Gruner, W J'
+_publ_section_title              'The Crystal Structure of Kaolinite'
+_journal_coden_ASTM              ZEKGAX
+_journal_name_full
 ;
- The crystal structure of kaolinite
- _cod_database_code 1011045
+Zeitschrift fuer Kristallographie, Kristallgeometrie, Kristallphysik,
+Kristallchemie (-144,1977)
 ;
-_database_code_amcsd 0017947
-_chemical_formula_sum 'Al2 Si2 O9'
-_cell_length_a 5.148
-_cell_length_b 8.92
-_cell_length_c 14.535
-_cell_angle_alpha 90
-_cell_angle_beta 100.2
-_cell_angle_gamma 90
-_cell_volume 656.901
-_exptl_crystal_density_diffrn      2.570
-_symmetry_space_group_name_H-M 'C c'
+_journal_page_first              75
+_journal_page_last               88
+_journal_volume                  83
+_journal_year                    1932
+_chemical_compound_source        'from Brooklyn, New York'
+_chemical_formula_structural     'Al2 Si2 O5 (O H)4'
+_chemical_formula_sum            'Al2 H4 O9 Si2'
+_chemical_name_mineral           'Kaolinite 2M'
+_chemical_name_systematic        'Aluminium silicate hydroxide *'
+_space_group_IT_number           9
+_symmetry_cell_setting           monoclinic
+_symmetry_Int_Tables_number      9
+_symmetry_space_group_name_Hall  'C -2yc'
+_symmetry_space_group_name_H-M   'C 1 c 1'
+_cell_angle_alpha                90
+_cell_angle_beta                 100.2
+_cell_angle_gamma                90
+_cell_formula_units_Z            4
+_cell_length_a                   5.148
+_cell_length_b                   8.92
+_cell_length_c                   14.535
+_cell_volume                     656.9
+_exptl_crystal_density_meas      2.6
+_cod_original_formula_sum        'H4 Al2 O9 Si2'
+_cod_database_code               1011045
 loop_
-_space_group_symop_operation_xyz
-  'x,y,z'
-  '1/2+x,1/2+y,z'
-  'x,-y,1/2+z'
-  '1/2+x,1/2-y,1/2+z'
+_symmetry_equiv_pos_as_xyz
+x,y,z
+x,-y,1/2+z
+1/2+x,1/2+y,z
+1/2+x,1/2-y,1/2+z
 loop_
 _atom_site_label
+_atom_site_type_symbol
+_atom_site_symmetry_multiplicity
+_atom_site_Wyckoff_symbol
 _atom_site_fract_x
 _atom_site_fract_y
 _atom_site_fract_z
-Al1   0.25000  -0.16700   0.00000
-Al2   0.25000   0.16700   0.00000
-Si1   0.00800   0.50000   0.18800
-Si2   0.00800   0.16700   0.18800
-O1  -0.04600   0.50000   0.07600
-O2  -0.04600   0.16700   0.07600
-O3  -0.04600  -0.16700   0.07600
-O4   0.03300   0.33300   0.22900
-O5   0.28300  -0.41700   0.22900
-O6   0.28300   0.08300   0.22900
-O7   0.04600   0.00000   0.42400
-O8  -0.45400   0.16700   0.42400
-O9   0.04600   0.33300   0.42400
+_atom_site_occupancy
+_atom_site_attached_hydrogens
+_atom_site_calc_flag
+Al1 Al3+ 4 a 0.25 -0.167 0. 1. 0 d
+Al2 Al3+ 4 a 0.25 0.167 0. 1. 0 d
+Si1 Si4+ 4 a 0.008 0.5 0.188 1. 0 d
+Si2 Si4+ 4 a 0.008 0.167 0.188 1. 0 d
+O1 O2- 4 a -0.046 0.5 0.076 1. 0 d
+O2 O2- 4 a -0.046 0.167 0.076 1. 0 d
+O3 O2- 4 a -0.046 -0.167 0.076 1. 1 d
+O4 O2- 4 a 0.033 0.333 0.229 1. 0 d
+O5 O2- 4 a 0.283 -0.417 0.229 1. 0 d
+O6 O2- 4 a 0.283 0.083 0.229 1. 0 d
+O7 O2- 4 a 0.046 0. 0.424 1. 1 d
+O8 O2- 4 a -0.454 0.167 0.424 1. 1 d
+O9 O2- 4 a 0.046 0.333 0.424 1. 1 d
+loop_
+_atom_type_symbol
+_atom_type_oxidation_number
+Al3+ 3.000
+Si4+ 4.000
+O2- -2.000
+H1+ 1.000

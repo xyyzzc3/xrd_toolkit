@@ -8,6 +8,6 @@
     "Ti3C2Tx",
     "杂相"
   ],
-  "version": "1.1",
-  "license": "COD / pymatgen prototypes; see SOURCES.md"
+  "version": "1.2",
+  "license": "COD CC0 1.0 / pymatgen prototypes (MIT); see SOURCES.md"
 }

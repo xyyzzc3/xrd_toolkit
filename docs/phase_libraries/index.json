@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updated": "2026-12-15",
+  "updated": "2026-12-18",
   "libraries": [
     {
       "id": "battery-cathodes",
@@ -11,11 +11,11 @@
         "钠离子电池",
         "正极"
       ],
-      "version": "1.0",
-      "license": "COD / pymatgen prototypes; see SOURCES.md",
+      "version": "1.1",
+      "license": "COD CC0 1.0 / pymatgen prototypes (MIT); see SOURCES.md",
       "cif_count": 15,
-      "size": 14226,
-      "sha256": "2abc9fb94767333deaee7d171aa7285f04c496e231202a9fd2917a9db1bf9cdb",
+      "size": 14681,
+      "sha256": "f2b2159eb0a740e2faf6cc88dca0eddfa63e6c71c112654e67aba957f516622a",
       "url": "battery-cathodes.zip"
     },
     {
@@ -27,11 +27,11 @@
         "负极",
         "电解质"
       ],
-      "version": "1.0",
-      "license": "COD / pymatgen prototypes; see SOURCES.md",
+      "version": "1.1",
+      "license": "COD CC0 1.0 / pymatgen prototypes (MIT); see SOURCES.md",
       "cif_count": 7,
-      "size": 7778,
-      "sha256": "a97775a0f97f25dd4dce804adda26fe077885f1a4e876280088981dbd093b7d9",
+      "size": 8191,
+      "sha256": "60167d638a2a70ce46fdf1b050f2c726c98093415268b2957f83ea8ae287effd",
       "url": "battery-anodes-electrolytes.zip"
     },
     {
@@ -43,11 +43,11 @@
         "金属",
         "标样"
       ],
-      "version": "1.0",
-      "license": "COD / pymatgen prototypes; see SOURCES.md",
+      "version": "1.1",
+      "license": "COD CC0 1.0 / pymatgen prototypes (MIT); see SOURCES.md",
       "cif_count": 10,
-      "size": 10989,
-      "sha256": "0d09cf5901e4efb38904b89c1ad7a538945245a8814866f81776d6eb015f70aa",
+      "size": 11518,
+      "sha256": "26d282175dbc78dae90fda20e0d7dda97ddef98fbb56283a2235a171ff37d551",
       "url": "metals-collectors.zip"
     },
     {
@@ -59,11 +59,11 @@
         "催化",
         "陶瓷"
       ],
-      "version": "1.0",
-      "license": "COD / pymatgen prototypes; see SOURCES.md",
+      "version": "1.1",
+      "license": "COD CC0 1.0 / pymatgen prototypes (MIT); see SOURCES.md",
       "cif_count": 15,
-      "size": 16562,
-      "sha256": "d16d04bf10059e14e33b799417658e8308773a36f5c94e5e46d313647cdd89c5",
+      "size": 17208,
+      "sha256": "9cb7c09fd2cb44ab3a8f7dc7aa03a5c915d5e83612c1bc8472c697ab66e882e5",
       "url": "oxides-ceramics.zip"
     },
     {
@@ -76,28 +76,12 @@
         "Ti3C2Tx",
         "杂相"
       ],
-      "version": "1.1",
-      "license": "COD / pymatgen prototypes; see SOURCES.md",
+      "version": "1.2",
+      "license": "COD CC0 1.0 / pymatgen prototypes (MIT); see SOURCES.md",
       "cif_count": 20,
-      "size": 13828,
-      "sha256": "44d6b4f5d20ec14de4f6534049cb1dc2d53ae28cb7355a4053f6d7eca9bf73f5",
+      "size": 12550,
+      "sha256": "c0c4dfc3082ca373aea8c3f648412e13c557adca51ce2958949e4a525ebc8492",
       "url": "mxene-2d.zip"
-    },
-    {
-      "id": "salt-phases",
-      "name": "盐类 / 蒸发盐",
-      "description": "NaCl/KCl、Mg/Ca 氯化物与硫酸盐、碳酸盐、常见水合物等；可选的盐类/蒸发盐候选库，仅供峰位筛相。",
-      "materials": [
-        "盐类",
-        "蒸发盐",
-        "卤水"
-      ],
-      "version": "1.0",
-      "license": "AMCSD / COD / MINCRYST templates; see SOURCES.md",
-      "cif_count": 24,
-      "size": 28663,
-      "sha256": "bed02514d918d72a04ad28fb1c53d6a4a53bd26ffee505b8b7c7e882e723d885",
-      "url": "salt-phases.zip"
     },
     {
       "id": "mineral-phases",
@@ -110,12 +94,29 @@
         "矿石",
         "黏土"
       ],
-      "version": "1.0",
-      "license": "AMCSD / COD / UniFFBench; see SOURCES.md",
+      "version": "1.1",
+      "license": "COD CC0 1.0; see SOURCES.md",
       "cif_count": 66,
-      "size": 68280,
-      "sha256": "98941de90e0ce70194bc780a0aad3b2a4fabfd5f5e5f85e1f47e85d604c69f96",
+      "size": 98401,
+      "sha256": "e9d61fb3790580ee09f20932c06231de3c319985720858f720f478322afeda9f",
       "url": "mineral-phases.zip"
+    },
+    {
+      "id": "salt-phases",
+      "name": "盐类 / 蒸发盐",
+      "description": "NaCl/KCl、Mg/Ca 氯化物与硫酸盐、碳酸盐、常见水合物等 24 张 CIF；可选的盐类/蒸发盐候选库，仅供峰位筛相，不做定量或最终晶胞精修。",
+      "materials": [
+        "盐类",
+        "蒸发盐",
+        "卤水",
+        "海水盐"
+      ],
+      "version": "1.1",
+      "license": "COD CC0 1.0 + built-in prototype/templates; see SOURCES.md",
+      "cif_count": 24,
+      "size": 36688,
+      "sha256": "06967abc86fd91300334d3e8067e41c42656b6a18cfe1ec0c50a4c2c1ee7fcdf",
+      "url": "salt-phases.zip"
     }
   ]
 }

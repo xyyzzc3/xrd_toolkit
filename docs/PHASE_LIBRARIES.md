@@ -13,8 +13,13 @@
 
 ## 维护者发布一个包
 
-包目录至少要有 `.cif`；建议同时放 `SOURCES.md`（来源/许可说明）。
-可选 `library.json`，发布脚本会读它作为默认值并重写。
+包目录至少要有 `.cif`；**必须**同时放 `SOURCES.md`（逐文件来源、数据库 ID、
+原始文献与许可说明，自包含在 zip 里）和 `library.json`。发布前逐条核对
+许可：仅打包可公开再分发的数据（优先 COD CC0、明确 MIT/BSD/CC-BY 等）；
+来源条款不明确的条目（如 AMCSD 原始记录）不要打包，先换 COD 版本或移除。
+第三方组件/数据声明同步进 `packaging/THIRD_PARTY_NOTICES.txt`
+（由 `packaging/make_licenses.py` 生成，含 `DATA_NOTICES` 段）。
+`library.json` 的 `license` 字段写具体许可，不要只写 "see SOURCES.md"。
 
 ```bash
 python scripts/publish_phase_library.py \
@@ -24,7 +29,7 @@ python scripts/publish_phase_library.py \
   --version 1.1 \
   --materials "电池,正极" \
   --description "这个库包含什么" \
-  --license "COD; see SOURCES.md"
+  --license "COD CC0 1.0; see SOURCES.md"
 ```
 
 脚本会：
@@ -56,10 +61,10 @@ python scripts/publish_phase_library.py \
   --folder data/mineral_phases \
   --id mineral-phases \
   --name "矿物 / 造岩矿物" \
-  --version 1.1 \
+  --version 1.2 \
   --materials "矿物,造岩矿物,地质,矿石,黏土" \
   --description "石英、长石、云母、黏土、辉石/角闪石、橄榄石、碳酸盐、硫酸盐、氧化物、硫化物与磷灰石等 66 张常见矿物 CIF；天然矿物多为固溶体，仅供峰位筛相，不做定量或最终晶胞精修。" \
-  --license "AMCSD / COD / UniFFBench; see SOURCES.md"
+  --license "COD CC0 1.0; see SOURCES.md"
 ```
 
 用户端已装 1.0 时，`[刷新列表]` 会显示「可更新」；选中该行按钮变为

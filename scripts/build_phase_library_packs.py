@@ -32,7 +32,34 @@ from xrd_toolkit.simulation import load_structure               # noqa: E402
 
 LIB = ROOT / "data" / "phase_library"
 OUT = ROOT / "docs" / "phase_libraries"
-VERSION = "1.0"
+VERSION = "1.1"
+
+# 内置精选相库逐文件来源（与 data/phase_library/SOURCES.md 保持一致）
+COD_IDS = {
+    "Al2O3_corundum.cif": "1000032", "CaO_1011095.cif": "1011095",
+    "LaB6.cif": "1000055", "Li2CO3.cif": "9008283",
+    "LiFePO4_olivine.cif": "4001845",
+    "LiMn0.6Fe0.4PO4_olivine.cif": "9004883",
+    "LiMnPO4_olivine.cif": "9011037", "MgO_1000053.cif": "1000053",
+    "Mn0.6Fe0.4PO4_heterosite.cif": "9000260",
+    "Si_diamond.cif": "9008565",
+}
+MIT_REPOS = {
+    "FePO4.cif": "pymatgen-test-files (MIT © 2026 Materialyze.AI)",
+    "Li3PO4.cif": "AtomisticSkills (MIT © 2026 Bowen Deng)",
+}
+
+
+def _file_source(name, generated):
+    if name in generated:
+        if name.startswith(("Ti3C2", "Ti3AlC2")):
+            return "XRD Toolkit Ti₃C₂Tₓ/Ti₃AlC₂ 峰位模板（本项目原创，MIT）"
+        return "XRD Toolkit 标准原型（pymatgen 生成，本项目原创，MIT）"
+    if name in COD_IDS:
+        return "COD %s（CC0 1.0；引用见 CIF 头部原始文献）" % COD_IDS[name]
+    if name in MIT_REPOS:
+        return MIT_REPOS[name]
+    return "XRD Toolkit 标准原型（pymatgen 生成，本项目原创，MIT）"
 
 
 def _layered(alkali, tm, *, a=2.87, c=14.2):
@@ -231,10 +258,23 @@ def _sources_text(pack, generated_names):
         lines += [f"- `{name}`" for name in sorted(generated_names)]
         lines += [""]
     lines += [
-        "## 许可",
+        "## 逐文件来源",
         "",
-        "COD 数据为开放获取，使用时请按 COD 要求引用原始文献；"
-        "pymatgen 生成的原型结构可自由使用。",
+        "| 文件 | 来源与许可 |",
+        "|---|---|",
+    ]
+    for name in pack["files"]:
+        lines.append("| `%s` | %s |" % (
+            name, _file_source(name, set(generated_names))))
+    lines += [
+        "",
+        "## 许可与引用",
+        "",
+        "- **COD**（Crystallography Open Database，https://www.crystallography.net/cod/）：",
+        "  数据置于公有领域，以 CC0 1.0 发布；请引用各 CIF 头部对应的原始文献。",
+        "- **MIT 仓库参考 CIF**：pymatgen-test-files（MIT © 2026 Materialyze.AI）、",
+        "  AtomisticSkills（MIT © 2026 Bowen Deng）；声明随 THIRD_PARTY_NOTICES.txt 分发。",
+        "- **本项目原创原型/峰位模板**：随 XRD Toolkit（MIT 许可）发布，只用于峰位筛相。",
     ]
     return "\n".join(lines) + "\n"
 
@@ -259,7 +299,7 @@ def build_pack(pack, staging_root: Path) -> Path:
         "description": pack["description"],
         "materials": list(pack["materials"]),
         "version": VERSION,
-        "license": "COD / pymatgen prototypes; see SOURCES.md",
+        "license": "COD CC0 1.0 / pymatgen prototypes (MIT); see SOURCES.md",
         "cif_count": len(list(folder.glob("*.cif"))),
     }
     (folder / "library.json").write_text(
@@ -288,7 +328,7 @@ def main() -> int:
                 "description": pack["description"],
                 "materials": list(pack["materials"]),
                 "version": VERSION,
-                "license": "COD / pymatgen prototypes; see SOURCES.md",
+                "license": "COD CC0 1.0 / pymatgen prototypes (MIT); see SOURCES.md",
                 "cif_count": len(pack["files"]),
                 "size": len(data),
                 "sha256": hashlib.sha256(data).hexdigest(),
@@ -296,8 +336,20 @@ def main() -> int:
             })
     finally:
         shutil.rmtree(staging, ignore_errors=True)
-    manifest = {"version": 1, "updated": "2026-12-02",
-                "libraries": entries}
+    # 保留 index.json 里由 publish_phase_library.py 发布的其它扩展库（如
+    # salt-phases / mineral-phases），只替换本脚本负责的 5 个方向库。
+    existing_path = OUT / "index.json"
+    kept = []
+    if existing_path.is_file():
+        try:
+            old = json.loads(existing_path.read_text(encoding="utf-8"))
+            built_ids = {e["id"] for e in entries}
+            kept = [e for e in old.get("libraries", [])
+                    if isinstance(e, dict) and e.get("id") not in built_ids]
+        except (OSError, ValueError):
+            kept = []
+    manifest = {"version": 1, "updated": "2026-12-18",
+                "libraries": entries + kept}
     (OUT / "index.json").write_text(
         json.dumps(manifest, ensure_ascii=False, indent=2) + "\n",
         encoding="utf-8")

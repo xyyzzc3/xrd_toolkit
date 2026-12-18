@@ -1,33 +1,38 @@
-# MXene / MAX + 常见杂相库（`mxene-2d` v1.1，2026-12-03）
+# MXene / MAX + 常见杂相库（`mxene-2d` v1.2，2026-12-18）
 
-本库是原 `mxene-2d`（11 张 MXene/MAX 峰位模板）与常见杂相的合并版，
-用于 AL/MXENE 这类数据的 [扣主相再筛]。**全部只保证峰位，不保证
-强度/占位/端基，不能定量或精修。**
+本包含 20 张 CIF：Ti₃C₂Tₓ 峰位模板（c=20–35 Å、O/OH/F、
+Ti₃C₂Al，由 XRD Toolkit 生成）、Ti₃AlC₂ MAX 相标准结构（P6₃/mmc，
+a=3.075 Å、c=18.578 Å，P1 展开）以及常见杂相（来自内置精选相库或
+本项目生成的标准原型）。**全部只保证峰位，不保证强度/占位/端基，不能
+用于定量或精修。**
 
-## MXene/MAX 峰位模板（11 张）
+| 文件 | 来源与许可 |
+|---|---|
+| `Al2O3_corundum.cif` | COD 1000032（CC0 1.0；引用见 CIF 头部原始文献） |
+| `Al_fcc.cif` | XRD Toolkit 标准原型（pymatgen 生成，本项目原创，MIT） |
+| `Graphite.cif` | XRD Toolkit 标准原型（pymatgen 生成，本项目原创，MIT） |
+| `Ti3AlC2_template.cif` | XRD Toolkit Ti₃C₂Tₓ/Ti₃AlC₂ 峰位模板（本项目原创，MIT） |
+| `Ti3C2Al_template_c25.cif` | XRD Toolkit Ti₃C₂Tₓ/Ti₃AlC₂ 峰位模板（本项目原创，MIT） |
+| `Ti3C2Tx_F_c25.cif` | XRD Toolkit Ti₃C₂Tₓ/Ti₃AlC₂ 峰位模板（本项目原创，MIT） |
+| `Ti3C2Tx_OH_c25.cif` | XRD Toolkit Ti₃C₂Tₓ/Ti₃AlC₂ 峰位模板（本项目原创，MIT） |
+| `Ti3C2Tx_c20.cif` | XRD Toolkit Ti₃C₂Tₓ/Ti₃AlC₂ 峰位模板（本项目原创，MIT） |
+| `Ti3C2Tx_c22.cif` | XRD Toolkit Ti₃C₂Tₓ/Ti₃AlC₂ 峰位模板（本项目原创，MIT） |
+| `Ti3C2Tx_c25.cif` | XRD Toolkit Ti₃C₂Tₓ/Ti₃AlC₂ 峰位模板（本项目原创，MIT） |
+| `Ti3C2Tx_c28.cif` | XRD Toolkit Ti₃C₂Tₓ/Ti₃AlC₂ 峰位模板（本项目原创，MIT） |
+| `Ti3C2Tx_c30.cif` | XRD Toolkit Ti₃C₂Tₓ/Ti₃AlC₂ 峰位模板（本项目原创，MIT） |
+| `Ti3C2Tx_c32.cif` | XRD Toolkit Ti₃C₂Tₓ/Ti₃AlC₂ 峰位模板（本项目原创，MIT） |
+| `Ti3C2Tx_c35.cif` | XRD Toolkit Ti₃C₂Tₓ/Ti₃AlC₂ 峰位模板（本项目原创，MIT） |
+| `TiB2.cif` | XRD Toolkit 标准原型（pymatgen 生成，本项目原创，MIT） |
+| `TiC_rocksalt.cif` | XRD Toolkit 标准原型（pymatgen 生成，本项目原创，MIT） |
+| `TiN_rocksalt.cif` | XRD Toolkit 标准原型（pymatgen 生成，本项目原创，MIT） |
+| `TiO2_anatase.cif` | XRD Toolkit 标准原型（pymatgen 生成，本项目原创，MIT） |
+| `TiO2_rutile.cif` | XRD Toolkit 标准原型（pymatgen 生成，本项目原创，MIT） |
+| `Ti_hcp.cif` | XRD Toolkit 标准原型（pymatgen 生成，本项目原创，MIT） |
 
-`Ti3AlC2_template.cif`、`Ti3C2Al_template_c25.cif`、
-`Ti3C2Tx_{F,OH}_c25.cif`、`Ti3C2Tx_c{20,22,25,28,30,32,35}.cif`。
-其中 `Ti3AlC2_template.cif` 已换成标准 P6₃/mmc Ti₃AlC₂ 结构
-（a=3.075 Å、c=18.578 Å；Ti 2a+4f、Al 2b、C 4f）的 P1 展开 CIF，
-不再用旧的模板；其余 Ti₃C₂Tₓ 仍是峰位模板。原始来源见
-`~/XRD_Toolkit/phase_libraries/mxene-2d/SOURCES.md`（COD/pymatgen
-原型，仅峰位模板）。
+## 许可与引用
 
-## 内置精选相库复制的常见杂相（6 张）
-
-`Al_fcc.cif`、`Al2O3_corundum.cif`、`TiO2_rutile.cif`、
-`TiO2_anatase.cif`、`Ti_hcp.cif`、`Graphite.cif`；
-来源见 `data/phase_library/SOURCES.md`。
-
-## 用标准原型生成的杂相（3 张）
-
-用 pymatgen `Structure.from_spacegroup` + `CifWriter` 生成，仅用于峰位：
-
-| 文件 | 结构 | 晶胞 |
-|---|---|---|
-| `TiC_rocksalt.cif` | 岩盐 TiC | a=4.327 Å |
-| `TiN_rocksalt.cif` | 岩盐 TiN | a=4.24 Å |
-| `TiB2.cif` | AlB₂ 型 TiB₂，P6/mmm | a=3.030 Å, c=3.230 Å |
-
-这些是常见原型，不是实验 CIF；真实样品的晶胞/占位会不同。
+- **Ti₃C₂Tₓ / Ti₃AlC₂ 峰位模板与标准原型**：本项目原创，随 XRD Toolkit
+  （MIT 许可）发布。
+- **COD 数据**（`Al2O3_corundum.cif`，COD 1000032）：公有领域 / CC0 1.0；
+  引用见 CIF 头部原始文献。
+- 完整说明见各 CIF 头部与本文件。

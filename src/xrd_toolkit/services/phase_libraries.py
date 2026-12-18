@@ -30,20 +30,20 @@ DEFAULT_MANIFEST_URL = (
     "https://xyyzzc3.github.io/xrd_toolkit/phase_libraries/index.json")
 MANIFEST_ENV = "XRD_PHASE_LIBRARY_MANIFEST"
 
-# 外部开放晶体数据库（2026-12-15）：只提供入口链接与说明，软件不代下载、
-# 不打包、不转发这些数据；许可与引用以各数据库页面为准。
+# 外部开放晶体数据库（2026-12-15）：只提供入口链接与说明，软件不代下载这些
+# 外部库数据；官方扩展相库另行在包内 SOURCES.md 写明来源与许可。
 EXTERNAL_SOURCES = (
     {
         "name": "COD · Crystallography Open Database",
         "url": "https://www.crystallography.net/cod/",
         "note": ("开放晶体结构库：按化学式、元素或空间群搜索，条目页点 CIF "
-                 "下载。多数条目以 CC0 公开，使用或发表时请致谢原始作者。"),
+                 "下载。数据以 CC0 公有领域发布；使用或发表时请引用原始文献。"),
     },
     {
         "name": "AMCSD · American Mineralogist Crystal Structure Database",
         "url": "https://www.rruff.net/amcsd/",
         "note": ("矿物晶体结构库：按矿物名或化学式搜索并下载 CIF。"
-                 "免费供研究使用，引用方式以库页面说明为准。"),
+                 "使用与再分发请以 AMCSD 官方条款为准，并引用原始文献。"),
     },
     {
         "name": "Materials Project",

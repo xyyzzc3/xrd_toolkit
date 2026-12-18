@@ -190,6 +190,12 @@ docs/              说明书、长文档、中文 README
 许可；第三方组件的许可全文随包（程序内 帮助 → 关于）和
 [`packaging/THIRD_PARTY_NOTICES.txt`](../packaging/THIRD_PARTY_NOTICES.txt)。
 
+内置与扩展相库的 CIF 来自公开来源：COD（Crystallography Open Database，
+CC0 1.0，请引用每条记录的原始文献）、pymatgen-test-files 与
+AtomisticSkills（MIT），以及本项目生成的标准原型/峰位模板；逐文件来源与
+引用见各库的 `SOURCES.md` 和 `THIRD_PARTY_NOTICES.txt`。AMCSD、
+Materials Project、ICSD 等外部数据库只提供入口链接，数据不随包分发。
+
 **Code signing policy（代码签名策略）**：
 [`docs/CODE_SIGNING_POLICY.md`](CODE_SIGNING_POLICY.md) —— Windows 免费
 代码签名由 SignPath.io 提供、证书由 SignPath Foundation 签发。

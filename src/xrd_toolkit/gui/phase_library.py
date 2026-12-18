@@ -22,12 +22,13 @@ from xrd_toolkit.services import phase_libraries as libs
 
 
 def open_external_source(url: str) -> None:
-    """用系统浏览器打开外部晶体数据库（软件不代下载、不转发数据）。"""
+    """用系统浏览器打开外部晶体数据库入口（软件不代下载外部库数据）。"""
     QDesktopServices.openUrl(QUrl(str(url)))
 
 
 class ExternalSourcesDialog(QDialog):
-    """外部开放晶体库入口：只给链接与用法，不打包第三方数据。"""
+    """外部开放晶体库入口：只给链接与用法，不代下载外部库数据。
+    官方扩展相库的来源与许可见各包内 SOURCES.md。"""
 
     USAGE = (
         "下载后怎么用：\n"
@@ -37,9 +38,10 @@ class ExternalSourcesDialog(QDialog):
         "（zip 里没有 library.json 也能装，库名默认取 zip 文件名）。\n"
         "建议把文件名改成 化学式_来源编号.cif，例如 "
         "LiFePO4_COD-1010942.cif，候选表里才容易认。\n"
-        "许可与引用：数据来自外部数据库，XRD Toolkit 只提供入口，不代下载、"
-        "不打包，请以各库页面和具体条目的条款为准；ICSD 等商业数据库请"
-        "通过机构订阅获取。")
+        "许可与引用：本对话框的外部数据库入口只提供链接，软件不代下载这些"
+        "外部库数据，请以各库页面和具体条目的条款为准；官方扩展相库的数据"
+        "来自 COD（CC0）等公开来源与本项目生成的原型，逐条来源与引用见包内 SOURCES.md；"
+        "ICSD 等商业数据库请通过机构订阅获取。")
 
     def __init__(self, parent=None):
         super().__init__(parent)

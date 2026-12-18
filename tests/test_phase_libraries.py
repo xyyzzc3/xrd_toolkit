@@ -225,7 +225,7 @@ class TestMineralLibraryData(unittest.TestCase):
         meta = json.loads((MINERAL_DATA / "library.json")
                           .read_text(encoding="utf-8"))
         self.assertEqual(meta["id"], "mineral-phases")
-        self.assertEqual(meta["version"], "1.0")
+        self.assertEqual(meta["version"], "1.1")
         self.assertEqual(meta["cif_count"], len(cifs))
         sources = (MINERAL_DATA / "SOURCES.md").read_text(encoding="utf-8")
         for name in cifs:

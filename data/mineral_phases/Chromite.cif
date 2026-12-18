@@ -1,228 +1,252 @@
-data_global
-_chemical_name_mineral 'Chromite'
+#------------------------------------------------------------------------------
+#$Date: 2024-05-16 09:36:09 +0300 (Thu, 16 May 2024) $
+#$Revision: 291877 $
+#$URL: svn://www.crystallography.net/cod/cif/9/01/36/9013664.cif $
+#------------------------------------------------------------------------------
+#
+# This file is available in the Crystallography Open Database (COD),
+# http://www.crystallography.net/. The original data for this entry
+# were provided the American Mineralogist Crystal Structure Database,
+# http://rruff.geo.arizona.edu/AMS/amcsd.php
+#
+# The file may be used within the scientific community so long as
+# proper attribution is given to the journal article from which the
+# data were obtained.
+#
+data_9013664
 loop_
 _publ_author_name
-'Lenaz D'
-'Logvinova A M'
-'Princivalle F'
-'Sobolev N V'
-_journal_name_full 'American Mineralogist'
-_journal_volume 94 
-_journal_year 2009
-_journal_page_first 1067
-_journal_page_last 1070
+'Lenaz, D.'
+'Logvinova, A. M.'
+'Princivalle, F.'
+'Sobolev, N. V.'
 _publ_section_title
+;Structural parameters of chromite included in diamond and kimberlites from
+ Siberia: A new tool for discriminating ultramafic source Locality: Udachnaya
+ mine, Daldyn kimberlitic field, close to Arctic Circle, Russia Note: sample
+ UDK1
 ;
- Structural parameters of chromite included in diamond and kimberlites
- from Siberia: A new tool for discriminating ultramafic source
- Note: sample UDK1
-;
-_database_code_amcsd 0004961
-_chemical_compound_source 'Udachnaya mine, Daldyn kimberlitic field, close to Arctic Circle, Russia'
-_chemical_formula_sum 'Mg.567 Mn.009 Fe.479 Al.19 Ti.004 Cr1.75 O4'
-_cell_length_a 8.33273
-_cell_length_b 8.33273
-_cell_length_c 8.33273
-_cell_angle_alpha 90
-_cell_angle_beta 90
-_cell_angle_gamma 90
-_cell_volume 578.578
-_exptl_crystal_density_diffrn      4.623
-_symmetry_space_group_name_H-M 'F d -3 m'
+_journal_name_full               'American Mineralogists'
+_journal_page_first              1067
+_journal_page_last               1070
+_journal_paper_doi               10.2138/am.2009.3165
+_journal_volume                  94
+_journal_year                    2009
+_chemical_compound_source
+'Udachnaya mine, Daldyn kimberlitic field, close to Arctic Circle, Russia'
+_chemical_formula_sum
+'Al0.19 Cr1.75 Fe0.479 Mg0.567 Mn0.009 O4 Ti0.004'
+_chemical_name_mineral           Chromite
+_space_group_IT_number           227
+_symmetry_space_group_name_Hall  '-F 4vw 2vw 3'
+_symmetry_space_group_name_H-M   'F d -3 m :2'
+_cell_angle_alpha                90
+_cell_angle_beta                 90
+_cell_angle_gamma                90
+_cell_length_a                   8.33273
+_cell_length_b                   8.33273
+_cell_length_c                   8.33273
+_cell_formula_units_Z            8
+_cell_volume                     578.578
+_database_code_amcsd             0004961
+_exptl_crystal_density_diffrn    4.623
+_cod_original_sg_symbol_H-M      'F d 3 m'
+_cod_original_formula_sum        'Mg.567 Mn.009 Fe.479 Al.19 Ti.004 Cr1.75 O4'
+_cod_database_code               9013664
 loop_
 _space_group_symop_operation_xyz
-  'x,y,z'
-  'x,1/2+y,1/2+z'
-  '1/2+x,y,1/2+z'
-  '1/2+x,1/2+y,z'
-  '3/4+z,1/2-x,1/4+y'
-  '3/4+z,-x,3/4+y'
-  '1/4+z,1/2-x,3/4+y'
-  '1/4+z,-x,1/4+y'
-  '3/4-y,1/2+z,1/4-x'
-  '3/4-y,+z,3/4-x'
-  '1/4-y,1/2+z,3/4-x'
-  '1/4-y,+z,1/4-x'
-  '3/4+x,1/2-y,1/4+z'
-  '3/4+x,-y,3/4+z'
-  '1/4+x,1/2-y,3/4+z'
-  '1/4+x,-y,1/4+z'
-  '3/4-z,1/2+x,1/4-y'
-  '3/4-z,+x,3/4-y'
-  '1/4-z,1/2+x,3/4-y'
-  '1/4-z,+x,1/4-y'
-  '3/4+y,1/2-z,1/4+x'
-  '3/4+y,-z,3/4+x'
-  '1/4+y,1/2-z,3/4+x'
-  '1/4+y,-z,1/4+x'
-  '3/4-x,1/2+y,1/4-z'
-  '3/4-x,+y,3/4-z'
-  '1/4-x,1/2+y,3/4-z'
-  '1/4-x,+y,1/4-z'
-  '1/2+x,3/4-z,1/4-y'
-  '1/2+x,1/4-z,3/4-y'
-  '+x,3/4-z,3/4-y'
-  '+x,1/4-z,1/4-y'
-  '1/2-z,3/4+y,1/4+x'
-  '1/2-z,1/4+y,3/4+x'
-  '-z,3/4+y,3/4+x'
-  '-z,1/4+y,1/4+x'
-  '1/2+y,3/4-x,1/4-z'
-  '1/2+y,1/4-x,3/4-z'
-  '+y,3/4-x,3/4-z'
-  '+y,1/4-x,1/4-z'
-  '1/2-x,3/4+z,1/4+y'
-  '1/2-x,1/4+z,3/4+y'
-  '-x,3/4+z,3/4+y'
-  '-x,1/4+z,1/4+y'
-  '1/2+z,3/4-y,1/4-x'
-  '1/2+z,1/4-y,3/4-x'
-  '+z,3/4-y,3/4-x'
-  '+z,1/4-y,1/4-x'
-  '1/2-y,3/4+x,1/4+z'
-  '1/2-y,1/4+x,3/4+z'
-  '-y,3/4+x,3/4+z'
-  '-y,1/4+x,1/4+z'
-  'x,1/2+z,1/2+y'
-  'x,+z,+y'
-  '1/2+x,1/2+z,+y'
-  '1/2+x,+z,1/2+y'
-  '-z,1/2-y,1/2-x'
-  '-z,-y,-x'
-  '1/2-z,1/2-y,-x'
-  '1/2-z,-y,1/2-x'
-  'y,1/2+x,1/2+z'
-  'y,+x,+z'
-  '1/2+y,1/2+x,+z'
-  '1/2+y,+x,1/2+z'
-  '-x,1/2-z,1/2-y'
-  '-x,-z,-y'
-  '1/2-x,1/2-z,-y'
-  '1/2-x,-z,1/2-y'
-  'z,1/2+y,1/2+x'
-  'z,+y,+x'
-  '1/2+z,1/2+y,+x'
-  '1/2+z,+y,1/2+x'
-  '-y,1/2-x,1/2-z'
-  '-y,-x,-z'
-  '1/2-y,1/2-x,-z'
-  '1/2-y,-x,1/2-z'
-  '3/4+z,1/4+x,1/2-y'
-  '3/4+z,3/4+x,-y'
-  '1/4+z,1/4+x,-y'
-  '1/4+z,3/4+x,1/2-y'
-  '3/4-y,1/4-z,1/2+x'
-  '3/4-y,3/4-z,+x'
-  '1/4-y,1/4-z,+x'
-  '1/4-y,3/4-z,1/2+x'
-  '3/4+x,1/4+y,1/2-z'
-  '3/4+x,3/4+y,-z'
-  '1/4+x,1/4+y,-z'
-  '1/4+x,3/4+y,1/2-z'
-  '3/4-z,1/4-x,1/2+y'
-  '3/4-z,3/4-x,+y'
-  '1/4-z,1/4-x,+y'
-  '1/4-z,3/4-x,1/2+y'
-  '3/4+y,1/4+z,1/2-x'
-  '3/4+y,3/4+z,-x'
-  '1/4+y,1/4+z,-x'
-  '1/4+y,3/4+z,1/2-x'
-  '3/4-x,1/4-y,1/2+z'
-  '3/4-x,3/4-y,+z'
-  '1/4-x,1/4-y,+z'
-  '1/4-x,3/4-y,1/2+z'
-  '-z,3/4+x,3/4+y'
-  '-z,1/4+x,1/4+y'
-  '1/2-z,3/4+x,1/4+y'
-  '1/2-z,1/4+x,3/4+y'
-  'y,3/4-z,3/4-x'
-  'y,1/4-z,1/4-x'
-  '1/2+y,3/4-z,1/4-x'
-  '1/2+y,1/4-z,3/4-x'
-  '-x,3/4+y,3/4+z'
-  '-x,1/4+y,1/4+z'
-  '1/2-x,3/4+y,1/4+z'
-  '1/2-x,1/4+y,3/4+z'
-  'z,3/4-x,3/4-y'
-  'z,1/4-x,1/4-y'
-  '1/2+z,3/4-x,1/4-y'
-  '1/2+z,1/4-x,3/4-y'
-  '-y,3/4+z,3/4+x'
-  '-y,1/4+z,1/4+x'
-  '1/2-y,3/4+z,1/4+x'
-  '1/2-y,1/4+z,3/4+x'
-  'x,3/4-y,3/4-z'
-  'x,1/4-y,1/4-z'
-  '1/2+x,3/4-y,1/4-z'
-  '1/2+x,1/4-y,3/4-z'
-  '1/4-x,1/2+z,3/4-y'
-  '1/4-x,+z,1/4-y'
-  '3/4-x,1/2+z,1/4-y'
-  '3/4-x,+z,3/4-y'
-  '1/4+z,1/2-y,3/4+x'
-  '1/4+z,-y,1/4+x'
-  '3/4+z,1/2-y,1/4+x'
-  '3/4+z,-y,3/4+x'
-  '1/4-y,1/2+x,3/4-z'
-  '1/4-y,+x,1/4-z'
-  '3/4-y,1/2+x,1/4-z'
-  '3/4-y,+x,3/4-z'
-  '1/4+x,1/2-z,3/4+y'
-  '1/4+x,-z,1/4+y'
-  '3/4+x,1/2-z,1/4+y'
-  '3/4+x,-z,3/4+y'
-  '1/4-z,1/2+y,3/4-x'
-  '1/4-z,+y,1/4-x'
-  '3/4-z,1/2+y,1/4-x'
-  '3/4-z,+y,3/4-x'
-  '1/4+y,1/2-x,3/4+z'
-  '1/4+y,-x,1/4+z'
-  '3/4+y,1/2-x,1/4+z'
-  '3/4+y,-x,3/4+z'
-  '3/4-x,3/4-z,y'
-  '3/4-x,1/4-z,1/2+y'
-  '1/4-x,3/4-z,1/2+y'
-  '1/4-x,1/4-z,y'
-  '3/4+z,3/4+y,-x'
-  '3/4+z,1/4+y,1/2-x'
-  '1/4+z,3/4+y,1/2-x'
-  '1/4+z,1/4+y,-x'
-  '3/4-y,3/4-x,z'
-  '3/4-y,1/4-x,1/2+z'
-  '1/4-y,3/4-x,1/2+z'
-  '1/4-y,1/4-x,z'
-  '3/4+x,3/4+z,-y'
-  '3/4+x,1/4+z,1/2-y'
-  '1/4+x,3/4+z,1/2-y'
-  '1/4+x,1/4+z,-y'
-  '3/4-z,3/4-y,x'
-  '3/4-z,1/4-y,1/2+x'
-  '1/4-z,3/4-y,1/2+x'
-  '1/4-z,1/4-y,x'
-  '3/4+y,3/4+x,-z'
-  '3/4+y,1/4+x,1/2-z'
-  '1/4+y,3/4+x,1/2-z'
-  '1/4+y,1/4+x,-z'
-  '-z,-x,-y'
-  '-z,1/2-x,1/2-y'
-  '1/2-z,-x,1/2-y'
-  '1/2-z,1/2-x,-y'
-  'y,z,x'
-  'y,1/2+z,1/2+x'
-  '1/2+y,z,1/2+x'
-  '1/2+y,1/2+z,x'
-  '-x,-y,-z'
-  '-x,1/2-y,1/2-z'
-  '1/2-x,-y,1/2-z'
-  '1/2-x,1/2-y,-z'
-  'z,x,y'
-  'z,1/2+x,1/2+y'
-  '1/2+z,x,1/2+y'
-  '1/2+z,1/2+x,y'
-  '-y,-z,-x'
-  '-y,1/2-z,1/2-x'
-  '1/2-y,-z,1/2-x'
-  '1/2-y,1/2-z,-x'
+x,y,z
+x,1/2+y,1/2+z
+1/2+x,y,1/2+z
+1/2+x,1/2+y,z
+3/4+z,1/2-x,1/4+y
+3/4+z,-x,3/4+y
+1/4+z,1/2-x,3/4+y
+1/4+z,-x,1/4+y
+3/4-y,1/2+z,1/4-x
+3/4-y,+z,3/4-x
+1/4-y,1/2+z,3/4-x
+1/4-y,+z,1/4-x
+3/4+x,1/2-y,1/4+z
+3/4+x,-y,3/4+z
+1/4+x,1/2-y,3/4+z
+1/4+x,-y,1/4+z
+3/4-z,1/2+x,1/4-y
+3/4-z,+x,3/4-y
+1/4-z,1/2+x,3/4-y
+1/4-z,+x,1/4-y
+3/4+y,1/2-z,1/4+x
+3/4+y,-z,3/4+x
+1/4+y,1/2-z,3/4+x
+1/4+y,-z,1/4+x
+3/4-x,1/2+y,1/4-z
+3/4-x,+y,3/4-z
+1/4-x,1/2+y,3/4-z
+1/4-x,+y,1/4-z
+1/2+x,3/4-z,1/4-y
+1/2+x,1/4-z,3/4-y
++x,3/4-z,3/4-y
++x,1/4-z,1/4-y
+1/2-z,3/4+y,1/4+x
+1/2-z,1/4+y,3/4+x
+-z,3/4+y,3/4+x
+-z,1/4+y,1/4+x
+1/2+y,3/4-x,1/4-z
+1/2+y,1/4-x,3/4-z
++y,3/4-x,3/4-z
++y,1/4-x,1/4-z
+1/2-x,3/4+z,1/4+y
+1/2-x,1/4+z,3/4+y
+-x,3/4+z,3/4+y
+-x,1/4+z,1/4+y
+1/2+z,3/4-y,1/4-x
+1/2+z,1/4-y,3/4-x
++z,3/4-y,3/4-x
++z,1/4-y,1/4-x
+1/2-y,3/4+x,1/4+z
+1/2-y,1/4+x,3/4+z
+-y,3/4+x,3/4+z
+-y,1/4+x,1/4+z
+x,1/2+z,1/2+y
+x,+z,+y
+1/2+x,1/2+z,+y
+1/2+x,+z,1/2+y
+-z,1/2-y,1/2-x
+-z,-y,-x
+1/2-z,1/2-y,-x
+1/2-z,-y,1/2-x
+y,1/2+x,1/2+z
+y,+x,+z
+1/2+y,1/2+x,+z
+1/2+y,+x,1/2+z
+-x,1/2-z,1/2-y
+-x,-z,-y
+1/2-x,1/2-z,-y
+1/2-x,-z,1/2-y
+z,1/2+y,1/2+x
+z,+y,+x
+1/2+z,1/2+y,+x
+1/2+z,+y,1/2+x
+-y,1/2-x,1/2-z
+-y,-x,-z
+1/2-y,1/2-x,-z
+1/2-y,-x,1/2-z
+3/4+z,1/4+x,1/2-y
+3/4+z,3/4+x,-y
+1/4+z,1/4+x,-y
+1/4+z,3/4+x,1/2-y
+3/4-y,1/4-z,1/2+x
+3/4-y,3/4-z,+x
+1/4-y,1/4-z,+x
+1/4-y,3/4-z,1/2+x
+3/4+x,1/4+y,1/2-z
+3/4+x,3/4+y,-z
+1/4+x,1/4+y,-z
+1/4+x,3/4+y,1/2-z
+3/4-z,1/4-x,1/2+y
+3/4-z,3/4-x,+y
+1/4-z,1/4-x,+y
+1/4-z,3/4-x,1/2+y
+3/4+y,1/4+z,1/2-x
+3/4+y,3/4+z,-x
+1/4+y,1/4+z,-x
+1/4+y,3/4+z,1/2-x
+3/4-x,1/4-y,1/2+z
+3/4-x,3/4-y,+z
+1/4-x,1/4-y,+z
+1/4-x,3/4-y,1/2+z
+-z,3/4+x,3/4+y
+-z,1/4+x,1/4+y
+1/2-z,3/4+x,1/4+y
+1/2-z,1/4+x,3/4+y
+y,3/4-z,3/4-x
+y,1/4-z,1/4-x
+1/2+y,3/4-z,1/4-x
+1/2+y,1/4-z,3/4-x
+-x,3/4+y,3/4+z
+-x,1/4+y,1/4+z
+1/2-x,3/4+y,1/4+z
+1/2-x,1/4+y,3/4+z
+z,3/4-x,3/4-y
+z,1/4-x,1/4-y
+1/2+z,3/4-x,1/4-y
+1/2+z,1/4-x,3/4-y
+-y,3/4+z,3/4+x
+-y,1/4+z,1/4+x
+1/2-y,3/4+z,1/4+x
+1/2-y,1/4+z,3/4+x
+x,3/4-y,3/4-z
+x,1/4-y,1/4-z
+1/2+x,3/4-y,1/4-z
+1/2+x,1/4-y,3/4-z
+1/4-x,1/2+z,3/4-y
+1/4-x,+z,1/4-y
+3/4-x,1/2+z,1/4-y
+3/4-x,+z,3/4-y
+1/4+z,1/2-y,3/4+x
+1/4+z,-y,1/4+x
+3/4+z,1/2-y,1/4+x
+3/4+z,-y,3/4+x
+1/4-y,1/2+x,3/4-z
+1/4-y,+x,1/4-z
+3/4-y,1/2+x,1/4-z
+3/4-y,+x,3/4-z
+1/4+x,1/2-z,3/4+y
+1/4+x,-z,1/4+y
+3/4+x,1/2-z,1/4+y
+3/4+x,-z,3/4+y
+1/4-z,1/2+y,3/4-x
+1/4-z,+y,1/4-x
+3/4-z,1/2+y,1/4-x
+3/4-z,+y,3/4-x
+1/4+y,1/2-x,3/4+z
+1/4+y,-x,1/4+z
+3/4+y,1/2-x,1/4+z
+3/4+y,-x,3/4+z
+3/4-x,3/4-z,y
+3/4-x,1/4-z,1/2+y
+1/4-x,3/4-z,1/2+y
+1/4-x,1/4-z,y
+3/4+z,3/4+y,-x
+3/4+z,1/4+y,1/2-x
+1/4+z,3/4+y,1/2-x
+1/4+z,1/4+y,-x
+3/4-y,3/4-x,z
+3/4-y,1/4-x,1/2+z
+1/4-y,3/4-x,1/2+z
+1/4-y,1/4-x,z
+3/4+x,3/4+z,-y
+3/4+x,1/4+z,1/2-y
+1/4+x,3/4+z,1/2-y
+1/4+x,1/4+z,-y
+3/4-z,3/4-y,x
+3/4-z,1/4-y,1/2+x
+1/4-z,3/4-y,1/2+x
+1/4-z,1/4-y,x
+3/4+y,3/4+x,-z
+3/4+y,1/4+x,1/2-z
+1/4+y,3/4+x,1/2-z
+1/4+y,1/4+x,-z
+-z,-x,-y
+-z,1/2-x,1/2-y
+1/2-z,-x,1/2-y
+1/2-z,1/2-x,-y
+y,z,x
+y,1/2+z,1/2+x
+1/2+y,z,1/2+x
+1/2+y,1/2+z,x
+-x,-y,-z
+-x,1/2-y,1/2-z
+1/2-x,-y,1/2-z
+1/2-x,1/2-y,-z
+z,x,y
+z,1/2+x,1/2+y
+1/2+z,x,1/2+y
+1/2+z,1/2+x,y
+-y,-z,-x
+-y,1/2-z,1/2-x
+1/2-y,-z,1/2-x
+1/2-y,1/2-z,-x
 loop_
 _atom_site_label
 _atom_site_fract_x
@@ -230,13 +254,18 @@ _atom_site_fract_y
 _atom_site_fract_z
 _atom_site_occupancy
 _atom_site_U_iso_or_equiv
-MgT   0.12500   0.12500   0.12500   0.56700   0.00580
-MnT   0.12500   0.12500   0.12500   0.00900   0.00580
-Fe2+T   0.12500   0.12500   0.12500   0.40100   0.00580
-Fe3+T   0.12500   0.12500   0.12500   0.02200   0.00580
-AlM   0.50000   0.50000   0.50000   0.09500   0.00370
-TiM   0.50000   0.50000   0.50000   0.00200   0.00370
-CrM   0.50000   0.50000   0.50000   0.87500   0.00370
-Fe2+M   0.50000   0.50000   0.50000   0.01100   0.00370
-Fe3+M   0.50000   0.50000   0.50000   0.01700   0.00370
-O   0.26210   0.26210   0.26210   1.00000   0.00520
+MgT 0.12500 0.12500 0.12500 0.56700 0.00580
+MnT 0.12500 0.12500 0.12500 0.00900 0.00580
+Fe2+T 0.12500 0.12500 0.12500 0.40100 0.00580
+Fe3+T 0.12500 0.12500 0.12500 0.02200 0.00580
+AlM 0.50000 0.50000 0.50000 0.09500 0.00370
+TiM 0.50000 0.50000 0.50000 0.00200 0.00370
+CrM 0.50000 0.50000 0.50000 0.87500 0.00370
+Fe2+M 0.50000 0.50000 0.50000 0.01100 0.00370
+Fe3+M 0.50000 0.50000 0.50000 0.01700 0.00370
+O 0.26210 0.26210 0.26210 1.00000 0.00520
+loop_
+_cod_related_entry_id
+_cod_related_entry_database
+_cod_related_entry_code
+1 AMCSD 0004961
