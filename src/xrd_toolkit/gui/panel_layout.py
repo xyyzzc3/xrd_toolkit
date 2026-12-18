@@ -197,11 +197,7 @@ def _build_center(window: QMainWindow) -> None:
     card.setObjectName("workspaceCard")
     card.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
     theme.style(
-        card,
-        lambda t: (
-            "QFrame#workspaceCard { background: transparent;"
-            f" border: 1px solid {theme.css_rgba(t['BORDER_STRONG'], 0.42)};"
-            " border-radius: 8px; }"))
+        card, "QFrame#workspaceCard { background: transparent; border: none; }")
     cl = QVBoxLayout(card)
     cl.setContentsMargins(1, 1, 1, 1)
     cl.setSpacing(0)

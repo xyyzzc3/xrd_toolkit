@@ -60,6 +60,25 @@ class TestThemeTokens(unittest.TestCase):
         theme.set_role(button, "primary")
         self.assertEqual(button.property("role"), "primary")
 
+    def test_card_rim_overlay_masks_and_supports_focus(self):
+        from PySide6.QtWidgets import QWidget
+        from xrd_toolkit.gui.polish import install_card_rim
+        box = QWidget()
+        try:
+            box.resize(140, 90)
+            rim = install_card_rim(box, radius=8.0, mask=True)
+            box.show()
+            QApplication.processEvents()
+            self.assertIs(box._card_rim, rim)
+            self.assertFalse(box.mask().isEmpty(),
+                             "圆角卡片应设置圆角遮罩裁掉方角")
+            self.assertFalse(rim._active)
+            rim.set_active(True)
+            self.assertTrue(rim._active)
+        finally:
+            box.hide()
+            box.deleteLater()
+
     def test_glass_splitter_uses_dotted_handle(self):
         from PySide6.QtWidgets import QLabel
         from xrd_toolkit.gui.polish import (

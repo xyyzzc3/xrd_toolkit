@@ -573,50 +573,30 @@ QDockWidget#log_dock::title {{
    统一为 0.66（主窗口把 6px 分隔热区补画成同色玻璃，视觉无缝）。 */
 /* 2026-12-18 用户反馈：靠窗口外侧的角露出底色很难看——外角保持
    直角（贴住窗口边缘），圆角只留在朝向工作区的内侧角。 */
-/* 2026-12-18 用户反馈：文件/参数/日志同时打开时缺少分界——每张侧栏
-   卡片加 1px 细描边（颜色取 BORDER_STRONG 的半透明版，日/夜/照片/
-   渐变主题各自跟随）。日志坞左右两边与侧栏相接，由侧栏的右边/左边
-   描边充当分界线，避免 6px 热区里出现双线。 */
+/* 2026-12-18 阶段 2 轮廓统一：圆角只决定玻璃背景裁切形状；1px 外线+
+   内高光线由 polish.CardRimOverlay 覆盖层画（支持焦点强调色）。 */
 QDockWidget#file_dock::title {{
     border-top-left-radius: 0;
     border-top-right-radius: 8px;
-    border: 1px solid {css_rgba(t['BORDER_STRONG'], 0.62)};
-    border-bottom: 0;
 }}
 QDockWidget#param_dock::title {{
     border-top-left-radius: 8px;
     border-top-right-radius: 0;
-    border: 1px solid {css_rgba(t['BORDER_STRONG'], 0.62)};
-    border-bottom: 0;
 }}
-QDockWidget#log_dock::title {{
-    border-radius: 0;
-    border: 1px solid {css_rgba(t['BORDER_STRONG'], 0.62)};
-    border-left: 0;
-    border-right: 0;
-    border-bottom: 0;
-}}
+QDockWidget#log_dock::title {{ border-radius: 0; }}
 QWidget#file_dock_content {{
     background: {css_rgba(t['BG'], 0.66)};
-    border: 1px solid {css_rgba(t['BORDER_STRONG'], 0.62)};
-    border-top: 0;
     border-bottom-left-radius: 0;
     border-bottom-right-radius: 0;
 }}
 QWidget#param_content {{
     background: {css_rgba(t['BG'], 0.66)};
-    border: 1px solid {css_rgba(t['BORDER_STRONG'], 0.62)};
-    border-top: 0;
     border-bottom-left-radius: 0;
     border-bottom-right-radius: 0;
 }}
 QWidget#log_dock_content {{
     background: {css_rgba(t['BG'], 0.66)};
     border-radius: 0;
-    border: 1px solid {css_rgba(t['BORDER_STRONG'], 0.62)};
-    border-top: 0;
-    border-left: 0;
-    border-right: 0;
 }}
 QPlainTextEdit#log_text {{
     background: transparent;
