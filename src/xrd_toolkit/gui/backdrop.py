@@ -80,19 +80,28 @@ def load_settings() -> dict:
         section = {}
     raw_theme = section.get("photo_theme", True)
     photo_theme = raw_theme if isinstance(raw_theme, bool) else True
+    style = section.get("style")
+    try:
+        from xrd_toolkit.gui import theme_styles
+        if not isinstance(style, str) or not theme_styles.is_style(style):
+            style = "default"
+    except Exception:                                  # noqa: BLE001
+        style = "default"
     return {
         "photo": _clean_filename(section.get("photo")),
         "photo_opacity": _clamp01(section.get("photo_opacity"),
                                   _DEFAULT_OPACITY),
         "photo_dim": _clamp01(section.get("photo_dim"), _DEFAULT_DIM),
         "photo_theme": photo_theme,
+        "style": style,
     }
 
 
 def save_settings(*, photo: str | None = None,
                   opacity: float | None = None,
                   dim: float | None = None,
-                  photo_theme: bool | None = None) -> None:
+                  photo_theme: bool | None = None,
+                  style: str | None = None) -> None:
     """局部更新并写回 ui_state.json（失败静默，不挡界面）。"""
     update = {}
     if photo is not None:
@@ -103,6 +112,13 @@ def save_settings(*, photo: str | None = None,
         update["photo_dim"] = _clamp01(dim, _DEFAULT_DIM)
     if photo_theme is not None:
         update["photo_theme"] = bool(photo_theme)
+    if style is not None:
+        try:
+            from xrd_toolkit.gui import theme_styles
+            style = style if theme_styles.is_style(style) else "default"
+        except Exception:                              # noqa: BLE001
+            style = "default"
+        update["style"] = style
     if not update:
         return
     try:
@@ -163,6 +179,12 @@ def sync_photo_tokens() -> bool:
                 pair = photo_theme.tokens_for_file(path)
             except Exception:                          # noqa: BLE001
                 pair = None
+    if pair is None and st.get("style", "default") != "default":
+        try:
+            from xrd_toolkit.gui import theme_styles
+            pair = theme_styles.style_tokens(st["style"])
+        except Exception:                              # noqa: BLE001
+            pair = None
     if pair is None:
         return theme.set_photo_tokens(None, None)
     return theme.set_photo_tokens(pair["light"], pair["dark"])
@@ -300,10 +322,12 @@ class PhotoBackdrop(QObject):
         self._pixmap = QPixmap()
         self._blurred = QPixmap()
         self._image_key = None
+        self._photo_failed_key = None
         self.opacity = _DEFAULT_OPACITY
         self.dim = _DEFAULT_DIM
         self.active = False
         self.filename = ""
+        self.style = "default"
         if self.mdi is not None and self._viewport is not None:
             self.mdi._backdrop_managed = True
             self._viewport.installEventFilter(self)
@@ -423,35 +447,64 @@ class PhotoBackdrop(QObject):
     def _reload_pixmap(self) -> None:
         st = load_settings()
         self.filename = st["photo"]
+        self.style = st["style"]
         self.opacity = st["photo_opacity"]
         self.dim = st["photo_dim"]
         path = stored_path(self.filename)
-        key = None
+        photo_key = None
         if path is not None:
             try:
                 stat = path.stat()
                 if path.is_file():
-                    key = (str(path), stat.st_mtime_ns, stat.st_size)
+                    photo_key = ("photo", str(path), stat.st_mtime_ns,
+                                 stat.st_size)
             except OSError:
-                key = None
+                photo_key = None
+        if photo_key is not None and photo_key == self._photo_failed_key:
+            photo_key = None       # 已知坏图：别再每次重读，直接走风格回退
+        key = None
+        source = None
+        if photo_key is not None:
+            key = photo_key
+            source = "photo"
+        elif self.style != "default":
+            mode = theme.effective_mode()
+            key = ("style", self.style, mode)
+            source = "style"
         if key == self._image_key:
             return
         self._image_key = key
         self._pixmap = QPixmap()
         self._blurred = QPixmap()
-        if key is None or path is None:
+        if key is None:
             return
-        reader = QImageReader(str(path))
-        reader.setAutoTransform(True)
-        size = reader.size()
-        if size.isValid() and max(size.width(), size.height()) > _MAX_SOURCE_SIDE:
-            scale = _MAX_SOURCE_SIDE / float(max(size.width(), size.height()))
-            from PySide6.QtCore import QSize
-            reader.setScaledSize(QSize(max(1, int(size.width() * scale)),
-                                       max(1, int(size.height() * scale))))
-        image = reader.read()
-        if not image.isNull():
-            pm = QPixmap.fromImage(image)
+        pm = QPixmap()
+        if source == "photo" and path is not None:
+            reader = QImageReader(str(path))
+            reader.setAutoTransform(True)
+            size = reader.size()
+            if size.isValid() and max(size.width(),
+                                      size.height()) > _MAX_SOURCE_SIDE:
+                scale = _MAX_SOURCE_SIDE / float(
+                    max(size.width(), size.height()))
+                from PySide6.QtCore import QSize
+                reader.setScaledSize(QSize(max(1, int(size.width() * scale)),
+                                           max(1, int(size.height() * scale))))
+            image = reader.read()
+            if not image.isNull():
+                pm = QPixmap.fromImage(image)
+                self._photo_failed_key = None
+            else:
+                self._photo_failed_key = photo_key
+        if pm.isNull() and self.style != "default":
+            # 照片损坏/缺失时回退到内置主题风格的渐变背景
+            try:
+                from xrd_toolkit.gui import theme_styles
+                pm = theme_styles.style_pixmap(
+                    self.style, theme.effective_mode())
+            except Exception:                          # noqa: BLE001
+                pm = QPixmap()
+        if not pm.isNull():
             self._pixmap = pm
             self._blurred = _blur_pixmap(pm)
 

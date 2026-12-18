@@ -16,7 +16,7 @@ from PySide6.QtWidgets import (
     QCheckBox, QComboBox, QDialog, QFileDialog, QFormLayout, QGroupBox,
     QHBoxLayout, QLabel, QPushButton, QSlider, QVBoxLayout)
 
-from xrd_toolkit.gui import backdrop, theme
+from xrd_toolkit.gui import backdrop, theme, theme_styles
 
 _THEME_LABELS = (
     ("跟随系统", "system"),
@@ -55,6 +55,20 @@ class AppearanceDialog(QDialog):
             self.theme_combo.blockSignals(False)
         self.theme_combo.currentIndexChanged.connect(self._on_theme_changed)
         form.addRow("主题", self.theme_combo)
+
+        # 内置主题风格（2026-12-18）：程序生成的渐变背景 + 毛玻璃
+        self.style_combo = QComboBox()
+        self.style_combo.setObjectName("appearance_style_combo")
+        for key in theme_styles.STYLE_ORDER:
+            self.style_combo.addItem(theme_styles.style_label(key), key)
+        style_now = backdrop.load_settings().get("style", "default")
+        sidx = self.style_combo.findData(style_now)
+        if sidx >= 0:
+            self.style_combo.blockSignals(True)
+            self.style_combo.setCurrentIndex(sidx)
+            self.style_combo.blockSignals(False)
+        self.style_combo.currentIndexChanged.connect(self._on_style_changed)
+        form.addRow("主题风格", self.style_combo)
         root.addLayout(form)
 
         self.status = QLabel("")
@@ -62,14 +76,21 @@ class AppearanceDialog(QDialog):
         theme.hint(self.status)
         root.addWidget(self.status)
         self._refresh_status()
+        style_hint = QLabel(
+            "内置风格（森林 / 海洋 / 晚霞 / 极光）自带程序生成的渐变背景"
+            "与毛玻璃效果，可与日间 / 夜间 / 跟随系统任意组合；有照片时"
+            "照片作背景。")
+        style_hint.setWordWrap(True)
+        theme.hint(style_hint)
+        root.addWidget(style_hint)
 
         # ── 背景照片 ──────────────────────────────────────────
         photo_box = QGroupBox("背景照片")
         pl = QVBoxLayout(photo_box)
         pl.setSpacing(6)
         photo_hint = QLabel(
-            "照片铺在空工作区 / 欢迎页和主窗口边缘；不会铺进图表画布，"
-            "也不影响保存的图片和 HTML 报告。")
+            "照片铺满整个窗口（工具栏、文件区、参数区、日志区等以毛玻璃"
+            "透出照片）；不会铺进图表画布，也不影响保存的图片和 HTML 报告。")
         photo_hint.setWordWrap(True)
         theme.hint(photo_hint)
         pl.addWidget(photo_hint)
@@ -104,7 +125,7 @@ class AppearanceDialog(QDialog):
         self.photo_theme_chk.setObjectName("appearance_photo_theme_chk")
         self.photo_theme_chk.setToolTip(
             "根据照片主色调生成整套界面配色（日间/夜间决定明暗）；"
-            "取消勾选则只铺照片，界面配色回到默认品牌蓝")
+            "取消勾选则只铺照片，界面配色按所选主题风格（默认品牌蓝）")
         self.photo_theme_chk.setChecked(bool(settings["photo_theme"]))
         self.photo_theme_chk.toggled.connect(self._on_photo_theme_toggled)
         theme_row.addWidget(self.photo_theme_chk)
@@ -179,12 +200,29 @@ class AppearanceDialog(QDialog):
         theme.set_preference(pref, persist=True)
         self._refresh_status()
 
+    def _on_style_changed(self, _index: int) -> None:
+        style = self.style_combo.currentData() or "default"
+        backdrop.save_settings(style=style)
+        st = backdrop.photo_state()
+        if st["valid"] and st["photo_theme"]:
+            # 用户明确选主题风格：关闭「配色跟随照片」以便看到该风格配色
+            # （照片仍作背景；想用照片配色再勾选即可）
+            backdrop.set_theme_follow_photo(False)
+        else:
+            backdrop.notify_photo_changed()
+        self._refresh_photo_status()
+
     # ── 背景照片 ──────────────────────────────────────────────
     def _refresh_photo_status(self) -> str:
         st = backdrop.photo_state()
         name = st["photo"]
         if not name:
-            text = "未设置背景照片（使用纯色主题背景）"
+            style = backdrop.load_settings().get("style", "default")
+            if style != "default":
+                text = (f"未设置背景照片（使用内置「{theme_styles.style_label(style)}」"
+                        "渐变背景）")
+            else:
+                text = "未设置背景照片（使用纯色主题背景）"
             theme.hint(self.photo_status)
             self.photo_clear_btn.setEnabled(False)
         elif st["valid"]:

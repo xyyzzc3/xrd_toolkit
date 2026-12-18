@@ -342,8 +342,7 @@ def _build_status(window: QMainWindow) -> None:
     实时**坐标读数 2026-10-07 搬去绘图区横带**（panels._build_center：
     看图时眼睛够不着窗口最底部）——本条只剩"消息 + 进度 + 当前文件"，
     竖分隔线改分隔进度条与文件信息。"""
-    # 外缘留一点内边距：用户背景照片的外缘画框（backdrop.FRAME_PX）
-    # 叠在最外圈时不会压到状态栏文字（2026-12-18）
+    # 状态栏留一点内边距：毛玻璃/照片背景更舒展，也不会压到文字（2026-12-18）
     window.statusBar().setContentsMargins(6, 0, 6, 4)
     window.status_text = QLabel("就绪")
     window.statusBar().addWidget(window.status_text)
@@ -1675,7 +1674,7 @@ def create_window() -> QMainWindow:
     _build_menu(window)
     _build_toolbar(window)
     _set_app_icon(window)
-    # 用户背景照片（2026-12-18）：空工作区/欢迎页背景 + 主窗口外缘画框
+    # 用户背景照片 / 内置渐变风格（2026-12-18）：全窗毛玻璃背景
     from xrd_toolkit.gui import backdrop as gui_backdrop
     window._photo_backdrop = gui_backdrop.attach_backdrop(window)
 

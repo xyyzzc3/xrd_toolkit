@@ -1,0 +1,297 @@
+"""内置渐变主题风格（2026-12-18）：森林/海洋/晚霞/极光 + 玻璃质感。"""
+from __future__ import annotations
+
+import os
+import shutil
+import tempfile
+import unittest
+from pathlib import Path
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+from PySide6.QtCore import QPoint, Qt  # noqa: E402
+from PySide6.QtGui import QColor, QImage, QPalette  # noqa: E402
+from PySide6.QtWidgets import QApplication  # noqa: E402
+
+from xrd_toolkit.gui import (  # noqa: E402
+    backdrop, photo_theme, theme, theme_styles, ui_state)
+from xrd_toolkit.gui import app as gui_app  # noqa: E402
+from xrd_toolkit.gui.appearance_dialog import AppearanceDialog  # noqa: E402
+
+
+def _solid_png(path: Path, color: str) -> Path:
+    image = QImage(64, 48, QImage.Format.Format_RGB32)
+    image.fill(QColor(color))
+    assert image.save(str(path))
+    return path
+
+
+def _hue(hex_color: str) -> float:
+    return photo_theme._hex_hsl(hex_color)[0]
+
+
+class TestThemeStyleTokens(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.app = QApplication.instance() or QApplication([])
+
+    def test_all_styles_have_tokens_and_contrast(self):
+        self.assertEqual(theme_styles.STYLE_ORDER[0], "default")
+        self.assertIn("forest", theme_styles.STYLE_ORDER)
+        self.assertIn("ocean", theme_styles.STYLE_ORDER)
+        for name in ("forest", "ocean", "sunset", "aurora"):
+            pair = theme_styles.style_tokens(name)
+            light, dark = pair["light"], pair["dark"]
+            self.assertEqual(set(light), set(theme.LIGHT_TOKENS), name)
+            self.assertEqual(set(dark), set(theme.DARK_TOKENS), name)
+            seed_h = theme_styles.STYLES[name]["hue"]
+            self.assertLess(abs(_hue(light["ACCENT"]) - seed_h), 35.0, name)
+            self.assertLess(abs(_hue(dark["ACCENT"]) - seed_h), 35.0, name)
+            for tokens in (light, dark):
+                self.assertGreaterEqual(
+                    photo_theme.contrast_ratio(tokens["TEXT"],
+                                               tokens["SURFACE"]), 7.0)
+                self.assertGreaterEqual(
+                    photo_theme.contrast_ratio(tokens["MUTED"],
+                                               tokens["SURFACE"]), 4.5)
+                self.assertGreaterEqual(
+                    photo_theme.contrast_ratio(tokens["ACCENT_TEXT"],
+                                               tokens["SURFACE"]), 4.5)
+                self.assertGreaterEqual(
+                    photo_theme.contrast_ratio("#ffffff",
+                                               tokens["ACCENT"]), 4.5)
+                self.assertGreaterEqual(
+                    photo_theme.contrast_ratio(tokens["SELECT_TEXT"],
+                                               tokens["SELECT"]), 4.5)
+                for fg in ("DANGER", "DANGER_TEXT", "WARN"):
+                    for bg in ("BG", "SURFACE", "CARD_BG"):
+                        self.assertGreaterEqual(
+                            photo_theme.contrast_ratio(tokens[fg],
+                                                       tokens[bg]), 4.5)
+            self.assertGreater(
+                photo_theme._rel_lum(light["BG"]),
+                photo_theme._rel_lum(dark["BG"]) + 0.5)
+
+    def test_gradients_are_generated_not_external_assets(self):
+        self.assertTrue(theme_styles.style_pixmap("default", "light").isNull())
+        light = theme_styles.style_pixmap("forest", "light")
+        dark = theme_styles.style_pixmap("forest", "dark")
+        self.assertFalse(light.isNull())
+        self.assertFalse(dark.isNull())
+        self.assertGreater(light.width(), 200)
+        li = light.toImage()
+        di = dark.toImage()
+        self.assertGreater(
+            photo_theme._rel_lum_rgb(
+                (li.pixelColor(5, 5).redF(), li.pixelColor(5, 5).greenF(),
+                 li.pixelColor(5, 5).blueF())),
+            photo_theme._rel_lum_rgb(
+                (di.pixelColor(5, 5).redF(), di.pixelColor(5, 5).greenF(),
+                 di.pixelColor(5, 5).blueF())) + 0.2)
+
+    def test_unknown_style_falls_back_to_default(self):
+        self.assertEqual(theme_styles.style_tokens("nope")["light"],
+                         theme.LIGHT_TOKENS)
+
+
+class TestThemeStyleIntegration(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.app = QApplication.instance() or QApplication([])
+
+    def setUp(self):
+        self.orig_palette = self.app.palette()
+        self.orig_stylesheet = self.app.styleSheet()
+        self.orig_state_path = ui_state.STATE_PATH
+        self.orig_pref = theme._preference
+        self.orig_mode = theme._active_mode
+        self.tmpdir = Path(tempfile.mkdtemp(prefix="xrd_style_test_"))
+        ui_state.STATE_PATH = self.tmpdir / "ui_state.json"
+        theme._preference = "light"
+        theme._active_mode = "light"
+        theme.set_photo_tokens(None, None)
+        theme.apply_theme(self.app, "light")
+        self._windows = []
+        self.photo = _solid_png(self.tmpdir / "warm.png", "#d06030")
+
+    def tearDown(self):
+        for win in self._windows:
+            try:
+                win.hide()
+                win.close()
+            except RuntimeError:
+                pass
+        self._windows.clear()
+        QApplication.processEvents()
+        theme.set_photo_tokens(None, None)
+        theme._preference = self.orig_pref
+        theme._active_mode = self.orig_mode
+        theme.reset_native_color_scheme(self.app)
+        self.app.setPalette(self.orig_palette)
+        self.app.setStyleSheet(self.orig_stylesheet)
+        ui_state.STATE_PATH = self.orig_state_path
+        shutil.rmtree(self.tmpdir, ignore_errors=True)
+
+    def _window(self, *, show=False):
+        w = gui_app.create_window()
+        self._windows.append(w)
+        w.menuBar().setVisible(False)
+        if show:
+            w.resize(1100, 760)
+            w.show()
+            QApplication.processEvents()
+        return w
+
+    def test_style_applies_palette_and_generated_gradient_background(self):
+        backdrop.save_settings(style="forest")
+        backdrop.notify_photo_changed()
+        self.assertTrue(theme.photo_theme_active())
+        want = theme_styles.style_tokens("forest")["light"]
+        self.assertEqual(theme.tokens("light"), want)
+        self.assertEqual(
+            self.app.palette().color(QPalette.ColorRole.Window).name(),
+            want["BG"])
+        w = self._window(show=True)
+        bd = w._photo_backdrop
+        self.assertTrue(bd.active)
+        self.assertEqual(w.mdi.background().style(),
+                         Qt.BrushStyle.TexturePattern)
+        self.assertEqual(bd.style, "forest")
+        w.grab()
+        shot = w.grab().toImage()
+        # 中央工作区清晰渐变是绿色调（绿通道高于红）
+        vp = w.mdi.viewport()
+        p = vp.mapTo(w, QPoint(vp.width() - 20, 20))
+        c = shot.pixelColor(p)
+        self.assertGreater(c.green(), c.red())
+        # 工具栏毛玻璃也透出绿色调，而不是纯底色
+        tb_px = shot.pixelColor(900, 15)
+        self.assertNotEqual(tb_px.name(), want["BG"])
+        self.assertGreater(tb_px.green(), tb_px.red())
+
+    def test_style_works_with_dark_mode(self):
+        backdrop.save_settings(style="ocean")
+        backdrop.notify_photo_changed()
+        w = self._window(show=True)
+        light_tokens = dict(theme.tokens("light"))
+        theme.set_preference("dark", app=self.app, persist=False)
+        dark_tokens = dict(theme.tokens("dark"))
+        self.assertEqual(dark_tokens,
+                         theme_styles.style_tokens("ocean")["dark"])
+        self.assertNotEqual(light_tokens["BG"], dark_tokens["BG"])
+        self.assertTrue(w._photo_backdrop.active)
+        self.assertEqual(w.mdi.background().style(),
+                         Qt.BrushStyle.TexturePattern)
+        self.assertEqual(w._photo_backdrop.style, "ocean")
+        self.assertEqual(
+            self.app.palette().color(QPalette.ColorRole.Window).name(),
+            dark_tokens["BG"])
+        theme.set_preference("light", app=self.app, persist=False)
+        self.assertEqual(theme.tokens("light"), light_tokens)
+
+    def test_style_persists_across_window_creation(self):
+        backdrop.save_settings(style="sunset")
+        backdrop.notify_photo_changed()
+        theme.set_photo_tokens(None, None)
+        w = self._window(show=True)
+        self.assertTrue(theme.photo_theme_active())
+        self.assertEqual(theme.tokens("light"),
+                         theme_styles.style_tokens("sunset")["light"])
+        self.assertTrue(w._photo_backdrop.active)
+        self.assertEqual(w._photo_backdrop.style, "sunset")
+        self.assertEqual(ui_state.load_state()["theme"]["style"], "sunset")
+
+    def test_photo_and_style_coordination(self):
+        backdrop.save_settings(style="forest")
+        backdrop.notify_photo_changed()
+        forest_tokens = theme_styles.style_tokens("forest")["light"]
+        # 选照片默认开启「配色跟随照片」→ 配色改跟照片，照片作背景
+        ok, msg = backdrop.install_photo(self.photo)
+        self.assertTrue(ok, msg)
+        self.assertTrue(backdrop.load_settings()["photo_theme"])
+        # 暖色照片 vs 森林绿：强调色相明显不同
+        self.assertGreater(
+            abs(_hue(theme.tokens("light")["ACCENT"])
+                - _hue(forest_tokens["ACCENT"])), 60.0)
+        # 关掉「配色跟随照片」→ 配色回到森林风格，照片仍作背景
+        backdrop.set_theme_follow_photo(False)
+        self.assertEqual(theme.tokens("light"), forest_tokens)
+        w = self._window(show=True)
+        self.assertTrue(w._photo_backdrop.active)
+        self.assertEqual(w._photo_backdrop.style, "forest")
+        # 清除照片 → 回森林渐变背景 + 森林配色
+        backdrop.clear_photo()
+        QApplication.processEvents()
+        self.assertEqual(theme.tokens("light"), forest_tokens)
+        self.assertTrue(w._photo_backdrop.active)
+        self.assertEqual(w._photo_backdrop.style, "forest")
+        self.assertEqual(w.mdi.background().style(),
+                         Qt.BrushStyle.TexturePattern)
+
+    def test_corrupt_photo_falls_back_to_style_gradient(self):
+        backdrop.save_settings(
+            style="ocean", photo="theme_background.png", photo_theme=True)
+        (self.tmpdir / "theme_background.png").write_bytes(b"broken")
+        theme.set_photo_tokens(None, None)
+        w = self._window(show=True)
+        self.assertEqual(theme.tokens("light"),
+                         theme_styles.style_tokens("ocean")["light"])
+        bd = w._photo_backdrop
+        self.assertTrue(bd.active, "坏照片应回退到风格渐变背景")
+        self.assertEqual(w.mdi.background().style(),
+                         Qt.BrushStyle.TexturePattern)
+        self.assertEqual(bd.style, "ocean")
+        # 换风格仍能刷新回退渐变
+        backdrop.save_settings(style="sunset")
+        backdrop.notify_photo_changed()
+        QApplication.processEvents()
+        self.assertEqual(theme.tokens("light"),
+                         theme_styles.style_tokens("sunset")["light"])
+        self.assertEqual(bd.style, "sunset")
+        self.assertTrue(bd.active)
+
+    def test_dialog_style_combo_coordinates_with_photo(self):
+        w = self._window()
+        dlg = AppearanceDialog(w)
+        try:
+            self.assertEqual(dlg.style_combo.count(),
+                             len(theme_styles.STYLE_ORDER))
+            self.assertEqual(dlg.style_combo.currentData(), "default")
+            dlg.style_combo.setCurrentIndex(
+                dlg.style_combo.findData("forest"))
+            QApplication.processEvents()
+            self.assertEqual(backdrop.load_settings()["style"], "forest")
+            self.assertEqual(theme.tokens("light"),
+                             theme_styles.style_tokens("forest")["light"])
+            self.assertIn("森林", dlg.photo_status.text())
+            # 选照片 → 默认跟随照片配色
+            ok, _ = backdrop.install_photo(self.photo)
+            self.assertTrue(ok)
+            self.assertTrue(backdrop.load_settings()["photo_theme"])
+            self.assertNotEqual(theme.tokens("light")["ACCENT"],
+                                theme_styles.style_tokens(
+                                    "forest")["light"]["ACCENT"])
+            # 再手动选风格 → 自动关闭照片配色跟随，照片仍作背景
+            dlg.style_combo.setCurrentIndex(
+                dlg.style_combo.findData("ocean"))
+            QApplication.processEvents()
+            self.assertEqual(backdrop.load_settings()["style"], "ocean")
+            self.assertFalse(backdrop.load_settings()["photo_theme"])
+            self.assertEqual(theme.tokens("light"),
+                             theme_styles.style_tokens("ocean")["light"])
+            self.assertTrue(w._photo_backdrop.active)
+            self.assertEqual(dlg.style_combo.currentData(), "ocean")
+            self.assertFalse(dlg.photo_theme_chk.isChecked())
+            # 清除照片 → 保留海洋风格渐变
+            dlg._clear_photo()
+            QApplication.processEvents()
+            self.assertEqual(theme.tokens("light"),
+                             theme_styles.style_tokens("ocean")["light"])
+            self.assertTrue(w._photo_backdrop.active)
+            self.assertEqual(dlg.style_combo.currentData(), "ocean")
+        finally:
+            dlg.deleteLater()
+
+
+if __name__ == "__main__":
+    unittest.main()

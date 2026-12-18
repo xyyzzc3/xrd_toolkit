@@ -403,6 +403,19 @@ def derive_tokens(image: QImage | None) -> dict | None:
     return {"light": _derive_light(info), "dark": _derive_dark(info)}
 
 
+def derive_seed_tokens(primary_h: float, atmos: float = 0.5,
+                       *, gray: bool = False) -> dict:
+    """按给定主色相/氛围强度直接派生 {light, dark} 令牌（内置主题用）。"""
+    info = {
+        "gray": bool(gray),
+        "primary_h": float(primary_h),
+        "secondary_h": float(primary_h),
+        "atmos": float(atmos),
+        "mean_s": float(atmos),
+    }
+    return {"light": _derive_light(info), "dark": _derive_dark(info)}
+
+
 def _read_image(path: Path) -> QImage | None:
     try:
         reader = QImageReader(str(path))
