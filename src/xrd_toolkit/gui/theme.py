@@ -44,7 +44,7 @@ LIGHT_TOKENS = {
     "DANGER_TEXT": "#c0392b",
     "DANGER_SOFT": "#fdf0ee",
     "DANGER_BORDER": "#e3b7b1",
-    "WARN": "#b36b00",
+    "WARN": "#9c5c00",
     "INFO": "#1f5fa8",
     "DISABLED": "#9aa4ae",
     "MDI_BG": "#eef2f7",
@@ -70,14 +70,6 @@ LIGHT_TOKENS = {
     "PANEL_BAR_HOVER": "#e6edf6",
     "PANEL_BAR_PRESS": "#cfdff2",
     "PANEL_BAR_CLOSE_HOVER": "#d64545",
-    # 图表显示层（屏上）配色；日间基线保持论文白底
-    "PLOT_FIG_BG": "#ffffff",
-    "PLOT_AXES_BG": "#ffffff",
-    "PLOT_AXIS_EDGE": "#5b6773",
-    "PLOT_GRID": "#d9e0e8",
-    "PLOT_TEXT": "#1c2733",
-    "PLOT_MUTED": "#5b6773",
-    "PLOT_ANNOT_BG": "#ffffff",
 }
 
 # 夜间主题（2026-12-18 柔和化）：PyCharm 新 UI 风格的中性炭灰
@@ -95,13 +87,13 @@ DARK_TOKENS = {
     "MUTED": "#9da1a9",
     "SECTION_TEXT": "#b8bcc4",
     "ACCENT": "#3f6ea6",
-    "ACCENT_HOVER": "#4c7eb8",
+    "ACCENT_HOVER": "#4676ae",
     "ACCENT_SOFT": "#2b3a4d",
     "ACCENT_TEXT": "#9ec0e8",
     "SELECT": "#2f4059",
     "SELECT_TEXT": "#e4e8ee",
-    "DANGER": "#b85a58",
-    "DANGER_TEXT": "#d9827e",
+    "DANGER": "#dc8b86",
+    "DANGER_TEXT": "#dc8b86",
     "DANGER_SOFT": "#382b2b",
     "DANGER_BORDER": "#654040",
     "WARN": "#cfa35e",
@@ -129,13 +121,6 @@ DARK_TOKENS = {
     "PANEL_BAR_HOVER": "#33363a",
     "PANEL_BAR_PRESS": "#3c4045",
     "PANEL_BAR_CLOSE_HOVER": "#b85a58",
-    "PLOT_FIG_BG": "#1e1f22",
-    "PLOT_AXES_BG": "#2b2d30",
-    "PLOT_AXIS_EDGE": "#5a5e66",
-    "PLOT_GRID": "#3b3e43",
-    "PLOT_TEXT": "#d8dbe0",
-    "PLOT_MUTED": "#989ca4",
-    "PLOT_ANNOT_BG": "#34373b",
 }
 
 # 兼容旧代码/测试的日间常量（导入期快照，只读用途；动态取色一律走 tokens()）

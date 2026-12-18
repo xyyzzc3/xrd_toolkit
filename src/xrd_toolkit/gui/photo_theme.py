@@ -7,11 +7,12 @@
   * 所有关键前景色自动检查对比度（主文字 ≥ 7、次要文字/强调文字
     ≥ 4.5、按钮白字 ≥ 4.5），不达标就调明度，保证任何照片都能读；
   * 黑白/低饱和照片：中性灰底 + 品牌蓝强调（不硬取噪声色相）；
-  * 图表只换背景/网格/文字/坐标边，数据曲线和色图保持原色。
+  * 图表画布保持论文白底（2026-12-18 用户要求：屏上与导出都白底），
+    所以不派生 PLOT_* 令牌，也不改数据曲线/色图。
 
 对外：`derive_tokens(average_image)` / `tokens_for_file(path)` 返回
 `{"light": dict, "dark": dict}`，键集与 `gui.theme.LIGHT_TOKENS /
-DARK_TOKENS` 一致（包含 PLOT_* 图表令牌）。
+DARK_TOKENS` 一致。
 """
 from __future__ import annotations
 
@@ -91,6 +92,30 @@ def _fit_lightness(h: float, s: float, l: float, bg: str,
             return _hsl(h, s, _clamp(nxt))
         cur = nxt
     return _hsl(h, s, cur)
+
+
+def _fit_lightness_multi(h: float, s: float, l: float,
+                         bgs: list[str], min_ratio: float, *,
+                         lighten: bool) -> str:
+    """调明度直到与所有候选背景的对比度都 ≥ min_ratio。"""
+    cur = _clamp(l)
+    step = 0.01 if lighten else -0.01
+    for _ in range(101):
+        color = _hsl(h, s, cur)
+        if all(contrast_ratio(color, bg) >= min_ratio for bg in bgs):
+            return color
+        nxt = cur + step
+        if nxt < 0.0 or nxt > 1.0:
+            return _hsl(h, s, _clamp(nxt))
+        cur = nxt
+    return _hsl(h, s, cur)
+
+
+def _fit_semantic(base_hex: str, bgs: list[str], *,
+                  lighten: bool) -> str:
+    """语义色（告警/危险）在派生底上仍保证 ≥4.5 对比度。"""
+    h, l, s = _hex_hsl(base_hex)
+    return _fit_lightness_multi(h, s, l, bgs, 4.5, lighten=lighten)
 
 
 def _hue_dist(a: float, b: float) -> float:
@@ -222,21 +247,22 @@ def _derive_light(info: dict) -> dict:
 
     acc_h = info["primary_h"] if not gray else _BRAND_HUE
     acc_s = 0.55 if gray else _clamp(0.38 + 0.30 * atmos, 0.42, 0.60)
+    bgs = [bg, surface, surface_alt, card]
     accent = _fit_lightness(acc_h, acc_s, 0.40, "#ffffff", 4.5,
                             lighten=False)
     accent_hover = _fit_lightness(acc_h, acc_s, 0.34, "#ffffff", 4.5,
                                   lighten=False)
     accent_soft = _hsl(acc_h, acc_s * 0.35, 0.89)
-    accent_text = _fit_lightness(acc_h, acc_s, 0.33, surface, 4.5,
-                                 lighten=False)
-    accent_text = _fit_lightness(acc_h, acc_s, _hex_hsl(accent_text)[1],
-                                 accent_soft, 4.5, lighten=False)
+    accent_text = _fit_lightness_multi(
+        acc_h, acc_s, 0.33, bgs + [accent_soft], 4.5, lighten=False)
     select = _hsl(acc_h, acc_s * 0.38, 0.84)
     select_text = _fit_lightness(acc_h, acc_s * 0.45, 0.22, select, 4.5,
                                  lighten=False)
     periodic_match_border = _hsl(acc_h, acc_s * 0.5, 0.70)
+    danger = _fit_semantic(base["DANGER"], bgs, lighten=False)
+    danger_text = _fit_semantic(base["DANGER_TEXT"], bgs, lighten=False)
+    warn = _fit_semantic(base["WARN"], bgs, lighten=False)
 
-    plot_grid = _hsl(h, tint * 0.7, 0.86)
     out.update({
         "BG": bg,
         "SURFACE": surface,
@@ -259,6 +285,9 @@ def _derive_light(info: dict) -> dict:
         "ACCENT_TEXT": accent_text,
         "SELECT": select,
         "SELECT_TEXT": select_text,
+        "DANGER": danger,
+        "DANGER_TEXT": danger_text,
+        "WARN": warn,
         "SELECT_STRONG": accent,
         "INFO": accent_text,
         "PERIODIC_SELECTED_BG": accent,
@@ -272,13 +301,6 @@ def _derive_light(info: dict) -> dict:
         "PANEL_BAR_TEXT": text,
         "PANEL_BAR_HOVER": hover,
         "PANEL_BAR_PRESS": press,
-        "PLOT_FIG_BG": surface,
-        "PLOT_AXES_BG": surface,
-        "PLOT_AXIS_EDGE": muted,
-        "PLOT_GRID": plot_grid,
-        "PLOT_TEXT": text,
-        "PLOT_MUTED": muted,
-        "PLOT_ANNOT_BG": surface,
     })
     return out
 
@@ -312,23 +334,21 @@ def _derive_dark(info: dict) -> dict:
 
     acc_h = info["primary_h"] if not gray else _BRAND_HUE
     acc_s = 0.52 if gray else _clamp(0.36 + 0.28 * atmos, 0.40, 0.58)
+    bgs = [bg, surface, surface_alt, card]
     accent = _fit_lightness(acc_h, acc_s, 0.42, "#ffffff", 4.5,
                             lighten=False)
-    accent_hover = _fit_lightness(acc_h, acc_s, 0.48, "#ffffff", 4.0,
+    accent_hover = _fit_lightness(acc_h, acc_s, 0.48, "#ffffff", 4.5,
                                   lighten=False)
     accent_soft = _hsl(acc_h, min(0.45, acc_s * 0.55), 0.24)
-    accent_text = _fit_lightness(acc_h, acc_s, 0.68, surface, 4.5,
-                                 lighten=True)
-    accent_text = _fit_lightness(acc_h, acc_s, _hex_hsl(accent_text)[1],
-                                 accent_soft, 4.5, lighten=True)
+    accent_text = _fit_lightness_multi(
+        acc_h, acc_s, 0.68, bgs + [accent_soft], 4.5, lighten=True)
     select = _hsl(acc_h, acc_s * 0.4, 0.28)
     select_text = _fit_lightness(h, 0.12, 0.89, select, 4.5, lighten=True)
-    periodic_match_bg = _hsl(acc_h, acc_s * 0.35, 0.23)
+    periodic_match_bg = accent_soft
     periodic_match_border = _hsl(acc_h, acc_s * 0.4, 0.42)
-    plot_edge = n(h, 0.5, 0.41)
-    plot_grid = n(h, 0.4, 0.25)
-    plot_text = _hsl(h, 0.06, 0.86)
-    plot_annot = n(h, 0.5, 0.20)
+    danger = _fit_semantic(base["DANGER"], bgs, lighten=True)
+    danger_text = _fit_semantic(base["DANGER_TEXT"], bgs, lighten=True)
+    warn = _fit_semantic(base["WARN"], bgs, lighten=True)
 
     out.update({
         "BG": bg,
@@ -354,6 +374,9 @@ def _derive_dark(info: dict) -> dict:
         "ACCENT_TEXT": accent_text,
         "SELECT": select,
         "SELECT_TEXT": select_text,
+        "DANGER": danger,
+        "DANGER_TEXT": danger_text,
+        "WARN": warn,
         "SELECT_STRONG": accent,
         "INFO": accent_text,
         "PERIODIC_SELECTED_BG": accent,
@@ -367,13 +390,6 @@ def _derive_dark(info: dict) -> dict:
         "PANEL_BAR_TEXT": text,
         "PANEL_BAR_HOVER": hover,
         "PANEL_BAR_PRESS": press,
-        "PLOT_FIG_BG": bg,
-        "PLOT_AXES_BG": surface,
-        "PLOT_AXIS_EDGE": plot_edge,
-        "PLOT_GRID": plot_grid,
-        "PLOT_TEXT": plot_text,
-        "PLOT_MUTED": muted,
-        "PLOT_ANNOT_BG": plot_annot,
     })
     return out
 

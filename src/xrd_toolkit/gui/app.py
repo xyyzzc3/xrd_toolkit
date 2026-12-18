@@ -206,10 +206,15 @@ class _MainWindow(QMainWindow):
         self.setAcceptDrops(True)
 
     def _on_theme_changed(self):
-        """换主题时同步重刷背景照片（底色/外缘画框随日/夜变化）。"""
+        """换主题时同步重刷背景照片与文件栏打开标记的颜色。"""
         bd = getattr(self, "_photo_backdrop", None)
         if bd is not None:
             bd.refresh()
+        if getattr(self, "file_list", None) is not None:
+            try:
+                refresh_open_marks(self)
+            except Exception:                          # noqa: BLE001
+                pass
 
     def dragEnterEvent(self, event):
         if (self.drop_callback or self.drop_folder) and _dropped_items(event):

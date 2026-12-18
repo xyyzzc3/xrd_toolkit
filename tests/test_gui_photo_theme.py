@@ -71,7 +71,11 @@ class TestPhotoPalette(unittest.TestCase):
             self.assertGreaterEqual(
                 photo_theme.contrast_ratio(tokens["SELECT_TEXT"],
                                            tokens["SELECT"]), 4.5)
-            self.assertTrue(tokens["PLOT_AXES_BG"].startswith("#"))
+            for fg in ("DANGER", "DANGER_TEXT", "WARN", "ACCENT_TEXT"):
+                for bg in ("BG", "SURFACE", "SURFACE_ALT", "CARD_BG"):
+                    self.assertGreaterEqual(
+                        photo_theme.contrast_ratio(tokens[fg], tokens[bg]),
+                        4.5, f"{fg} on {bg}")
         # 日间亮底、夜间暗底
         self.assertGreater(
             photo_theme._rel_lum(light["BG"]),
@@ -98,6 +102,22 @@ class TestPhotoPalette(unittest.TestCase):
         self.assertGreaterEqual(
             photo_theme.contrast_ratio(gray["light"]["TEXT"],
                                        gray["light"]["SURFACE"]), 7.0)
+
+    def test_base_semantic_tokens_meet_contrast_floor(self):
+        """内置日/夜主题的语义色（危险/警告/强调文字）对比度 ≥4.5。"""
+        for tokens in (theme.LIGHT_TOKENS, theme.DARK_TOKENS):
+            for fg in ("DANGER", "DANGER_TEXT", "WARN"):
+                for bg in ("BG", "SURFACE", "SURFACE_ALT", "CARD_BG"):
+                    self.assertGreaterEqual(
+                        photo_theme.contrast_ratio(tokens[fg], tokens[bg]),
+                        4.5, f"{fg} on {bg} ({tokens[fg]}/{tokens[bg]})")
+            for bg in ("SURFACE", "SURFACE_ALT", "ACCENT_SOFT"):
+                self.assertGreaterEqual(
+                    photo_theme.contrast_ratio(tokens["ACCENT_TEXT"],
+                                               tokens[bg]), 4.5)
+            self.assertGreaterEqual(
+                photo_theme.contrast_ratio("#ffffff",
+                                           tokens["ACCENT_HOVER"]), 4.5)
 
     def test_invalid_image_and_missing_file_return_none(self):
         self.assertIsNone(photo_theme.derive_tokens(None))
@@ -277,55 +297,64 @@ class TestPhotoThemeIntegration(unittest.TestCase):
         finally:
             dlg.deleteLater()
 
+    def test_open_dot_icon_follows_theme_and_photo_palette(self):
+        from xrd_toolkit.gui.files import open_figures
+
+        def dot_color(icon):
+            img = icon.pixmap(10, 10).toImage()
+            return img.pixelColor(5, 5).name()
+
+        icon_light = open_figures._open_dot_icon()
+        self.assertEqual(dot_color(icon_light),
+                         theme.LIGHT_TOKENS["ACCENT_TEXT"])
+        theme.set_preference("dark", app=self.app, persist=False)
+        icon_dark = open_figures._open_dot_icon()
+        self.assertIsNot(icon_dark, icon_light)
+        self.assertEqual(dot_color(icon_dark),
+                         theme.DARK_TOKENS["ACCENT_TEXT"])
+        backdrop.install_photo(self.green)
+        icon_photo = open_figures._open_dot_icon()
+        self.assertEqual(dot_color(icon_photo),
+                         theme.tokens("dark")["ACCENT_TEXT"])
+
     # ── 图表显示层 ────────────────────────────────────────────
-    def test_charts_follow_photo_theme_but_keep_data_colors_and_paper_export(self):
+    def test_charts_stay_white_under_photo_theme_and_export_paper(self):
+        """界面换照片配色时，图表屏上与导出都保持论文白底、数据色不变。"""
         from matplotlib import colors as mcolors
         from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg
         from matplotlib.figure import Figure
+        from matplotlib.image import imread
         backdrop.install_photo(self.green)
-        light_t = theme.tokens("light")
-        dark_t = theme.tokens("dark")
+        self.assertTrue(theme.photo_theme_active())
         fig = Figure(figsize=(4, 3))
         canvas = FigureCanvasQTAgg(fig)
         ax = fig.add_subplot(111)
-        ax.plot([0, 1], [0, 1], color=plot_style.SERIES_COLORS[0])
+        ax.plot([0, 1], [1, 0], color=plot_style.SERIES_COLORS[0])
         ax.set_title("title")
         ax.grid(alpha=0.3, linestyle=":")
         ax.text(0.1, 0.8, "note",
                 bbox=dict(facecolor="white", alpha=0.7, edgecolor="none"))
         try:
-            plot_style.set_display_mode("light")
-            canvas.draw()
-            self.assertEqual(mcolors.to_hex(ax.get_facecolor()),
-                             light_t["PLOT_AXES_BG"])
-            self.assertEqual(mcolors.to_hex(fig.get_facecolor()),
-                             light_t["PLOT_FIG_BG"])
-            self.assertEqual(mcolors.to_hex(ax.lines[0].get_color()),
-                             plot_style.SERIES_COLORS[0].lower())
-            self.assertEqual(mcolors.to_hex(ax.title.get_color()),
-                             light_t["PLOT_TEXT"])
-            self.assertEqual(
-                mcolors.to_hex(ax.spines["left"].get_edgecolor()),
-                light_t["PLOT_AXIS_EDGE"])
-            patch = ax.texts[0].get_bbox_patch()
-            self.assertEqual(mcolors.to_hex(patch.get_facecolor()),
-                             light_t["PLOT_ANNOT_BG"])
-            # 深色照片主题：底变炭灰、数据线换夜间柔色
-            plot_style.set_display_mode("dark")
-            canvas.draw()
-            self.assertEqual(mcolors.to_hex(ax.get_facecolor()),
-                             dark_t["PLOT_AXES_BG"])
-            self.assertEqual(mcolors.to_hex(ax.lines[0].get_color()),
-                             plot_style.SERIES_COLORS_DARK[0].lower())
-            # 导出仍是论文白底
-            out = Path(tempfile.mktemp(suffix=".png"))
-            plot_style.savefig_paper(fig, out, dpi=60)
-            from matplotlib.image import imread
-            img = imread(out)
-            self.assertGreater(img[0, 0, 0], 0.95)
-            self.assertGreater(img[0, 0, 1], 0.95)
-            out.unlink(missing_ok=True)
-            # 关掉照片配色 + 日间：恢复论文白底与原曲线色
+            for mode in ("light", "dark"):
+                theme.set_preference(mode, app=self.app, persist=False)
+                plot_style.set_display_mode(mode)
+                canvas.draw()
+                self.assertEqual(mcolors.to_hex(ax.get_facecolor()),
+                                 "#ffffff")
+                self.assertEqual(mcolors.to_hex(fig.get_facecolor()),
+                                 "#ffffff")
+                self.assertEqual(mcolors.to_hex(ax.lines[0].get_color()),
+                                 plot_style.SERIES_COLORS[0].lower())
+                patch = ax.texts[0].get_bbox_patch()
+                self.assertEqual(mcolors.to_hex(patch.get_facecolor()),
+                                 "#ffffff")
+                out = Path(tempfile.mktemp(suffix=".png"))
+                plot_style.savefig_paper(fig, out, dpi=60)
+                img = imread(out)
+                self.assertGreater(img[0, 0, 0], 0.95)
+                self.assertGreater(img[0, 0, 1], 0.95)
+                out.unlink(missing_ok=True)
+            # 关掉照片配色后图表也仍是白底
             backdrop.set_theme_follow_photo(False)
             theme.set_preference("light", app=self.app, persist=False)
             plot_style.set_display_mode("light")
@@ -335,8 +364,6 @@ class TestPhotoThemeIntegration(unittest.TestCase):
                              plot_style.SERIES_COLORS[0].lower())
         finally:
             canvas.deleteLater()
-
-
 
 if __name__ == "__main__":
     unittest.main()

@@ -228,44 +228,37 @@ class TestThemeSwitch(unittest.TestCase):
         canvas.draw()
         return fig, canvas, ax, line_a, line_b
 
-    def test_dark_display_retints_and_restores_figure(self):
+    def test_charts_stay_paper_white_in_dark_mode(self):
+        """2026-12-18：夜间（及照片配色）下图表屏上也保持白底。"""
         from matplotlib import colors as mcolors
         fig, canvas, ax, la, lb = self._make_canvas()
         try:
             self.assertEqual(mcolors.to_hex(ax.get_facecolor()), "#ffffff")
-            self.assertEqual(mcolors.to_hex(la.get_color()),
-                             theme_plot_style.SERIES_COLORS[0].lower())
             from xrd_toolkit.simulation import plot_style
             plot_style.set_display_mode("dark")
             canvas.draw()
-            self.assertNotEqual(mcolors.to_hex(ax.get_facecolor()), "#ffffff")
-            self.assertLess(
-                0.299 * ax.get_facecolor()[0] + 0.587 * ax.get_facecolor()[1]
-                + 0.114 * ax.get_facecolor()[2], 0.3)
+            self.assertEqual(mcolors.to_hex(ax.get_facecolor()), "#ffffff")
+            self.assertEqual(mcolors.to_hex(fig.get_facecolor()), "#ffffff")
             self.assertEqual(mcolors.to_hex(la.get_color()),
-                             theme_plot_style.SERIES_COLORS_DARK[0].lower())
+                             theme_plot_style.SERIES_COLORS[0].lower())
             self.assertEqual(mcolors.to_hex(lb.get_color()),
-                             theme_plot_style.SERIES_COLORS_DARK[1].lower())
+                             theme_plot_style.SERIES_COLORS[1].lower())
             tick_rgb = mcolors.to_rgba(
                 ax.xaxis.get_major_ticks()[0].label1.get_color())
-            self.assertGreater(0.299 * tick_rgb[0] + 0.587 * tick_rgb[1]
-                               + 0.114 * tick_rgb[2], 0.6)
-            # 注解白底变深
+            self.assertLess(0.299 * tick_rgb[0] + 0.587 * tick_rgb[1]
+                            + 0.114 * tick_rgb[2], 0.4)
             patch = ax.texts[0].get_bbox_patch()
-            self.assertLess(patch.get_facecolor()[0], 0.4)
-            # 切回日间完全还原
+            self.assertEqual(mcolors.to_hex(patch.get_facecolor()), "#ffffff")
             plot_style.set_display_mode("light")
             canvas.draw()
             self.assertEqual(mcolors.to_hex(ax.get_facecolor()), "#ffffff")
             self.assertEqual(mcolors.to_hex(la.get_color()),
                              theme_plot_style.SERIES_COLORS[0].lower())
-            self.assertEqual(mcolors.to_hex(lb.get_color()),
-                             theme_plot_style.SERIES_COLORS[1].lower())
         finally:
             canvas.deleteLater()
 
-    def test_dark_line_brightening_preserves_gradient_order(self):
-        """对比图色系（基色加深 ↔ 混白）夜间提亮后仍要一条比一条浅。"""
+    def test_data_line_colors_stay_original_across_theme_modes(self):
+        """数据曲线不随主题换色（对比图渐变两端保持原色且可区分）。"""
         from matplotlib import colors as mcolors
         from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg
         from matplotlib.figure import Figure
@@ -279,20 +272,13 @@ class TestThemeSwitch(unittest.TestCase):
         l0, = ax.plot([0, 1], [0, 1], color=c0)
         l1, = ax.plot([0, 1], [1, 0], color=c1)
         try:
-            plot_style.set_display_mode("dark")
-            canvas.draw()
-            def lum(line):
-                r, g, b, _a = mcolors.to_rgba(line.get_color())
-                return 0.299 * r + 0.587 * g + 0.114 * b
-            self.assertGreater(lum(l1) - lum(l0), 0.02,
-                               "渐变两端被提亮成同一个亮度了")
-            self.assertGreater(lum(l0), 0.45)
-            plot_style.set_display_mode("light")
-            canvas.draw()
-            self.assertEqual(mcolors.to_hex(l0.get_color()),
-                             mcolors.to_hex(c0))
-            self.assertEqual(mcolors.to_hex(l1.get_color()),
-                             mcolors.to_hex(c1))
+            for mode in ("dark", "light"):
+                plot_style.set_display_mode(mode)
+                canvas.draw()
+                self.assertEqual(mcolors.to_hex(l0.get_color()),
+                                 mcolors.to_hex(c0))
+                self.assertEqual(mcolors.to_hex(l1.get_color()),
+                                 mcolors.to_hex(c1))
         finally:
             canvas.deleteLater()
 
@@ -321,21 +307,21 @@ class TestThemeSwitch(unittest.TestCase):
         from matplotlib import colors as mcolors
         from matplotlib.image import imread
         from xrd_toolkit.simulation import plot_style
-        fig, canvas, ax, la, _lb = self._make_canvas()
+        fig, canvas, ax, _la, _lb = self._make_canvas()
         try:
             plot_style.set_display_mode("dark")
             canvas.draw()
-            self.assertNotEqual(mcolors.to_hex(ax.get_facecolor()), "#ffffff")
+            self.assertEqual(mcolors.to_hex(ax.get_facecolor()), "#ffffff")
             out = Path(tempfile.mktemp(suffix=".png"))
             plot_style.savefig_paper(fig, out, dpi=60)
             img = imread(out)
             self.assertGreater(img[0, 0, 0], 0.95)       # 白底角落
             self.assertGreater(img[0, 0, 1], 0.95)
-            # 导完仍保持深色显示（不把屏幕弄白）
-            self.assertLess(ax.get_facecolor()[0], 0.3)
+            # 导完界面中的图仍是白底
+            self.assertEqual(mcolors.to_hex(ax.get_facecolor()), "#ffffff")
             out.unlink(missing_ok=True)
-        finally:
             plot_style.set_display_mode("light")
+        finally:
             canvas.deleteLater()
 
     def test_scatter_and_image_dark_display_no_crash(self):

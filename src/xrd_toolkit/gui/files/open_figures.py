@@ -17,7 +17,8 @@ OPEN_FIGURES_TITLE = "打开的图"
 
 # 「正在打开」的唯一记号 = 左侧实心蓝点（2026-11-12 用户：整行淡色
 # 容易和"选中/勾选"混，去掉底色，只留点）。
-_open_dot = None        # 懒建（建 QPixmap 要先有 QApplication）
+_open_dot = None        # 兼容旧导出（不再使用；按颜色缓存见 _open_dots）
+_open_dots: dict = {}   # 颜色 → QIcon（换主题/照片配色后按新色重建）
 
 def _sync_open_figures(window: QMainWindow) -> None:
     """把「打开的图」那一组对齐到屏幕上真正开着的图（用户 2026-10-01 第 5 条）。
@@ -96,23 +97,29 @@ def _top_groups(tree) -> list:
     return [tree.topLevelItem(i) for i in range(tree.topLevelItemCount())]
 
 def _open_dot_icon() -> QIcon:
-    """左侧那个小实心点：深蓝色 8 px 圆，居中画在 10×10 的透明底上。
+    """左侧那个小实心点：强调色 8 px 圆，居中画在 10×10 的透明底上。
 
     为什么要它：整行底色容易和"选中/勾选"混（2026-11-12 用户：背景加深
     很乱）。现在蓝点是唯一的"有面板活着"记号，扫一眼就能数出开着几张。
+    2026-12-18：按当前 ACCENT_TEXT 着色并按颜色缓存——换日/夜主题或
+    照片派生配色后颜色会跟着变（不再第一次建好就永远停在旧蓝）。
     """
-    global _open_dot
-    if _open_dot is None:
-        pm = QPixmap(10, 10)
-        pm.fill(QColor(0, 0, 0, 0))          # 透明
-        painter = QPainter(pm)
-        painter.setRenderHint(QPainter.Antialiasing, True)
-        painter.setBrush(QBrush(QColor(theme.tokens()["ACCENT_TEXT"])))
-        painter.setPen(Qt.NoPen)
-        painter.drawEllipse(1, 1, 8, 8)
-        painter.end()
-        _open_dot = QIcon(pm)
-    return _open_dot
+    global _open_dots
+    color = theme.tokens()["ACCENT_TEXT"]
+    cached = _open_dots.get(color)
+    if cached is not None:
+        return cached
+    pm = QPixmap(10, 10)
+    pm.fill(QColor(0, 0, 0, 0))          # 透明
+    painter = QPainter(pm)
+    painter.setRenderHint(QPainter.Antialiasing, True)
+    painter.setBrush(QBrush(QColor(color)))
+    painter.setPen(Qt.NoPen)
+    painter.drawEllipse(1, 1, 8, 8)
+    painter.end()
+    icon = QIcon(pm)
+    _open_dots[color] = icon
+    return icon
 
 def set_workbench_open(window: QMainWindow, source_id) -> None:
     """当前工作台的中央图对应的条目也算"开着"（2026-11-12 用户拍板）。
