@@ -173,6 +173,8 @@ class _GlassToolBar(QToolBar):
     """主工具栏：有背景照片时毛玻璃（模糊照片 + 半透明底色）。"""
 
     def paintEvent(self, event):                      # noqa: N802
+        tokens = None
+        painted = False
         try:
             win = self.window()
             bd = getattr(win, "_photo_backdrop", None) \
@@ -181,18 +183,27 @@ class _GlassToolBar(QToolBar):
                 tokens = gui_theme.tokens()
                 painter = QPainter(self)
                 try:
-                    if bd.paint_frosted_widget(
-                            painter, self, self.rect(),
-                            tint_hex=tokens["BG"], tint_alpha=0.66):
-                        painter.fillRect(0, self.height() - 1,
-                                         self.width(), 1,
-                                         QColor(tokens["BORDER_STRONG"]))
-                        return
+                    painted = bd.paint_frosted_widget(
+                        painter, self, self.rect(),
+                        tint_hex=tokens["BG"], tint_alpha=0.66)
                 finally:
                     painter.end()
         except RuntimeError:
+            painted = False
+        if not painted:
+            super().paintEvent(event)
+            tokens = tokens or gui_theme.tokens()
+        # 底部发丝渐隐线（中间略深、两端淡出），替代硬边框线
+        try:
+            painter = QPainter(self)
+            try:
+                gui_theme.paint_hairline_h(
+                    painter, 0, self.width(), self.height() - 0.5,
+                    tokens["BORDER_STRONG"], 0.55)
+            finally:
+                painter.end()
+        except RuntimeError:
             pass
-        super().paintEvent(event)
 
 
 class _MainWindow(QMainWindow):

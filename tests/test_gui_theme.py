@@ -43,6 +43,17 @@ class TestThemeTokens(unittest.TestCase):
         self.assertIn("QSplitter::handle:horizontal", theme._STYLE_SHEET)
         self.assertIn("QSplitter::handle:vertical", theme._STYLE_SHEET)
 
+    def test_soft_separators_and_accent_sections(self):
+        # 2026-12-18 阶段 1：去掉硬边框线，改层差/留白/渐隐发丝线，
+        # 小节标题用左侧强调短条（#sectionBar），不再有通栏横线。
+        qss = theme.build_stylesheet("light")
+        self.assertNotIn("QFrame#sectionRule", qss)
+        self.assertIn("QFrame#sectionBar", qss)
+        self.assertIn("QMainWindow::separator", qss)
+        self.assertIn("QSplitter::handle:horizontal:hover", qss)
+        self.assertIn("QMdiArea { border: 0; }", qss)
+        self.assertNotIn("QTreeWidget#file_list", qss)
+
     def test_set_role_sets_dynamic_property(self):
         button = QPushButton("开始")
         theme.set_role(button, "primary")
@@ -56,15 +67,18 @@ class TestThemeTokens(unittest.TestCase):
         finally:
             sub.deleteLater()
 
-    def test_section_header_rule_only_after_first(self):
-        # 第一条标题不加分隔线；后续小节标题 = 1px 线 + 标签。
+    def test_section_header_has_accent_bar_and_label(self):
+        # 2026-12-18：小节标题改为左侧 3px 强调短条 + 标签（无通栏横线）。
         first = theme.section_header("数据", first=True)
         later = theme.section_header("背景")
         try:
             self.assertEqual(first.findChildren(QFrame, "sectionRule"), [])
-            rules = later.findChildren(QFrame, "sectionRule")
-            self.assertEqual(len(rules), 1)
-            self.assertEqual(rules[0].height(), 1)
+            self.assertEqual(later.findChildren(QFrame, "sectionRule"), [])
+            for box in (first, later):
+                bars = box.findChildren(QFrame, "sectionBar")
+                self.assertEqual(len(bars), 1)
+                self.assertEqual(bars[0].width(), 3)
+                self.assertEqual(bars[0].height(), 12)
             self.assertEqual(later.findChild(QLabel, "sectionLabel").text(),
                              "背景")
         finally:

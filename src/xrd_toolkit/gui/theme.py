@@ -16,9 +16,9 @@
 """
 from __future__ import annotations
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QPointF, Qt
 from PySide6.QtGui import (
-    QColor, QFont, QIcon, QPainter, QPalette, QPixmap)
+    QColor, QFont, QIcon, QLinearGradient, QPainter, QPalette, QPen, QPixmap)
 from PySide6.QtWidgets import (
     QApplication, QFrame, QLabel, QMdiArea, QMdiSubWindow, QPushButton,
     QVBoxLayout, QWidget)
@@ -377,6 +377,26 @@ def build_palette(mode: str | None = None) -> QPalette:
     return palette
 
 
+def paint_hairline_h(painter: QPainter, x1: float, x2: float, y: float,
+                     color: str, alpha: float = 0.5) -> None:
+    """水平发丝分隔线：中间略深、两端渐隐（替代一条硬实线）。"""
+    if x2 <= x1:
+        return
+    c0 = QColor(color)
+    c0.setAlpha(0)
+    cm = QColor(color)
+    cm.setAlpha(int(round(max(0.0, min(1.0, alpha)) * 255)))
+    grad = QLinearGradient(QPointF(x1, y), QPointF(x2, y))
+    grad.setColorAt(0.0, c0)
+    grad.setColorAt(0.45, cm)
+    grad.setColorAt(0.55, cm)
+    grad.setColorAt(1.0, c0)
+    painter.save()
+    painter.setPen(QPen(grad, 1.0))
+    painter.drawLine(QPointF(x1, y), QPointF(x2, y))
+    painter.restore()
+
+
 def css_rgba(hex_color: str, alpha: float) -> str:
     """#rrggbb + 0..1 alpha → Qt 样式表可用的 rgba(r, g, b, 0-255)。"""
     h = str(hex_color).lstrip("#")
@@ -397,7 +417,6 @@ def build_stylesheet(mode: str | None = None) -> str:
 QToolBar {{
     background: {t['BG']};
     border: 0;
-    border-bottom: 1px solid {t['BORDER_STRONG']};
     padding: 5px 6px;
     spacing: 2px;
 }}
@@ -414,9 +433,9 @@ QToolBar QPushButton:checked {{
 }}
 QToolBar QPushButton:pressed {{ background: {t['PRESS_BG']}; }}
 QToolBar::separator {{
-    background: {t['BORDER']};
-    width: 1px;
-    margin: 5px 4px;
+    background: transparent;
+    width: 8px;
+    margin: 0;
 }}
 
 QPushButton[role="primary"] {{
@@ -459,15 +478,17 @@ QHeaderView::section {{
 }}
 QTableCornerButton::section {{ background: {t['SURFACE_ALT']}; border: 0; }}
 
-QFrame#sectionRule {{ background: {t['BORDER']}; border: 0; }}
+QFrame#sectionBar {{
+    background: {t['ACCENT']};
+    border-radius: 1px;
+}}
 QLabel#sectionLabel {{
     color: {t['MUTED']};
     font-weight: 600;
 }}
 
 QTabWidget::pane {{
-    border: 1px solid {t['BORDER_STRONG']};
-    border-radius: 6px;
+    border: 0;
     top: -1px;
 }}
 QTabBar::tab {{
@@ -486,16 +507,51 @@ QTabBar::tab:selected {{
     font-weight: bold;
 }}
 
-/* 中央工作区框：一条线同时画出文件栏/参数栏/日志栏与工作台的分界。
-   splitter 把手保留 4px 拖动区，只在朝左/朝上的边画 1px 线。 */
-QMdiArea {{ border: 1px solid {t['BORDER_STRONG']}; }}
+/* 中央工作区/分隔线（2026-12-18 阶段 1）：去掉硬实线；splitter 把手
+   平时只是极淡的渐隐发丝线，悬停时亮成主题强调色；拖动区宽度保留。 */
+QMdiArea {{ border: 0; }}
+QMainWindow::separator {{
+    background: transparent;
+    width: 6px;
+    height: 6px;
+}}
+QMainWindow::separator:hover {{
+    background: qlineargradient(x1:0, y1:0, x2:1, y2:1,
+        stop:0 transparent,
+        stop:0.5 {css_rgba(t['ACCENT'], 0.42)},
+        stop:1 transparent);
+}}
 QSplitter::handle:horizontal {{
-    background: {t['BG']};
-    border-left: 1px solid {t['BORDER_STRONG']};
+    background: qlineargradient(x1:0, y1:0, x2:1, y2:0,
+        stop:0 transparent,
+        stop:0.45 transparent,
+        stop:0.5 {css_rgba(t['BORDER_STRONG'], 0.55)},
+        stop:0.55 transparent,
+        stop:1 transparent);
 }}
 QSplitter::handle:vertical {{
-    background: {t['BG']};
-    border-top: 1px solid {t['BORDER_STRONG']};
+    background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
+        stop:0 transparent,
+        stop:0.45 transparent,
+        stop:0.5 {css_rgba(t['BORDER_STRONG'], 0.55)},
+        stop:0.55 transparent,
+        stop:1 transparent);
+}}
+QSplitter::handle:horizontal:hover {{
+    background: qlineargradient(x1:0, y1:0, x2:1, y2:0,
+        stop:0 transparent,
+        stop:0.35 transparent,
+        stop:0.5 {css_rgba(t['ACCENT'], 0.75)},
+        stop:0.65 transparent,
+        stop:1 transparent);
+}}
+QSplitter::handle:vertical:hover {{
+    background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
+        stop:0 transparent,
+        stop:0.35 transparent,
+        stop:0.5 {css_rgba(t['ACCENT'], 0.75)},
+        stop:0.65 transparent,
+        stop:1 transparent);
 }}
 QToolTip {{
     background: {t['SURFACE']};
@@ -822,25 +878,23 @@ def set_role(button: QPushButton, role: str) -> None:
 
 
 def section_header(text: str, *, first: bool = False) -> QWidget:
-    """侧栏小节标题：一条淡分隔线 + 灰字加粗标题（2026-11-28）。
+    """侧栏小节标题（2026-12-18）：留白 + 左侧 3px 强调短条 + 灰字标题。
 
-    第一条不加线，免得标题上方顶着一条横线。分隔线用 1px 的
-    QFrame 而不是 QLabel 边框：QLabel 的 border 会把文字和线
-    挤在一起，滚动区里也更容易被裁。
+    取代原来的整条 1px 横线；第一条上方少留一点空。
     """
+    from PySide6.QtWidgets import QHBoxLayout
     box = QWidget()
     box.setObjectName("sectionHeader")
-    lay = QVBoxLayout(box)
-    lay.setContentsMargins(0, 0 if first else 5, 0, 0)
-    lay.setSpacing(5)
-    if not first:
-        rule = QFrame()
-        rule.setObjectName("sectionRule")
-        rule.setFixedHeight(1)
-        lay.addWidget(rule)
+    lay = QHBoxLayout(box)
+    lay.setContentsMargins(0, 2 if first else 8, 0, 2)
+    lay.setSpacing(6)
+    bar = QFrame()
+    bar.setObjectName("sectionBar")
+    bar.setFixedSize(3, 12)
+    lay.addWidget(bar, 0, Qt.AlignmentFlag.AlignVCenter)
     label = QLabel(text)
     label.setObjectName("sectionLabel")
-    lay.addWidget(label)
+    lay.addWidget(label, 1)
     return box
 
 

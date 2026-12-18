@@ -59,18 +59,16 @@ def add_caption(form, text):
     """
     cap = QLabel(text)
     theme.style(cap, "color: {SECTION_TEXT}; font-weight: 600;")
-    line = QFrame()
-    line.setFixedHeight(1)
-    # 裸 QFrame 上给 color 画不出来（实测）——固定 1px 高 + 背景色
-    theme.style(line, "background-color: {BORDER};")
+    # 2026-12-18 阶段 1：整条 1px 横线改成「留白 + 左侧 3px 强调短条」
+    bar = QFrame()
+    bar.setObjectName("sectionBar")
+    bar.setFixedSize(3, 12)
     row = QWidget()
-    box = QVBoxLayout(row)
-    # 2026-11-03：小节之间多留一点呼吸；线只有这一条（1D 页的
-    # peak/fit/WH 双横线一并撤掉，换成卡片/留白）。
-    box.setContentsMargins(0, 9, 0, 2)
-    box.setSpacing(4)
-    box.addWidget(line)
-    box.addWidget(cap)
+    box = QHBoxLayout(row)
+    box.setContentsMargins(0, 10, 0, 2)
+    box.setSpacing(6)
+    box.addWidget(bar, 0, Qt.AlignmentFlag.AlignVCenter)
+    box.addWidget(cap, 1)
     form.addRow(row)
     return cap
 

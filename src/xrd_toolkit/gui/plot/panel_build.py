@@ -376,8 +376,9 @@ class _GlassPanelBar(QWidget):
                 painted = False
             if not painted:
                 painter.fillRect(self.rect(), QColor(tint))
-            painter.fillRect(0, self.height() - 1, self.width(), 1,
-                             QColor(tokens["PANEL_BAR_LINE"]))
+            theme.paint_hairline_h(
+                painter, 0, self.width(), self.height() - 0.5,
+                tokens["PANEL_BAR_LINE"], 0.6)
         finally:
             painter.end()
 
@@ -532,8 +533,7 @@ def _build_canvas_panel(window: QMainWindow, key: str, ax_attr: str,
     widget.setAttribute(Qt.WA_StyledBackground, True)
     theme.style(
         widget,
-        "QWidget#plotContent {{ background: {SURFACE};"
-        " border: 1px solid {BORDER_STRONG}; }}")
+        "QWidget#plotContent {{ background: {SURFACE}; border: none; }}")
     box = QVBoxLayout(widget)
     box.setContentsMargins(1, 1, 1, 1)
     box.setSpacing(0)
