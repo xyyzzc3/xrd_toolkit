@@ -17,7 +17,8 @@ from xrd_toolkit.gui.panel_container import (
     _copy_panel_attrs)
 from xrd_toolkit.gui.panel_widgets import _CoordReadout
 from xrd_toolkit.gui.welcome_card import (
-    WelcomeCard, WelcomeCardFilter, sync_welcome)
+    WelcomeCard, WelcomeCardFilter, WelcomeReopenButton, dismiss_welcome,
+    show_welcome, sync_welcome)
 
 
 class _RoundedMdiArea(QMdiArea):
@@ -67,6 +68,12 @@ def _build_center(window: QMainWindow) -> None:
     # 显示/隐藏，见 gui/welcome_card.py。
     window.welcome_card = WelcomeCard(mdi.viewport())
     window.welcome_card.hide()
+    close_btn = getattr(window.welcome_card, "close_button", None)
+    if close_btn is not None:
+        close_btn.clicked.connect(lambda: dismiss_welcome(window))
+    window.welcome_reopen_btn = WelcomeReopenButton(mdi.viewport())
+    window.welcome_reopen_btn.hide()
+    window.welcome_reopen_btn.clicked.connect(lambda: show_welcome(window))
     window._welcome_filter = WelcomeCardFilter(window)
     mdi.viewport().installEventFilter(window._welcome_filter)
     # Ctrl+滚轮 = 总缩放（Excel 习惯）：过滤器装在视口上管灰底/

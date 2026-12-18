@@ -11,7 +11,8 @@ from __future__ import annotations
 from PySide6.QtCore import QEvent, QObject, QRectF, Qt, QTimer
 from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import (
-    QFrame, QGridLayout, QHBoxLayout, QLabel, QVBoxLayout, QWidget)
+    QFrame, QGridLayout, QHBoxLayout, QLabel, QPushButton, QVBoxLayout,
+    QWidget)
 
 from xrd_toolkit import __version__
 from xrd_toolkit.gui import theme
@@ -49,6 +50,25 @@ class WelcomeCard(QWidget):
         theme.style(
             version, "color: {MUTED}; font-size: 9pt; padding-top: 7px;")
         head.addWidget(version, 0, Qt.AlignmentFlag.AlignTop)
+        close_btn = QPushButton("×")
+        close_btn.setObjectName("welcomeCloseBtn")
+        close_btn.setFixedSize(22, 22)
+        close_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        close_btn.setToolTip(
+            "关闭欢迎页（可在 [帮助 → 显示欢迎页] 或空工作区的"
+            " [显示欢迎页] 重新打开）")
+        theme.style(
+            close_btn,
+            lambda t: (
+                "QPushButton#welcomeCloseBtn {"
+                f" color: {t['MUTED']}; background: transparent;"
+                " border: none; border-radius: 11px;"
+                " font-size: 13pt; padding: 0px; }"
+                "QPushButton#welcomeCloseBtn:hover {"
+                f" background: {theme.css_rgba(t['ACCENT'], 0.16)};"
+                f" color: {t['TEXT']}; }}"))
+        head.addWidget(close_btn, 0, Qt.AlignmentFlag.AlignTop)
+        self.close_button = close_btn
         lay.addLayout(head)
 
         subtitle = QLabel("粉末衍射数据处理与 Rietveld 分析")
@@ -157,22 +177,86 @@ class WelcomeCard(QWidget):
         self.update()
 
 
+class WelcomeReopenButton(QPushButton):
+    """欢迎页关掉后空工作区中央的小入口：[显示欢迎页]。"""
+
+    def __init__(self, parent=None):
+        super().__init__("显示欢迎页", parent)
+        self.setObjectName("welcomeReopenBtn")
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setToolTip("重新显示欢迎页（也可在 [帮助] 菜单里打开）")
+        theme.style(
+            self,
+            lambda t: (
+                "QPushButton#welcomeReopenBtn {"
+                f" background: {theme.css_rgba(t['SURFACE'], 0.90)};"
+                f" color: {t['ACCENT_TEXT']};"
+                " border: 1px solid"
+                f" {theme.css_rgba(t['BORDER_STRONG'], 0.65)};"
+                " border-radius: 13px; padding: 5px 14px;"
+                " font-size: 9.5pt; }"
+                "QPushButton#welcomeReopenBtn:hover {"
+                f" background: {theme.css_rgba(t['ACCENT_SOFT'], 0.96)};"
+                f" border-color: {t['ACCENT']}; }}"))
+
+
+def _persist_welcome_state(window) -> None:
+    """真实主入口会话里即时记住欢迎页开关（测试/脚本不碰磁盘）。"""
+    if not getattr(window, "_session_enabled", False):
+        return
+    try:
+        from xrd_toolkit.gui import ui_state
+        ui_state.update_section("window", {
+            "welcome_hidden": bool(
+                getattr(window, "_welcome_dismissed", False))})
+    except Exception:                                  # noqa: BLE001
+        pass
+
+
+def dismiss_welcome(window) -> None:
+    """点欢迎卡右上角 ×：隐藏欢迎页，空工作区留 [显示欢迎页] 入口。"""
+    window._welcome_dismissed = True
+    _persist_welcome_state(window)
+    sync_welcome(window)
+
+
+def show_welcome(window) -> None:
+    """重新显示欢迎页（帮助菜单 / 空工作区入口）。"""
+    window._welcome_dismissed = False
+    _persist_welcome_state(window)
+    sync_welcome(window)
+
+
 def sync_welcome(window) -> None:
-    """按 MDI 子窗口数量显示/定位欢迎卡。"""
+    """按 MDI 子窗口数量 + 是否手动关闭来显示/定位欢迎卡或重开入口。"""
     card = getattr(window, "welcome_card", None)
+    reopen = getattr(window, "welcome_reopen_btn", None)
     mdi = getattr(window, "mdi", None)
     if card is None or mdi is None:
         return
-    if mdi.subWindowList():
+    has_windows = bool(mdi.subWindowList())
+    dismissed = bool(getattr(window, "_welcome_dismissed", False))
+    if has_windows or dismissed:
         card.hide()
-        return
-    card.adjustSize()
-    area = mdi.viewport().rect()
-    x = area.x() + max(0, (area.width() - card.width()) // 2)
-    y = area.y() + max(0, (area.height() - card.height()) // 2)
-    card.move(x, y)
-    card.show()
-    card.raise_()
+    else:
+        card.adjustSize()
+        area = mdi.viewport().rect()
+        x = area.x() + max(0, (area.width() - card.width()) // 2)
+        y = area.y() + max(0, (area.height() - card.height()) // 2)
+        card.move(x, y)
+        card.show()
+        card.raise_()
+    if reopen is not None:
+        if not has_windows and dismissed:
+            reopen.adjustSize()
+            area = mdi.viewport().rect()
+            x = area.x() + max(0, (area.width() - reopen.width()) // 2)
+            y = area.y() + max(0, (area.height() - reopen.height()) // 2)
+            reopen.move(x, y)
+            reopen.show()
+            reopen.raise_()
+        else:
+            reopen.hide()
 
 
 class WelcomeCardFilter(QObject):

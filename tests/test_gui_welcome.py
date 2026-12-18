@@ -6,7 +6,9 @@
   - 全部关掉后再出现。
 """
 import os
+import shutil
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -16,7 +18,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "src"), str(ROOT), str(ROOT / "tests")]
 
 from PySide6.QtWidgets import (  # noqa: E402
-    QApplication, QLabel, QToolButton, QWidget)
+    QApplication, QLabel, QPushButton, QToolButton, QWidget)
 
 from tests import _gui_integration_support as _support  # noqa: E402
 
@@ -61,6 +63,90 @@ class TestWelcomeCard(unittest.TestCase):
         self.assertFalse(card.isHidden(),
                          "关掉全部子窗口后欢迎卡应回来")
         self.assertFalse(self.w.mdi.subWindowList())
+
+    def test_close_button_hides_and_entries_reopen_welcome(self):
+        card = self.w.welcome_card
+        close_btn = card.findChild(QPushButton, "welcomeCloseBtn")
+        self.assertIsNotNone(close_btn, "欢迎卡右上角应有 × 关闭按钮")
+        close_btn.click()
+        self._settle()
+        self.assertTrue(card.isHidden(), "点 × 后欢迎卡应隐藏")
+        reopen = self.w.welcome_reopen_btn
+        self.assertFalse(reopen.isHidden(),
+                         "关掉欢迎页后空工作区应留 [显示欢迎页] 入口")
+        reopen.click()
+        self._settle()
+        self.assertFalse(card.isHidden(), "点 [显示欢迎页] 应恢复卡片")
+        self.assertTrue(reopen.isHidden())
+        # 帮助菜单里也有同一个入口
+        close_btn.click()
+        self._settle()
+        self.assertTrue(card.isHidden())
+        self.assertIn("welcome", self.w.menu_actions)
+        self.w.menu_actions["welcome"].trigger()
+        self._settle()
+        self.assertFalse(card.isHidden(),
+                         "[帮助 → 显示欢迎页] 应恢复卡片")
+        self.assertTrue(reopen.isHidden())
+
+    def test_dismissed_welcome_stays_hidden_across_plot_windows(self):
+        close_btn = self.w.welcome_card.findChild(
+            QPushButton, "welcomeCloseBtn")
+        close_btn.click()
+        self._settle()
+        sub = self.w.mdi.addSubWindow(QWidget())
+        sub.resize(200, 150)
+        sub.show()
+        self._settle()
+        self.assertTrue(self.w.welcome_card.isHidden())
+        self.assertTrue(self.w.welcome_reopen_btn.isHidden(),
+                        "有图时不显示重开入口")
+        sub.close()
+        sub.deleteLater()
+        self._settle()
+        self.assertTrue(self.w.welcome_card.isHidden(),
+                        "手动关掉后不再自动弹回欢迎页")
+        self.assertFalse(self.w.welcome_reopen_btn.isHidden(),
+                         "关完图后空工作区重新出现重开入口")
+
+    def test_closed_state_persists_across_restart(self):
+        from xrd_toolkit.gui import ui_state
+        old_path = ui_state.STATE_PATH
+        tmpdir = Path(tempfile.mkdtemp(prefix="xrd_welcome_state_"))
+        ui_state.STATE_PATH = tmpdir / "ui_state.json"
+        w2 = None
+        try:
+            self.w._session_enabled = True
+            self.w.welcome_card.findChild(
+                QPushButton, "welcomeCloseBtn").click()
+            self._settle()
+            self.w._session_enabled = False
+            saved = ui_state.load_state()["window"]
+            self.assertTrue(saved.get("welcome_hidden"),
+                            "关闭欢迎页应写进 window 状态")
+            w2 = _support.create_window()
+            w2.resize(1200, 800)
+            w2.show()
+            self._settle()
+            self.assertTrue(w2._welcome_dismissed)
+            self.assertTrue(w2.welcome_card.isHidden(),
+                            "重启后欢迎页保持关闭")
+            self.assertFalse(w2.welcome_reopen_btn.isHidden())
+            w2._session_enabled = True
+            w2.menu_actions["welcome"].trigger()
+            self._settle()
+            w2._session_enabled = False
+            self.assertFalse(
+                ui_state.load_state()["window"].get("welcome_hidden",
+                                                     False))
+        finally:
+            if w2 is not None:
+                w2.hide()
+                w2.close()
+                w2.deleteLater()
+                QApplication.processEvents()
+            ui_state.STATE_PATH = old_path
+            shutil.rmtree(tmpdir, ignore_errors=True)
 
     def test_explains_common_targets_and_no_standard_path(self):
         text = "\n".join(

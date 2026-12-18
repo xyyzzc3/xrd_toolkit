@@ -259,6 +259,48 @@ class TestThemeStyleIntegration(unittest.TestCase):
         self.assertGreaterEqual(diff, 8,
                                 (line.getRgb(), bg.getRgb()))
 
+    def test_side_dock_cards_have_visible_outlines(self):
+        """文件/参数/日志同时打开时，每张侧栏卡片要有 1px 细描边分界。"""
+        backdrop.save_settings(style="forest")
+        backdrop.notify_photo_changed()
+        w = self._window(show=False)
+        w.param_dock.show()
+        w.resize(1400, 860)
+        w.show()
+        QApplication.processEvents()
+        QApplication.processEvents()
+        shot = w.grab().toImage()
+
+        def _diff(c1, c2):
+            return max(abs(c1.red() - c2.red()),
+                       abs(c1.green() - c2.green()),
+                       abs(c1.blue() - c2.blue()))
+
+        fd = w.file_dock
+        ft = fd.mapTo(w, QPoint(0, 0))
+        y = ft.y() + 80
+        edge = shot.pixelColor(ft.x() + fd.width() - 1, y)
+        inside = shot.pixelColor(ft.x() + fd.width() - 6, y)
+        self.assertGreaterEqual(_diff(edge, inside), 8,
+                                (edge.getRgb(), inside.getRgb()))
+        pd = w.param_dock
+        pt = pd.mapTo(w, QPoint(0, 0))
+        edge_p = shot.pixelColor(pt.x(), pt.y() + 80)
+        inside_p = shot.pixelColor(pt.x() + 5, pt.y() + 80)
+        self.assertGreaterEqual(_diff(edge_p, inside_p), 8,
+                                (edge_p.getRgb(), inside_p.getRgb()))
+        log = w.log_dock
+        lt = log.mapTo(w, QPoint(0, 0))
+        mx = lt.x() + log.width() // 2
+        edge_top = shot.pixelColor(mx, lt.y())
+        inside_top = shot.pixelColor(mx, lt.y() + 4)
+        self.assertGreaterEqual(_diff(edge_top, inside_top), 8,
+                                (edge_top.getRgb(), inside_top.getRgb()))
+        edge_bot = shot.pixelColor(mx, lt.y() + log.height() - 1)
+        inside_bot = shot.pixelColor(mx, lt.y() + log.height() - 5)
+        self.assertGreaterEqual(_diff(edge_bot, inside_bot), 8,
+                                (edge_bot.getRgb(), inside_bot.getRgb()))
+
     def test_dock_outer_window_corners_stay_square(self):
         """靠窗口外侧的角保持直角——不能做出圆角把窗口底色露出来。"""
         backdrop.save_settings(style="forest")

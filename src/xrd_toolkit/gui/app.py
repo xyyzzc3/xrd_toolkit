@@ -615,6 +615,14 @@ def _check_updates(window: QMainWindow) -> None:
     check_for_updates(window)
 
 
+def _show_welcome(window: QMainWindow) -> None:
+    """Help 菜单 / 空工作区入口：重新显示欢迎页。"""
+    from xrd_toolkit.gui.welcome_card import show_welcome
+    show_welcome(window)
+    if window.mdi.subWindowList():
+        _log(window, "已恢复欢迎页；关掉当前图后会显示出来")
+
+
 def _build_menu(window: QMainWindow) -> None:
     """菜单栏：帮助 → 使用说明 / 关于（2026-10-03，按桌面软件惯例）。
 
@@ -640,7 +648,11 @@ def _build_menu(window: QMainWindow) -> None:
     # macOS：这句让系统把它挪进应用菜单的「关于」位（原生惯例）
     act_about.setMenuRole(QAction.AboutRole)
     act_about.triggered.connect(lambda: _show_about(window))
-    window.menu_actions = {"update": act_update,
+    help_menu.addSeparator()
+    act_welcome = help_menu.addAction("显示欢迎页")
+    act_welcome.triggered.connect(lambda: _show_welcome(window))
+    window.menu_actions = {"welcome": act_welcome,
+                           "update": act_update,
                            "manual": act_manual, "about": act_about}
     if sys.platform != "darwin":
         window.menuBar().setVisible(False)
@@ -1367,6 +1379,8 @@ def _build_toolbar(window: QMainWindow) -> None:
     help_menu.addSeparator()
     help_menu.addAction(window.menu_actions["manual"])
     help_menu.addAction(window.menu_actions["about"])
+    help_menu.addSeparator()
+    help_menu.addAction(window.menu_actions["welcome"])
     btn_help.setMenu(help_menu)       # 单击即弹菜单（按钮带一个小三角）
     tb.addWidget(btn_help)
     window.help_btn = btn_help
@@ -1678,6 +1692,8 @@ def create_window() -> QMainWindow:
     # 窗口化初始尺寸：按屏幕可用区留边（离屏测试保持旧 1200×800）；
     # 有保存的窗口几何且与当前屏幕有交集时恢复上次位置/大小。
     from xrd_toolkit.gui import ui_state
+    window._welcome_dismissed = bool(
+        ui_state.window_state().get("welcome_hidden", False))
     ui_state.restore_initial_geometry(window)
     # 关窗即销毁 C++ 对象：窗口自己的 dict 里挂满了捕获自己的闭包
     # （点选/作图/保存等回调），Python 引用计数环永远归不了零；而

@@ -307,6 +307,8 @@ def capture_window_state(window) -> dict:
             "ascii")
     except Exception:                                  # noqa: BLE001
         pass
+    if hasattr(window, "_welcome_dismissed"):
+        data["welcome_hidden"] = bool(window._welcome_dismissed)
     for key, attr in (("file_w", "file_dock"),
                       ("param_w", "param_dock"),
                       ("log_h", "log_dock")):
