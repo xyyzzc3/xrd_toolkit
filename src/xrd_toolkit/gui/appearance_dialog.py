@@ -1,31 +1,40 @@
-"""外观设置对话框（2026-12-17）：主题切换（跟随系统 / 日间 / 夜间）。
+"""外观设置对话框（2026-12-17 / 2026-12-18）：主题 + 用户背景照片。
 
 工具栏独立 [外观] 按钮打开；切换即时生效并写进 ui_state.json 的
-`theme` 一节（下次启动沿用）。背景照片（阶段 3）以后也挂在这里。
+`theme` 一节（下次启动沿用）。
+
+  * 主题：跟随系统（默认）/ 日间 / 夜间；
+  * 背景照片（阶段 3）：选择本地图片 → 复制到用户目录；铺在空工作区/
+    欢迎页与主窗口边缘；透明度、压暗可调；照片丢失/损坏自动回退纯色。
 """
 from __future__ import annotations
 
-from PySide6.QtWidgets import (
-    QComboBox, QDialog, QFormLayout, QHBoxLayout, QLabel, QPushButton,
-    QVBoxLayout)
+from pathlib import Path
 
-from xrd_toolkit.gui import theme
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import (
+    QComboBox, QDialog, QFileDialog, QFormLayout, QGroupBox, QHBoxLayout,
+    QLabel, QPushButton, QSlider, QVBoxLayout)
+
+from xrd_toolkit.gui import backdrop, theme
 
 _THEME_LABELS = (
     ("跟随系统", "system"),
     ("日间", "light"),
     ("夜间", "dark"),
 )
+_PHOTO_FILTER = ("图片 (*.png *.jpg *.jpeg *.bmp *.webp *.tif *.tiff);;"
+                 "所有文件 (*)")
 
 
 class AppearanceDialog(QDialog):
-    """外观设置：主题（即时生效）。"""
+    """外观设置：主题（即时生效）+ 背景照片（即时生效）。"""
 
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setWindowTitle("外观")
         self.setObjectName("appearance_dialog")
-        self.setMinimumWidth(360)
+        self.setMinimumWidth(420)
 
         root = QVBoxLayout(self)
         root.setContentsMargins(16, 14, 16, 12)
@@ -54,6 +63,49 @@ class AppearanceDialog(QDialog):
         root.addWidget(self.status)
         self._refresh_status()
 
+        # ── 背景照片 ──────────────────────────────────────────
+        photo_box = QGroupBox("背景照片")
+        pl = QVBoxLayout(photo_box)
+        pl.setSpacing(6)
+        photo_hint = QLabel(
+            "照片铺在空工作区 / 欢迎页和主窗口边缘；不会铺进图表画布，"
+            "也不影响保存的图片和 HTML 报告。")
+        photo_hint.setWordWrap(True)
+        theme.hint(photo_hint)
+        pl.addWidget(photo_hint)
+
+        self.photo_status = QLabel("")
+        self.photo_status.setWordWrap(True)
+        self.photo_status.setObjectName("appearance_photo_status")
+        theme.hint(self.photo_status)
+        pl.addWidget(self.photo_status)
+
+        btn_row = QHBoxLayout()
+        btn_row.setContentsMargins(0, 0, 0, 0)
+        self.photo_choose_btn = QPushButton("选择图片…")
+        self.photo_choose_btn.setObjectName("appearance_photo_choose")
+        self.photo_choose_btn.setToolTip(
+            "选一张本地图片作为界面背景（会复制到用户目录）")
+        self.photo_choose_btn.clicked.connect(self._choose_photo)
+        self.photo_clear_btn = QPushButton("清除照片")
+        self.photo_clear_btn.setObjectName("appearance_photo_clear")
+        self.photo_clear_btn.setToolTip("清除背景照片，恢复纯色主题背景")
+        self.photo_clear_btn.clicked.connect(self._clear_photo)
+        btn_row.addWidget(self.photo_choose_btn)
+        btn_row.addWidget(self.photo_clear_btn)
+        btn_row.addStretch(1)
+        pl.addLayout(btn_row)
+
+        settings = backdrop.load_settings()
+        self.opacity_slider, self.opacity_value = self._slider_row(
+            pl, "照片透明度", int(round(settings["photo_opacity"] * 100)),
+            self._on_opacity_changed)
+        self.dim_slider, self.dim_value = self._slider_row(
+            pl, "压暗程度", int(round(settings["photo_dim"] * 100)),
+            self._on_dim_changed)
+        root.addWidget(photo_box)
+        self._refresh_photo_status()
+
         row = QHBoxLayout()
         row.addStretch(1)
         self.close_btn = QPushButton("关闭")
@@ -62,6 +114,27 @@ class AppearanceDialog(QDialog):
         row.addWidget(self.close_btn)
         root.addLayout(row)
 
+    def _slider_row(self, lay, label: str, value: int, slot):
+        row = QHBoxLayout()
+        row.setContentsMargins(0, 0, 0, 0)
+        row.addWidget(QLabel(label))
+        slider = QSlider(Qt.Orientation.Horizontal)
+        slider.setRange(0, 100)
+        slider.setSingleStep(5)
+        slider.setPageStep(10)
+        slider.setValue(max(0, min(100, int(value))))
+        slider.setToolTip(f"{label}（0 = 最弱，100 = 最强）")
+        row.addWidget(slider, 1)
+        val_label = QLabel(f"{slider.value()}%")
+        val_label.setMinimumWidth(38)
+        val_label.setAlignment(Qt.AlignmentFlag.AlignRight
+                               | Qt.AlignmentFlag.AlignVCenter)
+        row.addWidget(val_label)
+        slider.valueChanged.connect(slot)
+        lay.addLayout(row)
+        return slider, val_label
+
+    # ── 主题 ───────────────────────────────────────────────────
     def _refresh_status(self) -> str:
         pref = theme.preference()
         mode = theme.effective_mode()
@@ -77,6 +150,59 @@ class AppearanceDialog(QDialog):
         pref = self.theme_combo.currentData()
         theme.set_preference(pref, persist=True)
         self._refresh_status()
+
+    # ── 背景照片 ──────────────────────────────────────────────
+    def _refresh_photo_status(self) -> str:
+        st = backdrop.photo_state()
+        name = st["photo"]
+        if not name:
+            text = "未设置背景照片（使用纯色主题背景）"
+            theme.hint(self.photo_status)
+            self.photo_clear_btn.setEnabled(False)
+        elif st["valid"]:
+            text = f"当前照片：{name}（已复制到用户目录，使用中）"
+            theme.hint(self.photo_status)
+            self.photo_clear_btn.setEnabled(True)
+        elif not st["exists"]:
+            text = ("照片文件已丢失，已自动回退纯色主题；"
+                    "可重新选择图片或清除。")
+            theme.tone(self.photo_status, "warn")
+            self.photo_clear_btn.setEnabled(True)
+        else:
+            text = ("照片文件无法读取（可能已损坏），已自动回退纯色主题；"
+                    "请重新选择图片或清除。")
+            theme.tone(self.photo_status, "danger")
+            self.photo_clear_btn.setEnabled(True)
+        self.photo_status.setText(text)
+        return text
+
+    def _choose_photo(self) -> None:
+        path, _ = QFileDialog.getOpenFileName(
+            self, "选择背景照片", str(Path.home()), _PHOTO_FILTER)
+        if not path:
+            return
+        ok, msg = backdrop.install_photo(path)
+        if not ok:
+            theme.tone(self.photo_status, "danger")
+            self.photo_status.setText(msg)
+            return
+        backdrop.refresh_all()
+        self._refresh_photo_status()
+
+    def _clear_photo(self) -> None:
+        backdrop.clear_photo()
+        backdrop.refresh_all()
+        self._refresh_photo_status()
+
+    def _on_opacity_changed(self, value: int) -> None:
+        self.opacity_value.setText(f"{int(value)}%")
+        backdrop.save_settings(opacity=int(value) / 100.0)
+        backdrop.refresh_all()
+
+    def _on_dim_changed(self, value: int) -> None:
+        self.dim_value.setText(f"{int(value)}%")
+        backdrop.save_settings(dim=int(value) / 100.0)
+        backdrop.refresh_all()
 
 
 def _open_appearance_dialog(window) -> None:

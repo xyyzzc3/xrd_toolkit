@@ -514,7 +514,8 @@ def refresh_widgets(app=None) -> None:
                     w.setStyleSheet(css)
             except RuntimeError:                       # 已销毁
                 continue
-        if isinstance(w, QMdiArea):
+        if isinstance(w, QMdiArea) and not getattr(
+                w, "_backdrop_managed", False):
             try:
                 from PySide6.QtGui import QBrush
                 w.setBackground(QBrush(QColor(t["MDI_BG"])))

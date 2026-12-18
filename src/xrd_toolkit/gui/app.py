@@ -205,6 +205,12 @@ class _MainWindow(QMainWindow):
         self.drop_folder = None
         self.setAcceptDrops(True)
 
+    def _on_theme_changed(self):
+        """换主题时同步重刷背景照片（底色/外缘画框随日/夜变化）。"""
+        bd = getattr(self, "_photo_backdrop", None)
+        if bd is not None:
+            bd.refresh()
+
     def dragEnterEvent(self, event):
         if (self.drop_callback or self.drop_folder) and _dropped_items(event):
             event.acceptProposedAction()
@@ -287,6 +293,9 @@ def _build_status(window: QMainWindow) -> None:
     实时**坐标读数 2026-10-07 搬去绘图区横带**（panels._build_center：
     看图时眼睛够不着窗口最底部）——本条只剩"消息 + 进度 + 当前文件"，
     竖分隔线改分隔进度条与文件信息。"""
+    # 外缘留一点内边距：用户背景照片的外缘画框（backdrop.FRAME_PX）
+    # 叠在最外圈时不会压到状态栏文字（2026-12-18）
+    window.statusBar().setContentsMargins(6, 0, 6, 4)
     window.status_text = QLabel("就绪")
     window.statusBar().addWidget(window.status_text)
     # 批量进度条（[1D] 等一次勾多张时出现）：开面板、后台积分、只算不画
@@ -1611,6 +1620,9 @@ def create_window() -> QMainWindow:
     _build_menu(window)
     _build_toolbar(window)
     _set_app_icon(window)
+    # 用户背景照片（2026-12-18）：空工作区/欢迎页背景 + 主窗口外缘画框
+    from xrd_toolkit.gui import backdrop as gui_backdrop
+    window._photo_backdrop = gui_backdrop.attach_backdrop(window)
 
     # 点选文件 → 只登记当前文件（此时各坞已就绪，可安全接信号）
     window.file_list.currentItemChanged.connect(
