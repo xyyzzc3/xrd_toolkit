@@ -148,13 +148,40 @@ class TestWelcomeCard(unittest.TestCase):
             ui_state.STATE_PATH = old_path
             shutil.rmtree(tmpdir, ignore_errors=True)
 
-    def test_explains_common_targets_and_no_standard_path(self):
-        text = "\n".join(
-            lb.text() for lb in self.w.welcome_card.findChildren(QLabel))
-        self.assertIn("Cu/Co/Mo", text)
-        self.assertIn("CIF", text)
-        self.assertIn("手动 zero", text)
-        self.assertIn("不要用它积分 2D", text)
+    def test_compact_steps_and_action_buttons(self):
+        card = self.w.welcome_card
+        text = "\n".join(lb.text() for lb in card.findChildren(QLabel))
+        self.assertIn("拖入数据", text)
+        self.assertIn("方案", text)
+        self.assertIn("Cu Kα", text)
+        self.assertIn("物相", text)
+        self.assertIn("校准", text)
+        # 长注意事项收进使用说明，不再堆在欢迎页上
+        self.assertNotIn("不要用它积分 2D", text)
+        self.assertNotIn("手动 zero", text)
+        open_btn = card.findChild(QPushButton, "welcomeOpenBtn")
+        guide_btn = card.findChild(QPushButton, "welcomeGuideBtn")
+        self.assertIsNotNone(open_btn)
+        self.assertEqual(open_btn.text(), "打开数据…")
+        self.assertIsNotNone(guide_btn)
+
+    def test_welcome_buttons_trigger_open_dialog_and_manual(self):
+        from unittest import mock
+        from xrd_toolkit.gui import app as gui_app
+        from xrd_toolkit.gui.files import build as files_build
+        with mock.patch.object(
+                files_build.QFileDialog, "getOpenFileNames",
+                return_value=([], "")) as opened:
+            self.w.welcome_card.open_button.click()
+            self._settle()
+            self.assertTrue(opened.called,
+                            "[打开数据…] 应打开文件选择框")
+        with mock.patch.object(
+                gui_app.QDesktopServices, "openUrl") as uri_opened:
+            self.w.welcome_card.guide_button.click()
+            self._settle()
+            self.assertTrue(uri_opened.called,
+                            "[查看上手说明] 应打开使用说明")
 
     def test_long_page_hint_is_collapsed_by_default(self):
         toggle = self.w.findChild(QToolButton, "paramHintToggle")

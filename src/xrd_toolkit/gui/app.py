@@ -1833,6 +1833,19 @@ def create_window() -> QMainWindow:
     # 用户背景照片 / 内置渐变风格（2026-12-18）：全窗毛玻璃背景
     from xrd_toolkit.gui import backdrop as gui_backdrop
     window._photo_backdrop = gui_backdrop.attach_backdrop(window)
+    # 欢迎页的 [打开数据…] / [查看上手说明] 复用现有入口（文件栏打开动作 /
+    # [帮助 → 使用说明]），不另造文件选择流程。
+    card = getattr(window, "welcome_card", None)
+    if card is not None:
+        open_btn = getattr(card, "open_button", None)
+        if open_btn is not None and getattr(
+                window, "open_files_action", None) is not None:
+            open_btn.clicked.connect(
+                lambda: window.open_files_action.trigger())
+        guide_btn = getattr(card, "guide_button", None)
+        if guide_btn is not None:
+            guide_btn.clicked.connect(
+                lambda: window.menu_actions["manual"].trigger())
 
     # 点选文件 → 只登记当前文件（此时各坞已就绪，可安全接信号）
     window.file_list.currentItemChanged.connect(
