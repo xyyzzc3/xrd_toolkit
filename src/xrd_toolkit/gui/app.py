@@ -269,7 +269,7 @@ class _MainWindow(QMainWindow):
         """在卡片/侧栏圆角玻璃后面画很淡的柔和阴影（阶段 2）。"""
         targets = [getattr(self, attr, None) for attr in
                    ("file_dock", "param_dock", "log_dock",
-                    "_workspace_card", "_bottom_strip")]
+                    "_workspace_card")]
         connectors = []
         for rect in self._dock_connector_rects():
             pth = QPainterPath()

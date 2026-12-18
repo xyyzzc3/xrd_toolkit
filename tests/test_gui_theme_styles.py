@@ -259,6 +259,49 @@ class TestThemeStyleIntegration(unittest.TestCase):
         self.assertGreaterEqual(diff, 8,
                                 (line.getRgb(), bg.getRgb()))
 
+    def test_bottom_strip_aligns_with_log_and_has_square_bottom(self):
+        """底栏横条与日志坞同宽贴齐、底角直角，不在日志左右上角露缺口。"""
+        backdrop.save_settings(style="forest")
+        backdrop.notify_photo_changed()
+        w = self._window(show=False)
+        w.param_dock.show()
+        w.resize(1400, 860)
+        w.show()
+        QApplication.processEvents()
+        QApplication.processEvents()
+        strip = w._bottom_strip
+        log = w.log_dock
+        st = strip.mapTo(w, QPoint(0, 0))
+        lt = log.mapTo(w, QPoint(0, 0))
+        self.assertEqual(st.x(), lt.x())
+        self.assertEqual(strip.width(), log.width())
+        gap = lt.y() - (st.y() + strip.height())
+        self.assertGreaterEqual(gap, 0)
+        self.assertLessEqual(gap, 8,
+                             "底栏与日志之间只需保留分隔热区高度")
+        shot = w.grab().toImage()
+
+        def _diff(c1, c2):
+            return max(abs(c1.red() - c2.red()),
+                       abs(c1.green() - c2.green()),
+                       abs(c1.blue() - c2.blue()))
+
+        # 左下角内侧应与同排内部一样是玻璃色，而不是圆角露出的底图
+        corner = shot.pixelColor(st.x() + 2,
+                                 st.y() + strip.height() - 2)
+        inside = shot.pixelColor(st.x() + 22,
+                                 st.y() + strip.height() - 2)
+        self.assertLessEqual(_diff(corner, inside), 12,
+                             (corner.getRgb(), inside.getRgb()))
+        corner_r = shot.pixelColor(
+            st.x() + strip.width() - 3,
+            st.y() + strip.height() - 2)
+        inside_r = shot.pixelColor(
+            st.x() + strip.width() - 23,
+            st.y() + strip.height() - 20)
+        self.assertLessEqual(_diff(corner_r, inside_r), 12,
+                             (corner_r.getRgb(), inside_r.getRgb()))
+
     def test_sidebar_seam_caps_join_single_continuous_border(self):
         """日志坞顶/底边在 6px 接缝热区处也要连续（不能断一截露缝）。"""
         backdrop.save_settings(style="forest")
