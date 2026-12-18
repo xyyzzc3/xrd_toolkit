@@ -1106,7 +1106,9 @@ class TestSaveFigures(unittest.TestCase):
                  mock.patch.object(fig, "savefig") as savefig:
                 w.findChild(QPushButton, "save_btn").click()
                 self.assertTrue(dlg.called)
-                savefig.assert_called_once_with("/tmp/out.png", dpi=300)   # 自动补 .png + 300 dpi
+                savefig.assert_called_once_with(
+                    "/tmp/out.png", dpi=300,
+                    facecolor="white", edgecolor="white")   # 自动补 .png + 300 dpi；导出白底
                 self.assertTrue(dock.figure_saved)
                 self.assertIn("已保存 1D_fake_b.tif → /tmp/out.png",
                               w.log_text.toPlainText())
@@ -1298,7 +1300,9 @@ class TestSaveOptions(unittest.TestCase):
                  mock.patch.object(fig, "savefig") as savefig:
                 self.assertTrue(gui_export._save_figures(w))
                 self.assertIn("TIF", dlg.call_args[0][3])
-                savefig.assert_called_once_with("/tmp/b.tif", dpi=600)
+                savefig.assert_called_once_with(
+                    "/tmp/b.tif", dpi=600,
+                    facecolor="white", edgecolor="white")
         finally:
             w.close()
 
@@ -1334,7 +1338,9 @@ class TestSaveOptions(unittest.TestCase):
                  mock.patch.object(fig, "savefig") as savefig:
                 gui_panel_state._content(dock).toolbar.save_figure()
                 self.assertIn("TIF", dlg.call_args[0][3])
-                savefig.assert_called_once_with("/tmp/panel_tif.tif", dpi=600)
+                savefig.assert_called_once_with(
+                    "/tmp/panel_tif.tif", dpi=600,
+                    facecolor="white", edgecolor="white")
                 self.assertTrue(dock.figure_saved)
         finally:
             w.close()

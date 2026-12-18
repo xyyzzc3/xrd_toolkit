@@ -2442,7 +2442,9 @@ class TestToolbarSave(unittest.TestCase):
                  mock.patch.object(fig, "savefig") as savefig:
                 gui_panel_state._content(dock).toolbar.save_figure()
                 self.assertTrue(dlg.called)
-                savefig.assert_called_once_with("/tmp/panel_out.png", dpi=300)
+                savefig.assert_called_once_with(
+                    "/tmp/panel_out.png", dpi=300,
+                    facecolor="white", edgecolor="white")
                 self.assertTrue(dock.figure_saved)
                 self.assertIn("已保存 1D_fake_b.tif → /tmp/panel_out.png",
                               w.log_text.toPlainText())
