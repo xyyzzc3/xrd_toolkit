@@ -157,6 +157,12 @@ _listener_installed = False
 # 照片派生配色覆盖（None = 用内置日/夜令牌）
 _photo_light: dict | None = None
 _photo_dark: dict | None = None
+# 原生窗口标题栏外观（macOS 小窗/非全屏时顶部系统标题栏）：
+# _native_forced = "light"/"dark" 表示我们主动 setColorScheme 强制过；
+# None = 未强制（跟随系统；不再读被自己强制后的 colorScheme）
+_native_forced: str | None = None
+_in_apply = False
+_ignore_scheme_signal = False
 
 
 # ── 主题状态与持久化 ────────────────────────────────────────────
@@ -209,12 +215,99 @@ def _system_is_dark(app=None) -> bool:
     return False
 
 
+def _style_hints(app=None):
+    try:
+        from PySide6.QtGui import QGuiApplication
+        app = app or QGuiApplication.instance()
+        return app.styleHints() if app is not None else None
+    except Exception:                                  # noqa: BLE001
+        return None
+
+
+def _release_native_override(app=None) -> None:
+    """撤销我们对原生标题栏外观的强制（回到跟随系统）。"""
+    global _native_forced, _ignore_scheme_signal
+    hints = _style_hints(app)
+    if _native_forced is None or hints is None:
+        _native_forced = None
+        return
+    has_unset = hasattr(hints, "unsetColorScheme")
+    _ignore_scheme_signal = True
+    try:
+        if has_unset:
+            hints.unsetColorScheme()
+    except Exception:                                  # noqa: BLE001
+        pass
+    finally:
+        _native_forced = None
+        _ignore_scheme_signal = False
+
+
+def _apply_native_color_scheme(app=None) -> None:
+    """让 macOS/Windows 原生窗口标题栏跟随用户明确选的日/夜主题。
+
+    「跟随系统」时不强制（调用 unsetColorScheme 回到系统外观）；
+    「日间/夜间」时强制原生外观，避免系统浅色时小窗顶部留一条白条。
+    """
+    global _native_forced, _ignore_scheme_signal
+    hints = _style_hints(app)
+    if hints is None:
+        return
+    if not (hasattr(hints, "setColorScheme") and hasattr(
+            hints, "unsetColorScheme")):
+        return
+    desired = _native_forced_desired()
+    if desired == _native_forced:
+        return
+    _ignore_scheme_signal = True
+    try:
+        if desired is None:
+            hints.unsetColorScheme()
+        else:
+            cs = getattr(Qt, "ColorScheme", None)
+            if cs is not None:
+                hints.setColorScheme(
+                    cs.Dark if desired == "dark" else cs.Light)
+        _native_forced = desired
+    except Exception:                                  # noqa: BLE001
+        pass
+    finally:
+        _ignore_scheme_signal = False
+
+
+def _native_forced_desired() -> str | None:
+    if _preference == "dark":
+        return "dark"
+    if _preference == "light":
+        return "light"
+    return None
+
+
+def reset_native_color_scheme(app=None) -> None:
+    """内部/测试收尾：撤销原生标题栏强制并清状态。"""
+    global _native_forced
+    hints = _style_hints(app)
+    _release_native_override(app)
+    if hints is not None and hasattr(hints, "unsetColorScheme"):
+        try:
+            old = _ignore_scheme_signal
+            _ignore_scheme_signal = True
+            hints.unsetColorScheme()
+            _ignore_scheme_signal = old
+        except Exception:                              # noqa: BLE001
+            pass
+    _native_forced = None
+
+
 def resolve_mode(pref: str | None = None, app=None) -> str:
     pref = normalize_preference(pref if pref is not None else _preference)
     if pref == "dark":
         return "dark"
     if pref == "light":
         return "light"
+    # 跟随系统：若之前被我们强制过原生外观，先撤销再读真实系统深浅色
+    if _native_forced is not None:
+        _release_native_override(app)
     return "dark" if _system_is_dark(app) else "light"
 
 
@@ -570,25 +663,35 @@ def _apply_plot_mode(mode: str) -> None:
 
 
 def apply_theme(app=None, mode: str | None = None) -> None:
-    """套用主题（即时生效）：QPalette + 全局 QSS + 控件样式 + 图表显示层。"""
+    """套用主题（即时生效）：QPalette + 全局 QSS + 控件样式 + 原生标题栏。"""
+    global _active_mode, _in_apply
+    if _in_apply:
+        return
     app = app or QApplication.instance()
-    # 先按当前照片/开关刷新派生令牌（缓存命中时几乎零开销）
+    _in_apply = True
     try:
-        from xrd_toolkit.gui import backdrop
-        backdrop.sync_photo_tokens()
-    except Exception:                                  # noqa: BLE001
-        pass
-    global _active_mode
-    _active_mode = mode if mode in ("light", "dark") else resolve_mode(
-        _preference, app)
-    if app is not None:
-        app.setPalette(build_palette(_active_mode))
-        app.setStyleSheet(build_stylesheet(_active_mode))
-    refresh_widgets(app)
-    _apply_plot_mode(_active_mode)
+        # 先按当前照片/开关刷新派生令牌（缓存命中时几乎零开销）
+        try:
+            from xrd_toolkit.gui import backdrop
+            backdrop.sync_photo_tokens()
+        except Exception:                              # noqa: BLE001
+            pass
+        _active_mode = mode if mode in ("light", "dark") else resolve_mode(
+            _preference, app)
+        if app is not None:
+            # 先把原生标题栏外观对齐（日/夜强制、跟随系统放开），再套调色板
+            _apply_native_color_scheme(app)
+            app.setPalette(build_palette(_active_mode))
+            app.setStyleSheet(build_stylesheet(_active_mode))
+        refresh_widgets(app)
+        _apply_plot_mode(_active_mode)
+    finally:
+        _in_apply = False
 
 
 def _on_system_scheme_changed(app) -> None:
+    if _ignore_scheme_signal or _in_apply:
+        return
     if _preference == "system":
         apply_theme(app)
 

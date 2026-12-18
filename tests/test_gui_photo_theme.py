@@ -169,6 +169,7 @@ class TestPhotoThemeIntegration(unittest.TestCase):
         theme.set_photo_tokens(None, None)
         theme._preference = self.orig_pref
         theme._active_mode = self.orig_mode
+        theme.reset_native_color_scheme(self.app)
         self.app.setPalette(self.orig_palette)
         self.app.setStyleSheet(self.orig_stylesheet)
         ui_state.STATE_PATH = self.orig_state_path

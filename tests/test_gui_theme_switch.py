@@ -49,6 +49,7 @@ class TestThemeSwitch(unittest.TestCase):
         theme._preference = self._orig_pref
         theme._active_mode = self._orig_mode
         theme.set_photo_tokens(None, None)
+        theme.reset_native_color_scheme(self.app)
         self.app.setPalette(self.orig_palette)
         self.app.setStyleSheet(self.orig_stylesheet)
         ui_state.STATE_PATH = self.orig_state_path
@@ -139,6 +140,47 @@ class TestThemeSwitch(unittest.TestCase):
             win.close()
             win.deleteLater()
             btn.deleteLater()
+
+    def test_native_titlebar_scheme_follows_preference(self):
+        """原生窗口标题栏：明确日/夜强制外观；回到跟随系统先释放强制。"""
+        class _FakeHints:
+            def __init__(self):
+                self.calls = []
+
+            def setColorScheme(self, scheme):
+                self.calls.append(("set", scheme.name))
+
+            def unsetColorScheme(self):
+                self.calls.append(("unset",))
+
+        fake = _FakeHints()
+        orig_forced = theme._native_forced
+        orig_ign = theme._ignore_scheme_signal
+        try:
+            with mock.patch.object(theme, "_style_hints",
+                                   return_value=fake), \
+                 mock.patch.object(theme, "_system_is_dark",
+                                   return_value=False):
+                theme._native_forced = None
+                theme._preference = "dark"
+                theme._apply_native_color_scheme()
+                self.assertEqual(fake.calls[-1], ("set", "Dark"))
+                self.assertEqual(theme._native_forced, "dark")
+                theme._preference = "light"
+                theme._apply_native_color_scheme()
+                self.assertEqual(fake.calls[-1], ("set", "Light"))
+                self.assertEqual(theme._native_forced, "light")
+                # 回到跟随系统：先 unset 再读系统值，不能被自己强制的 light 误导
+                theme._preference = "system"
+                with mock.patch.object(theme, "_system_is_dark",
+                                       return_value=True):
+                    mode = theme.resolve_mode("system")
+                self.assertEqual(fake.calls[-1], ("unset",))
+                self.assertIsNone(theme._native_forced)
+                self.assertEqual(mode, "dark")
+        finally:
+            theme._native_forced = orig_forced
+            theme._ignore_scheme_signal = orig_ign
 
     # ── 跟随系统偏好 ──────────────────────────────────────────
     def test_system_preference_resolves_and_manual_overrides(self):

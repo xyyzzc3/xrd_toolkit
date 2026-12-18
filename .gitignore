@@ -56,3 +56,6 @@ dist/
 
 # 窗口几何与场景默认记忆（2026-12-16；个人界面状态，本地保留）
 src/xrd_toolkit/ui_state.json
+
+# 用户背景照片副本（2026-12-18；与 ui_state.json 同目录，个人图片，本地保留）
+src/xrd_toolkit/theme_background.*
