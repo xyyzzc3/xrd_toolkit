@@ -194,10 +194,11 @@ def _build_center(window: QMainWindow) -> None:
     center.setObjectName("centerRoot")
     lay = QVBoxLayout(center)
     # 2026-12-18 阶段 2：工作区内缩圆角画布（四周留白，卡片细描边）。
-    # 2026-12-19：底栏横条改为与绘图区/日志坞同宽并贴齐中央列底部，
-    # 底角改直角——否则它在日志坞左右上角缩进 6px + 圆角，会露出
-    # 一块背景小三角，看起来像日志区域缺了角。画布卡片仍保持 6px 内缩。
-    lay.setContentsMargins(0, 6, 0, 0)
+    # 2026-12-19：底栏横条改为与绘图区/日志坞同宽，底角改直角——
+    # 否则它在日志坞左右上角缩进 6px + 圆角，会露出背景小三角，看起来
+    # 像日志区域缺了角。底部保留 4px 内边距（与上方卡片间距一致），
+    # 避免横条边框贴着日志坞顶边看起来像互相遮挡。画布卡片仍 6px 内缩。
+    lay.setContentsMargins(0, 6, 0, 4)
     lay.setSpacing(4)
     card_holder = QWidget()
     card_holder.setObjectName("centerCardHolder")

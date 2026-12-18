@@ -276,9 +276,9 @@ class TestThemeStyleIntegration(unittest.TestCase):
         self.assertEqual(st.x(), lt.x())
         self.assertEqual(strip.width(), log.width())
         gap = lt.y() - (st.y() + strip.height())
-        self.assertGreaterEqual(gap, 0)
-        self.assertLessEqual(gap, 8,
-                             "底栏与日志之间只需保留分隔热区高度")
+        self.assertGreaterEqual(gap, 6)
+        self.assertLessEqual(gap, 12,
+                             "底栏与日志之间要留出呼吸间距，不能贴边遮挡")
         shot = w.grab().toImage()
 
         def _diff(c1, c2):
