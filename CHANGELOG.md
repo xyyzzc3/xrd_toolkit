@@ -52,6 +52,11 @@
   白底论文配色。照片文件丢失或损坏自动回退纯色主题并在外观对话框提示。
   设置存 `ui_state.json` 的 `theme` 节（`photo` / `photo_opacity` /
   `photo_dim`），支持多窗口刷新；使用说明「界面外观」一节已同步更新。
+- **数字框微调按钮重做（2026-12-19）**：`QSpinBox`/`QDoubleSpinBox`
+  的上下按钮改成无边框 4px 圆角小块（透明底，悬停淡强调色、按下加深），
+  箭头改为按当前主题 MUTED 色生成的细线折角 SVG（运行时缓存到系统临时
+  目录，日/夜/照片主题自动换色），不再是生硬的 Fusion 双三角盒子；数字
+  框右侧留 21px 内边距避免压字。
 - **全局控件配色统一（2026-12-19）**：P1/P2 配色和谐延伸——普通
   `QPushButton` 统一为 SURFACE 轻边圆角按钮（hover 提亮、checked
   淡强调、disabled 用 SURFACE_ALT/MUTED）；`QLineEdit`/`QComboBox`/

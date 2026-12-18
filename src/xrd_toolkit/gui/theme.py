@@ -16,6 +16,9 @@
 """
 from __future__ import annotations
 
+import tempfile
+from pathlib import Path
+
 from PySide6.QtCore import QPointF, Qt
 from PySide6.QtGui import (
     QColor, QFont, QIcon, QLinearGradient, QPainter, QPalette, QPen, QPixmap)
@@ -397,6 +400,40 @@ def paint_hairline_h(painter: QPainter, x1: float, x2: float, y: float,
     painter.restore()
 
 
+_SPIN_SVG_CACHE: dict[tuple[str, bool], str] = {}
+
+
+def _spin_arrow_path(color: str, up: bool) -> str:
+    """数字框上下微调的小箭头（按当前主题色生成 SVG 并缓存到系统临时目录）。
+
+    QSS 的 image 需要文件路径；静态资源没法跟着日/夜/照片主题换色，
+    所以按令牌色写一个 12×12 的细线折角箭头，主题切换自动取另一份。
+    """
+    color = str(color).strip()
+    key = (color.lower(), bool(up))
+    if key in _SPIN_SVG_CACHE:
+        return _SPIN_SVG_CACHE[key]
+    folder = Path(tempfile.gettempdir()) / "xrd_toolkit_theme_assets"
+    try:
+        folder.mkdir(parents=True, exist_ok=True)
+        name = f"spin_{'up' if up else 'down'}_{color.lstrip('#')}.svg"
+        path = folder / name
+        if not path.exists():
+            pts = "M3 7.6 L6 4.4 L9 7.6" if up else "M3 4.4 L6 7.6 L9 4.4"
+            svg = (
+                '<svg xmlns="http://www.w3.org/2000/svg" width="12" '
+                'height="12" viewBox="0 0 12 12">'
+                f'<path d="{pts}" fill="none" stroke="{color}" '
+                'stroke-width="1.7" stroke-linecap="round" '
+                'stroke-linejoin="round"/></svg>')
+            path.write_text(svg, encoding="utf-8")
+        url = path.as_posix()
+    except OSError:
+        url = ""
+    _SPIN_SVG_CACHE[key] = url
+    return url
+
+
 def css_rgba(hex_color: str, alpha: float) -> str:
     """#rrggbb + 0..1 alpha → Qt 样式表可用的 rgba(r, g, b, 0-255)。"""
     h = str(hex_color).lstrip("#")
@@ -413,6 +450,42 @@ def css_rgba(hex_color: str, alpha: float) -> str:
 def build_stylesheet(mode: str | None = None) -> str:
     """全局 QSS：全部从令牌拼，日/夜各自生成。"""
     t = tokens(mode)
+    up_url = _spin_arrow_path(t["MUTED"], True)
+    down_url = _spin_arrow_path(t["MUTED"], False)
+    spin_arrows_qss = ""
+    if up_url and down_url:
+        spin_arrows_qss = (
+            "QSpinBox, QDoubleSpinBox { padding-right: 21px; }\n"
+            "QSpinBox::up-button, QDoubleSpinBox::up-button,\n"
+            "QSpinBox::down-button, QDoubleSpinBox::down-button {\n"
+            "    subcontrol-origin: border;\n"
+            "    width: 16px;\n"
+            "    margin: 2px 3px 1px 0px;\n"
+            "    border: none;\n"
+            "    border-radius: 4px;\n"
+            "    background: transparent;\n"
+            "}\n"
+            "QSpinBox::down-button, QDoubleSpinBox::down-button {\n"
+            "    margin: 1px 3px 2px 0px;\n"
+            "}\n"
+            "QSpinBox::up-button:hover, QDoubleSpinBox::up-button:hover,\n"
+            "QSpinBox::down-button:hover, QDoubleSpinBox::down-button:hover {\n"
+            f"    background: {css_rgba(t['ACCENT'], 0.14)};\n"
+            "}\n"
+            "QSpinBox::up-button:pressed, QDoubleSpinBox::up-button:pressed,\n"
+            "QSpinBox::down-button:pressed, QDoubleSpinBox::down-button:pressed {\n"
+            f"    background: {css_rgba(t['ACCENT'], 0.26)};\n"
+            "}\n"
+            "QSpinBox::up-button:disabled, QDoubleSpinBox::up-button:disabled,\n"
+            "QSpinBox::down-button:disabled, QDoubleSpinBox::down-button:disabled {\n"
+            "    background: transparent;\n"
+            "}\n"
+            "QSpinBox::up-arrow, QDoubleSpinBox::up-arrow {\n"
+            f'    image: url("{up_url}"); width: 10px; height: 10px;\n'
+            "}\n"
+            "QSpinBox::down-arrow, QDoubleSpinBox::down-arrow {\n"
+            f'    image: url("{down_url}"); width: 10px; height: 10px;\n'
+            "}\n")
     return f"""
 QToolBar {{
     background: {t['BG']};
@@ -495,7 +568,7 @@ QComboBox QAbstractItemView {{
     selection-color: {t['SELECT_TEXT']};
     outline: 0;
 }}
-QGroupBox {{
+{spin_arrows_qss}QGroupBox {{
     background: transparent;
     border: 1px solid {css_rgba(t['BORDER_STRONG'], 0.32)};
     border-radius: 8px;

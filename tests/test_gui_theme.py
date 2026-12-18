@@ -55,6 +55,25 @@ class TestThemeTokens(unittest.TestCase):
         section = qss.split("QLabel#sectionLabel {", 1)[1].split("}", 1)[0]
         self.assertIn(theme.LIGHT_TOKENS["SECTION_TEXT"], section)
 
+    def test_spinbox_stepper_uses_themed_chevron_arrows(self):
+        from pathlib import Path as _Path
+        qss = theme.build_stylesheet("light")
+        for token in ("::up-button", "::down-button", "::up-arrow",
+                      "::down-arrow"):
+            self.assertIn(token, qss)
+        self.assertIn("border-radius: 4px", qss)
+        up = theme._spin_arrow_path(theme.LIGHT_TOKENS["MUTED"], True)
+        down = theme._spin_arrow_path(theme.LIGHT_TOKENS["MUTED"], False)
+        self.assertTrue(_Path(up).is_file())
+        self.assertTrue(_Path(down).is_file())
+        self.assertIn(theme.LIGHT_TOKENS["MUTED"], _Path(up).read_text(
+            encoding="utf-8"))
+        dark = theme.build_stylesheet("dark")
+        self.assertIn(theme.DARK_TOKENS["MUTED"], dark)
+        self.assertNotEqual(
+            theme._spin_arrow_path(theme.LIGHT_TOKENS["MUTED"], True),
+            theme._spin_arrow_path(theme.DARK_TOKENS["MUTED"], True))
+
     def test_style_sheet_draws_region_dividers(self):
         # 工作台框和 splitter 线是“补画”的，不是换色就能有的。
         self.assertIn(theme.BORDER_STRONG, theme._STYLE_SHEET)
