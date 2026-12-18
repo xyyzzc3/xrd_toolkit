@@ -259,8 +259,8 @@ class TestThemeStyleIntegration(unittest.TestCase):
         self.assertGreaterEqual(diff, 8,
                                 (line.getRgb(), bg.getRgb()))
 
-    def test_bottom_strip_aligns_with_log_and_has_square_bottom(self):
-        """底栏横条与日志坞同宽贴齐、底角直角，不在日志左右上角露缺口。"""
+    def test_bottom_strip_aligns_with_log_and_is_fully_rounded(self):
+        """底栏横条与日志坞同宽、四角都圆角 8px（完整圆角条），并与日志留间距。"""
         backdrop.save_settings(style="forest")
         backdrop.notify_photo_changed()
         w = self._window(show=False)
@@ -279,28 +279,11 @@ class TestThemeStyleIntegration(unittest.TestCase):
         self.assertGreaterEqual(gap, 6)
         self.assertLessEqual(gap, 12,
                              "底栏与日志之间要留出呼吸间距，不能贴边遮挡")
-        shot = w.grab().toImage()
-
-        def _diff(c1, c2):
-            return max(abs(c1.red() - c2.red()),
-                       abs(c1.green() - c2.green()),
-                       abs(c1.blue() - c2.blue()))
-
-        # 左下角内侧应与同排内部一样是玻璃色，而不是圆角露出的底图
-        corner = shot.pixelColor(st.x() + 2,
-                                 st.y() + strip.height() - 2)
-        inside = shot.pixelColor(st.x() + 22,
-                                 st.y() + strip.height() - 2)
-        self.assertLessEqual(_diff(corner, inside), 12,
-                             (corner.getRgb(), inside.getRgb()))
-        corner_r = shot.pixelColor(
-            st.x() + strip.width() - 3,
-            st.y() + strip.height() - 2)
-        inside_r = shot.pixelColor(
-            st.x() + strip.width() - 23,
-            st.y() + strip.height() - 20)
-        self.assertLessEqual(_diff(corner_r, inside_r), 12,
-                             (corner_r.getRgb(), inside_r.getRgb()))
+        css = strip.styleSheet()
+        self.assertIn("border-radius: 8px", css,
+                      "分析条四个角都应为 8px 圆角")
+        self.assertNotIn("border-bottom-left-radius: 0", css)
+        self.assertNotIn("border-bottom-right-radius: 0", css)
 
     def test_sidebar_seam_caps_join_single_continuous_border(self):
         """日志坞顶/底边在 6px 接缝热区处也要连续（不能断一截露缝）。"""

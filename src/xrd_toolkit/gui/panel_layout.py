@@ -166,10 +166,7 @@ def _build_center(window: QMainWindow) -> None:
             "QWidget#bottom_strip {"
             f" background: {theme.css_rgba(t['BG'], 0.68)};"
             f" border: 1px solid {theme.css_rgba(t['BORDER_STRONG'], 0.28)};"
-            " border-top-left-radius: 8px;"
-            " border-top-right-radius: 8px;"
-            " border-bottom-left-radius: 0px;"
-            " border-bottom-right-radius: 0px; }"
+            " border-radius: 8px; }"
             # 2026-12-16 窗口化：按钮默认最小宽 80 px 会把中央最小宽顶到 577，
             # 参数栏一开窗口最小宽 1153（1024 屏直接超屏）；这里压紧
             # padding/min-width，横带最小宽 577→约 227，且保留与 [全部关闭]
@@ -194,10 +191,10 @@ def _build_center(window: QMainWindow) -> None:
     center.setObjectName("centerRoot")
     lay = QVBoxLayout(center)
     # 2026-12-18 阶段 2：工作区内缩圆角画布（四周留白，卡片细描边）。
-    # 2026-12-19：底栏横条改为与绘图区/日志坞同宽，底角改直角——
-    # 否则它在日志坞左右上角缩进 6px + 圆角，会露出背景小三角，看起来
-    # 像日志区域缺了角。底部保留 4px 内边距（与上方卡片间距一致），
-    # 避免横条边框贴着日志坞顶边看起来像互相遮挡。画布卡片仍 6px 内缩。
+    # 2026-12-19：底栏横条改为与绘图区/日志坞同宽，四角都圆角 8px
+    # 呈完整圆角条状；底部保留 4px 内边距（与上方卡片间距一致，总间距
+    # 10px），和日志坞顶边分开，避免圆角/边框在日志左右上角造成缺口或
+    # 遮挡观感。画布卡片仍 6px 内缩。
     lay.setContentsMargins(0, 6, 0, 4)
     lay.setSpacing(4)
     card_holder = QWidget()
