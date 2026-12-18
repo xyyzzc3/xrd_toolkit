@@ -20,27 +20,28 @@ from matplotlib import rcParams
 # 与 GUI 主题同一套冷色：深蓝、琥珀、青绿、紫、砖红、灰（论文/日间）
 SERIES_COLORS = ("#1f5fa8", "#e08a1e", "#2a9d8f", "#8e5aa8",
                  "#c0392b", "#16a085", "#7f8c8d", "#d35400")
-# 夜间提亮变体：同色相、亮度抬到深底上可辨
-SERIES_COLORS_DARK = ("#69a8ea", "#f0a24a", "#45c4b0", "#b784d0",
-                      "#ef7b72", "#3fc6a9", "#a7b4c1", "#f08a4a")
+# 夜间配色（2026-12-18 柔和化，对齐 PyCharm 新 UI 深色）：
+# 同色相、降饱和/提亮到炭灰底上清楚但不刺眼。
+SERIES_COLORS_DARK = ("#6f9fd9", "#d6a060", "#63b3a8", "#b08fc6",
+                      "#d98078", "#52ad99", "#98a2ab", "#d38a5a")
 
-_DARK_BG_FIG = "#1a222d"
-_DARK_BG_AXES = "#1c2430"
-_DARK_AXIS_EDGE = "#5f7288"
-_DARK_GRID = "#344356"
-_DARK_TEXT = "#dbe4ee"
-_DARK_MUTED = "#98a6b6"
-_DARK_ANNOT_BG = "#25303e"
+_DARK_BG_FIG = "#1e1f22"
+_DARK_BG_AXES = "#2b2d30"
+_DARK_AXIS_EDGE = "#5a5e66"
+_DARK_GRID = "#3b3e43"
+_DARK_TEXT = "#d8dbe0"
+_DARK_MUTED = "#989ca4"
+_DARK_ANNOT_BG = "#34373b"
 
 # 已知颜色精确映射（大小写不敏感）
 _EXACT_ANY = {
-    "#1f5fa8": "#69a8ea", "#e08a1e": "#f0a24a", "#2a9d8f": "#45c4b0",
-    "#8e5aa8": "#b784d0", "#c0392b": "#ef7b72", "#16a085": "#3fc6a9",
-    "#7f8c8d": "#a7b4c1", "#d35400": "#f08a4a",
-    "#2b6cb0": "#6aa8ee", "#d94b2b": "#f07a63", "#d0544e": "#f07a70",
-    "#0072b2": "#4da3e0", "#d55e00": "#f08a3c", "#009e73": "#2ecfa0",
-    "#e69f00": "#f5c04a", "#56b4e9": "#7fd3f7", "#cc79a7": "#e2a0c8",
-    "#f0e442": "#f7ef6e", "#b03030": "#ef7b72",
+    "#1f5fa8": "#6f9fd9", "#e08a1e": "#d6a060", "#2a9d8f": "#63b3a8",
+    "#8e5aa8": "#b08fc6", "#c0392b": "#d98078", "#16a085": "#52ad99",
+    "#7f8c8d": "#98a2ab", "#d35400": "#d38a5a",
+    "#2b6cb0": "#78a9de", "#d94b2b": "#d98478", "#d0544e": "#d9847e",
+    "#0072b2": "#6b9fd4", "#d55e00": "#d68e58", "#009e73": "#5ab39e",
+    "#e69f00": "#d6ad5f", "#56b4e9": "#86bde2", "#cc79a7": "#c18fb4",
+    "#f0e442": "#d9d47f", "#b03030": "#d98078",
     "#5b6773": _DARK_AXIS_EDGE, "#d9e0e8": _DARK_GRID,
 }
 _EXACT_TEXT = {
@@ -50,7 +51,7 @@ _EXACT_TEXT = {
     "#000000": _DARK_TEXT,
 }
 _EXACT_LINE = {
-    "#333333": _DARK_TEXT, "#000000": "#e6e6e6",
+    "#333333": _DARK_TEXT, "#000000": "#cfd3d8",
     "#999999": _DARK_MUTED, "#5b6773": _DARK_AXIS_EDGE,
     "#d9e0e8": _DARK_GRID,
 }

@@ -287,7 +287,7 @@ class PhotoBackdrop(QObject):
                                    QRectF(sx, sy, sw, sh))
             painter.setOpacity(1.0)
             if dm > 0.0:
-                overlay = QColor(8, 13, 20)
+                overlay = QColor(10, 11, 13)
                 overlay.setAlpha(int(round(
                     max(0.0, min(1.0, dm * op)) * 255)))
                 painter.fillRect(rect, overlay)

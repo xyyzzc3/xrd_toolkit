@@ -37,6 +37,7 @@ LIGHT_TOKENS = {
     "ACCENT": "#1d5496",
     "ACCENT_HOVER": "#17447c",
     "ACCENT_SOFT": "#dce8f7",
+    "ACCENT_TEXT": "#1d5496",   # 强调色文字（选中页签/徽标/提示）
     "SELECT": "#cfe0f5",
     "SELECT_TEXT": "#12365f",
     "DANGER": "#a93226",
@@ -71,51 +72,55 @@ LIGHT_TOKENS = {
     "PANEL_BAR_CLOSE_HOVER": "#d64545",
 }
 
-# 深灰蓝夜间主题：底色压暗但不纯黑，保留品牌蓝做提亮
+# 夜间主题（2026-12-18 柔和化）：PyCharm 新 UI 风格的中性炭灰
 DARK_TOKENS = {
-    "BG": "#151b23",
-    "SURFACE": "#1c2430",
-    "SURFACE_ALT": "#232d3b",
-    "CARD_BG": "#202a37",
-    "BORDER": "#35465a",
-    "BORDER_STRONG": "#465a72",
-    "TEXT": "#e6edf5",
-    "MUTED": "#98a6b6",
-    "SECTION_TEXT": "#c4d1df",
-    "ACCENT": "#3f7fca",
-    "ACCENT_HOVER": "#5897dd",
-    "ACCENT_SOFT": "#223a55",
-    "SELECT": "#2d5684",
-    "SELECT_TEXT": "#eef5fc",
-    "DANGER": "#d9645a",
-    "DANGER_TEXT": "#ff8f85",
-    "DANGER_SOFT": "#3a2424",
-    "DANGER_BORDER": "#6b3a38",
-    "WARN": "#e3a857",
-    "INFO": "#7fb5ff",
-    "DISABLED": "#5b6878",
-    "MDI_BG": "#1a222d",
-    "HOVER_BG": "#2b3748",
-    "PRESS_BG": "#34465c",
-    "BUTTON_BG": "#222c3a",
+    # 2026-12-18：按用户反馈调柔和——参考 PyCharm 新 UI 深色：
+    # 窗口 #1E1F22 / 面板 #2B2D30 / 卡片 #2F3236 / 边框 #3D4045；
+    # 文字 #DFE1E5（不刺眼的白）与 #9DA1A9；强调蓝/告警色降饱和。
+    "BG": "#1e1f22",
+    "SURFACE": "#2b2d30",
+    "SURFACE_ALT": "#313438",
+    "CARD_BG": "#2f3236",
+    "BORDER": "#3d4045",
+    "BORDER_STRONG": "#4b4e54",
+    "TEXT": "#dfe1e5",
+    "MUTED": "#9da1a9",
+    "SECTION_TEXT": "#b8bcc4",
+    "ACCENT": "#3f6ea6",
+    "ACCENT_HOVER": "#4c7eb8",
+    "ACCENT_SOFT": "#2b3a4d",
+    "ACCENT_TEXT": "#9ec0e8",
+    "SELECT": "#2f4059",
+    "SELECT_TEXT": "#e4e8ee",
+    "DANGER": "#b85a58",
+    "DANGER_TEXT": "#d9827e",
+    "DANGER_SOFT": "#382b2b",
+    "DANGER_BORDER": "#654040",
+    "WARN": "#cfa35e",
+    "INFO": "#86afe0",
+    "DISABLED": "#666a72",
+    "MDI_BG": "#232529",
+    "HOVER_BG": "#33363a",
+    "PRESS_BG": "#3c4045",
+    "BUTTON_BG": "#2f3236",
     "ON_ACCENT": "#ffffff",
-    "PRIMARY_DISABLED_BG": "#334355",
-    "PRIMARY_DISABLED_TEXT": "#8b98a8",
-    "PLACEHOLDER": "#7d8b9c",
-    "CLOSE_HOVER": "#d64545",
-    "SELECT_STRONG": "#3b78c9",
-    "PERIODIC_SELECTED_BG": "#3b78c9",
-    "PERIODIC_SELECTED_TEXT": "#ffffff",
-    "PERIODIC_MATCH_BG": "#27405f",
-    "PERIODIC_MATCH_TEXT": "#cfe2fb",
-    "PERIODIC_MATCH_BORDER": "#4a7fbe",
-    "PANEL_BAR_BG": "#232d3b",
-    "PANEL_BAR_ACTIVE": "#223a55",
-    "PANEL_BAR_LINE": "#465a72",
-    "PANEL_BAR_TEXT": "#e6edf5",
-    "PANEL_BAR_HOVER": "#2b3748",
-    "PANEL_BAR_PRESS": "#34465c",
-    "PANEL_BAR_CLOSE_HOVER": "#d64545",
+    "PRIMARY_DISABLED_BG": "#3a3d42",
+    "PRIMARY_DISABLED_TEXT": "#858a92",
+    "PLACEHOLDER": "#7d828b",
+    "CLOSE_HOVER": "#b85a58",
+    "SELECT_STRONG": "#3f6ea6",
+    "PERIODIC_SELECTED_BG": "#3f6ea6",
+    "PERIODIC_SELECTED_TEXT": "#f0f2f5",
+    "PERIODIC_MATCH_BG": "#303c4b",
+    "PERIODIC_MATCH_TEXT": "#cfd5de",
+    "PERIODIC_MATCH_BORDER": "#51657c",
+    "PANEL_BAR_BG": "#2b2d30",
+    "PANEL_BAR_ACTIVE": "#2f3d50",
+    "PANEL_BAR_LINE": "#4b4e54",
+    "PANEL_BAR_TEXT": "#dfe1e5",
+    "PANEL_BAR_HOVER": "#33363a",
+    "PANEL_BAR_PRESS": "#3c4045",
+    "PANEL_BAR_CLOSE_HOVER": "#b85a58",
 }
 
 # 兼容旧代码/测试的日间常量（导入期快照，只读用途；动态取色一律走 tokens()）
@@ -242,7 +247,7 @@ def build_palette(mode: str | None = None) -> QPalette:
     palette.setColor(role.ToolTipBase, QColor(t["SURFACE"]))
     palette.setColor(role.ToolTipText, QColor(t["TEXT"]))
     palette.setColor(role.PlaceholderText, QColor(t["MUTED"]))
-    palette.setColor(role.Link, QColor(t["ACCENT"]))
+    palette.setColor(role.Link, QColor(t["ACCENT_TEXT"]))
     # MDI 标题栏在非活动状态会取 Inactive/Disabled 组；不显式写的话
     # 浅色标题栏上会出现浅灰字（2026-11-28 截图确认）。
     for state in (group.Active, group.Inactive):
@@ -276,7 +281,7 @@ QToolBar QPushButton {{
 QToolBar QPushButton:hover {{ background: {t['HOVER_BG']}; }}
 QToolBar QPushButton:checked {{
     background: {t['ACCENT_SOFT']};
-    color: {t['ACCENT_HOVER']};
+    color: {t['ACCENT_TEXT']};
     font-weight: bold;
 }}
 QToolBar QPushButton:pressed {{ background: {t['PRESS_BG']}; }}
@@ -349,7 +354,7 @@ QTabBar::tab:hover {{ background: {t['HOVER_BG']}; }}
 QTabBar::tab:selected {{
     background: {t['SURFACE']};
     border-color: {t['BORDER_STRONG']};
-    color: {t['ACCENT_HOVER']};
+    color: {t['ACCENT_TEXT']};
     font-weight: bold;
 }}
 
@@ -413,7 +418,7 @@ _TONE_TOKENS = {
     "danger": "DANGER_TEXT",
     "warn": "WARN",
     "info": "INFO",
-    "accent": "ACCENT",
+    "accent": "ACCENT_TEXT",
     "text": "TEXT",
     "section": "SECTION_TEXT",
     "disabled": "DISABLED",

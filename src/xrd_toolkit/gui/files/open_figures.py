@@ -107,7 +107,7 @@ def _open_dot_icon() -> QIcon:
         pm.fill(QColor(0, 0, 0, 0))          # 透明
         painter = QPainter(pm)
         painter.setRenderHint(QPainter.Antialiasing, True)
-        painter.setBrush(QBrush(QColor(theme.tokens()["ACCENT"])))
+        painter.setBrush(QBrush(QColor(theme.tokens()["ACCENT_TEXT"])))
         painter.setPen(Qt.NoPen)
         painter.drawEllipse(1, 1, 8, 8)
         painter.end()

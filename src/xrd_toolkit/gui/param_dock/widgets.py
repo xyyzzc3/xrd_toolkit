@@ -89,7 +89,7 @@ def add_collapsible_hint(form, text, title="说明"):
         btn,
         "QToolButton {{ border: none; color: {MUTED};"
         " font-size: 9pt; padding: 2px 0; }}"
-        "QToolButton:hover {{ color: {ACCENT_HOVER}; }}")
+        "QToolButton:hover {{ color: {ACCENT_TEXT}; }}")
     btn.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
     btn.setToolTip("点开看这段说明")
     label = QLabel(text)

@@ -79,7 +79,7 @@ class WelcomeCard(QWidget):
             badge.setAlignment(Qt.AlignmentFlag.AlignCenter)
             theme.style(
                 badge,
-                "background: {ACCENT_SOFT}; color: {ACCENT};"
+                "background: {ACCENT_SOFT}; color: {ACCENT_TEXT};"
                 " border-radius: 11px; font-weight: 600;"
                 " font-size: 9pt;")
             grid.addWidget(badge, index, 0,
@@ -109,7 +109,7 @@ class WelcomeCard(QWidget):
         warn = QLabel(
             "*_lab_1d 是 1D 占位几何，不要用它积分 2D；2D 必须先拿标样图标定。")
         warn.setWordWrap(True)
-        theme.style(warn, "color: {ACCENT}; font-size: 8.5pt;")
+        theme.style(warn, "color: {ACCENT_TEXT}; font-size: 8.5pt;")
         lay.addWidget(warn)
 
         lay.addSpacing(14)
