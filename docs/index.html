@@ -72,7 +72,6 @@
       <div class="hero-badge"><span class="dot"></span> v0.2.7 · Open source · MIT · Python 3.9+</div>
       <h1><span class="grad">XRD</span> Toolkit</h1>
       <p class="hero-lead">把二维 XRD 图像或现成的一维曲线变成可分析的结果：几何校准、掩膜、方位角积分、背景扣除、寻峰、峰形拟合与全谱精修。</p>
-      <p class="hero-lead-en">Turn 2D X-ray diffraction images or existing 1D powder patterns into analysis-ready results: calibration, masking, integration, peak finding, profile fitting and full-pattern refinement.</p>
       <div class="actions">
         <a class="btn primary" href="https://github.com/xyyzzc3/xrd_toolkit/releases/latest">
           <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3v12"/><path d="M6 11l6 6 6-6"/><path d="M5 21h14"/></svg>
@@ -188,7 +187,7 @@
       <div class="section-head reveal">
         <div class="kicker">Workflow</div>
         <h2>一条流水线，从图像或曲线到结果</h2>
-        <p>五个阶段共用同一套引擎与同一份缓存，桌面界面和命令行结果一致。已有 1D 曲线可跳过校准、掩膜和积分，直接进入分析。</p>
+        <p>五个阶段共用同一套引擎与缓存，桌面界面与命令行结果一致；现成的 1D 曲线可跳过校准、掩膜和积分，直接进入分析。</p>
       </div>
       <div class="flow reveal">
         <a class="step" href="使用说明.html#2">
@@ -212,26 +211,6 @@
           <p>寻峰、峰形、物相、全谱精修、序列批处理与报告。</p>
         </a>
       </div>
-      <div class="quickstart reveal">
-        <div class="quickstart-head">
-          <span class="quickstart-kicker">Quick start</span>
-          <p>2D 图像走完整链路；现成 1D 曲线直接进入分析。</p>
-        </div>
-        <div class="quickstart-steps">
-          <div class="quickstart-item">
-            <span class="qs-num">1</span>
-            <div><h4>打开</h4><p>2D 图像或 1D 曲线，单个文件或整个文件夹。</p></div>
-          </div>
-          <div class="quickstart-item">
-            <span class="qs-num">2</span>
-            <div><h4>处理</h4><p>2D 走校准、掩膜、积分；1D 直接进入分析。</p></div>
-          </div>
-          <div class="quickstart-item">
-            <span class="qs-num">3</span>
-            <div><h4>出结果</h4><p>寻峰、物相、精修与一键报告。</p></div>
-          </div>
-        </div>
-      </div>
     </div>
   </section>
 
@@ -240,7 +219,7 @@
       <div class="section-head reveal">
         <div class="kicker">Capabilities</div>
         <h2>从原始图像或曲线到精修结果</h2>
-        <p>一条链路覆盖 2D 图像的校准、掩膜与积分，以及 1D 曲线的分析、批量、报告与模拟；命令行和桌面界面共用同一套引擎。</p>
+        <p>一条链路覆盖 2D 图像的校准、掩膜与积分，以及 1D 曲线的分析、批量、报告与模拟。</p>
       </div>
       <div class="grid">
         <div class="feature-group reveal">
@@ -269,7 +248,7 @@
         <a class="feature reveal" href="使用说明.html#3b-1d-2">
           <div class="ico"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M6 3h9l4 4v14H6z"/><path d="M15 3v5h5"/><path d="M9 14h7M9 17h4"/></svg></div>
           <h3>现成 1D 曲线直接分析</h3>
-          <p><code>.txt</code> / <code>.csv</code> / <code>.dat</code> / <code>.xy</code> / <code>.chi</code> / <code>.xye</code> 拖进文件栏就是现成曲线，跳过校准、掩膜和积分，直接做背景、寻峰、峰形拟合、物相筛选和全谱精修。</p>
+          <p>把 <code>.txt</code> / <code>.csv</code> / <code>.dat</code> / <code>.xy</code> / <code>.chi</code> / <code>.xye</code> 拖进文件栏就是现成曲线，直接做背景、寻峰、峰形拟合、物相筛选和全谱精修。</p>
         </a>
         <a class="feature reveal" href="使用说明.html#7">
           <div class="ico"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M3 15c3 0 3-6 6-6s3 6 6 6 3-6 6-6"/><path d="M3 20h18" opacity=".45"/></svg></div>
@@ -279,7 +258,7 @@
         <a class="feature reveal" href="使用说明.html#6-1d">
           <div class="ico"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M3 18l5-7 4 4 4-9 5 12"/></svg></div>
           <h3>寻峰与单峰拟合</h3>
-          <p>稳健噪声估计自动寻峰；Gaussian / Lorentzian / pseudo-Voigt / split-Pearson VII 拟合，附 Scherrer 与 Williamson–Hall 分析；W-H 卡片常显，没峰时一键去寻峰。</p>
+          <p>稳健噪声估计自动寻峰；Gaussian / Lorentzian / pseudo-Voigt / split-Pearson VII 拟合，附 Scherrer 与 Williamson–Hall 分析，W-H 卡片常显。</p>
         </a>
         <div class="feature-group reveal">
           <h3>物相与精修</h3>
@@ -288,17 +267,17 @@
         <a class="feature reveal" href="使用说明.html#9">
           <div class="ico"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="10.5" cy="10.5" r="5.5"/><path d="M15 15l5 5"/><path d="M7.5 11.5l2-2 2 1.5 2-3" opacity=".7"/></svg></div>
           <h3>物相识别与晶胞</h3>
-          <p>观测峰位与内置 41 张精选相库或自选 CIF 目录逐相打分；选中候选后可自动找峰、报告命中/缺失，再把峰位传进晶胞精修。周期表点选元素，严格过滤可在同一对话框设置；七晶系峰位晶胞精修含 2θ 零位，工作台控制栏统一在右侧。扩展相库按材料方向下载（锂电正极、负极/电解质、金属集流体、氧化物陶瓷、MXene/Ti₃C₂Tₓ 峰位模板、盐类/蒸发盐、矿物/造岩矿物），也支持 zip 离线安装。</p>
+          <p>观测峰位与内置 41 张精选相库或自选 CIF 目录逐相打分；选中候选后自动找峰、报告命中/缺失，并把峰位传进晶胞精修。支持周期表点选元素与严格过滤；七晶系峰位精修含 2θ 零位。</p>
         </a>
         <a class="feature reveal" href="#phase-libraries">
           <div class="ico"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 3v12M7 8l5-5 5 5"/><path d="M4 14v5a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5"/></svg></div>
           <h3>相库可联网添加和更新</h3>
-          <p>物相工作台点 <code>[相库…]</code> → <code>[刷新列表]</code>，即可看到我们在线发布的扩展相库；点下载就在软件内安装。我们发布新库或新版本后刷新即可看到「可下载 / 可更新」，不必重新下载整个软件；无网时仍可用 zip 离线安装。</p>
+          <p>物相工作台点 <code>[相库…]</code> → <code>[刷新列表]</code>，即可浏览并一键安装在线扩展相库；发布新库或新版本后刷新会提示「可下载 / 可更新」，无需重装软件；无网时仍可用 zip 离线安装。</p>
         </a>
         <a class="feature reveal" href="使用说明.html#10">
           <div class="ico"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M3 18c3 0 4-10 7-10s3 7 5 7 3-4 6-4"/><path d="M3 21h18" opacity=".45"/></svg></div>
           <h3>全谱拟合与 CIF 模拟</h3>
-          <p>Thompson–Cox–Hastings 峰形，Le Bail 或结构精修，支持其他相（多相）、原子坐标与位点占位精修、仪器基线与 wt%；背景窗口可到 3°，可按峰宽建议并逐曲线记忆。CIF 理论谱模拟按布拉格定律 + 结构因子手写实现，带 (hkl) 标注，与 pymatgen 参考计算逐峰对拍。</p>
+          <p>Thompson–Cox–Hastings 峰形，Le Bail 或结构精修，支持多相、原子坐标与位点占位精修、仪器基线与 wt%；背景窗口可到 3°，可按峰宽建议并逐曲线记忆。CIF 理论谱模拟按布拉格定律 + 结构因子手写实现，带 (hkl) 标注，已与 pymatgen 逐峰对拍。</p>
         </a>
         <div class="feature-group reveal">
           <h3>批量与报告</h3>
@@ -328,7 +307,7 @@
       <div class="section-head reveal">
         <div class="kicker">Showcase</div>
         <h2>实际跑出来的样子</h2>
-        <p>真数据截图，不是示意图：校准、掩膜、背景、寻峰/W-H、物相、批量对比、全谱拟合与序列批处理四视图。点击任意图片可放大。</p>
+        <p>真数据截图，不是示意图；点击任意图片可放大。</p>
       </div>
       <div class="gallery reveal">
         <figure class="shot" tabindex="0" role="button" aria-label="放大：校准工作台">
@@ -349,7 +328,7 @@
         <figure class="shot" tabindex="0" role="button" aria-label="放大：W-H 常显卡片">
           <div class="img"><img src="assets/shot_wh.webp" width="1600" height="1000" loading="lazy" decoding="async" alt="W-H 常显卡片与拟合结果">
             <span class="zoom">🔍 放大</span></div>
-          <figcaption><b>W-H 常显卡片</b>没峰时 [去寻峰] 直达峰表；≥3 根峰自动出 D / ε / Scherrer，可查看与保存 W-H 图。</figcaption>
+          <figcaption><b>W-H 常显卡片</b>≥3 根峰自动出 D / ε / Scherrer，可查看与保存 W-H 图；没峰时 [去寻峰] 直达峰表。</figcaption>
         </figure>
         <figure class="shot" tabindex="0" role="button" aria-label="放大：批量对比与热图">
           <div class="img"><img src="assets/shot_compare_heat.webp" width="1200" height="750" loading="lazy" decoding="async" alt="批量对比与 2θ × 样品热图">
@@ -359,17 +338,17 @@
         <figure class="shot" tabindex="0" role="button" aria-label="放大：物相工作台">
           <div class="img"><img src="assets/shot_phase.webp" width="1200" height="750" loading="lazy" decoding="async" alt="物相工作台：候选表、自动找峰与右侧验证栏">
             <span class="zoom">🔍 放大</span></div>
-          <figcaption><b>物相工作台</b>选中相自动找峰、候选表与右侧验证/精修动作；控制栏与主参数坞一致在右侧。</figcaption>
+          <figcaption><b>物相工作台</b>选中相自动找峰；候选表与验证/精修动作同栏。</figcaption>
         </figure>
         <figure class="shot wide" tabindex="0" role="button" aria-label="放大：LaB6 全谱拟合">
           <div class="img"><img src="assets/shot_fit.webp" width="1200" height="750" loading="lazy" decoding="async" alt="LaB6 全谱拟合">
             <span class="zoom">🔍 放大</span></div>
-          <figcaption><b>LaB₆ 全谱拟合</b>Le Bail 强度拟合，Rwp 4.06%，带差值曲线与布拉格峰位刻度；背景窗口支持按峰宽建议。</figcaption>
+          <figcaption><b>LaB₆ 全谱拟合</b>Le Bail 强度拟合，Rwp 4.06%，带差值曲线与布拉格峰位刻度。</figcaption>
         </figure>
         <figure class="shot wide" tabindex="0" role="button" aria-label="放大：序列批处理">
           <div class="img"><img src="assets/shot_insitu.webp" width="1600" height="1000" loading="lazy" decoding="async" alt="序列批处理：通用相表、紧凑结果表与趋势">
             <span class="zoom">🔍 放大</span></div>
-          <figcaption><b>序列批处理</b>3 帧 LMFP 真数据演示：通用相表（LMFP 是内置方案）+ 紧凑结果表 + 相分数趋势；双起点稳健拟合。</figcaption>
+          <figcaption><b>序列批处理</b>3 帧 LMFP 真数据：通用相表（LMFP 为内置方案）、紧凑结果表与相分数趋势；双起点稳健拟合。</figcaption>
         </figure>
       </div>
     </div>
@@ -380,7 +359,7 @@
       <div class="section-head reveal">
         <div class="kicker">Download</div>
         <h2>下载即用</h2>
-        <p>不用装 Python，解压后双击。链接始终指向最新版本，当前为 v0.2.7（2026-12-13）。</p>
+        <p>解压后双击即可使用；链接始终指向最新版本，当前为 v0.2.7（2026-12-13）。</p>
       </div>
       <div class="downloads reveal">
         <a class="dl" href="https://github.com/xyyzzc3/xrd_toolkit/releases/latest/download/XRD-Toolkit-windows.zip">
@@ -415,9 +394,8 @@
           <div><dt>许可</dt><dd>MIT</dd></div>
         </dl>
       </div>
-      <p class="dl-meta">数字来自 GitHub Releases，是对应文件的累计下载次数（所有版本）；手册按钮统计 Release 中的手册文件。</p>
-      <p class="note"><b>首次打开提示：</b>应用未做系统签名，第一次打开会被系统拦截一次。Windows 点「更多信息 → 仍要运行」；macOS 右键 →「打开」。下载约 100–150 MB，解压约 240–350 MB（视平台），包含完整计算环境。如果无法访问 GitHub，请直接联系把本页发给你的人获取安装包。</p>
-      <p class="dl-meta"><b>Windows 代码签名：</b>当前构建尚未签名；首次打开按上面的提示放行。签名策略见 <a href="https://github.com/xyyzzc3/xrd_toolkit/blob/main/docs/CODE_SIGNING_POLICY.md">代码签名策略</a>。</p>
+      <p class="dl-meta">数字为 GitHub Releases 的累计下载次数（所有版本）。</p>
+      <p class="note"><b>首次打开提示：</b>应用未做系统签名，第一次打开会被系统拦截一次。Windows 点「更多信息 → 仍要运行」；macOS 右键 →「打开」。签名说明见<a href="https://github.com/xyyzzc3/xrd_toolkit/blob/main/docs/CODE_SIGNING_POLICY.md">代码签名策略</a>；无法访问 GitHub 时，请联系把本页发给你的人获取安装包。</p>
       <div class="phase-guide reveal" id="phase-libraries">
         <div class="phase-guide-head">
           <h3>扩展相库怎么用</h3>
@@ -455,7 +433,7 @@
           <a href="phase_libraries/salt-phases.zip">盐类 / 蒸发盐</a> ·
           <a href="phase_libraries/mineral-phases.zip">矿物 / 造岩矿物</a>
         </p>
-        <p class="dl-meta"><b>许可与引用：</b>外部数据库条款各不相同：COD 数据以 CC0 公有领域发布（请引用条目对应的原始文献）；AMCSD 数据请以其官网条款为准并引用原始文献；Materials Project 为 CC BY 4.0（需署名引用）；ICSD 等商业库需机构订阅。上方外部库链接仅提供入口，软件不代下载；官方扩展相库 zip 内是 COD（CC0）数据与本项目生成的原型/峰位模板，逐条来源与引用见各包内 SOURCES.md，引用请以各 CIF 头部原始文献为准。</p>
+        <p class="dl-meta"><b>许可与引用：</b>COD 数据为 CC0 公有领域（请引用条目原始文献）；AMCSD 以其官网条款为准并引用原文；Materials Project 为 CC BY 4.0（需署名引用）；ICSD 等商业库需机构订阅。上方外部库链接仅提供入口，软件不代下载。官方扩展库 zip 内含 COD（CC0）数据与本项目生成的原型/峰位模板，逐条来源见各包 SOURCES.md，引用以各 CIF 原始文献为准。</p>
       </div>
     </div>
   </section>
@@ -487,19 +465,19 @@
       <div class="faq-grid reveal">
         <details class="faq-item">
           <summary>支持普通 1D XRD 吗？</summary>
-          <p>支持。把 <code>.txt</code> / <code>.csv</code> / <code>.dat</code> / <code>.xy</code> / <code>.chi</code> / <code>.xye</code> 拖进文件栏，跳过校准、掩膜和积分，直接做背景、寻峰、拟合、物相和精修。</p>
+          <p>支持。把 <code>.txt</code> / <code>.csv</code> 等两列文本拖进文件栏即可，直接进入分析。</p>
         </details>
         <details class="faq-item">
           <summary>需要 Python 或联网吗？</summary>
-          <p>不需要 Python，软件自带计算环境。联网只用于相库更新和检查更新，不联网也能用。</p>
+          <p>不需要 Python，软件自带计算环境。只在检查更新和下载相库时联网，不联网也能用。</p>
         </details>
         <details class="faq-item">
           <summary>会上传实验数据吗？</summary>
-          <p>不会。所有计算在本机完成，没有 telemetry；导出文件也只写在你选择的目录。</p>
+          <p>不会。所有计算在本机完成，没有 telemetry；导出文件只写在你选择的目录。</p>
         </details>
         <details class="faq-item">
           <summary>支持哪些 2D 格式？</summary>
-          <p><code>.tif</code> / <code>.tiff</code> / <code>.edf</code> / <code>.cbf</code> / <code>.img</code> / <code>.sfrm</code> / <code>.mar3450</code> / <code>.mar2300</code> / <code>.mccd</code>；完整列表见下载区。</p>
+          <p>见下载区的「格式与运行要求」：<code>.tif</code> / <code>.tiff</code> / <code>.edf</code> / <code>.cbf</code> / <code>.img</code> / <code>.sfrm</code> / <code>.mar3450</code> / <code>.mar2300</code> / <code>.mccd</code>。</p>
         </details>
         <details class="faq-item">
           <summary>和 GSAS-II 是什么关系？</summary>
@@ -524,7 +502,7 @@
           <div>XRD Toolkit<span>2D / 1D XRD 数据处理与全谱分析</span></div>
         </div>
         <p style="max-width: 360px; color: #8fa2ba; font-size: 13px; margin: 16px 0 0;">
-          轻量、批量、可交互的粉末衍射工作台。全部计算在本机完成，数据不出本地。
+          轻量、批量、可交互的粉末衍射工作台。
         </p>
       </div>
       <div class="footer-col">

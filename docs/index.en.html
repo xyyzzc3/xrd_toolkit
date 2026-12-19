@@ -187,7 +187,7 @@
       <div class="section-head reveal">
         <div class="kicker">Workflow</div>
         <h2>One pipeline, from image or curve to result</h2>
-        <p>Five stages share one engine and one cache; the desktop app and the CLI return consistent results. Existing 1D curves can skip calibration, masking and integration and go straight to analysis.</p>
+        <p>Five stages share one engine and cache; the desktop app and the CLI return consistent results. Existing 1D curves can skip calibration, masking and integration and go straight to analysis.</p>
       </div>
       <div class="flow reveal">
         <a class="step" href="使用说明.html#2">
@@ -211,26 +211,6 @@
           <p>Peak finding, peak shape, phases, full-pattern refinement, sequence batches and reports.</p>
         </a>
       </div>
-      <div class="quickstart reveal">
-        <div class="quickstart-head">
-          <span class="quickstart-kicker">Quick start</span>
-          <p>2D images take the full pipeline; ready 1D curves go straight to analysis.</p>
-        </div>
-        <div class="quickstart-steps">
-          <div class="quickstart-item">
-            <span class="qs-num">1</span>
-            <div><h4>Open</h4><p>A 2D image or 1D curve, one file or a whole folder.</p></div>
-          </div>
-          <div class="quickstart-item">
-            <span class="qs-num">2</span>
-            <div><h4>Process</h4><p>Calibrate, mask and integrate 2D; 1D goes straight to analysis.</p></div>
-          </div>
-          <div class="quickstart-item">
-            <span class="qs-num">3</span>
-            <div><h4>Results</h4><p>Peaks, phases, refinement and a one-click report.</p></div>
-          </div>
-        </div>
-      </div>
     </div>
   </section>
 
@@ -239,7 +219,7 @@
       <div class="section-head reveal">
         <div class="kicker">Capabilities</div>
         <h2>From raw images or curves to refined results</h2>
-        <p>One chain covers calibration, masking and integration for 2D images, plus analysis, batches, reports and simulation for 1D curves; the CLI and the desktop app share the same engine.</p>
+        <p>One chain covers calibration, masking and integration for 2D images, plus analysis, batches, reports and simulation for 1D curves.</p>
       </div>
       <div class="grid">
         <div class="feature-group reveal">
@@ -268,7 +248,7 @@
         <a class="feature reveal" href="使用说明.html#3b-1d-2">
           <div class="ico"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M6 3h9l4 4v14H6z"/><path d="M15 3v5h5"/><path d="M9 14h7M9 17h4"/></svg></div>
           <h3>Existing 1D curves</h3>
-          <p>Drop <code>.txt</code> / <code>.csv</code> / <code>.dat</code> / <code>.xy</code> / <code>.chi</code> / <code>.xye</code> files straight into the file bar; they are treated as ready curves, skipping calibration, masking and integration and going directly to background, peak finding, profile fitting, phase screening and full-pattern refinement.</p>
+          <p>Drop <code>.txt</code> / <code>.csv</code> / <code>.dat</code> / <code>.xy</code> / <code>.chi</code> / <code>.xye</code> files straight into the file bar; they are treated as ready curves and go directly to background, peak finding, profile fitting, phase screening and full-pattern refinement.</p>
         </a>
         <a class="feature reveal" href="使用说明.html#7">
           <div class="ico"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M3 15c3 0 3-6 6-6s3 6 6 6 3-6 6-6"/><path d="M3 20h18" opacity=".45"/></svg></div>
@@ -278,7 +258,7 @@
         <a class="feature reveal" href="使用说明.html#6-1d">
           <div class="ico"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M3 18l5-7 4 4 4-9 5 12"/></svg></div>
           <h3>Peak finding &amp; single-peak fits</h3>
-          <p>Robust noise estimation for automatic peak finding; Gaussian / Lorentzian / pseudo-Voigt / split-Pearson VII fits with Scherrer and Williamson–Hall analysis; the W-H card stays visible, with a one-click jump to peak finding when no peaks are present.</p>
+          <p>Robust noise estimation for automatic peak finding; Gaussian / Lorentzian / pseudo-Voigt / split-Pearson VII fits with Scherrer and Williamson–Hall analysis; the W-H card stays visible.</p>
         </a>
         <div class="feature-group reveal">
           <h3>Phase &amp; refinement</h3>
@@ -287,17 +267,17 @@
         <a class="feature reveal" href="使用说明.html#9">
           <div class="ico"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="10.5" cy="10.5" r="5.5"/><path d="M15 15l5 5"/><path d="M7.5 11.5l2-2 2 1.5 2-3" opacity=".7"/></svg></div>
           <h3>Phase identification &amp; unit cells</h3>
-          <p>Score observed peaks against the bundled 41-phase library or your own CIF folder; after choosing a candidate, find peaks automatically, report hits and misses, and pass peak positions into cell refinement. Pick elements from the periodic table, with strict filtering set in the same dialog; seven-crystal-system peak-position cell refinement includes the 2θ zero, and the workbench control bar stays on the right. Extended phase libraries download by material area (battery cathodes, anodes/electrolytes, metal current collectors, oxide ceramics, MXene/Ti₃C₂Tₓ peak-position templates, salts/evaporites, minerals/rock-forming minerals), and offline zip install is supported.</p>
+          <p>Score observed peaks against the bundled 41-phase library or your own CIF folder; after choosing a candidate, find peaks automatically, report hits and misses, and pass peak positions into cell refinement. Pick elements from the periodic table with strict filtering; seven-crystal-system peak-position refinement includes the 2θ zero.</p>
         </a>
         <a class="feature reveal" href="#phase-libraries">
           <div class="ico"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 3v12M7 8l5-5 5 5"/><path d="M4 14v5a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5"/></svg></div>
           <h3>Online phase-library add and update</h3>
-          <p>In the phase workbench, open <code>[相库…]</code> → <code>[刷新列表]</code> to see the extended libraries we publish online; click download and they install inside the app. When we publish a new library or version, refresh to see “downloadable / update available”; no need to reinstall the whole app. Offline zip install still works without a network.</p>
+          <p>In the phase workbench, open <code>[相库…]</code> → <code>[刷新列表]</code> to browse and install our online extended libraries in one click; when a new library or version is published, refresh shows “downloadable / update available” without reinstalling the app. Offline zip install still works without a network.</p>
         </a>
         <a class="feature reveal" href="使用说明.html#10">
           <div class="ico"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M3 18c3 0 4-10 7-10s3 7 5 7 3-4 6-4"/><path d="M3 21h18" opacity=".45"/></svg></div>
           <h3>Full-pattern fitting &amp; CIF simulation</h3>
-          <p>Thompson–Cox–Hastings peak shape, Le Bail or structural refinement, additional phases (multi-phase), atom coordinates and site occupancy, instrument baseline and wt%; background window up to 3°, with suggestions from peak widths and per-curve memory. CIF theoretical patterns use a hand-written Bragg’s law plus structure factors, with (hkl) labels; every peak is checked against pymatgen reference calculations.</p>
+          <p>Thompson–Cox–Hastings peak shape, Le Bail or structural refinement, multiple phases, atom coordinates and site occupancy, instrument baseline and wt%; background window up to 3°, with suggestions from peak widths and per-curve memory. CIF theoretical patterns use a hand-written Bragg’s law plus structure factors, with (hkl) labels; every peak is checked against pymatgen reference calculations.</p>
         </a>
         <div class="feature-group reveal">
           <h3>Batch &amp; reports</h3>
@@ -327,7 +307,7 @@
       <div class="section-head reveal">
         <div class="kicker">Showcase</div>
         <h2>What it looks like on real data</h2>
-        <p>Real screenshots, not mockups: calibration, masking, background, peak finding / W-H, phases, batch comparison, full-pattern fitting and the four-view sequence workbench. Click any image to enlarge.</p>
+        <p>Real screenshots, not mockups. Click any image to enlarge.</p>
       </div>
       <div class="gallery reveal">
         <figure class="shot" tabindex="0" role="button" aria-label="Zoom in: calibration workbench">
@@ -348,7 +328,7 @@
         <figure class="shot" tabindex="0" role="button" aria-label="Zoom in: persistent W-H card">
           <div class="img"><img src="assets/shot_wh.webp" width="1600" height="1000" loading="lazy" decoding="async" alt="Persistent W-H card and fit results">
             <span class="zoom">🔍 Zoom</span></div>
-          <figcaption><b>Persistent W-H card</b>With no peaks, [去寻峰] jumps straight to the peak table; with ≥3 peaks, D / ε / Scherrer are computed automatically, and the W-H plot can be viewed and saved.</figcaption>
+          <figcaption><b>Persistent W-H card</b>With ≥3 peaks, D / ε / Scherrer are computed automatically and the W-H plot can be viewed and saved; with no peaks, [去寻峰] jumps to the peak table.</figcaption>
         </figure>
         <figure class="shot" tabindex="0" role="button" aria-label="Zoom in: batch comparison and heatmap">
           <div class="img"><img src="assets/shot_compare_heat.webp" width="1200" height="750" loading="lazy" decoding="async" alt="Batch comparison and a 2θ × sample heatmap">
@@ -358,17 +338,17 @@
         <figure class="shot" tabindex="0" role="button" aria-label="Zoom in: phase workbench">
           <div class="img"><img src="assets/shot_phase.webp" width="1200" height="750" loading="lazy" decoding="async" alt="Phase workbench: candidate table, automatic peak finding and the validation panel on the right">
             <span class="zoom">🔍 Zoom</span></div>
-          <figcaption><b>Phase workbench</b>Selecting a phase finds peaks automatically; the candidate table and validation/refinement actions are on the right, and the control bar matches the main parameter dock.</figcaption>
+          <figcaption><b>Phase workbench</b>Selecting a phase finds peaks automatically; the candidate table and validation/refinement actions sit in the same panel.</figcaption>
         </figure>
         <figure class="shot wide" tabindex="0" role="button" aria-label="Zoom in: LaB6 full-pattern fit">
           <div class="img"><img src="assets/shot_fit.webp" width="1200" height="750" loading="lazy" decoding="async" alt="LaB6 full-pattern fit">
             <span class="zoom">🔍 Zoom</span></div>
-          <figcaption><b>LaB₆ full-pattern fit</b>Le Bail intensity fit at Rwp 4.06%, with a difference curve and Bragg-position ticks; the background window can follow peak-width suggestions.</figcaption>
+          <figcaption><b>LaB₆ full-pattern fit</b>Le Bail intensity fit at Rwp 4.06%, with a difference curve and Bragg-position ticks.</figcaption>
         </figure>
         <figure class="shot wide" tabindex="0" role="button" aria-label="Zoom in: sequence batch">
           <div class="img"><img src="assets/shot_insitu.webp" width="1600" height="1000" loading="lazy" decoding="async" alt="Sequence batch: generic phase table, compact result table and trends">
             <span class="zoom">🔍 Zoom</span></div>
-          <figcaption><b>Sequence batch</b>A 3-frame LMFP demo on real data: generic phase table (LMFP is a built-in scheme) + compact result table + phase-fraction trends; two-start robust fitting.</figcaption>
+          <figcaption><b>Sequence batch</b>A 3-frame LMFP demo on real data: generic phase table (LMFP is a built-in scheme), compact result table and phase-fraction trends; two-start robust fitting.</figcaption>
         </figure>
       </div>
     </div>
@@ -379,7 +359,7 @@
       <div class="section-head reveal">
         <div class="kicker">Download</div>
         <h2>Download and run</h2>
-        <p>No Python install: unzip and double-click. Links always point to the latest release, currently v0.2.7 (2026-12-13).</p>
+        <p>Unzip and double-click; links always point to the latest release, currently v0.2.7 (2026-12-13).</p>
       </div>
       <div class="downloads reveal">
         <a class="dl" href="https://github.com/xyyzzc3/xrd_toolkit/releases/latest/download/XRD-Toolkit-windows.zip">
@@ -414,9 +394,8 @@
           <div><dt>License</dt><dd>MIT</dd></div>
         </dl>
       </div>
-      <p class="dl-meta">Counts come from GitHub Releases: cumulative downloads for each file across all versions; the user-guide button counts the manual file in Releases.</p>
-      <p class="note"><b>First launch:</b> the app is unsigned, so the system blocks the first launch once. On Windows choose “More info → Run anyway”; on macOS right-click → “Open”. The download is about 100–150 MB, 240–350 MB once unzipped (platform-dependent), and includes the full computation environment. If GitHub is unreachable, ask the person who shared this page for the installer.</p>
-      <p class="dl-meta"><b>Windows code signing:</b> current builds are not signed; follow the first-launch note above. See the <a href="https://github.com/xyyzzc3/xrd_toolkit/blob/main/docs/CODE_SIGNING_POLICY.md">code signing policy</a>.</p>
+      <p class="dl-meta">Cumulative downloads from GitHub Releases (all versions).</p>
+      <p class="note"><b>First launch:</b> the app is unsigned, so the system blocks the first launch once. On Windows choose “More info → Run anyway”; on macOS right-click → “Open”. See the <a href="https://github.com/xyyzzc3/xrd_toolkit/blob/main/docs/CODE_SIGNING_POLICY.md">code signing policy</a>. If GitHub is unreachable, ask the person who shared this page for the installer.</p>
       <p class="note"><b>Interface language:</b> the desktop app is currently in Chinese; figures and exported data use English labels.</p>
       <div class="phase-guide reveal" id="phase-libraries">
         <div class="phase-guide-head">
@@ -455,7 +434,7 @@
           <a href="phase_libraries/salt-phases.zip">Salts / evaporites</a> ·
           <a href="phase_libraries/mineral-phases.zip">Minerals / rock-forming minerals</a>
         </p>
-        <p class="dl-meta"><b>Licences &amp; citation:</b> external databases have different terms: COD data are released under CC0 (please cite the original article for each entry); for AMCSD data follow AMCSD's own terms and cite the original publication; Materials Project data are CC BY 4.0 (attribution required); ICSD and similar are commercial and require an institutional subscription. The external-database links above are entry points only — the app neither downloads nor redistributes those external databases' data. The official extended-library zips contain COD (CC0) entries and prototypes/peak-position templates generated by this project; per-file provenance and citations are in each pack's SOURCES.md, and citations should follow the original articles referenced in each CIF.</p>
+        <p class="dl-meta"><b>Licences &amp; citation:</b> COD data are CC0 (cite the original article for each entry); AMCSD data follow AMCSD's own terms and require citing the original publication; Materials Project data are CC BY 4.0 (attribution required); ICSD and similar are commercial and require an institutional subscription. The external-database links above are entry points only — the app neither downloads nor redistributes those external databases' data. The official extended-library zips contain COD (CC0) entries and prototypes/peak-position templates generated by this project; per-file provenance and citations are in each pack's SOURCES.md, and citations should follow the original articles referenced in each CIF.</p>
       </div>
     </div>
   </section>
@@ -487,11 +466,11 @@
       <div class="faq-grid reveal">
         <details class="faq-item">
           <summary>Does it support ordinary 1D XRD?</summary>
-          <p>Yes. Drop <code>.txt</code> / <code>.csv</code> / <code>.dat</code> / <code>.xy</code> / <code>.chi</code> / <code>.xye</code> files into the file bar; calibration, masking and integration are skipped, and the curve goes straight to background, peak finding, fitting, phase screening and refinement.</p>
+          <p>Yes. Drop <code>.txt</code> / <code>.csv</code> or other two-column text files into the file bar; the curve goes straight to analysis.</p>
         </details>
         <details class="faq-item">
           <summary>Do I need Python or a network connection?</summary>
-          <p>No Python; the app ships with its own environment. Network access is only used for phase-library updates and update checks, and the app works offline.</p>
+          <p>No Python; the app ships with its own environment. Network access is only used for update checks and phase-library downloads, and the app works offline.</p>
         </details>
         <details class="faq-item">
           <summary>Does it upload experimental data?</summary>
@@ -499,7 +478,7 @@
         </details>
         <details class="faq-item">
           <summary>Which 2D formats are supported?</summary>
-          <p><code>.tif</code> / <code>.tiff</code> / <code>.edf</code> / <code>.cbf</code> / <code>.img</code> / <code>.sfrm</code> / <code>.mar3450</code> / <code>.mar2300</code> / <code>.mccd</code>; see the download section for the full list.</p>
+          <p>See “Formats &amp; requirements” in the download section: <code>.tif</code> / <code>.tiff</code> / <code>.edf</code> / <code>.cbf</code> / <code>.img</code> / <code>.sfrm</code> / <code>.mar3450</code> / <code>.mar2300</code> / <code>.mccd</code>.</p>
         </details>
         <details class="faq-item">
           <summary>How does it relate to GSAS-II?</summary>
@@ -524,7 +503,7 @@
           <div>XRD Toolkit<span>2D / 1D XRD processing and full-pattern analysis</span></div>
         </div>
         <p style="max-width: 360px; color: #8fa2ba; font-size: 13px; margin: 16px 0 0;">
-          A lightweight, batch-oriented, interactive powder diffraction workbench. All computation runs locally; your data never leaves your machine.
+          A lightweight, batch-oriented, interactive powder diffraction workbench.
         </p>
       </div>
       <div class="footer-col">
