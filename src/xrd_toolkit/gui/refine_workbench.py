@@ -215,25 +215,34 @@ def _option_advice_line(key: str, recommended, reason: str,
     return f"{mark} {label}：{action} — {reason}"
 
 
-def _background_advice_line(ctx: dict, fwhm_med) -> str:
-    """背景窗口建议行（◎ 建议值）：约 8×FWHM，限制 0.20–3.00°。"""
+def _background_advice_line(ctx: dict, fwhm_med,
+                            tth_span=None) -> str:
+    """背景窗口建议行（◎ 建议值）：与 [按峰宽建议窗口] 同一口径。
+
+    约 8×FWHM；宽 2θ 范围（跨度 ≥30°）且峰很尖时下限取 1.5°（防止
+    峰尾让自动基线在峰位鼓包），限制在 0.20–3.00°。
+    """
     current = (ctx or {}).get("bg_window")
     if fwhm_med is not None:
         try:
             med = float(fwhm_med)
             if np.isfinite(med) and med > 0:
-                suggest = max(0.20, min(3.00, round(8.0 * med, 2)))
+                span = float(tth_span or 0.0)
+                floor = 1.5 if span >= 30.0 else 0.20
+                raw = 8.0 * med
+                suggest = max(0.20, min(3.00, round(max(raw, floor), 2)))
+                note = f"约 8×FWHM（典型 FWHM {med:.3f}°）"
+                if span >= 30.0 and raw < floor:
+                    note += f"；宽角防基线鼓包下限 {floor:.2f}°"
                 if current is None:
-                    return (f"◎ 背景窗口：建议 {suggest:.2f}° — 约 8×FWHM"
-                            f"（中位 FWHM {med:.3f}°）")
+                    return f"◎ 背景窗口：建议 {suggest:.2f}° — {note}"
                 cur = float(current)
                 if abs(cur - suggest) <= 0.05:
                     action = f"保持 {cur:.2f}°"
                 else:
                     action = (f"建议改为 {suggest:.2f}°"
                               f"（当前 {cur:.2f}°）")
-                return (f"◎ 背景窗口：{action} — 约 8×FWHM"
-                        f"（中位 FWHM {med:.3f}°）")
+                return f"◎ 背景窗口：{action} — {note}"
         except (TypeError, ValueError):
             pass
     if current is not None:
@@ -250,7 +259,9 @@ def _default_advice(ctx: dict, reason: str) -> list[str]:
     ctx = ctx or {}
     chk = ctx.get("checked") or {}
     has_cif = bool(ctx.get("has_cif"))
+    conclusion = f"结论：数据不足（{reason}），先按保守默认；补齐数据后再评估。"
     return [
+        conclusion,
         _option_advice_line(
             "cell", has_cif,
             "有 CIF 时先以晶胞为起点" if has_cif
@@ -304,10 +315,10 @@ def _data_check_advice(facts: dict, ctx: dict) -> list[str]:
         lines.append(line("cell", False, "未选 CIF，先选结构相"))
     elif cif_ok is not True:
         lines.append(line("cell", False, cif_reason))
-    elif n_peaks < 6 or tth_span < 10.0:
+    elif n_peaks < 6:
         lines.append(line(
             "cell", "optional",
-            "CIF 对得上，但峰数/跨度不足，只能低置信度试晶胞（看 esd）"))
+            "CIF 对得上，但显著峰不足，只能低置信度试晶胞（看 esd）"))
     elif scale_off is not None and float(scale_off) > 0.003:
         lines.append(line(
             "cell", True,
@@ -315,6 +326,11 @@ def _data_check_advice(facts: dict, ctx: dict) -> list[str]:
     elif shift_corr is not None and float(shift_corr) > 0.55:
         lines.append(line(
             "cell", True, "峰位残差随 2θ 增大，先检查/精修晶胞与波长"))
+    elif tth_span < 15.0:
+        lines.append(line(
+            "cell", "optional",
+            f"CIF 对得上，但 2θ 跨度仅 {tth_span:.1f}°，"
+            "晶胞与 zero/位移难分开，只能低置信度试（看 esd）"))
     else:
         lines.append(line("cell", True, "CIF 对得上，晶胞作为峰位基础"))
 
@@ -415,8 +431,9 @@ def _data_check_advice(facts: dict, ctx: dict) -> list[str]:
             "intensity_poly", False,
             "默认不勾；仅在明显强度趋势/择优取向时才考虑"))
 
+    fwhm_bg = facts.get("fwhm_bg", fwhm_med)
     lines.append(_background_advice_line(
-        ctx, fwhm_med if n_peaks >= 6 else None))
+        ctx, fwhm_bg if n_peaks >= 6 else None, tth_span))
 
     n_un = facts.get("cif_n_unmatched")
     frac = facts.get("cif_frac")
@@ -424,8 +441,27 @@ def _data_check_advice(facts: dict, ctx: dict) -> list[str]:
             and frac is not None and float(frac) >= 0.5):
         lines.append(
             f"✔ 其他相/杂相：建议检查并加入未选相 — "
-            f"{int(n_un)}/{facts.get('cif_n_obs')} 根显著峰未匹配")
-    return lines
+            f"{int(n_un)}/{facts.get('cif_n_obs')} 根较强峰未匹配")
+    elif (cif_ok is False and frac is not None
+          and float(frac) < 0.5):
+        lines.append(
+            "◎ 其他相/杂相：建议检查是否选错 CIF/λ，或含未选相 — "
+            "多数较强峰对不上当前 CIF")
+    if not cif_present:
+        conclusion = "结论：未选 CIF，先从结构相开始，暂不建议精修。"
+    elif cif_ok is not True:
+        if "证据不足" in cif_reason:
+            conclusion = ("结论：暂不建议精修 — CIF 对照证据不足"
+                          "（强峰太少），先补数据或降低噪声、确认曲线质量。")
+        else:
+            conclusion = ("结论：暂不建议精修 — 先确认相/结构模型、"
+                          "晶胞与 λ/几何（或检查其他相）。")
+    elif n_peaks < 6 or tth_span < 15.0:
+        conclusion = ("结论：数据有限（峰数或 2θ 跨度不足），"
+                      "只能按下面保守建议低置信度试修；别把微结构/B 当结论。")
+    else:
+        conclusion = "结论：CIF 匹配良好，可按下面建议精修（先少量参数，逐步看 esd/残差）。"
+    return [conclusion] + lines
 
 
 def _data_check_lines(tth, y, cif_path=None, wavelength=None, context=None):
@@ -485,8 +521,11 @@ def _data_check_lines(tth, y, cif_path=None, wavelength=None, context=None):
     if tth.max() < 60.0:
         lines.append(
             "高角覆盖不足：最高 2θ <60°，size/strain/Biso 可辨识性不足。")
+    elif peaks.size < 6:
+        lines.append(
+            "角度覆盖：最高 2θ ≥60°，但显著峰不足，size/strain/Biso 仍不可辨识。")
     else:
-        lines.append("角度覆盖：最高 2θ ≥60°，size/strain/Biso 具备可辨识性。")
+        lines.append("角度覆盖：最高 2θ ≥60°且峰数足够，size/strain/Biso 具备可辨识性。")
 
     if sel.size >= 3:
         tsel = tth[peaks[sel]]
@@ -495,6 +534,9 @@ def _data_check_lines(tth, y, cif_path=None, wavelength=None, context=None):
         slope = float(np.polyfit(tsel, wsel, 1)[0])
         facts["fwhm_med"] = med
         facts["fwhm_slope"] = slope
+        bg_w = widths[(widths >= 0.02) & (widths <= 1.0)]
+        if bg_w.size:
+            facts["fwhm_bg"] = float(np.percentile(bg_w, 75))
         if slope > 0.001:
             trend = "随 2θ 增大"
         elif slope < -0.001:

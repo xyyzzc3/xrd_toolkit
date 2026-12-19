@@ -784,19 +784,28 @@ class TestRefineWorkbench(unittest.TestCase):
                  "cif_scale_off": 0.0}
         advice = gui_refine._data_check_advice(facts, ctx)
         joined = "\n".join(advice)
+        self.assertTrue(advice[0].startswith("结论：CIF 匹配良好"))
         self.assertIn("✔ 晶胞（按晶系）：改为勾选", joined)
         self.assertIn("✔ 仪器峰形 U/V/W/X/Y：保持勾选", joined)
         self.assertIn("✘ 样品微结构 Size/Mustrain：建议关闭（取消勾选）", joined)
         self.assertIn("◎ 温度因子 B：可选（当前已勾，看 esd 决定保留或关闭）",
                       joined)
         self.assertIn("背景窗口：", joined)
-        self.assertIn("0.64°", joined)     # 8 × 0.08 = 0.64°
-        # 证据不足也给保守默认清单
+        self.assertIn("1.50°", joined)     # 宽角 FWHM 很尖：下限 1.5°
+        self.assertIn("下限 1.50°", joined)
+        # 窄角度数据不受 1.5° 下限影响
+        narrow = dict(facts, tth_span=10.0)
+        narrow_advice = "\n".join(
+            gui_refine._data_check_advice(narrow, ctx))
+        self.assertIn("0.64°", narrow_advice)   # 8 × 0.08
+        # 证据不足也给保守默认清单 + 总结论
         default = "\n".join(gui_refine._default_advice(ctx, "数据点太少"))
+        self.assertIn("结论：数据不足", default)
         for label in ("晶胞（按晶系）", "样品位移（低角 cosθ）",
                       "仪器峰形 U/V/W/X/Y", "样品微结构 Size/Mustrain",
                       "温度因子 B", "Le Bail（强度自由）",
-                      "强度多项式（2θ 2 阶）", "背景窗口"):
+                      "强度多项式（2θ 2 阶）",
+                      "背景窗口"):
             self.assertIn(label, default)
         self.assertIn("✘ 仪器峰形 U/V/W/X/Y：建议关闭（取消勾选）", default)
         # 无 CIF 时晶胞明确不勾
@@ -808,6 +817,16 @@ class TestRefineWorkbench(unittest.TestCase):
                  "n_peaks": 12, "tth_span": 70.0, "tth_max": 85.0},
                 no_cif))
         self.assertIn("✘ 晶胞（按晶系）：建议关闭（取消勾选）", no_cif_advice)
+        self.assertIn("结论：未选 CIF", no_cif_advice)
+        # CIF 多数峰对不上时给其他相/杂相提示
+        mismatch_advice = "\n".join(gui_refine._data_check_advice(
+            {"cif_present": True, "cif_ok": False,
+             "cif_reason": "CIF 多数峰对不上，先确认相、晶胞与 λ/几何",
+             "cif_frac": 0.3, "cif_n_obs": 10, "n_peaks": 12,
+             "tth_span": 70.0, "tth_max": 85.0},
+            ctx))
+        self.assertIn("结论：暂不建议精修", mismatch_advice)
+        self.assertIn("其他相/杂相：建议检查是否选错 CIF", mismatch_advice)
         # 接口返回 (证据, 建议) 二元组
         evidence, advice = gui_refine._data_check_lines(
             np.arange(5.0), np.ones(5), context=ctx)
