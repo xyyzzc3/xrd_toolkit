@@ -89,7 +89,7 @@ from xrd_toolkit.gui.appearance_dialog import _open_appearance_dialog
 from xrd_toolkit.gui.theme import apply_app_theme, brand_subwindow
 from xrd_toolkit.gui import theme as gui_theme
 from xrd_toolkit.gui.polish import (
-    ToolbarSeparator, install_card_rim, paint_card_rim)
+    ToolbarSeparator, install_card_rim, install_dock_titlebars, paint_card_rim)
 from xrd_toolkit.config import CONFIGS, DEFAULT_CONFIG, entry_display
 from xrd_toolkit.presets import (
     active_preset_name, get_preset, migrate_legacy_recipes, scene_defaults,
@@ -1839,6 +1839,8 @@ def create_window() -> QMainWindow:
     # 默认（不设）两个底角归底部区，日志横贯整宽——就是改之前的样子。
     window.setCorner(Qt.BottomLeftCorner, Qt.LeftDockWidgetArea)
     window.setCorner(Qt.BottomRightCorner, Qt.RightDockWidgetArea)
+    # 2026-12-19：文件/参数/日志换成统一轻风格标题栏（浮动/关闭小图标钮）
+    install_dock_titlebars(window)
     _build_status(window)
     _build_menu(window)
     _build_toolbar(window)

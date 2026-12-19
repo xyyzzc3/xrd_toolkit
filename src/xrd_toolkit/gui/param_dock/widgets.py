@@ -89,9 +89,18 @@ def add_collapsible_hint(form, text, title="说明"):
     btn.setArrowType(Qt.RightArrow)
     theme.style(
         btn,
-        "QToolButton {{ border: none; color: {MUTED};"
-        " font-size: 9pt; padding: 2px 0; }}"
-        "QToolButton:hover {{ color: {ACCENT_TEXT}; }}")
+        lambda t: (
+            "QToolButton { border: none; border-radius: 5px;"
+            " background: transparent;"
+            f" color: {t['MUTED']}; font-size: 9pt; padding: 2px 4px;"
+            " }"
+            "QToolButton:hover {"
+            f" background: {theme.css_rgba(t['ACCENT'], 0.12)};"
+            f" color: {t['ACCENT_TEXT']};"
+            " }"
+            "QToolButton:checked {"
+            f" color: {t['SECTION_TEXT']};"
+            " }"))
     btn.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
     btn.setToolTip("点开看这段说明")
     label = QLabel(text)
@@ -215,8 +224,18 @@ def add_section_toggle(form, text, tooltip="", checked=False):
     btn.setArrowType(Qt.DownArrow if checked else Qt.RightArrow)
     theme.style(
         btn,
-        "QToolButton {{ border: none; color: {SECTION_TEXT};"
-        " font-weight: 600; padding: 2px 0; }}")
+        lambda t: (
+            "QToolButton { border: none; border-radius: 5px;"
+            " background: transparent;"
+            f" color: {t['SECTION_TEXT']}; font-weight: 600;"
+            " padding: 2px 4px;"
+            " }"
+            "QToolButton:hover {"
+            f" background: {theme.css_rgba(t['ACCENT'], 0.12)};"
+            " }"
+            "QToolButton:checked {"
+            f" color: {t['ACCENT_TEXT']};"
+            " }"))
     btn.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
     if tooltip:
         btn.setToolTip(tooltip)

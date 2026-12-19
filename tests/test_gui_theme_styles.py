@@ -259,6 +259,19 @@ class TestThemeStyleIntegration(unittest.TestCase):
         self.assertGreaterEqual(diff, 8,
                                 (line.getRgb(), bg.getRgb()))
 
+    def test_dock_titlebars_and_mdi_title_style_are_unified(self):
+        from xrd_toolkit.gui.polish import (
+            ChromeButton, DockTitleBar, WindowTitleStyle)
+        w = self._window(show=True)
+        self.assertTrue(bool(self.app.property(
+            "_xrd_window_title_style_installed")))
+        for dock in (w.file_dock, w.param_dock, w.log_dock):
+            bar = dock.titleBarWidget()
+            self.assertIsInstance(bar, DockTitleBar)
+            self.assertIsInstance(bar.float_btn, ChromeButton)
+            self.assertIsInstance(bar.close_btn, ChromeButton)
+            self.assertEqual(bar.close_btn._size, 18)
+
     def test_bottom_strip_and_coord_readout_are_harmonized(self):
         """分析条以轻玻璃 + 中性双层边呈现；坐标读数无硬边框、柔和圆角。"""
         w = self._window(show=True)

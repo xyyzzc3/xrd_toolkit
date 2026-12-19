@@ -1001,6 +1001,11 @@ def apply_theme(app=None, mode: str | None = None) -> None:
         _active_mode = mode if mode in ("light", "dark") else resolve_mode(
             _preference, app)
         if app is not None:
+            try:
+                from xrd_toolkit.gui.polish import ensure_window_title_style
+                ensure_window_title_style(app)
+            except Exception:                          # noqa: BLE001
+                pass
             # 先把原生标题栏外观对齐（日/夜强制、跟随系统放开），再套调色板
             _apply_native_color_scheme(app)
             app.setPalette(build_palette(_active_mode))
@@ -1038,7 +1043,11 @@ def apply_app_theme(app: QApplication | None = None) -> QApplication | None:
     app = app or QApplication.instance()
     if app is None:
         return None
-    app.setStyle("Fusion")
+    try:
+        from xrd_toolkit.gui.polish import ensure_window_title_style
+        ensure_window_title_style(app)
+    except Exception:                                  # noqa: BLE001
+        app.setStyle("Fusion")
     font = QFont(app.font())
     if font.pointSizeF() < _MIN_POINT_SIZE:
         font.setPointSizeF(_MIN_POINT_SIZE)

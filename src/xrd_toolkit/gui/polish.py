@@ -1,12 +1,13 @@
 """界面精致化小件（2026-12-18 分界线阶段 2）：悬停小圆点把手 + 轻阴影。"""
 from __future__ import annotations
 
-from PySide6.QtCore import QEvent, QPointF, QRectF, QSize, Qt
-from PySide6.QtGui import (QBrush, QColor, QLinearGradient, QPainter,
-                           QPainterPath, QPen, QRegion)
+from PySide6.QtCore import QEvent, QPointF, QRect, QRectF, QSize, Qt
+from PySide6.QtGui import (QBrush, QColor, QFont, QLinearGradient,
+                           QPainter, QPainterPath, QPen, QRegion)
 from PySide6.QtWidgets import (
-    QGraphicsDropShadowEffect, QSizePolicy, QSplitter, QSplitterHandle,
-    QWidget)
+    QAbstractButton, QApplication, QGraphicsDropShadowEffect, QHBoxLayout, QLabel,
+    QMdiSubWindow, QProxyStyle, QSizePolicy, QSplitter, QSplitterHandle,
+    QStyle, QStyleFactory, QWidget)
 
 from xrd_toolkit.gui import theme
 
@@ -337,3 +338,335 @@ def add_soft_shadow(widget, *, blur: int = 14, dy: int = 2,
     widget._on_theme_changed = _hook
     _apply()
     return effect
+
+
+# ── 2026-12-19：标题栏/图标按钮统一轻风格 ──────────────────────────
+def paint_chrome_icon(painter: QPainter, rect, kind: str, color: QColor,
+                      size: float | None = None) -> None:
+    """在 rect 中心画窗口/标题栏小图标：min/max/restore/close/float。"""
+    r = QRectF(rect)
+    s = float(size if size is not None else min(r.width(), r.height()) * 0.58)
+    if s <= 1.0:
+        return
+    cx, cy = r.center().x(), r.center().y()
+    h = s / 2.0
+    painter.save()
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+    pen = QPen(QColor(color), 1.55)
+    pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+    pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
+    painter.setPen(pen)
+    painter.setBrush(Qt.BrushStyle.NoBrush)
+    if kind == "min":
+        painter.drawLine(QPointF(cx - h, cy + h * 0.15),
+                         QPointF(cx + h, cy + h * 0.15))
+    elif kind == "max":
+        painter.drawRoundedRect(QRectF(cx - h * 0.92, cy - h * 0.92,
+                                       h * 1.84, h * 1.84), 1.2, 1.2)
+    elif kind == "restore":
+        painter.drawRoundedRect(QRectF(cx - h * 0.55, cy - h * 0.95,
+                                       h * 1.5, h * 1.5), 1.1, 1.1)
+        path = QPainterPath()
+        path.moveTo(cx - h * 0.95, cy - h * 0.35)
+        path.lineTo(cx - h * 0.95, cy + h * 0.95)
+        path.lineTo(cx + h * 0.35, cy + h * 0.95)
+        painter.drawPath(path)
+    elif kind == "close":
+        painter.drawLine(QPointF(cx - h * 0.8, cy - h * 0.8),
+                         QPointF(cx + h * 0.8, cy + h * 0.8))
+        painter.drawLine(QPointF(cx + h * 0.8, cy - h * 0.8),
+                         QPointF(cx - h * 0.8, cy + h * 0.8))
+    elif kind == "float":
+        painter.drawRoundedRect(QRectF(cx - h * 0.95, cy - h * 0.15,
+                                       h * 1.1, h * 1.1), 1.1, 1.1)
+        painter.drawLine(QPointF(cx - h * 0.15, cy + h * 0.15),
+                         QPointF(cx + h * 0.95, cy - h * 0.95))
+        painter.drawLine(QPointF(cx + h * 0.35, cy - h * 0.95),
+                         QPointF(cx + h * 0.95, cy - h * 0.95))
+        painter.drawLine(QPointF(cx + h * 0.95, cy - h * 0.95),
+                         QPointF(cx + h * 0.95, cy - h * 0.35))
+    painter.restore()
+
+
+class ChromeButton(QAbstractButton):
+    """标题栏上的小图标按钮：无边框圆角，悬停淡强调/淡危险反馈。"""
+
+    def __init__(self, kind: str, *, size: int = 18, tooltip: str = "",
+                 parent=None):
+        super().__init__(parent)
+        self._kind = kind
+        self._size = int(size)
+        self.setFixedSize(self._size, self._size)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        if tooltip:
+            self.setToolTip(tooltip)
+
+    def enterEvent(self, event):                      # noqa: N802
+        super().enterEvent(event)
+        self.update()
+
+    def leaveEvent(self, event):                      # noqa: N802
+        super().leaveEvent(event)
+        self.update()
+
+    def paintEvent(self, event):                      # noqa: N802
+        t = theme.tokens()
+        hovered = self.underMouse() or self.isDown()
+        if hovered:
+            path = QPainterPath()
+            path.addRoundedRect(QRectF(self.rect()).adjusted(0.5, 0.5,
+                                                             -0.5, -0.5),
+                                5.0, 5.0)
+            if self._kind == "close":
+                bg = QColor(t["DANGER_SOFT"])
+                icon = QColor(t["DANGER_TEXT"])
+            else:
+                bg = QColor(t["ACCENT"])
+                bg.setAlpha(56 if self.isDown() else 35)
+                icon = QColor(t["ACCENT_TEXT"])
+            painter = QPainter(self)
+            try:
+                painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+                painter.setPen(Qt.PenStyle.NoPen)
+                painter.fillPath(path, bg)
+            finally:
+                painter.end()
+        else:
+            icon = QColor(t["MUTED"])
+        painter = QPainter(self)
+        try:
+            paint_chrome_icon(painter, self.rect(), self._kind, icon)
+        finally:
+            painter.end()
+
+    def _on_theme_changed(self):
+        self.update()
+
+
+class DockTitleBar(QWidget):
+    """QDockWidget 的自定义标题栏：主题玻璃底 + 统一浮动/关闭图标钮。"""
+
+    def __init__(self, dock, title: str, *, radii=(0.0, 8.0, 0.0, 0.0)):
+        super().__init__(dock)
+        self._dock = dock
+        self._radii = tuple(float(r) for r in radii)
+        self.setObjectName("dockTitleBar")
+        self.setFixedHeight(24)
+        lay = QHBoxLayout(self)
+        lay.setContentsMargins(8, 2, 4, 2)
+        lay.setSpacing(2)
+        self._label = QLabel(title, self)
+        self._label.setAttribute(
+            Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
+        theme.style(
+            self._label,
+            "color: {SECTION_TEXT}; font-weight: 600;"
+            " background: transparent; border: none;")
+        lay.addWidget(self._label, 1)
+        self.float_btn = ChromeButton(
+            "float", size=18, tooltip="浮动 / 重新停靠", parent=self)
+        self.close_btn = ChromeButton(
+            "close", size=18, tooltip="关闭面板（可从顶部开关重新打开）",
+            parent=self)
+        lay.addWidget(self.float_btn, 0)
+        lay.addWidget(self.close_btn, 0)
+        self.float_btn.clicked.connect(self._toggle_float)
+        self.close_btn.clicked.connect(dock.close)
+        dock.windowTitleChanged.connect(self._set_title)
+        try:
+            dock.topLevelChanged.connect(lambda _fl: self.update())
+        except Exception:                              # noqa: BLE001
+            pass
+
+    def _set_title(self, title: str) -> None:
+        self._label.setText(title)
+
+    def _toggle_float(self) -> None:
+        self._dock.setFloating(not self._dock.isFloating())
+
+    def paintEvent(self, event):                      # noqa: N802
+        tokens = theme.tokens()
+        rect = QRectF(self.rect())
+        tl, tr, br, bl = self._radii
+        path = _corner_path(rect, tl, tr, br, bl)
+        win = self.window()
+        bd = getattr(win, "_photo_backdrop", None)             if win is not None else None
+        painted = False
+        if bd is not None and getattr(bd, "active", False):
+            painter = QPainter(self)
+            try:
+                painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+                painter.setClipPath(path)
+                painted = bd.paint_frosted_widget(
+                    painter, self, rect, tint_hex=tokens["BG"],
+                    tint_alpha=0.66, radius=0.0)
+            except RuntimeError:
+                painted = False
+            finally:
+                painter.end()
+        if not painted:
+            painter = QPainter(self)
+            try:
+                painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+                painter.fillPath(path, QColor(tokens["BG"]))
+            except RuntimeError:
+                pass
+            finally:
+                painter.end()
+
+    def _on_theme_changed(self):
+        self.update()
+
+
+def install_dock_titlebars(window) -> None:
+    """给文件/参数/日志三个侧栏换成统一的轻风格标题栏。"""
+    specs = (
+        ("file_dock", (0.0, 8.0, 0.0, 0.0), "文件"),
+        ("param_dock", (8.0, 0.0, 0.0, 0.0), "参数"),
+        ("log_dock", (0.0, 0.0, 0.0, 0.0), "日志"),
+    )
+    for attr, radii, title in specs:
+        dock = getattr(window, attr, None)
+        if dock is None or getattr(dock, "_xrd_custom_titlebar", None):
+            continue
+        bar = DockTitleBar(dock, dock.windowTitle() or title, radii=radii)
+        dock.setTitleBarWidget(bar)
+        dock._xrd_custom_titlebar = bar
+
+
+def _flag_value(flag) -> int:
+    value = getattr(flag, "value", flag)
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return 0
+
+
+def _flag_on(flags, single) -> bool:
+    return bool(_flag_value(flags) & _flag_value(single))
+
+
+class WindowTitleStyle(QProxyStyle):
+    """QMdiSubWindow 原生标题栏改画：主题底 + 统一圆角图标钮（最小化/最大化还原/关闭）。"""
+
+    TITLE_H = 32
+
+    def __init__(self):
+        super().__init__(QStyleFactory.create("Fusion"))
+
+    def pixelMetric(self, pm, opt=None, w=None):       # noqa: N802
+        if (pm == QStyle.PixelMetric.PM_TitleBarHeight
+                and isinstance(w, QMdiSubWindow)):
+            return self.TITLE_H
+        return self.baseStyle().pixelMetric(pm, opt, w)
+
+    def _button_rects(self, opt):
+        r = opt.rect
+        bw, bh, gap, rm = 24, 24, 2, 8
+        top = r.y() + (r.height() - bh) // 2
+        close = QRect(r.x() + r.width() - rm - bw, top, bw, bh)
+        mid = QRect(close.x() - gap - bw, top, bw, bh)
+        mn = QRect(mid.x() - gap - bw, top, bw, bh)
+        return mn, mid, close
+
+    def subControlRect(self, cc, opt, sc, w=None):     # noqa: N802
+        if (cc == QStyle.ComplexControl.CC_TitleBar
+                and isinstance(w, QMdiSubWindow)):
+            mn, mid, close = self._button_rects(opt)
+            if sc == QStyle.SubControl.SC_TitleBarMinButton:
+                return mn
+            if sc == QStyle.SubControl.SC_TitleBarMaxButton:
+                return QRect(0, 0, 0, 0) if w.isMaximized() else mid
+            if sc == QStyle.SubControl.SC_TitleBarNormalButton:
+                return mid if w.isMaximized() else QRect(0, 0, 0, 0)
+            if sc == QStyle.SubControl.SC_TitleBarCloseButton:
+                return close
+            if sc == QStyle.SubControl.SC_TitleBarSysMenu:
+                return QRect(0, 0, 0, 0)
+            if sc == QStyle.SubControl.SC_TitleBarLabel:
+                r = opt.rect
+                left = r.x() + 12
+                right = mn.x() - 6
+                return QRect(left, r.y(), max(0, right - left), r.height())
+        return self.baseStyle().subControlRect(cc, opt, sc, w)
+
+    def drawComplexControl(self, cc, opt, painter, w=None):  # noqa: N802
+        if (cc == QStyle.ComplexControl.CC_TitleBar
+                and isinstance(w, QMdiSubWindow)):
+            self._draw_title(opt, painter, w)
+            return
+        return self.baseStyle().drawComplexControl(cc, opt, painter, w)
+
+    def _draw_title(self, opt, painter, w) -> None:
+        t = theme.tokens()
+        r = QRectF(opt.rect)
+        active = _flag_on(opt.state, QStyle.StateFlag.State_Active)
+        hovered = _flag_on(opt.state, QStyle.StateFlag.State_MouseOver)
+        sunken = _flag_on(opt.state, QStyle.StateFlag.State_Sunken)
+        painter.save()
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        painter.fillRect(r, QColor(t["SURFACE_ALT"]))
+        try:
+            theme.paint_hairline_h(
+                painter, r.left(), r.right(), r.bottom() - 0.5,
+                t["BORDER_STRONG"], 0.55)
+        except Exception:                              # noqa: BLE001
+            pass
+        font = QFont(w.font())
+        font.setWeight(QFont.Weight.DemiBold)
+        painter.setFont(font)
+        painter.setPen(QColor(t["TEXT"] if active else t["MUTED"]))
+        label = self.subControlRect(
+            QStyle.ComplexControl.CC_TitleBar, opt,
+            QStyle.SubControl.SC_TitleBarLabel, w)
+        fm = painter.fontMetrics()
+        title = fm.elidedText(opt.text or "",
+                              Qt.TextElideMode.ElideRight,
+                              max(0, label.width()))
+        painter.drawText(QRectF(label),
+                         Qt.AlignmentFlag.AlignCenter, title)
+        mn, mid, close = self._button_rects(opt)
+        mid_kind = "restore" if w.isMaximized() else "max"
+        active_sc = opt.activeSubControls
+        specs = (
+            (mn, QStyle.SubControl.SC_TitleBarMinButton, "min"),
+            (mid, (QStyle.SubControl.SC_TitleBarMaxButton
+                   if not w.isMaximized()
+                   else QStyle.SubControl.SC_TitleBarNormalButton),
+             mid_kind),
+            (close, QStyle.SubControl.SC_TitleBarCloseButton, "close"),
+        )
+        for rect, sc, kind in specs:
+            hov = _flag_on(active_sc, sc)
+            if hov:
+                bg = QPainterPath()
+                bg.addRoundedRect(QRectF(rect).adjusted(1.0, 1.0, -1.0, -1.0),
+                                  5.0, 5.0)
+                if kind == "close":
+                    fill = QColor(t["DANGER_SOFT"])
+                    icon = QColor(t["DANGER_TEXT"])
+                else:
+                    fill = QColor(t["ACCENT"])
+                    fill.setAlpha(56 if sunken else 35)
+                    icon = QColor(t["ACCENT_TEXT"])
+                painter.setPen(Qt.PenStyle.NoPen)
+                painter.fillPath(bg, fill)
+            else:
+                icon = QColor(t["MUTED"])
+            paint_chrome_icon(painter, rect, kind, icon)
+        painter.restore()
+
+
+def ensure_window_title_style(app=None) -> None:
+    """给 QApplication 装上 WindowTitleStyle（只装一次；保留 Fusion 行为）。"""
+    app = app or QApplication.instance()
+    if app is None:
+        return
+    try:
+        if app.property("_xrd_window_title_style_installed"):
+            return
+        app.setStyle(WindowTitleStyle())
+        app.setProperty("_xrd_window_title_style_installed", True)
+    except Exception:                                  # noqa: BLE001
+        pass

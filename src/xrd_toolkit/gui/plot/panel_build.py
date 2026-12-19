@@ -416,27 +416,32 @@ def _build_slim_bar(window: QMainWindow, key: str, content) -> QWidget:
             color: {t['PANEL_BAR_TEXT']}; font-size: 11px;
         }}
         QWidget#panel_bar QToolButton {{
-            border: none; border-radius: 3px; padding: 1px 3px;
+            border: none; border-radius: 5px; padding: 2px 4px;
+            background: transparent;
         }}
-        QWidget#panel_bar QToolButton:hover {{ background: {t['PANEL_BAR_HOVER']}; }}
+        QWidget#panel_bar QToolButton:hover {{
+            background: {theme.css_rgba(t['ACCENT'], 0.13)};
+        }}
         QWidget#panel_bar QToolButton:pressed {{
-            background: {t['PANEL_BAR_PRESS']};
+            background: {theme.css_rgba(t['ACCENT'], 0.22)};
         }}
         QWidget#panel_bar QToolButton:checked {{
-            background: {t['PANEL_BAR_PRESS']};
-            border: 1px solid {t['PANEL_BAR_LINE']};
+            background: {t['ACCENT_SOFT']};
+            border: 1px solid {theme.css_rgba(t['ACCENT'], 0.35)};
         }}
         QWidget#panel_bar QToolButton#panel_bar_close:hover {{
-            background: {t['PANEL_BAR_CLOSE_HOVER']}; color: white;
+            background: {t['DANGER_SOFT']}; color: {t['DANGER_TEXT']};
         }}
         QWidget#panel_bar QPushButton {{
-            border: none; border-radius: 3px; padding: 1px 5px;
+            border: none; border-radius: 5px; padding: 1px 6px;
             background: transparent; color: {t['PANEL_BAR_TEXT']};
             font-size: 11px;
         }}
-        QWidget#panel_bar QPushButton:hover {{ background: {t['PANEL_BAR_HOVER']}; }}
+        QWidget#panel_bar QPushButton:hover {{
+            background: {theme.css_rgba(t['ACCENT'], 0.13)};
+        }}
         QWidget#panel_bar QPushButton:pressed {{
-            background: {t['PANEL_BAR_PRESS']};
+            background: {theme.css_rgba(t['ACCENT'], 0.22)};
         }}
     """)
     row = QHBoxLayout(bar)
