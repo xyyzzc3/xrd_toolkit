@@ -598,6 +598,8 @@
     margin-top: 38px; padding-top: 20px; border-top: 1px solid rgba(255, 255, 255, .08);
     font-size: 12px; color: #8fa2ba; display: flex; flex-wrap: wrap; gap: 12px; justify-content: space-between;
   }
+  .footer-note a { color: #c3d3e6; }
+  .footer-note a:hover { color: #fff; }
   @media (max-width: 760px) { .footer-grid { grid-template-columns: 1fr; gap: 24px; } }
 
   /* ---------- lightbox ---------- */
