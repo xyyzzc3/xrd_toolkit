@@ -25,6 +25,7 @@
 精修本身走 `simulation.fit.fit_pattern`（与命令行脚本同一个引擎），
 放在后台线程跑，界面不卡。
 """
+import os
 import threading
 import time
 from pathlib import Path
@@ -67,6 +68,15 @@ from xrd_toolkit.services.instrument_baseline import (
 # 拟合图本身改由 simulation.plots.draw_fit 画（配色/标注都在那边），
 # 这里只留"拟合前观测曲线"用的灰色。
 _OBS_COLOR = "#333333"
+
+
+def _path_identity(path) -> str:
+    """CIF 路径归一（避免相对路径/软链接把同一份 CIF 重复加入）。"""
+    try:
+        resolved = Path(str(path)).expanduser().resolve()
+    except OSError:
+        resolved = Path(str(path)).expanduser().absolute()
+    return os.path.normcase(str(resolved))
 
 
 def _stage_label(names) -> str:
@@ -1810,9 +1820,16 @@ class RefineWorkbench(QWidget):
 
     # ── 额外相与仪器基线 ────────────────────────────────────
     def add_extra_phase(self, path):
-        """加入一张其他相 CIF（多相）；重复加入返回 False。"""
+        """加入一张其他相 CIF（多相）；主相/重复加入返回 False。"""
         path = Path(path)
-        if path in self._extra_phase_paths:
+        key = _path_identity(path)
+        main_data = (self.cif_combo.currentData()
+                     if hasattr(self, "cif_combo") else None)
+        if main_data and _path_identity(main_data) == key:
+            self._set_status(f"{path.stem} 是当前主相，不能同时作为其他相")
+            return False
+        if any(_path_identity(existing) == key
+               for existing in self._extra_phase_paths):
             return False
         self._extra_phase_paths.append(path)
         self.extra_list.addItem(path.stem)

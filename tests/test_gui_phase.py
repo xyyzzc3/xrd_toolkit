@@ -763,6 +763,116 @@ class TestPhaseWorkbench(unittest.TestCase):
                          f"1D|{PANEL_PATH}")
         self.assertEqual(self.w.refine_editor.cif_combo.currentData(),
                          str(chosen))
+        self.assertEqual(self.w.refine_editor._extra_phase_paths, [],
+                         "单相 [送去精修] 不应带入其他相")
+
+    def test_multi_send_dialog_defaults_and_validation(self):
+        """多相确认框：主相只在已选中，其他相默认全勾、可取消。"""
+        from types import SimpleNamespace
+        from PySide6.QtCore import Qt
+        from xrd_toolkit.gui.phase_workbench import _MultiSendDialog
+        rows = [
+            SimpleNamespace(path=LAB6_CIF, score=1.0, raw_score=0.85,
+                            note=""),
+            SimpleNamespace(path=ROOT / "data" / "phase_library" / "Al_fcc.cif",
+                            score=0.6, raw_score=0.5, note="可能衬底"),
+            SimpleNamespace(
+                path=ROOT / "data" / "phase_library" / "LiFePO4_olivine.cif",
+                score=0.4, raw_score=0.3, note=""),
+        ]
+        dlg = _MultiSendDialog(rows, current_row=rows[0])
+        try:
+            self.assertEqual(dlg.main_combo.count(), 3)
+            self.assertIs(dlg.main_row(), rows[0])
+            self.assertEqual(dlg.extra_table.rowCount(), 2)
+            self.assertEqual([row.path for row in dlg.extra_rows()],
+                             [rows[1].path, rows[2].path])
+            self.assertEqual(dlg.extra_table.item(0, 1).text(), "0.600")
+            self.assertEqual(dlg.extra_table.item(0, 2).text(), "0.500")
+            self.assertEqual(dlg.extra_table.item(0, 3).text(), "可能衬底")
+            self.assertTrue(dlg.ok_button.isEnabled())
+            # 改主相后列表里只留其余选中行，仍默认全勾
+            dlg.main_combo.setCurrentIndex(1)
+            self.assertIs(dlg.main_row(), rows[1])
+            self.assertEqual([row.path for row in dlg.extra_rows()],
+                             [rows[0].path, rows[2].path])
+            # 全不勾时禁止送入并提示
+            for r in range(dlg.extra_table.rowCount()):
+                dlg.extra_table.item(r, 0).setCheckState(Qt.Unchecked)
+            self.assertFalse(dlg.ok_button.isEnabled())
+            self.assertIn("至少勾选一个", dlg.note_label.text())
+            # 再勾一个即可
+            dlg.extra_table.item(0, 0).setCheckState(Qt.Checked)
+            self.assertTrue(dlg.ok_button.isEnabled())
+            self.assertEqual([row.path for row in dlg.extra_rows()],
+                             [rows[0].path])
+            self.assertIn("送入精修", dlg.note_label.text())
+        finally:
+            dlg.close()
+        QApplication.processEvents()
+
+    def test_multi_send_to_refine_adds_extra_phases(self):
+        """多选主相+其他相：确认后主相进精修，其他相追加并保留已有。"""
+        from types import SimpleNamespace
+        from PySide6.QtWidgets import QTableWidgetItem
+        from xrd_toolkit.gui import phase_workbench as gui_phase
+        self._open_panel()
+        self.w.phase_btn.click()
+        QApplication.processEvents()
+        editor = self.w.phase_editor
+        self.assertFalse(editor.multi_send_btn.isEnabled())
+        main_cif = LAB6_CIF
+        extra_cif = ROOT / "data" / "phase_library" / "Al_fcc.cif"
+        extra_cif2 = ROOT / "data" / "phase_library" / "LiFePO4_olivine.cif"
+        fake_rows = [
+            SimpleNamespace(path=main_cif, score=1.0, raw_score=0.85,
+                            note=""),
+            SimpleNamespace(path=extra_cif, score=0.6, raw_score=0.5,
+                            note="可能衬底"),
+            SimpleNamespace(path=extra_cif2, score=0.4, raw_score=0.3,
+                            note=""),
+        ]
+        editor.rows = fake_rows
+        editor.table.setRowCount(len(fake_rows))
+        for i, row in enumerate(fake_rows):
+            editor.table.setItem(i, 0, QTableWidgetItem(row.path.stem))
+        editor.table.setCurrentCell(0, 0)
+        editor.table.selectRow(0)
+        model = editor.table.selectionModel()
+        idx = editor.table.model().index(1, 0)
+        model.select(idx, QItemSelectionModel.Select
+                     | QItemSelectionModel.Rows)
+        QApplication.processEvents()
+        editor._set_send_enabled(True)
+        self.assertEqual(len(editor._selected_rows()), 2)
+        with mock.patch.object(gui_phase._MultiSendDialog, "exec",
+                               return_value=gui_phase.QDialog.Accepted):
+            editor.multi_send_btn.click()
+        QApplication.processEvents()
+        refine = self.w.refine_editor
+        self.assertIsNotNone(refine)
+        self.assertFalse(self.w._phase_active)
+        self.assertTrue(self.w._refine_active)
+        self.assertEqual(refine.curve_combo.currentData(),
+                         f"1D|{PANEL_PATH}")
+        self.assertEqual(refine.cif_combo.currentData(), str(main_cif))
+        self.assertEqual(refine._extra_phase_paths, [Path(extra_cif)])
+        self.assertEqual(refine.extra_list.count(), 1)
+        self.assertIn("多相 1", refine.extra_btn.text())
+        self.assertTrue(refine.chk_extra_lebail.isChecked())
+        self.assertIn("已带入其他相", refine.status.text())
+        self.assertIn(extra_cif.stem, refine.status.text())
+        # 再次带入：已有其他相保留，重复跳过，新相追加
+        editor._enter_refine_with(fake_rows[0], [fake_rows[1], fake_rows[2]])
+        self.assertEqual(refine._extra_phase_paths,
+                         [Path(extra_cif), Path(extra_cif2)])
+        self.assertIn("跳过", refine.status.text())
+        self.assertIn(extra_cif.stem, refine.status.text())
+        # 主相与额外相路径相同时跳过，不加入
+        editor._enter_refine_with(fake_rows[0], [fake_rows[0]])
+        self.assertEqual(refine._extra_phase_paths,
+                         [Path(extra_cif), Path(extra_cif2)])
+        self.assertIn("与主相相同", refine.status.text())
 
 
 class TestScreenNearMissReport(unittest.TestCase):

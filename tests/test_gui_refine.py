@@ -922,6 +922,14 @@ class TestRefineWorkbench(unittest.TestCase):
         editor.cif_combo.setCurrentIndex(idx)
         self.assertTrue(editor.add_extra_phase(AL_CIF))
         self.assertFalse(editor.add_extra_phase(AL_CIF), "重复加入应被忽略")
+        # 主相不能同时被当成其他相
+        self.assertFalse(editor.add_extra_phase(LAB6_CIF),
+                         "主相 CIF 不能作为其他相")
+        self.assertIn("主相", editor.status.text())
+        # 相对路径/.. 等等价路径按同一份 CIF 去重
+        alias = AL_CIF.parent / ".." / AL_CIF.parent.name / AL_CIF.name
+        self.assertFalse(editor.add_extra_phase(alias),
+                         "等价路径应视为重复")
         editor.run_btn.click()
         ok = _wait_until(lambda: editor.result is not None
                          and editor._task is None, timeout_ms=30000)

@@ -32,7 +32,7 @@ from matplotlib.figure import Figure
 from PySide6.QtCore import QPoint, Qt, QTimer
 from PySide6.QtWidgets import (
     QAbstractItemView, QApplication, QCheckBox, QComboBox, QDialog,
-    QDoubleSpinBox,
+    QDialogButtonBox, QDoubleSpinBox,
     QFileDialog, QFrame, QHBoxLayout, QHeaderView, QLabel, QLineEdit,
     QMdiSubWindow, QMenu, QMessageBox, QPlainTextEdit, QProgressBar,
     QPushButton, QScrollArea, QSizePolicy, QSplitter, QTableWidget,
@@ -378,6 +378,178 @@ def _residual_worker(tth, y, lib, main_path, zero, tol, sigma_n,
         main_scale=1.0, top=8, kalpha2_lam=kalpha2_lam)
 
 
+def _cif_identity(path) -> str:
+    """CIF 路径归一（用于去重/排除主相；相对路径与软链接同一份）。"""
+    try:
+        resolved = Path(str(path)).expanduser().resolve()
+    except OSError:
+        resolved = Path(str(path)).expanduser().absolute()
+    return os.path.normcase(str(resolved))
+
+
+def _same_cif_path(a, b) -> bool:
+    return _cif_identity(a) == _cif_identity(b)
+
+
+class _MultiSendDialog(QDialog):
+    """物相多选送入精修的确认框：主相下拉 + 其他相勾选列表。"""
+
+    def __init__(self, rows, current_row=None, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("多相送去精修")
+        self.resize(660, 400)
+        self._rows = list(rows or [])
+        self._extra_indexes = []
+        self._updating = False
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(10, 10, 10, 10)
+        lay.setSpacing(6)
+        hint = QLabel(
+            "主相作为精修工作台的主结构；勾选的其他相会追加到「其他相"
+            "（多相）」列表（默认 Le Bail，进入后可在精修工作台 "
+            "[其他相（多相）…] 逐相改选项）。精修工作台已有的其他相会"
+            "保留，重复的会跳过。")
+        hint.setWordWrap(True)
+        theme.hint(hint)
+        lay.addWidget(hint)
+        main_row = QHBoxLayout()
+        main_row.addWidget(QLabel("主相"))
+        self.main_combo = QComboBox()
+        for idx, row in enumerate(self._rows):
+            path = Path(row.path)
+            self.main_combo.addItem(
+                f"{path.stem}  相对 {float(row.score):.3f} · "
+                f"绝对 {float(row.raw_score):.3f}", idx)
+            self.main_combo.setItemData(idx, str(path), Qt.ToolTipRole)
+        self.main_combo.currentIndexChanged.connect(
+            self._rebuild_extra_table)
+        main_row.addWidget(self.main_combo, 1)
+        lay.addLayout(main_row)
+        lay.addWidget(QLabel("勾选要作为其他相带入的候选"))
+        self.extra_table = QTableWidget(0, 4)
+        self.extra_table.setHorizontalHeaderLabels(
+            ["其他相", "相对分", "绝对分", "备注"])
+        self.extra_table.verticalHeader().setVisible(False)
+        self.extra_table.setEditTriggers(QAbstractItemView.NoEditTriggers)
+        self.extra_table.setSelectionBehavior(
+            QAbstractItemView.SelectRows)
+        self.extra_table.setSelectionMode(
+            QAbstractItemView.SingleSelection)
+        self.extra_table.setAlternatingRowColors(True)
+        self.extra_table.setShowGrid(False)
+        self.extra_table.setFrameShape(QFrame.NoFrame)
+        header = self.extra_table.horizontalHeader()
+        header.setSectionResizeMode(QHeaderView.ResizeToContents)
+        header.setSectionResizeMode(0, QHeaderView.Stretch)
+        header.setSectionResizeMode(3, QHeaderView.Stretch)
+        self.extra_table.itemChanged.connect(self._update_ok_state)
+        lay.addWidget(self.extra_table, 1)
+        self.note_label = QLabel("")
+        self.note_label.setWordWrap(True)
+        theme.hint(self.note_label)
+        lay.addWidget(self.note_label)
+        self.button_box = QDialogButtonBox(
+            QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        self.ok_button = self.button_box.button(QDialogButtonBox.Ok)
+        self.ok_button.setText("送入精修")
+        self.cancel_button = self.button_box.button(QDialogButtonBox.Cancel)
+        self.cancel_button.setText("取消")
+        self.button_box.accepted.connect(self.accept)
+        self.button_box.rejected.connect(self.reject)
+        lay.addWidget(self.button_box)
+
+        default_index = 0
+        if current_row is not None:
+            for idx, row in enumerate(self._rows):
+                if row is current_row:
+                    default_index = idx
+                    break
+            else:
+                for idx, row in enumerate(self._rows):
+                    if _same_cif_path(row.path, current_row.path):
+                        default_index = idx
+                        break
+        self.main_combo.blockSignals(True)
+        self.main_combo.setCurrentIndex(default_index)
+        self.main_combo.blockSignals(False)
+        self._rebuild_extra_table()
+
+    def _rebuild_extra_table(self, *_args):
+        """主相变了就刷新其他相列表（其余已选行默认全勾）。"""
+        if self._updating:
+            return
+        self._updating = True
+        self.extra_table.blockSignals(True)
+        self.extra_table.setRowCount(0)
+        main_idx = self.main_combo.currentIndex()
+        self._extra_indexes = []
+        for idx, row in enumerate(self._rows):
+            if idx == main_idx:
+                continue
+            table_row = self.extra_table.rowCount()
+            self.extra_table.insertRow(table_row)
+            path = Path(row.path)
+            item = QTableWidgetItem(path.stem)
+            item.setFlags(item.flags() | Qt.ItemIsUserCheckable)
+            item.setCheckState(Qt.Checked)
+            item.setData(Qt.UserRole, idx)
+            item.setToolTip(str(path))
+            self.extra_table.setItem(table_row, 0, item)
+            for col, text in (
+                    (1, f"{float(row.score):.3f}"),
+                    (2, f"{float(row.raw_score):.3f}"),
+                    (3, str(getattr(row, "note", "") or ""))):
+                cell = QTableWidgetItem(text)
+                if col in (1, 2):
+                    cell.setTextAlignment(
+                        Qt.AlignRight | Qt.AlignVCenter)
+                elif text:
+                    cell.setToolTip(text)
+                self.extra_table.setItem(table_row, col, cell)
+            self._extra_indexes.append(idx)
+        self.extra_table.blockSignals(False)
+        self._updating = False
+        self._update_ok_state()
+
+    def main_row(self):
+        idx = self.main_combo.currentData()
+        if idx is None:
+            return None
+        try:
+            idx = int(idx)
+        except (TypeError, ValueError):
+            return None
+        if 0 <= idx < len(self._rows):
+            return self._rows[idx]
+        return None
+
+    def extra_rows(self) -> list:
+        rows = []
+        for table_row, idx in enumerate(self._extra_indexes):
+            item = self.extra_table.item(table_row, 0)
+            if (item is not None and item.checkState() == Qt.Checked
+                    and 0 <= idx < len(self._rows)):
+                rows.append(self._rows[idx])
+        return rows
+
+    def _update_ok_state(self, *_args):
+        if self._updating:
+            return
+        main = self.main_row()
+        extras = self.extra_rows()
+        self.ok_button.setEnabled(main is not None and bool(extras))
+        main_name = Path(main.path).stem if main is not None else "—"
+        if not self._extra_indexes:
+            text = ("没有其他候选可选；请取消后在候选表多选至少两个相。")
+        elif not extras:
+            text = "至少勾选一个其他相；只送主相请用 [送去精修]。"
+        else:
+            names = "、".join(Path(row.path).stem for row in extras)
+            text = (f"将送入精修：主相 {main_name} + 其他相 {names}"
+                    "（默认 Le Bail）。")
+        self.note_label.setText(text)
+
+
 class PhaseWorkbench(QWidget):
     """物相筛选工作台的界面与流程。"""
 
@@ -534,7 +706,7 @@ class PhaseWorkbench(QWidget):
         self.rows = []
         self.near = []
         self.table.setRowCount(0)
-        self.send_btn.setEnabled(False)
+        self._set_send_enabled(False)
         self.cell_btn.setEnabled(False)
         self.residual_btn.setEnabled(False)
         self._clear_residual_note()
@@ -598,7 +770,7 @@ class PhaseWorkbench(QWidget):
         self.near = []
         self.obs_t = None
         self.table.setRowCount(0)
-        self.send_btn.setEnabled(False)
+        self._set_send_enabled(False)
         self.cell_btn.setEnabled(False)
         self.residual_btn.setEnabled(False)
         self.export_default_btn.setEnabled(True)
@@ -1014,12 +1186,21 @@ class PhaseWorkbench(QWidget):
         left_lay.addWidget(self.residual_btn)
         left_lay.addWidget(section_header("后续"))
         self.send_btn = QPushButton("送去精修")
-        self.send_btn.setEnabled(False)
+        self._set_send_enabled(False)
         self.send_btn.setToolTip(
             "把当前曲线和选中的 CIF 带进精修工作台，做全谱 Le Bail/"
             "Rietveld；不是上面的峰位级晶胞精修。")
         self.send_btn.clicked.connect(self._send_to_refine)
         left_lay.addWidget(self.send_btn)
+        self.multi_send_btn = QPushButton("多相送去精修…")
+        self.multi_send_btn.setEnabled(False)
+        self.multi_send_btn.setToolTip(
+            "在候选表里多选主相和其他相（按住 Ctrl/Cmd），确认后把主相和"
+            "其他相 CIF 一起送进精修工作台：主相用所选 CIF，其他相追加到"
+            "「其他相（多相）」（默认 Le Bail，之后可在精修工作台逐相改"
+            "选项；已有其他相保留、重复的跳过）。")
+        self.multi_send_btn.clicked.connect(self._multi_send_to_refine)
+        left_lay.addWidget(self.multi_send_btn)
         left_lay.addWidget(section_header("输出"))
         self.export_default_btn = QPushButton("导出到默认位置")
         self.export_default_btn.setToolTip(
@@ -1195,7 +1376,7 @@ class PhaseWorkbench(QWidget):
             self._auto_peak_zero = None
             self._auto_peak_row = None
             self.table.setRowCount(0)
-            self.send_btn.setEnabled(False)
+            self._set_send_enabled(False)
             self.cell_btn.setEnabled(False)
             self.residual_btn.setEnabled(False)
             self.export_default_btn.setEnabled(True)
@@ -1305,7 +1486,7 @@ class PhaseWorkbench(QWidget):
         self.rows = []
         self.near = []
         self.table.setRowCount(0)
-        self.send_btn.setEnabled(False)
+        self._set_send_enabled(False)
         self.cell_btn.setEnabled(False)
         self.residual_btn.setEnabled(False)
         self._clear_residual_note()
@@ -1327,7 +1508,7 @@ class PhaseWorkbench(QWidget):
         self.rows = []
         self.near = []
         self.table.setRowCount(0)
-        self.send_btn.setEnabled(False)
+        self._set_send_enabled(False)
         self.cell_btn.setEnabled(False)
         self.residual_btn.setEnabled(False)
         self._clear_residual_note()
@@ -1351,7 +1532,7 @@ class PhaseWorkbench(QWidget):
         self.rows = []
         self.near = []
         self.table.setRowCount(0)
-        self.send_btn.setEnabled(False)
+        self._set_send_enabled(False)
         self.cell_btn.setEnabled(False)
         self.residual_btn.setEnabled(False)
         self._clear_residual_note()
@@ -1421,7 +1602,7 @@ class PhaseWorkbench(QWidget):
         self.curve = (tth, y)
         self.screen_btn.setEnabled(False)
         self.batch_screen_btn.setEnabled(False)
-        self.send_btn.setEnabled(False)
+        self._set_send_enabled(False)
         self.cell_btn.setEnabled(False)
         self.residual_btn.setEnabled(False)
         self.export_default_btn.setEnabled(False)
@@ -1671,7 +1852,7 @@ class PhaseWorkbench(QWidget):
                            extra="font-weight: 600;")
             self.quality_hint.setVisible(bool(quality))
             self._refresh_candidate_tooltips()
-            self.send_btn.setEnabled(True)
+            self._set_send_enabled(True)
             self.cell_btn.setEnabled(True)
             self.residual_btn.setEnabled(True)
             self.export_default_btn.setEnabled(True)
@@ -1700,7 +1881,7 @@ class PhaseWorkbench(QWidget):
             self.best_label.setToolTip("")
             theme.hint(self.best_label)
             self._clear_quality_hint()
-            self.send_btn.setEnabled(False)
+            self._set_send_enabled(False)
             self.cell_btn.setEnabled(False)
             self.residual_btn.setEnabled(False)
             self.export_default_btn.setEnabled(True)
@@ -1823,6 +2004,13 @@ class PhaseWorkbench(QWidget):
                 ha="center", va="center", fontsize=10, color="#888888",
                 transform=ax.transAxes)
         self.canvas.draw_idle()
+
+    def _set_send_enabled(self, enabled):
+        """两个送去精修入口的可用状态保持同步。"""
+        for name in ("send_btn", "multi_send_btn"):
+            button = getattr(self, name, None)
+            if button is not None:
+                button.setEnabled(bool(enabled))
 
     def _selected_row(self):
         idx = self.table.currentRow()
@@ -2018,7 +2206,7 @@ class PhaseWorkbench(QWidget):
         tth = np.asarray(self.curve[0], dtype=float)
         y = np.asarray(self.curve[1], dtype=float)
         self.screen_btn.setEnabled(False)
-        self.send_btn.setEnabled(False)
+        self._set_send_enabled(False)
         self.cell_btn.setEnabled(False)
         self.residual_btn.setEnabled(False)
         self.export_default_btn.setEnabled(False)
@@ -2031,7 +2219,7 @@ class PhaseWorkbench(QWidget):
             self.main._tasks.remove(task)
             self._task = None
             self.screen_btn.setEnabled(True)
-            self.send_btn.setEnabled(True)
+            self._set_send_enabled(True)
             self.cell_btn.setEnabled(True)
             self.residual_btn.setEnabled(True)
             self.export_default_btn.setEnabled(True)
@@ -2045,7 +2233,7 @@ class PhaseWorkbench(QWidget):
             self.main._tasks.remove(task)
             self._task = None
             self.screen_btn.setEnabled(True)
-            self.send_btn.setEnabled(True)
+            self._set_send_enabled(True)
             self.cell_btn.setEnabled(True)
             self.residual_btn.setEnabled(True)
             self.export_default_btn.setEnabled(True)
@@ -2414,22 +2602,59 @@ class PhaseWorkbench(QWidget):
             self._set_status(f"已保存 {saved.name}")
 
     def _send_to_refine(self):
+        """现有入口：当前行作主相送去精修（行为保持不变）。"""
         row = self._selected_row()
         if row is None:
             self._set_status("先在候选表里点一行")
             return
+        self._enter_refine_with(row, ())
+
+    def _make_multi_send_dialog(self, rows, current_row):
+        """可替换的确认框工厂（测试直接替换 exec/返回值）。"""
+        return _MultiSendDialog(rows, current_row=current_row, parent=self)
+
+    def _multi_send_to_refine(self):
+        """多选候选：弹确认框选主相 + 勾选其他相，一起送进精修工作台。"""
+        rows = self._selected_rows()
+        if len(rows) < 2:
+            self._set_status(
+                "先在候选表里多选主相和其他相（按住 Ctrl/Cmd），"
+                "再点 [多相送去精修…]；只送一个相请用 [送去精修]")
+            return None
+        current = self._selected_row()
+        if current is None or not any(row is current for row in rows):
+            current = rows[0]
+        dlg = self._make_multi_send_dialog(rows, current)
+        if dlg.exec() != QDialog.Accepted:
+            return None
+        main_row = dlg.main_row()
+        extra_rows = dlg.extra_rows()
+        if main_row is None or not extra_rows:
+            return None
+        self._enter_refine_with(main_row, extra_rows)
+        return None
+
+    def _enter_refine_with(self, row, extra_rows=()):
+        """公共发送链路：row 作主相；extra_rows 逐个追加为其他相。
+
+        原有 [送去精修] 传 extra_rows=()，所以行为保持原样；多相确认框
+        传入勾选的其他相，仍走同一套曲线/CIF 预选与工作台切换。
+        """
+        if row is None:
+            self._set_status("先在候选表里点一行")
+            return False
         curve_key = self.curve_combo.currentData()
         if str(curve_key or "").startswith("product:"):
             # 文件栏的 1D 产物：先读缓存开一张 1D 面板，再交给精修。
             source = self._product_sources.get(curve_key)
             if source is None:
                 self._set_status("这条 1D 产物已失效，请重新选曲线")
-                return
+                return False
             from xrd_toolkit.gui.plot_views import _open_product_panel
             panel_key = _open_product_panel(self.main, source)
             if panel_key not in self.main.plot_docks:
                 self._set_status("这条 1D 产物读不到了（被删了？）")
-                return
+                return False
             self.refresh_curves()
             idx = self.curve_combo.findData(panel_key)
             if idx >= 0:
@@ -2437,7 +2662,7 @@ class PhaseWorkbench(QWidget):
             curve_key = panel_key
         if str(curve_key or "").startswith("file:") or self._selected_dock() is None:
             self._set_status("文件曲线没有对应的 1D 面板，不能直接送去精修")
-            return
+            return False
         # 2026-11-18 用户："点送去精修会闪一瞬全屏空白"——先在工作台
         # 显示之前把曲线/CIF 选好，第一帧就是观测曲线。
         try:
@@ -2445,16 +2670,44 @@ class PhaseWorkbench(QWidget):
             prepare_refine_source(self.main, curve_key, str(row.path))
         except Exception as err:                   # noqa: BLE001
             self._set_status(f"送去精修失败：{user_error_text(err)}")
-            return
+            return False
         self.main.phase_btn.setChecked(False)      # 退出物相模式
         self.main.refine_btn.setChecked(True)      # 进入精修模式
         editor = getattr(self.main, "refine_editor", None)
         if editor is None:
             self._set_status("精修工作台没打开")
-            return
+            return False
         editor.set_source(curve_key, str(row.path))
-        _log(self.main, f"已把 {row.path.stem} 送去精修"
-                        f"（{self.curve_combo.currentText()}）")
+        extras = list(extra_rows or ())
+        if not extras:
+            _log(self.main, f"已把 {row.path.stem} 送去精修"
+                            f"（{self.curve_combo.currentText()}）")
+            return True
+        added = []
+        skipped = []
+        for extra in extras:
+            extra_path = Path(extra.path)
+            if _same_cif_path(extra_path, row.path):
+                skipped.append(f"{extra_path.stem}（与主相相同）")
+                continue
+            if not extra_path.is_file():
+                skipped.append(f"{extra_path.stem}（文件不存在）")
+                continue
+            if editor.add_extra_phase(extra_path):
+                added.append(extra_path.stem)
+            else:
+                skipped.append(f"{extra_path.stem}（已存在或不可加入）")
+        parts = [f"其他相：{'、'.join(added) if added else '无'}"]
+        if skipped:
+            parts.append(f"跳过：{'、'.join(skipped)}")
+        if added:
+            parts.append("默认 Le Bail，可在 [其他相（多相）…] 逐相改选项")
+        detail = "；".join(parts)
+        editor._set_status(f"已选好曲线与结构；已带入{detail}")
+        _log(self.main,
+             f"已把 {row.path.stem} 送去精修"
+             f"（{self.curve_combo.currentText()}）；带入{detail}")
+        return True
 
     def _write_phase_csv(self, path):
         """写候选表 CSV；返回实际路径（校验/建目录/原子替换）。
