@@ -23,6 +23,13 @@ class TestCurveQC(unittest.TestCase):
         self.assertGreaterEqual(len(clusters), 2)
         self.assertGreaterEqual(len(pos), 2)
 
+    def test_narrow_real_peak_with_shoulders_is_not_flagged(self):
+        """窄而真实的峰（FWHM 只有 ~3 个采样点）不能被当成孤立坏点。"""
+        x = np.arange(5.0, 90.0, 0.0204)
+        y = 20.0 + 800.0 * np.exp(-0.5 * ((x - 31.94) / 0.028) ** 2)
+        _pos, clusters = find_isolated_spikes(x, y)
+        self.assertEqual(clusters, [])
+
     def test_short_curve_is_ignored(self):
         pos, clusters = find_isolated_spikes([1, 2, 3], [1, 2, 3])
         self.assertEqual(len(pos), 0)

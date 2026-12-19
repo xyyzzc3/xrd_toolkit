@@ -48,10 +48,23 @@ def find_isolated_spikes(tth, intensity, *, max_cluster=3,
         while j + 1 < y.size and flags[j + 1]:
             j += 1
         if j - i + 1 <= max_cluster:
-            positions.append(tth[i:j + 1])
             k = i + int(np.argmax(y[i:j + 1]))
-            clusters.append((float(tth[i]), float(tth[j]),
-                             float(tth[k]), float(y[k])))
+            peak_val = float(y[k])
+            # 窄而真实的布拉格峰（FWHM 只有 3~4 个采样点）在峰顶也会
+            # 满足 ±2 点比值判据：两侧 i-1 / j+1 仍有明显肩部、且高于
+            # 更外侧的 i-2 / j+2；孤立坏点/热像素的两侧紧邻会直接掉回
+            # 本底（实测海水 NaCl 31.94° 窄峰曾被误报）。
+            has_shoulders = False
+            if i > 0 and j + 1 < y.size:
+                left, left_out = float(y[i - 1]), float(y[max(0, i - 2)])
+                right, right_out = float(y[j + 1]), float(y[min(y.size - 1, j + 2)])
+                has_shoulders = (
+                    left >= 0.22 * peak_val and right >= 0.22 * peak_val
+                    and left > left_out and right > right_out)
+            if not has_shoulders:
+                positions.append(tth[i:j + 1])
+                clusters.append((float(tth[i]), float(tth[j]),
+                                 float(tth[k]), peak_val))
         i = j + 1
     if not positions:
         return np.array([]), []

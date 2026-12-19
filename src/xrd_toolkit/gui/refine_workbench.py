@@ -366,6 +366,9 @@ def _data_check_advice(facts: dict, ctx: dict) -> list[str]:
     if not fixed:
         lines.append(line(
             "micro", False, "没有匹配的标样基线，Size/Mustrain 与仪器峰形强相关"))
+    elif not cif_present or cif_ok is not True:
+        lines.append(line(
+            "micro", False, "先确认相/结构模型，再考虑微结构"))
     elif tth_max < 60.0 or n_peaks < 6:
         lines.append(line(
             "micro", False, "高角覆盖或峰数不足，微结构不可辨识"))
@@ -378,6 +381,9 @@ def _data_check_advice(facts: dict, ctx: dict) -> list[str]:
 
     if chk.get("lebail") is True:
         lines.append(line("b", False, "Le Bail 模式下 B 不可用"))
+    elif not cif_present or cif_ok is not True:
+        lines.append(line(
+            "b", False, "CIF 未确认/对不上，先确认相和结构模型，暂不勾 B"))
     elif tth_max >= 60.0 and n_peaks >= 6:
         lines.append(line(
             "b", "optional",
@@ -394,9 +400,11 @@ def _data_check_advice(facts: dict, ctx: dict) -> list[str]:
             "lebail", "optional",
             "还没选 CIF；若只想看峰形/晶胞可临时勾 Le Bail"))
     else:
+        detail = ("CIF 对照证据不足" if "证据不足" in cif_reason
+                  else "CIF 多数峰对不上")
         lines.append(line(
             "lebail", "optional",
-            "CIF 多数峰对不上；可临时用 Le Bail 只看峰形/晶胞，不解读结构"))
+            f"{detail}；可临时用 Le Bail 只看峰形/晶胞，不解读结构"))
 
     if chk.get("intensity_poly") is True:
         lines.append(line(
@@ -407,7 +415,8 @@ def _data_check_advice(facts: dict, ctx: dict) -> list[str]:
             "intensity_poly", False,
             "默认不勾；仅在明显强度趋势/择优取向时才考虑"))
 
-    lines.append(_background_advice_line(ctx, fwhm_med))
+    lines.append(_background_advice_line(
+        ctx, fwhm_med if n_peaks >= 6 else None))
 
     n_un = facts.get("cif_n_unmatched")
     frac = facts.get("cif_frac")
@@ -492,9 +501,11 @@ def _data_check_lines(tth, y, cif_path=None, wavelength=None, context=None):
             trend = "随 2θ 减小"
         else:
             trend = "基本不变"
+        confidence = ("低置信度" if peaks.size < 6 or sel.size < 4
+                      else "中置信度")
         lines.append(
             f"FWHM：中位 {med:.3f}°，趋势{trend}"
-            f"（斜率 {slope:+.4f}°/°）（中置信度）。")
+            f"（斜率 {slope:+.4f}°/°）（{confidence}）。")
     else:
         lines.append("FWHM：可用的孤立峰太少，趋势无法可靠估计。")
 
@@ -559,14 +570,25 @@ def _data_check_lines(tth, y, cif_path=None, wavelength=None, context=None):
                     n_un = int(obs.size - n_match)
                     frac = n_match / float(obs.size)
                     scale_off = abs(best_scale - 1.0)
-                    if n_match < 4 or frac < 0.4:
+                    if frac < 0.4:
                         lines.append(
-                            f"CIF 对照：{n_match}/{obs.size} 根显著峰能对上；"
+                            f"CIF 对照：{n_match}/{obs.size} 根较强峰能对上；"
                             "多数峰对不上，先确认结构、晶胞和几何 λ，"
                             "暂不能据此判断杂相。")
                         facts.update({
                             "cif_ok": False,
                             "cif_reason": "CIF 多数峰对不上，先确认相、晶胞与 λ/几何",
+                            "cif_n_match": n_match, "cif_n_obs": obs.size,
+                            "cif_frac": frac,
+                        })
+                    elif n_match < 4:
+                        lines.append(
+                            f"CIF 对照：{n_match}/{obs.size} 根较强峰对上，"
+                            "但匹配峰太少（<4），无法可靠判断相/晶胞；"
+                            "先补数据或降低噪声。")
+                        facts.update({
+                            "cif_ok": False,
+                            "cif_reason": f"CIF 对照证据不足（仅 {n_match} 根强峰），先补数据或降低噪声",
                             "cif_n_match": n_match, "cif_n_obs": obs.size,
                             "cif_frac": frac,
                         })
@@ -579,7 +601,7 @@ def _data_check_lines(tth, y, cif_path=None, wavelength=None, context=None):
                         })
                         if scale_off > 0.003:
                             lines.append(
-                                f"CIF 对照：{n_match}/{obs.size} 根显著峰对上；"
+                                f"CIF 对照：{n_match}/{obs.size} 根较强峰对上；"
                                 f"晶胞尺度差约 "
                                 f"{scale_off * 100:.1f}%（最佳缩放 "
                                 f"{best_scale:.4f}）——这是晶胞初值差，"
@@ -587,11 +609,11 @@ def _data_check_lines(tth, y, cif_path=None, wavelength=None, context=None):
                         if n_un >= 2 and frac >= 0.5:
                             lines.append(
                                 f"CIF 对照：{n_match}/{obs.size} 根对上，"
-                                f"{n_un} 根显著观测峰未匹配——可能含未选相/"
+                                f"{n_un} 根较强观测峰未匹配——可能含未选相/"
                                 "杂相（中置信度）；先检查其他相，峰高归因需等精修残差。")
                         elif scale_off <= 0.003:
                             lines.append(
-                                f"CIF 对照：{n_match}/{obs.size} 根显著峰对上，"
+                                f"CIF 对照：{n_match}/{obs.size} 根较强峰对上，"
                                 "未见明显未解释峰。")
                     if len(shifts) >= 4 and scale_off <= 0.003:
                         sh = np.asarray(shifts, dtype=float)
