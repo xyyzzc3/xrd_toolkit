@@ -342,9 +342,16 @@ def _data_check_advice(facts: dict, ctx: dict) -> list[str]:
     elif not cif_present or cif_ok is not True:
         lines.append(line(
             "instr", False, "先确认相/峰位，暂不放开仪器峰形全项"))
-    elif tth_max < 60.0 or n_peaks < 6:
+    elif n_peaks < 6:
         lines.append(line(
-            "instr", False, "高角覆盖或峰数不足，先靠常数峰宽 W"))
+            "instr", False, "显著峰不足，先靠常数峰宽 W"))
+    elif tth_span < 15.0 or tth_max < 60.0:
+        trend_txt = "（FWHM 随 2θ 增大）" if (
+            slope is not None and float(slope) > 0.001) else ""
+        lines.append(line(
+            "instr", "optional",
+            "2θ 跨度或高角覆盖有限" + trend_txt +
+            "；无标样基线时做峰形/基线可保留，只做晶胞定量可先关靠常数 W"))
     elif slope is not None and float(slope) > 0.001:
         lines.append(line(
             "instr", True, "无匹配标样基线，峰宽随 2θ 增大，先放开仪器峰形"))
@@ -572,7 +579,8 @@ def _data_check_lines(tth, y, cif_path=None, wavelength=None, context=None):
                         })
                         if scale_off > 0.003:
                             lines.append(
-                                f"CIF 对照：晶胞尺度差约 "
+                                f"CIF 对照：{n_match}/{obs.size} 根显著峰对上；"
+                                f"晶胞尺度差约 "
                                 f"{scale_off * 100:.1f}%（最佳缩放 "
                                 f"{best_scale:.4f}）——这是晶胞初值差，"
                                 "晶胞精修通常会吸收；不要把这整片峰误当成杂相。")
