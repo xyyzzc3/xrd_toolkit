@@ -231,6 +231,13 @@ class TestSession(unittest.TestCase):
                 "/tmp/second_phase.cif": {"refine_cell": True,
                                           "free": ["size_um"]}}
             editor._fill_params(result)
+            from xrd_toolkit.gui.refine_history import make_history_entry
+            editor._restore_history([
+                make_history_entry(result, editor._fit_meta,
+                                   timestamp=1766200000.0, entry_id="h1"),
+                make_history_entry(result, editor._fit_meta,
+                                   timestamp=1766200100.0, entry_id="h2"),
+            ])
             session.save_session(w)
         finally:
             w.hide()
@@ -249,6 +256,18 @@ class TestSession(unittest.TestCase):
                 w2.refine_editor._extra_options,
                 {"/tmp/second_phase.cif": {"refine_cell": True,
                                            "free": ["size_um"]}})
+            # 历次记录随 session 恢复；恢复结果显示不是新精修，不重复追加。
+            self.assertEqual(
+                [entry["id"] for entry in w2.refine_editor._history],
+                ["h1", "h2"])
+            self.assertTrue(w2.refine_editor.history_btn.isEnabled())
+            dialog = w2.refine_editor._make_history_dialog()
+            try:
+                self.assertEqual(dialog.history_table.rowCount(), 2)
+                self.assertEqual(dialog.combo_a.currentData(), 0)
+                self.assertEqual(dialog.combo_b.currentData(), 1)
+            finally:
+                dialog.close()
         finally:
             w2.hide()
             w2.close()

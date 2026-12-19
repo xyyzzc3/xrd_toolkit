@@ -576,6 +576,20 @@ class TestRefineWorkbench(unittest.TestCase):
         self.assertIn("GoF", editor.rwp_label.text())
         self.assertTrue(editor.save_btn.isEnabled())
         self.assertTrue(editor.copy_btn.isEnabled())
+        self.assertTrue(editor.history_btn.isEnabled())
+        self.assertEqual(len(editor._history), 1)
+        self.assertEqual(editor._history[0]["context"]["cif"],
+                         str(LAB6_CIF))
+        self.assertEqual(editor._history[0]["context"]["curve_key"],
+                         editor._fit_meta["curve_key"])
+        self.assertTrue(editor.history_btn.isEnabled())
+        dialog = editor._make_history_dialog()
+        try:
+            self.assertEqual(dialog.history_table.rowCount(), 1)
+            self.assertEqual(dialog.combo_a.count(), 1)
+            self.assertTrue(dialog.compare["same_record"])
+        finally:
+            dialog.close()
         self.assertGreaterEqual(len(editor.fig.axes), 2)
         # 2026-11-17：图内文字一律英文（论文标准，复用 draw_fit）
         import re
@@ -626,6 +640,57 @@ class TestRefineWorkbench(unittest.TestCase):
         QApplication.processEvents()
         self.assertEqual(len(editor.fig.axes[0].child_axes), 1,
                          "低角放大应在主图上加一个 inset")
+
+    def test_history_keeps_last_ten_and_survives_result_clear(self):
+        """每次精修一条快照；最多 10 条；清几何结果不丢历史。"""
+        from types import SimpleNamespace
+        self._enter()
+        editor = self.w.refine_editor
+        meta = {
+            "curve_key": "curve-a",
+            "curve_title": "curve-a.txt",
+            "cif": str(LAB6_CIF),
+            "geometry": "synch",
+            "geometry_label": "Synchrotron",
+            "wavelength": 0.1223,
+            "free": ["zero", "w", "a"],
+            "lebail": False,
+            "bg_mode": "auto",
+            "bg_window": 0.2,
+            "extra_paths": [],
+            "extra_lebail": True,
+            "intensity_poly": 0,
+            "fixed": False,
+            "processed": False,
+        }
+        for i in range(12):
+            result = SimpleNamespace(
+                params={"zero": 0.01 * i, "w": 0.02, "a": 4.15},
+                stderr={"zero": 0.002, "w": 0.001, "a": 0.003},
+                initial={"a": 4.1, "b": 4.1, "c": 4.1,
+                         "alpha": 90.0, "beta": 90.0, "gamma": 90.0},
+                rwp=5.0 + 0.1 * i, rp=4.0, chi2=1.0, reduced_chi2=1.1,
+                n_obs=100, n_params=3, success=True, message="ok",
+                tth=np.linspace(2.0, 8.0, 100), phase_weights=None,
+                phase_label="LaB6")
+            editor._record_history(result, meta, f"run {i}")
+        self.assertEqual(len(editor._history), 10)
+        self.assertEqual(editor._history[0]["note"], "run 2")
+        self.assertEqual(editor._history[-1]["note"], "run 11")
+        self.assertTrue(editor.history_btn.isEnabled())
+        editor._clear_fit_result_for_geometry()
+        self.assertEqual(len(editor._history), 10)
+        dialog = editor._make_history_dialog()
+        try:
+            self.assertEqual(dialog.history_table.rowCount(), 10)
+            self.assertEqual(dialog.combo_a.currentData(), 8)
+            self.assertEqual(dialog.combo_b.currentData(), 9)
+            self.assertEqual(dialog.compare["input_diffs"], [])
+            self.assertAlmostEqual(
+                dialog.compare["metrics"][0]["delta"], 0.1)
+            self.assertEqual(dialog.history_table.item(0, 0).text(), "#10")
+        finally:
+            dialog.close()
 
     def test_workbench_figure_appearance_is_reapplied(self):
         self._open_panel()

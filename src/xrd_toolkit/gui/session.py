@@ -11,7 +11,7 @@ v2 追加工作台结果（2026-12-07）：
 
   * 物相：当前曲线、相库/元素/手动峰位 + 候选表（PhaseRow）与观测峰；
   * 精修：当前曲线/CIF/额外相/选项 + 完整 FitResult（曲线数组 + 参数表）
-    和报告文字；
+    和报告文字，以及最近 10 条历次精修轻量快照（重启后仍可对比）；
   * 序列批处理：PhaseSet（CIF 路径重建）、逐帧结果行、表格列、四视图
     外观；单帧拟合曲线不存（双击某帧仍会提示"没有拟合结果"）。
 
@@ -238,6 +238,7 @@ def _snapshot_refine(window):
         "bg_window": float(editor.bg_window.value()),
         "result": (_fit_result_to_dict(editor.result)
                    if editor.result is not None else None),
+        "history": _jsonable(getattr(editor, "_history", []) or []),
         "meta": _jsonable(editor._fit_meta),
         "note": str(getattr(editor, "_fit_result_note", "") or ""),
         "report": editor.report_view.toPlainText(),
@@ -504,6 +505,8 @@ def _restore_refine(window, state) -> bool:
         editor.bg_window.setValue(float(state.get("bg_window") or 0.0))
     except (TypeError, ValueError):
         pass
+    if hasattr(editor, "_restore_history"):
+        editor._restore_history(state.get("history") or [])
     result_data = state.get("result")
     if not result_data:
         return False
@@ -511,7 +514,9 @@ def _restore_refine(window, state) -> bool:
     meta = state.get("meta") or {}
     editor._last_wavelength = (state.get("last_wavelength")
                                or meta.get("wavelength"))
-    editor._on_fit_done(result, str(state.get("note") or ""), meta)
+    # 恢复当前结果显示不是一次新精修：不要重复追加进历次记录。
+    editor._on_fit_done(result, str(state.get("note") or ""), meta,
+                        record=False)
     report = str(state.get("report") or "")
     if report:
         editor.report_view.setPlainText(report)

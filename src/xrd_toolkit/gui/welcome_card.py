@@ -48,7 +48,7 @@ class WelcomeCard(QWidget):
         close_btn.setFixedSize(22, 22)
         close_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         close_btn.setToolTip(
-            "关闭欢迎页（可在 [帮助 → 显示欢迎页] 或空工作区的"
+            "关闭欢迎页（可在 帮助 → 显示欢迎页 或空工作区的"
             " [显示欢迎页] 重新打开）")
         theme.style(
             close_btn,

@@ -50,6 +50,9 @@ from xrd_toolkit.gui.figure_appearance import (
 from xrd_toolkit.gui.panel_state import _collect_geometry, _log, set_geometry
 from xrd_toolkit.gui.panel_widgets import _BelowCombo
 from xrd_toolkit.gui.plot_export import save_figure_with_options
+from xrd_toolkit.gui.refine_history import (
+    HISTORY_LIMIT, HistoryDialog, append_history, make_history_entry,
+    normalize_history)
 from xrd_toolkit.gui import theme
 from xrd_toolkit.gui.polish import GlassSplitter
 from xrd_toolkit.gui.theme import section_header, set_role
@@ -212,7 +215,7 @@ def _option_advice_line(key: str, recommended, reason: str,
             action = "可选（当前未勾，需要时再勾）"
         else:
             action = "可选（看 esd 决定）"
-    return f"{mark} {label}：{action} — {reason}"
+    return f"{mark} {label}：{action}——{reason}"
 
 
 def _background_advice_line(ctx: dict, fwhm_med,
@@ -235,19 +238,19 @@ def _background_advice_line(ctx: dict, fwhm_med,
                 if span >= 30.0 and raw < floor:
                     note += f"；宽角防基线鼓包下限 {floor:.2f}°"
                 if current is None:
-                    return f"◎ 背景窗口：建议 {suggest:.2f}° — {note}"
+                    return f"◎ 背景窗口：建议 {suggest:.2f}°——{note}"
                 cur = float(current)
                 if abs(cur - suggest) <= 0.05:
                     action = f"保持 {cur:.2f}°"
                 else:
                     action = (f"建议改为 {suggest:.2f}°"
                               f"（当前 {cur:.2f}°）")
-                return f"◎ 背景窗口：{action} — {note}"
+                return f"◎ 背景窗口：{action}——{note}"
         except (TypeError, ValueError):
             pass
     if current is not None:
         try:
-            return (f"◎ 背景窗口：保持当前 {float(current):.2f}° — "
+            return (f"◎ 背景窗口：保持当前 {float(current):.2f}°——"
                     "峰宽数据不足，暂无可计算建议")
         except (TypeError, ValueError):
             pass
@@ -440,21 +443,21 @@ def _data_check_advice(facts: dict, ctx: dict) -> list[str]:
     if (cif_ok is True and n_un is not None and int(n_un) >= 2
             and frac is not None and float(frac) >= 0.5):
         lines.append(
-            f"✔ 其他相/杂相：建议检查并加入未选相 — "
+            f"✔ 其他相/杂相：建议检查并加入未选相——"
             f"{int(n_un)}/{facts.get('cif_n_obs')} 根较强峰未匹配")
     elif (cif_ok is False and frac is not None
           and float(frac) < 0.5):
         lines.append(
-            "◎ 其他相/杂相：建议检查是否选错 CIF/λ，或含未选相 — "
+            "◎ 其他相/杂相：建议检查是否选错 CIF/λ，或含未选相——"
             "多数较强峰对不上当前 CIF")
     if not cif_present:
         conclusion = "结论：未选 CIF，先从结构相开始，暂不建议精修。"
     elif cif_ok is not True:
         if "证据不足" in cif_reason:
-            conclusion = ("结论：暂不建议精修 — CIF 对照证据不足"
+            conclusion = ("结论：暂不建议精修——CIF 对照证据不足"
                           "（强峰太少），先补数据或降低噪声、确认曲线质量。")
         else:
-            conclusion = ("结论：暂不建议精修 — 先确认相/结构模型、"
+            conclusion = ("结论：暂不建议精修——先确认相/结构模型、"
                           "晶胞与 λ/几何（或检查其他相）。")
     elif n_peaks < 6 or tth_span < 15.0:
         conclusion = ("结论：数据有限（峰数或 2θ 跨度不足），"
@@ -695,7 +698,7 @@ def _result_advice_lines(facts: dict, context=None) -> list[str]:
 
     if not facts.get("converged"):
         lines.append(
-            "✘ 先不要增加或调整精修选项：拟合未完全收敛 — "
+            "✘ 先不要增加或调整精修选项：拟合未完全收敛——"
             "先检查初值/边界/背景与数据范围，收敛后再看残差。")
         return lines
 
@@ -707,7 +710,7 @@ def _result_advice_lines(facts: dict, context=None) -> list[str]:
 
     if new_peaks:
         lines.append(
-            "✔ 其他相/杂相：建议检查并加入未选相 — "
+            "✔ 其他相/杂相：建议检查并加入未选相——"
             "残余峰不在已有峰位，不能靠精修参数吸收。")
         add("b", False, "残余峰在新峰位，B/占位不能解释新峰")
         add("intensity_poly", False, "残余峰在新峰位，多项式不能解释新峰")
@@ -767,7 +770,7 @@ def _result_advice_lines(facts: dict, context=None) -> list[str]:
 
     if not lines:
         lines.append(
-            "✔ 当前精修选项可保持 — 未发现明显单参数证据；"
+            "✔ 当前精修选项可保持——未发现明显单参数证据；"
             "看差值图确认无成片残差后再考虑加参数。")
     return lines
 
@@ -1059,6 +1062,8 @@ class RefineWorkbench(QWidget):
         self.setObjectName("refine_workbench")
 
         self.result = None
+        # 历次精修轻量快照（最多 10 条，随 session 恢复；见 refine_history）
+        self._history = []
         self._curve_key = None
         self._bg_window_by_curve = {}
         self._task = None
@@ -1452,6 +1457,13 @@ class RefineWorkbench(QWidget):
         save_row.addWidget(self.save_btn, 1)
         save_row.addWidget(self.copy_btn, 1)
         left_lay.addLayout(save_row)
+        self.history_btn = QPushButton("历次精修对比…")
+        self.history_btn.setToolTip(
+            "查看最近 10 次精修记录，任选两次对比指标、参数与派生量"
+            "（只读；随会话恢复）")
+        self.history_btn.setEnabled(False)
+        self.history_btn.clicked.connect(self._show_history_dialog)
+        left_lay.addWidget(self.history_btn)
         self.appearance_btn = QPushButton("图外观…")
         self.appearance_btn.setToolTip(
             "改标题/轴标签/Y 轴对数/网格/范围；重画和保存都保留")
@@ -2802,6 +2814,11 @@ class RefineWorkbench(QWidget):
         cell_warning = (self._cell_angle_warning(
             cif_path, tth, y, wavelength)
             if self.chk_cell.isChecked() else "")
+        geometry_key = str(
+            self.geometry_combo.currentData()
+            or getattr(self.main, "config_name", "") or "")
+        geometry_label = (str(self.geometry_combo.currentText() or "").strip()
+                          or geometry_key)
         meta = {
             "curve_key": self.curve_combo.currentData(),
             "curve_title": self.curve_combo.currentText(),
@@ -2814,6 +2831,9 @@ class RefineWorkbench(QWidget):
             "extra_lebail": bool(extra_lebail),
             "intensity_poly": int(intensity_poly),
             "fixed": bool(fixed),
+            "baseline": str(self._instrument_name or ""),
+            "geometry": geometry_key,
+            "geometry_label": geometry_label,
             "processed": processed,
             "cell_warning": cell_warning,
             "wavelength": float(wavelength),
@@ -2878,11 +2898,15 @@ class RefineWorkbench(QWidget):
         self.main._tasks.append(task)
         task.start()
 
-    def _on_fit_done(self, result, note=None, meta=None):
+    def _on_fit_done(self, result, note=None, meta=None, record=True):
         self.result = result
         if meta is not None:
             self._fit_meta = dict(meta)
             self._fit_result_note = str(note or "")
+        if record:
+            history_note = (str(note or "") if meta is not None
+                            else str(self._fit_result_note or ""))
+            self._record_history(result, self._fit_meta or {}, history_note)
         self._draw(result)
         self._fill_params(result)
         self._fill_summary(result)
@@ -3419,6 +3443,33 @@ class RefineWorkbench(QWidget):
             return
         QApplication.clipboard().setText(self.report_view.toPlainText())
         self._set_status("报告已复制到剪贴板")
+
+    # ── 历次精修记录与对比 ──────────────────────────────────
+    def _record_history(self, result, meta, note=""):
+        """每次精修完成追加一条轻量快照（最多 10 条）；失败不影响主流程。"""
+        try:
+            entry = make_history_entry(result, meta, note)
+        except Exception as err:                       # noqa: BLE001
+            _log(self.main, f"历次记录保存失败：{user_error_text(err)}")
+            return None
+        append_history(self._history, entry, HISTORY_LIMIT)
+        btn = getattr(self, "history_btn", None)
+        if btn is not None:
+            btn.setEnabled(bool(self._history))
+        return entry
+
+    def _restore_history(self, entries):
+        self._history = normalize_history(entries)
+        btn = getattr(self, "history_btn", None)
+        if btn is not None:
+            btn.setEnabled(bool(self._history))
+
+    def _make_history_dialog(self):
+        return HistoryDialog(self._history, parent=self)
+
+    def _show_history_dialog(self):
+        dialog = self._make_history_dialog()
+        dialog.exec()
 
     def _set_status(self, text):
         self.status.setText(text)
