@@ -19,6 +19,7 @@ coverage 是观测峰被覆盖的比例，purity 是理论峰被匹配的比例�
 寻峰参数在左栏：显著度（σ 倍数）与最小峰距；匹配容差是峰位允许偏差。
 """
 import csv
+import html
 import os
 import re
 import time
@@ -121,18 +122,86 @@ def _parse_peak_text(text):
     return np.asarray(sorted(set(values)), dtype=float)
 
 
-def _confidence_note(best) -> str:
-    """相对分 1.000 不代表识别成功：低覆盖时给一句明确警告。"""
-    if best is None:
+LOW_ABS_SCORE_WARN = 0.20     # 绝对分偏低：橙/黄色提醒
+LOW_ABS_SCORE_DANGER = 0.08   # 绝对分很低：红色强提醒
+LOW_COVERAGE_WARN = 0.15
+LOW_PURITY_WARN = 0.10
+
+
+def _abs_score_tone(raw) -> str:
+    """绝对分（coverage × √purity）的提示级别：'' / 'warn' / 'danger'。"""
+    try:
+        value = float(raw)
+    except (TypeError, ValueError):
         return ""
-    if float(best.coverage) < 0.15:
-        return (f"⚠ 低覆盖：只有 {best.coverage * 100:.0f}% 的观测峰被解释；"
-                "相对分 1.000 不代表识别成功，候选只能算疑似。"
-                "峰高不参与打分，某根峰异常强时还可能是择优取向/粗颗粒。")
-    if float(best.purity) < 0.10:
-        return (f"⚠ 低纯度：{best.purity * 100:.0f}% 的理论峰未被观测到；"
-                "晶胞/相可能不完全匹配，建议换相库或先做 2θ 校准。")
+    if value < LOW_ABS_SCORE_DANGER:
+        return "danger"
+    if value < LOW_ABS_SCORE_WARN:
+        return "warn"
     return ""
+
+
+def _confidence_alert(best) -> tuple[str, str]:
+    """最佳候选的可靠性提示与颜色级别（('', '') 表示无警告）。
+
+    保留原有的低覆盖 / 低纯度警告；另按绝对分（纯峰位分）分两档：
+    < 0.20 黄色提醒（疑似），< 0.08 红色强提醒（结果很不可靠）。
+    回调对象可以是 PhaseRow（raw_score）或 PhaseMatch（peak_score）。
+    """
+    if best is None:
+        return "", ""
+    reasons = []
+    danger = False
+    raw = getattr(best, "raw_score", None)
+    if raw is None:
+        raw = getattr(best, "peak_score", None)
+    if raw is not None:
+        try:
+            raw_f = float(raw)
+        except (TypeError, ValueError):
+            raw_f = None
+        if raw_f is not None:
+            if raw_f < LOW_ABS_SCORE_DANGER:
+                danger = True
+                reasons.append(
+                    f"⚠ 绝对分很低：coverage×√purity 仅 {raw_f:.3f}，"
+                    "结果很不可靠，只能当线索；建议重新选峰、校准 2θ "
+                    "或换相库后再确认。")
+            elif raw_f < LOW_ABS_SCORE_WARN:
+                reasons.append(
+                    f"⚠ 绝对分偏低：coverage×√purity 仅 {raw_f:.3f}，"
+                    "匹配置信度低，只能算疑似；建议核对峰位、化学元素"
+                    "与 2θ 校准。")
+    cov = float(best.coverage)
+    pur = float(best.purity)
+    if cov < LOW_COVERAGE_WARN:
+        reasons.append(
+            f"⚠ 低覆盖：只有 {cov * 100:.0f}% 的观测峰被解释；"
+            "相对分 1.000 不代表识别成功，候选只能算疑似。"
+            "峰高不参与打分，某根峰异常强时还可能是择优取向/粗颗粒。")
+    if pur < LOW_PURITY_WARN:
+        reasons.append(
+            f"⚠ 低纯度：{pur * 100:.0f}% 的理论峰未被观测到；"
+            "晶胞/相可能不完全匹配，建议换相库或先做 2θ 校准。")
+    note = "  ".join(reasons)
+    tone = "danger" if danger else ("warn" if note else "")
+    return note, tone
+
+
+def _confidence_note(best) -> str:
+    """相对分 1.000 不代表识别成功：给一句可靠性警告（无则空串）。"""
+    return _confidence_alert(best)[0]
+
+
+def _chem_text(row) -> str:
+    """候选表的化学列文字：满足数/必需数 + 缺失元素。"""
+    if not getattr(row, "required_total", 0):
+        return "—"
+    chem = (f"{int(round(row.required_hit * row.required_total))}"
+            f"/{row.required_total}")
+    if row.missing:
+        chem += " 缺 " + " ".join(row.missing)
+    return chem
 
 
 def _element_note(have, required, possible) -> str:
@@ -471,6 +540,7 @@ class PhaseWorkbench(QWidget):
         self._clear_residual_note()
         self._clear_phase_info()
         self.best_label.setText("还没有筛相")
+        self.best_label.setToolTip("")
         theme.hint(self.best_label)
         self.near_label.clear()
         self.near_label.setVisible(False)
@@ -536,6 +606,7 @@ class PhaseWorkbench(QWidget):
         self._clear_quality_hint()
         self._clear_phase_info()
         self.best_label.setText("还没有筛相")
+        self.best_label.setToolTip("")
         theme.hint(self.best_label)
         self.near_label.clear()
         self.near_label.setVisible(False)
@@ -981,13 +1052,16 @@ class PhaseWorkbench(QWidget):
         self.canvas.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
         right.addWidget(self.canvas)
 
-        self.table = QTableWidget(0, 7)
+        self.table = QTableWidget(0, 8)
         self.table.setHorizontalHeaderLabels(
-            ["相", "相对分 score", "coverage", "purity", "化学",
-             "scale", "备注"])
+            ["相", "相对分 score", "绝对分", "coverage", "purity",
+             "化学", "scale", "备注"])
         self.table.horizontalHeaderItem(1).setToolTip(
-            "本张图第一名 = 1.000；绝对分（coverage × √purity）保留在 "
-            "CSV/报告中。不同数据的相对分不能直接比较。")
+            "本张图第一名 = 1.000；不能跨数据直接比较。")
+        self.table.horizontalHeaderItem(2).setToolTip(
+            "绝对分 = coverage × √purity（纯峰位分，不含化学因子）；"
+            f"< {LOW_ABS_SCORE_WARN:.2f} 橙字提醒，"
+            f"< {LOW_ABS_SCORE_DANGER:.2f} 红字强提醒。")
         self.table.verticalHeader().setVisible(False)
         self.table.setEditTriggers(QAbstractItemView.NoEditTriggers)
         self.table.setSelectionBehavior(QAbstractItemView.SelectRows)
@@ -999,6 +1073,8 @@ class PhaseWorkbench(QWidget):
         self.table.itemSelectionChanged.connect(self._draw_selected)
         self.table.setContextMenuPolicy(Qt.CustomContextMenu)
         self.table.customContextMenuRequested.connect(self._table_menu)
+        # 主题切换时重刷快捷键提示里的 HTML 颜色（tone_item 会自己刷前景色）
+        self.table._on_theme_changed = self._refresh_candidate_tooltips
         right.addWidget(self.table)
         right.setStretchFactor(0, 3)
         right.setStretchFactor(1, 1)
@@ -1126,6 +1202,7 @@ class PhaseWorkbench(QWidget):
             self._clear_residual_note()
             self._clear_phase_info()
             self.best_label.setText("还没有筛相")
+            self.best_label.setToolTip("")
             theme.hint(self.best_label)
             self.near_label.clear()
             self.near_label.setVisible(False)
@@ -1234,6 +1311,7 @@ class PhaseWorkbench(QWidget):
         self._clear_residual_note()
         self._clear_phase_info()
         self.best_label.setText("还没有筛相")
+        self.best_label.setToolTip("")
         theme.hint(self.best_label)
         self.near_label.clear()
         self.near_label.setVisible(False)
@@ -1255,6 +1333,7 @@ class PhaseWorkbench(QWidget):
         self._clear_residual_note()
         self._clear_phase_info()
         self.best_label.setText("还没有筛相")
+        self.best_label.setToolTip("")
         theme.hint(self.best_label)
         self.near_label.clear()
         self.near_label.setVisible(False)
@@ -1278,6 +1357,7 @@ class PhaseWorkbench(QWidget):
         self._clear_residual_note()
         self._clear_phase_info()
         self.best_label.setText("还没有筛相")
+        self.best_label.setToolTip("")
         theme.hint(self.best_label)
         self.near_label.clear()
         self.near_label.setVisible(False)
@@ -1552,19 +1632,13 @@ class PhaseWorkbench(QWidget):
         self.table.blockSignals(True)
         self.table.setRowCount(len(rows))
         for i, row in enumerate(rows):
-            if row.required_total:
-                chem = (f"{int(round(row.required_hit * row.required_total))}"
-                        f"/{row.required_total}")
-                if row.missing:
-                    chem += " 缺 " + " ".join(row.missing)
-            else:
-                chem = "—"
             values = (
                 (row.path.stem, None),
                 (f"{row.score:.3f}", None),
+                (f"{row.raw_score:.3f}", None),
                 (f"{row.coverage:.2f}", None),
                 (f"{row.purity:.2f}", None),
-                (chem, None),
+                (_chem_text(row), None),
                 (f"{row.scale:.4f}", None),
                 (getattr(row, "note", ""), None),
             )
@@ -1574,28 +1648,29 @@ class PhaseWorkbench(QWidget):
                     # 2026-12-03 用户："相的名字太长会显示不全"——列宽跟着
                     # 窗口走，长 CIF 名会被省略号截断；悬停显示完整文件名
                     item.setToolTip(row.path.name)
-                if 0 < col < 6:     # 数字列右对齐；备注列左对齐
+                elif col == 2:
+                    # 绝对分（纯峰位分）偏低：橙字提醒 / 很低：红字强提醒
+                    tone = _abs_score_tone(row.raw_score)
+                    if tone:
+                        theme.tone_item(item, tone)
+                if 0 < col < 7:     # 数字列右对齐；备注列左对齐
                     item.setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
                 self.table.setItem(i, col, item)
         self.table.blockSignals(False)
         if rows:
             self.table.selectRow(0)
             best = rows[0]
-            chem = ""
-            if best.required_total:
-                chem = (f"；化学 "
-                        f"{int(round(best.required_hit * best.required_total))}"
-                        f"/{best.required_total}")
-            self.best_label.setText(
-                f"最佳匹配：{best.path.stem}\n"
-                f"相对分 {best.score:.3f}（第一=1）  "
-                f"绝对分 {best.raw_score:.3f}\n"
-                f"coverage {best.coverage:.2f} / purity {best.purity:.2f}"
-                f"{chem}")
+            # 2026-12-19：摘要详情搬到表格列 + 彩色悬停提示（候选表分数/备注
+            # 格与这里都带完整 summary）；左侧只留一行紧凑的相名。
+            self.best_label.setText(f"最佳匹配：{best.path.stem}")
             theme.tone(self.best_label, "info", extra="font-weight: 600;")
-            quality = _confidence_note(best)
+            quality, q_tone = _confidence_alert(best)
             self.quality_hint.setText(quality)
+            if quality:
+                theme.tone(self.quality_hint, q_tone or "warn",
+                           extra="font-weight: 600;")
             self.quality_hint.setVisible(bool(quality))
+            self._refresh_candidate_tooltips()
             self.send_btn.setEnabled(True)
             self.cell_btn.setEnabled(True)
             self.residual_btn.setEnabled(True)
@@ -1622,6 +1697,7 @@ class PhaseWorkbench(QWidget):
                     if tmax is not None and tmax < 30.0 else ""))
         else:
             self.best_label.setText("没有候选相能匹配观测峰")
+            self.best_label.setToolTip("")
             theme.hint(self.best_label)
             self._clear_quality_hint()
             self.send_btn.setEnabled(False)
@@ -1632,6 +1708,74 @@ class PhaseWorkbench(QWidget):
                               if restored else "筛相完成：没有候选相"))
         self._show_near_misses(rows, near)
         self._draw_selected()
+
+    def _best_summary_text(self, row) -> str:
+        """最佳匹配摘要（悬停 warning/最佳行/标签时显示的纯文本 tooltip）。"""
+        chem = _chem_text(row)
+        lines = [
+            f"最佳匹配：{row.path.stem}",
+            f"相对分 {row.score:.3f}（第一=1）  "
+            f"绝对分 {row.raw_score:.3f}",
+            f"coverage {row.coverage:.2f} / purity {row.purity:.2f}"
+            + (f" / 化学 {chem}" if chem and chem != "—" else ""),
+        ]
+        quality, _q_tone = _confidence_alert(row)
+        if quality:
+            lines.append(quality)
+        return "\n".join(lines)
+
+    def _abs_tooltip_text(self, row) -> str:
+        """绝对分单元格的纯文本悬停说明（含两档提示）。"""
+        raw = float(getattr(row, "raw_score", 0.0) or 0.0)
+        tone = _abs_score_tone(raw)
+        lines = [
+            f"绝对分 {raw:.3f} = coverage × √purity（纯峰位分，不含化学因子）",
+        ]
+        if tone == "danger":
+            lines.append(f"绝对分很低（< {LOW_ABS_SCORE_DANGER:.2f}）："
+                         "结果很不可靠，只能当线索")
+        elif tone == "warn":
+            lines.append(f"绝对分偏低（< {LOW_ABS_SCORE_WARN:.2f}）："
+                         "置信度低，只能算疑似")
+        return "\n".join(lines)
+
+    def _rel_tooltip_text(self) -> str:
+        return ("相对分 = 本张图第一名归一化为 1.000；"
+                "不同数据的相对分不能直接比较。")
+
+    def _refresh_candidate_tooltips(self):
+        """重挂候选表/最佳标签/警示文字的纯文本悬停提示（筛完/换主题时调用）。"""
+        try:
+            rows = getattr(self, "rows", None) or []
+            table = getattr(self, "table", None)
+            label = getattr(self, "best_label", None)
+            quality_hint = getattr(self, "quality_hint", None)
+            if table is None or label is None:
+                return
+            if not rows or table.rowCount() != len(rows):
+                label.setToolTip("")
+                if quality_hint is not None:
+                    quality_hint.setToolTip("")
+                return
+            summary = self._best_summary_text(rows[0])
+            label.setToolTip(summary)
+            if quality_hint is not None:
+                # 用户 2026-12-19：低绝对分/低质量警示文字出现时，
+                # 悬停在这条带颜色的提示上就能看到最佳匹配摘要。
+                quality_hint.setToolTip(summary)
+            for i, row in enumerate(rows):
+                for col in range(1, table.columnCount()):
+                    item = table.item(i, col)
+                    if item is None:
+                        continue
+                    if i == 0:
+                        item.setToolTip(summary)
+                    elif col == 2:
+                        item.setToolTip(self._abs_tooltip_text(row))
+                    elif col == 1:
+                        item.setToolTip(self._rel_tooltip_text())
+        except RuntimeError:
+            pass
 
     def _show_near_misses(self, rows, near):
         """被"样品元素"表排除的相近相：可能只是元素表漏写了元素。
@@ -2418,6 +2562,7 @@ class PhaseWorkbench(QWidget):
         label = getattr(self, "quality_hint", None)
         if label is not None:
             label.clear()
+            label.setToolTip("")
             label.setVisible(False)
 
     def _set_status(self, text):

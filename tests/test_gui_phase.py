@@ -272,6 +272,24 @@ class TestPhaseWorkbench(unittest.TestCase):
         self.assertEqual(editor.table.rowCount(), len(editor.rows))
         self.assertEqual(editor.table.currentRow(), 0)
         self.assertIn("LaB6", editor.best_label.text())
+        # 2026-12-19：候选表新增绝对分列；最佳摘要改放彩色悬停提示，
+        # 左侧标签只留紧凑相名。
+        self.assertEqual(editor.table.columnCount(), 8)
+        self.assertIn("绝对分", editor.table.horizontalHeaderItem(2).text())
+        self.assertIn("0.20", editor.table.horizontalHeaderItem(2).toolTip())
+        self.assertEqual(editor.table.item(0, 2).text(),
+                         f"{editor.rows[0].raw_score:.3f}")
+        self.assertNotIn("相对分", editor.best_label.text())
+        self.assertNotIn("绝对分", editor.best_label.text())
+        tip = editor.best_label.toolTip()
+        self.assertIn("相对分", tip)
+        self.assertIn("绝对分", tip)
+        self.assertNotIn("<span", tip, "tooltip 应为纯文本，不套彩色 HTML")
+        self.assertIn("相对分", editor.table.item(0, 1).toolTip())
+        self.assertIn("绝对分", editor.table.item(0, 2).toolTip())
+        # 带颜色的警示标签本身也带最佳匹配摘要提示
+        self.assertIn("相对分", editor.quality_hint.toolTip())
+        self.assertIn("绝对分", editor.quality_hint.toolTip())
         self.assertTrue(editor.fig.axes[0].collections,
                         "选中候选相后应画出理论峰位")
         self.assertTrue(editor.send_btn.isEnabled())
@@ -335,6 +353,71 @@ class TestPhaseWorkbench(unittest.TestCase):
         self.assertIn("低覆盖", _confidence_note(low))
         self.assertEqual(_confidence_note(
             SimpleNamespace(coverage=0.5, purity=0.5)), "")
+
+    def test_absolute_score_warning_thresholds(self):
+        from types import SimpleNamespace
+        from xrd_toolkit.gui.phase_workbench import (
+            _abs_score_tone, _confidence_alert, _confidence_note)
+        self.assertEqual(_abs_score_tone(0.05), "danger")
+        self.assertEqual(_abs_score_tone(0.15), "warn")
+        self.assertEqual(_abs_score_tone(0.30), "")
+        warn = SimpleNamespace(coverage=0.5, purity=0.5, raw_score=0.15)
+        note, tone = _confidence_alert(warn)
+        self.assertIn("绝对分偏低", note)
+        self.assertEqual(tone, "warn")
+        danger = SimpleNamespace(coverage=0.5, purity=0.5, raw_score=0.05)
+        note, tone = _confidence_alert(danger)
+        self.assertIn("绝对分很低", note)
+        self.assertEqual(tone, "danger")
+        # 现有的低覆盖 / 低纯度警告继续保留
+        self.assertIn("低覆盖", _confidence_note(
+            SimpleNamespace(coverage=0.08, purity=0.9)))
+        self.assertIn("低纯度", _confidence_note(
+            SimpleNamespace(coverage=0.5, purity=0.05)))
+        # 极高/正常分不报
+        self.assertEqual(_confidence_alert(
+            SimpleNamespace(coverage=0.8, purity=0.5, raw_score=0.5)),
+            ("", ""))
+
+    def test_low_absolute_warning_text_has_summary_tooltip(self):
+        """绝对分过低：带颜色警示出现；悬停该警示可看最佳匹配摘要。"""
+        from xrd_toolkit.gui import phase_workbench as gp
+        from xrd_toolkit.gui import theme
+        self.w.phase_btn.click()
+        QApplication.processEvents()
+        editor = self.w.phase_editor
+        row = gp.PhaseRow(
+            ROOT / "data" / "phase_library" / "LaB6.cif",
+            1.0, 1.0, 0.5, 0.5,
+            np.asarray([10.0]), np.asarray([1.0]), raw_score=0.05)
+        editor._on_screen_done(np.asarray([10.0]), [row], 0.0, [])
+        QApplication.processEvents()
+        self.assertFalse(editor.quality_hint.isHidden())
+        self.assertIn("绝对分很低", editor.quality_hint.text())
+        tokens = theme.tokens()
+        self.assertIn(tokens["DANGER_TEXT"],
+                      editor.quality_hint.styleSheet())
+        self.assertEqual(
+            editor.table.item(0, 2).foreground().color().name().lower(),
+            tokens["DANGER_TEXT"].lower())
+        tip = editor.quality_hint.toolTip()
+        self.assertIn("最佳匹配", tip)
+        self.assertIn("相对分", tip)
+        self.assertIn("绝对分", tip)
+        self.assertNotIn("<span", tip)
+        # 黄色档（0.08–0.20）：warn 色、警示词为“偏低”
+        row_warn = gp.PhaseRow(
+            ROOT / "data" / "phase_library" / "LaB6.cif",
+            1.0, 1.0, 0.5, 0.5,
+            np.asarray([10.0]), np.asarray([1.0]), raw_score=0.15)
+        editor._on_screen_done(np.asarray([10.0]), [row_warn], 0.0, [])
+        QApplication.processEvents()
+        self.assertFalse(editor.quality_hint.isHidden())
+        self.assertIn("绝对分偏低", editor.quality_hint.text())
+        self.assertIn(tokens["WARN"], editor.quality_hint.styleSheet())
+        self.assertEqual(
+            editor.table.item(0, 2).foreground().color().name().lower(),
+            tokens["WARN"].lower())
 
     def test_wavelength_note_reflects_current_geometry(self):
         """物相页常显 λ（普通 1D 不校准，但必须选对波长）。"""
