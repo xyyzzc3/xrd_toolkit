@@ -746,14 +746,73 @@ class TestRefineWorkbench(unittest.TestCase):
         editor.diag_btn.click()
         ok = _wait_until(
             lambda: editor.diag_btn.isEnabled()
-            and "检查中" not in editor.diag_label.text(), timeout_ms=60000)
-        self.assertTrue(ok, "数据检查没在 60 秒内完成")
+            and "评估中" not in editor.diag_label.text(), timeout_ms=60000)
+        self.assertTrue(ok, "数据评估没在 60 秒内完成")
         text = editor.diag_label.text()
         self.assertIn("峰：", text)
         self.assertIn("FWHM", text)
         self.assertIn("CIF 对照", text)
+        advice = editor.advice_label.text()
+        self.assertIn("晶胞（按晶系）", advice)
+        self.assertIn("仪器峰形 U/V/W/X/Y", advice)
+        self.assertIn("温度因子 B", advice)
+        self.assertIn("背景窗口", advice)
+        self.assertTrue(any(s in advice for s in ("✔", "✘", "◎")), advice)
+        self.assertIn("未改", editor.status.text())
         self.assertEqual(list(editor._free_params()), before,
-                         "数据体检不许改精修选项")
+                         "数据评估不许改精修选项")
+
+    def test_data_evaluation_labels_and_structured_advice(self):
+        from xrd_toolkit.gui import refine_workbench as gui_refine
+        self._enter()
+        editor = self.w.refine_editor
+        self.assertEqual(editor.diag_btn.text(), "开始评估（只读）")
+        headers = [lb.text() for lb in editor.findChildren(QLabel)]
+        self.assertIn("数据评估", headers)
+        self.assertIn("评估建议", headers)
+        self.assertIn("精修诊断", headers)
+        # 证据 → 选项建议：明确写保持/改为/关闭 + 理由
+        ctx = {"checked": {"cell": False, "instr": True,
+                           "micro": True, "b": True,
+                           "displacement": False, "lebail": False,
+                           "intensity_poly": False},
+               "fixed_instrument": False, "bg_window": 0.20,
+               "has_cif": True}
+        facts = {"cif_present": True, "cif_ok": True,
+                 "n_peaks": 12, "tth_span": 70.0, "tth_max": 85.0,
+                 "fwhm_med": 0.08, "fwhm_slope": 0.002,
+                 "cif_scale_off": 0.0}
+        advice = gui_refine._data_check_advice(facts, ctx)
+        joined = "\n".join(advice)
+        self.assertIn("✔ 晶胞（按晶系）：改为勾选", joined)
+        self.assertIn("✔ 仪器峰形 U/V/W/X/Y：保持勾选", joined)
+        self.assertIn("✘ 样品微结构 Size/Mustrain：建议关闭（取消勾选）", joined)
+        self.assertIn("◎ 温度因子 B：可选（当前已勾，看 esd 决定保留或关闭）",
+                      joined)
+        self.assertIn("背景窗口：", joined)
+        self.assertIn("0.64°", joined)     # 8 × 0.08 = 0.64°
+        # 证据不足也给保守默认清单
+        default = "\n".join(gui_refine._default_advice(ctx, "数据点太少"))
+        for label in ("晶胞（按晶系）", "样品位移（低角 cosθ）",
+                      "仪器峰形 U/V/W/X/Y", "样品微结构 Size/Mustrain",
+                      "温度因子 B", "Le Bail（强度自由）",
+                      "强度多项式（2θ 2 阶）", "背景窗口"):
+            self.assertIn(label, default)
+        self.assertIn("✘ 仪器峰形 U/V/W/X/Y：建议关闭（取消勾选）", default)
+        # 无 CIF 时晶胞明确不勾
+        no_cif = dict(ctx, checked=dict(ctx["checked"], cell=True),
+                      has_cif=False)
+        no_cif_advice = "\n".join(
+            gui_refine._data_check_advice(
+                {"cif_present": False, "cif_ok": None,
+                 "n_peaks": 12, "tth_span": 70.0, "tth_max": 85.0},
+                no_cif))
+        self.assertIn("✘ 晶胞（按晶系）：建议关闭（取消勾选）", no_cif_advice)
+        # 接口返回 (证据, 建议) 二元组
+        evidence, advice = gui_refine._data_check_lines(
+            np.arange(5.0), np.ones(5), context=ctx)
+        self.assertTrue(evidence)
+        self.assertTrue(advice)
 
     def test_copy_parameter_table(self):
         self._open_panel()
