@@ -142,30 +142,54 @@ class WelcomeCard(QWidget):
         steps_row.addStretch(1)
         lay.addLayout(steps_row)
 
-        lay.addSpacing(14)
-        foot = QHBoxLayout()
-        foot.setContentsMargins(0, 0, 0, 0)
-        foot.setSpacing(4)
-        foot.addStretch(1)
-        note = QLabel("所有数据只在本机处理 ·")
-        theme.style(note, "color: {MUTED}; font-size: 8.5pt;")
-        foot.addWidget(note)
-        guide_btn = QPushButton("查看上手说明")
+        lay.addSpacing(16)
+        guide_row = QHBoxLayout()
+        guide_row.setContentsMargins(0, 0, 0, 0)
+        guide_row.setSpacing(8)
+        guide_row.addStretch(1)
+        guide_btn = QPushButton("打开使用说明")
         guide_btn.setObjectName("welcomeGuideBtn")
+        guide_btn.setMinimumHeight(32)
         guide_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        guide_btn.setToolTip("打开使用说明（也可按 F1）")
+        guide_btn.setToolTip(
+            "打开随包《使用说明》（也可按 F1，或点顶部 [帮助] → 使用说明）")
         theme.style(
             guide_btn,
             lambda t: (
                 "QPushButton#welcomeGuideBtn {"
-                f" color: {t['ACCENT_TEXT']}; background: transparent;"
-                " border: none; padding: 0px; font-size: 8.5pt; }"
+                f" background: {t['ACCENT_SOFT']};"
+                f" color: {t['ACCENT_TEXT']};"
+                f" border: 1px solid {t['ACCENT']};"
+                " border-radius: 8px; padding: 6px 18px;"
+                " font-weight: 600; font-size: 9.5pt; }"
                 "QPushButton#welcomeGuideBtn:hover {"
-                f" color: {t['ACCENT']}; }}"))
-        foot.addWidget(guide_btn)
-        foot.addStretch(1)
+                f" background: {theme.css_rgba(t['ACCENT'], 0.26)};"
+                f" border-color: {t['ACCENT_HOVER']};"
+                f" color: {t['TEXT']}; }}"
+                "QPushButton#welcomeGuideBtn:pressed {"
+                f" background: {theme.css_rgba(t['ACCENT'], 0.36)}; }}"))
+        guide_row.addWidget(guide_btn)
+        f1_hint = QLabel("或按 F1")
+        theme.style(f1_hint, "color: {MUTED}; font-size: 8.5pt;")
+        guide_row.addWidget(f1_hint)
+        guide_row.addStretch(1)
         self.guide_button = guide_btn
-        lay.addLayout(foot)
+        lay.addLayout(guide_row)
+        lay.addSpacing(6)
+
+        guide_hint = QLabel(
+            "第一次用？完整图文步骤、快捷键和常见问题都在《使用说明》；"
+            "顶部 [帮助] → 使用说明也能打开。")
+        guide_hint.setWordWrap(True)
+        guide_hint.setAlignment(Qt.AlignmentFlag.AlignHCenter)
+        theme.hint(guide_hint)
+        lay.addWidget(guide_hint)
+
+        lay.addSpacing(10)
+        note = QLabel("所有数据只在本机处理")
+        note.setAlignment(Qt.AlignmentFlag.AlignHCenter)
+        theme.style(note, "color: {MUTED}; font-size: 8.5pt;")
+        lay.addWidget(note)
 
         self.adjustSize()
 

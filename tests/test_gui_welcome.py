@@ -164,6 +164,15 @@ class TestWelcomeCard(unittest.TestCase):
         self.assertIsNotNone(open_btn)
         self.assertEqual(open_btn.text(), "打开数据…")
         self.assertIsNotNone(guide_btn)
+        self.assertEqual(guide_btn.text(), "打开使用说明")
+        self.assertTrue(guide_btn.isVisible())
+        self.assertGreaterEqual(guide_btn.minimumHeight(), 32)
+        self.assertIn("F1", guide_btn.toolTip())
+        text = "\n".join(lb.text() for lb in card.findChildren(QLabel))
+        self.assertIn("F1", text)
+        self.assertIn("[帮助]", text)
+        self.assertIn("《使用说明》", text)
+        self.assertIn("所有数据只在本机处理", text)
 
     def test_welcome_buttons_trigger_open_dialog_and_manual(self):
         from unittest import mock
@@ -181,7 +190,7 @@ class TestWelcomeCard(unittest.TestCase):
             self.w.welcome_card.guide_button.click()
             self._settle()
             self.assertTrue(uri_opened.called,
-                            "[查看上手说明] 应打开使用说明")
+                            "[打开使用说明] 应打开使用说明")
 
     def test_long_page_hint_is_collapsed_by_default(self):
         toggle = self.w.findChild(QToolButton, "paramHintToggle")
