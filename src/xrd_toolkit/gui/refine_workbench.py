@@ -54,6 +54,8 @@ from xrd_toolkit.gui.plot_export import save_figure_with_options
 from xrd_toolkit.gui.refine_history import (
     HISTORY_LIMIT, HistoryDialog, append_history, make_history_entry,
     normalize_history)
+from xrd_toolkit.gui.structure_3d import (
+    Structure3DView, build_structure_scene)
 from xrd_toolkit.gui import theme
 from xrd_toolkit.gui.polish import GlassSplitter
 from xrd_toolkit.gui.theme import section_header, set_role
@@ -1793,7 +1795,7 @@ class RefineWorkbench(QWidget):
         # （2026-11-18 用户问题 2，按建议 A）。右侧标签只留参数表/报告。
         self.site_dialog = QDialog(self)
         self.site_dialog.setWindowTitle("结构参数（原子坐标 / 占位）")
-        self.site_dialog.resize(1080, 580)
+        self.site_dialog.resize(1080, 850)
         site_lay = QVBoxLayout(self.site_dialog)
         site_lay.setContentsMargins(8, 8, 8, 8)
         site_lay.setSpacing(4)
@@ -1823,7 +1825,16 @@ class RefineWorkbench(QWidget):
         header.setSectionResizeMode(QHeaderView.ResizeToContents)
         header.setSectionResizeMode(3, QHeaderView.Stretch)
         header.setSectionResizeMode(5, QHeaderView.ResizeToContents)
-        site_lay.addWidget(self.site_table, 1)
+        # 位点表在上、3D 结构在下，中间可拖分隔；3D 组件可独立复用。
+        self.site_split = GlassSplitter(Qt.Vertical, self.site_dialog)
+        self.site_split.setChildrenCollapsible(False)
+        self.site_split.addWidget(self.site_table)
+        self.site_3d = Structure3DView(self.site_dialog)
+        self.site_split.addWidget(self.site_3d)
+        self.site_split.setStretchFactor(0, 1)
+        self.site_split.setStretchFactor(1, 1)
+        self.site_split.setSizes([300, 380])
+        site_lay.addWidget(self.site_split, 1)
         self.site_dialog.hide()
 
         self.extra_dialog = QDialog(self)
@@ -2834,6 +2845,8 @@ class RefineWorkbench(QWidget):
         self._site_rows = {}
         self._site_info_items = {}
         self.site_table.setRowCount(0)
+        if hasattr(self, "site_3d"):
+            self.site_3d.set_scene(None)
         if self.site_dialog.isVisible():
             self._ensure_sites()
         self._apply_site_enabled()
@@ -2855,8 +2868,10 @@ class RefineWorkbench(QWidget):
                              "初值，esd 为拟合标准误）；同一轨道等效位点一起移动")
 
     def _update_site_values(self):
-        """按当前结果刷新结构参数弹窗里的初值 → 精修后 / Δ / esd。"""
+        """按当前结果刷新结构参数弹窗里的初值 → 精修后 / Δ / esd 与 3D。"""
         if self._site_model is None:
+            if hasattr(self, "site_3d"):
+                self.site_3d.set_scene(None)
             return
         result, _message = self._site_result_state()
         rows = _site_refinement_rows(self._site_model, result)
@@ -2876,6 +2891,11 @@ class RefineWorkbench(QWidget):
                 occ_item.setText(_format_site_occ_text(data))
                 occ_item.setToolTip(occ_tip)
         self.site_table.resizeRowsToContents()
+        if hasattr(self, "site_3d"):
+            params = (getattr(result, "params", None)
+                      if result is not None else None)
+            self.site_3d.set_scene(
+                build_structure_scene(self._site_model, params))
         self._apply_site_enabled()
 
     def _ensure_sites(self):
@@ -2903,6 +2923,8 @@ class RefineWorkbench(QWidget):
         except Exception as err:                       # noqa: BLE001
             self.site_hint.setText(
                 f"这张 CIF 不能精修原子位置：{user_error_text(err)}")
+            if hasattr(self, "site_3d"):
+                self.site_3d.set_scene(None)
             return
         self._site_model = model
         self._site_cif = str(path)

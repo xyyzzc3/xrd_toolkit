@@ -246,6 +246,12 @@ class TestRefineWorkbench(unittest.TestCase):
         QApplication.processEvents()
         editor._show_site_page()
         QApplication.processEvents()
+        self.assertEqual(editor.site_split.count(), 2,
+                         "结构参数弹窗：位点表在上、3D 在下")
+        self.assertIsNotNone(editor.site_3d.scene)
+        self.assertEqual(len(editor.site_3d.scene["atoms"]),
+                         len(editor._site_model.structure))
+        self.assertFalse(editor.site_3d.scene["has_moved"])
         labels = list(editor._site_rows)
         self.assertIn("Fe4", labels)
         fe_row = labels.index("Fe4")
@@ -275,6 +281,14 @@ class TestRefineWorkbench(unittest.TestCase):
         occ_text = editor.site_table.item(fe_row, 5).text()
         self.assertIn("0.9000", occ_text)
         self.assertIn("±0.0200", occ_text)
+        # 3D 同步：精修后出现位移原子，占位降低同步到场景
+        scene = editor.site_3d.scene
+        self.assertTrue(scene["has_moved"])
+        self.assertTrue(any(atom["moved"] for atom in scene["atoms"]))
+        fe_atoms = [atom for atom in scene["atoms"]
+                    if atom["element"] == "Fe"]
+        self.assertTrue(any(atom["final_occ"] < atom["initial_occ"]
+                            for atom in fe_atoms))
         # 特殊位置只显示初值 + 固定；未精修的其他轨道标未精修
         li_row = labels.index("Li0")
         self.assertIn("固定（特殊位置）",
@@ -290,13 +304,17 @@ class TestRefineWorkbench(unittest.TestCase):
         editor._update_site_values()
         self.assertIn("另一张 CIF", editor.site_hint.text())
         self.assertIn("未精修", editor.site_table.item(fe_row, 3).text())
+        self.assertFalse(editor.site_3d.scene["has_moved"],
+                         "过期结果不能画到当前结构 3D 上")
         # 恢复匹配并清结果 → 回到只有初值
         editor._fit_meta = {"cif": str(cif)}
         editor._update_site_values()
+        self.assertTrue(editor.site_3d.scene["has_moved"])
         editor.result = None
         editor._update_site_values()
         self.assertIn("尚未精修", editor.site_hint.text())
         self.assertIn("未精修", editor.site_table.item(fe_row, 3).text())
+        self.assertFalse(editor.site_3d.scene["has_moved"])
         # 斜方向基只给方向系数 esd，不伪造逐轴 esd
         from xrd_toolkit.gui import refine_workbench as gui_refine
         text = gui_refine._format_site_coord_text({
