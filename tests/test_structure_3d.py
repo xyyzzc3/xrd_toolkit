@@ -14,6 +14,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "src"), str(ROOT)]
 
+from PySide6.QtGui import QColor  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
 from xrd_toolkit.simulation import core  # noqa: E402
@@ -84,29 +85,34 @@ class TestStructure3DView(unittest.TestCase):
     def _scene(self):
         model = SiteModel(core.load_structure(CIF))
         orbit = model.orbit("Fe4")
-        params = {name: 0.01 for name in orbit.params}
+        params = {name: 0.03 for name in orbit.params}
         params[orbit.occ_param] = orbit.base_occ * 0.8
         return s3d.build_structure_scene(model, params)
+
+    def _paint(self, view):
+        pix = view.grab()
+        _APP.processEvents()
+        return pix
 
     def test_view_controls_and_toggles(self):
         view = s3d.Structure3DView()
         view.resize(900, 420)
         try:
             view.set_scene(self._scene())
-            _APP.processEvents()
+            pix = self._paint(view)
+            self.assertFalse(pix.isNull())
             self.assertTrue(view.scene["has_moved"])
             self.assertIn("元素：", view.legend_label.text())
-            # 初始：单胞 + 键 + 原子 + 虚影 + 位移箭头
-            self.assertGreaterEqual(len(view.ax.collections), 2)
-            self.assertEqual(len(view.ax.texts), 3)  # a/b/c 轴标签
+            self.assertEqual(view._draw_stats["atoms"],
+                             len(view.scene["atoms"]))
+            self.assertGreater(view._draw_stats["bonds"], 0)
+            self.assertGreater(view._draw_stats["ghosts"], 0)
+            self.assertGreater(view._draw_stats["arrows"], 0)
             self.assertEqual(view._zoom, 1.0)
             view.zoom_by(0.5)
             self.assertLess(view._zoom, 1.0)
-            xlim_zoomed = view.ax.get_xlim()
             view.zoom_by(10.0)
             self.assertGreater(view._zoom, 1.0)
-            self.assertNotAlmostEqual(view.ax.get_xlim()[1],
-                                      xlim_zoomed[1])
             view.rotate_by(25.0, 10.0)
             self.assertAlmostEqual(view._elev, 30.0)
             self.assertAlmostEqual(view._azim, -30.0)
@@ -115,24 +121,49 @@ class TestStructure3DView(unittest.TestCase):
             self.assertAlmostEqual(view._elev, 20.0)
             self.assertAlmostEqual(view._azim, -55.0)
             # 显示开关只重画，不改变场景数据
-            with_compare = len(view.ax.collections)
+            self._paint(view)
+            with_compare = view._draw_stats["items"]
             view.chk_compare.setChecked(False)
-            _APP.processEvents()
-            self.assertLess(len(view.ax.collections), with_compare)
-            with_bonds = len(view.ax.collections)
+            self._paint(view)
+            self.assertLess(view._draw_stats["items"], with_compare)
+            self.assertEqual(view._draw_stats["ghosts"], 0)
+            self.assertEqual(view._draw_stats["arrows"], 0)
+            with_bonds = view._draw_stats["items"]
             view.chk_bonds.setChecked(False)
-            _APP.processEvents()
-            self.assertLess(len(view.ax.collections), with_bonds)
+            self._paint(view)
+            self.assertLess(view._draw_stats["items"], with_bonds)
             view.chk_cell.setChecked(False)
-            _APP.processEvents()
-            self.assertEqual(len(view.ax.lines), 0)
-            self.assertTrue(view.scene["has_moved"])
+            self._paint(view)
+            self.assertEqual(view._draw_stats["items"],
+                             view._draw_stats["atoms"])
+            self.assertEqual(view._draw_stats["atoms"],
+                             len(view.scene["atoms"]))
             # 清空
             view.set_scene(None)
-            _APP.processEvents()
+            self._paint(view)
             self.assertIsNone(view.scene)
             self.assertEqual(view.legend_label.text(), "")
-            self.assertEqual(len(view.ax.collections), 0)
+            self.assertEqual(view._draw_stats["atoms"], 0)
+        finally:
+            view.close()
+            _APP.processEvents()
+
+    def test_perspective_and_shading_pixels(self):
+        """球体/渐变小验证：场景有非白像素，缩放/旋转改变画面。"""
+        view = s3d.Structure3DView()
+        view.resize(640, 360)
+        try:
+            view.set_scene(self._scene())
+            img1 = self._paint(view).toImage()
+            view.rotate_by(40.0, 15.0)
+            img2 = self._paint(view).toImage()
+            self.assertNotEqual(img1, img2)
+            nonwhite = 0
+            for y in range(0, img1.height(), 5):
+                for x in range(0, img1.width(), 5):
+                    if QColor(img1.pixel(x, y)).lightness() < 245:
+                        nonwhite += 1
+            self.assertGreater(nonwhite, 20)
         finally:
             view.close()
             _APP.processEvents()

@@ -3,8 +3,9 @@
 独立组件，便于以后挂到精修工作台标签/面板：
   * 纯数据函数 `build_structure_scene(model, params=None)`：把 SiteModel +
     精修参数（可选）转成原子/晶胞/键/范围，不依赖 Qt；
-  * `Structure3DView(QWidget)`：matplotlib mplot3d 画布 + 旋转/缩放/重置，
-    白底（与现有图表规范一致），不引入新的第三方依赖。
+  * `Structure3DView(QWidget)`：QPainter 软件 3D 渲染（透视投影、深度排序、
+    球体高光/明暗渐变、半透明键、晶胞线框与晶轴），不引入新依赖；保留
+    旋转/缩放/重置交互。
 
 显示约定：
   * 原子颜色按元素（通用 CPK 风格表 + 未见元素确定性哈希色）；
@@ -19,11 +20,9 @@ import colorsys
 import zlib
 
 import numpy as np
-from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg
-from matplotlib.colors import to_rgba
-from matplotlib.figure import Figure
-from mpl_toolkits.mplot3d.art3d import Line3DCollection
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QPointF, Qt
+from PySide6.QtGui import (
+    QBrush, QColor, QFont, QPainter, QPen, QPolygonF, QRadialGradient)
 from PySide6.QtWidgets import (
     QCheckBox, QHBoxLayout, QLabel, QPushButton, QSizePolicy, QVBoxLayout,
     QWidget)
@@ -64,7 +63,6 @@ def element_color(symbol) -> str:
         return _ELEMENT_COLORS[key]
     if text in _ELEMENT_COLORS:
         return _ELEMENT_COLORS[text]
-    # 未见元素：按符号 CRC32 稳定映射到色相，深色饱和适中、白底可辨。
     hue = (zlib.crc32(key.encode("utf-8")) % 360) / 360.0
     r, g, b = colorsys.hsv_to_rgb(hue, 0.55, 0.72)
     return f"#{int(r * 255):02x}{int(g * 255):02x}{int(b * 255):02x}"
@@ -105,7 +103,7 @@ def cell_edges(lattice_matrix) -> list:
     return edges
 
 
-def _compute_bonds(fracs, lattice_matrix, elements, radii,
+def _compute_bonds(fracs, lattice_matrix, radii,
                    *, factor=1.22, max_atoms=400, max_bonds=1500):
     """单胞内直接距离判键（共价半径和 × factor）；大晶胞跳过以防卡。"""
     n = len(fracs)
@@ -118,7 +116,6 @@ def _compute_bonds(fracs, lattice_matrix, elements, radii,
     r = np.asarray(radii, dtype=float)
     cutoff = (r[:, None] + r[None, :]) * float(factor)
     mask = (dist > 0.15) & (dist <= cutoff)
-    # 只取上三角
     ii, jj = np.triu_indices(n, k=1)
     keep = mask[ii, jj]
     pairs = list(zip(ii[keep].tolist(), jj[keep].tolist()))
@@ -163,7 +160,6 @@ def build_structure_scene(model, params=None) -> dict | None:
                 final_occ = base_occ * scale
             except Exception:                          # noqa: BLE001
                 final_occ = base_occ.copy()
-    # 最小镜像位移把精修后坐标展开到初值附近（只用于显示）
     delta = ((final - initial + 0.5) % 1.0) - 0.5
     final_display = initial + delta
     lattice = np.asarray(structure.lattice.matrix, dtype=float)
@@ -187,9 +183,8 @@ def build_structure_scene(model, params=None) -> dict | None:
             "moved": moved,
             "disp_cart": tuple(float(v) for v in disp_cart),
         })
-    elements = [atom["element"] for atom in atoms]
     radii = [atom["radius"] for atom in atoms]
-    bonds = _compute_bonds(final_display, lattice, elements, radii)
+    bonds = _compute_bonds(final_display, lattice, radii)
     edges = cell_edges(lattice)
     corners = []
     for edge in edges:
@@ -210,19 +205,124 @@ def build_structure_scene(model, params=None) -> dict | None:
     else:
         lo = np.zeros(3)
         hi = np.ones(3)
+    elements = sorted({atom["element"] for atom in atoms})
     return {
         "lattice": lattice,
         "atoms": atoms,
         "bonds": bonds,
         "cell_edges": edges,
         "bounds": (lo, hi),
-        "elements": sorted(set(elements)),
+        "elements": elements,
         "has_moved": any(atom["moved"] for atom in atoms),
     }
 
 
+# ── 软件 3D 渲染辅助色 ──────────────────────────────────────
+def _blend(a: QColor, b: QColor, t: float) -> QColor:
+    t = float(np.clip(t, 0.0, 1.0))
+    return QColor(
+        int(round(a.red() * (1.0 - t) + b.red() * t)),
+        int(round(a.green() * (1.0 - t) + b.green() * t)),
+        int(round(a.blue() * (1.0 - t) + b.blue() * t)),
+        int(round(a.alpha() * (1.0 - t) + b.alpha() * t)))
+
+
+def _with_alpha(color: QColor, alpha: float) -> QColor:
+    out = QColor(color)
+    out.setAlpha(int(round(float(np.clip(alpha, 0.0, 1.0)) * 255)))
+    return out
+
+
+class _Projector:
+    """透视相机：世界坐标 → 屏幕像素 + 深度（离相机越远越大）。"""
+
+    def __init__(self, scene, width, height, zoom, elev_deg, azim_deg):
+        lattice = np.asarray(scene["lattice"], dtype=float)
+        pts = []
+        edges = scene.get("cell_edges") or []
+        for a, b in edges:
+            pts.extend([a, b])
+        atoms = scene.get("atoms") or []
+        if atoms:
+            pts.extend(np.asarray(
+                [atom["initial_frac"] for atom in atoms], dtype=float) @ lattice)
+            pts.extend(np.asarray(
+                [atom["final_frac"] for atom in atoms], dtype=float) @ lattice)
+        if pts:
+            arr = np.asarray(pts, dtype=float)
+            lo = np.min(arr, axis=0)
+            hi = np.max(arr, axis=0)
+        else:
+            lo, hi = np.asarray(scene["bounds"][0]), np.asarray(
+                scene["bounds"][1])
+        self.center = 0.5 * (lo + hi)
+        corners = np.asarray([[lo[0] if i & 1 else hi[0],
+                               lo[1] if i & 2 else hi[1],
+                               lo[2] if i & 4 else hi[2]]
+                              for i in range(8)], dtype=float)
+        radius = float(np.max(np.linalg.norm(corners - self.center, axis=1)))
+        if atoms:
+            for key in ("initial_frac", "final_frac"):
+                cart = np.asarray(
+                    [atom[key] for atom in atoms], dtype=float) @ lattice
+                radius = max(radius, float(np.max(np.linalg.norm(
+                    cart - self.center, axis=1))))
+        self.radius = max(radius, 0.5)
+        self.dist = 3.15 * self.radius
+        el = np.radians(float(elev_deg))
+        az = np.radians(float(azim_deg))
+        cam_dir = np.array([
+            np.cos(el) * np.cos(az), np.cos(el) * np.sin(az), np.sin(el)],
+            dtype=float)
+        fwd = -cam_dir
+        up_world = np.array([0.0, 0.0, 1.0])
+        if abs(float(np.dot(fwd, up_world))) > 0.97:
+            up_world = np.array([0.0, 1.0, 0.0])
+        right = np.cross(fwd, up_world)
+        right_norm = float(np.linalg.norm(right))
+        if right_norm < 1e-9:
+            right = np.array([1.0, 0.0, 0.0])
+        else:
+            right = right / right_norm
+        up_cam = np.cross(right, fwd)
+        self.right = right
+        self.up = up_cam
+        self.fwd = fwd
+        self.width = max(int(width), 1)
+        self.height = max(int(height), 1)
+        self.cx = 0.5 * self.width
+        self.cy = 0.5 * self.height
+        target_radius = 0.43 * max(min(self.width, self.height), 1.0) \
+            / max(float(zoom), 0.1)
+        self.focal = target_radius * self.dist / self.radius
+
+    def project(self, points):
+        """返回 (sx, sy, depth, scale_px) 数组。"""
+        arr = np.asarray(points, dtype=float).reshape(-1, 3)
+        rel = arr - self.center
+        x_cam = rel @ self.right
+        y_cam = rel @ self.up
+        z_cam = rel @ self.fwd
+        depth = np.maximum(self.dist + z_cam, 0.08 * self.radius)
+        scale = self.focal / depth
+        sx = self.cx + x_cam * scale
+        sy = self.cy - y_cam * scale
+        return sx, sy, depth, scale
+
+    def project_one(self, point):
+        sx, sy, depth, scale = self.project([point])
+        return QPointF(float(sx[0]), float(sy[0])), float(depth[0]), \
+            float(scale[0])
+
+    def nearness(self, depth: float) -> float:
+        """0 = 最远，1 = 最近（用于深度暗示：远处略浅/透明）。"""
+        return float(np.clip(
+            (self.dist + self.radius - float(depth))
+            / max(2.0 * self.radius, 1e-9), 0.0, 1.0))
+
+
 class Structure3DView(QWidget):
-    """可嵌入的 3D 结构视图（白底 mplot3d + 旋转/缩放/重置）。"""
+    """可嵌入的 3D 结构视图（QPainter 透视渲染 + 旋转/缩放/重置）。"""
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -232,6 +332,12 @@ class Structure3DView(QWidget):
         self._azim = -55.0
         self._drag = None
         self._view_ready = False
+        self._draw_stats = {"atoms": 0, "bonds": 0, "ghosts": 0,
+                            "arrows": 0, "items": 0}
+        self.setMinimumHeight(220)
+        self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
+        self.setMouseTracking(False)
+        self.setCursor(Qt.OpenHandCursor)
         lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(2)
@@ -269,32 +375,8 @@ class Structure3DView(QWidget):
         self.legend_label.setTextFormat(Qt.RichText)
         theme.hint(self.legend_label)
         lay.addWidget(self.legend_label)
-        self.fig = Figure(figsize=(6.0, 3.0), dpi=100)
-        self.fig.patch.set_facecolor("white")
-        self.canvas = FigureCanvasQTAgg(self.fig)
-        self.canvas.setMinimumHeight(220)
-        self.canvas.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
-        lay.addWidget(self.canvas, 1)
-        self.ax = self.fig.add_axes([0.0, 0.0, 1.0, 1.0], projection="3d")
-        self._setup_axes()
-        self.canvas.mpl_connect("button_press_event", self._on_press)
-        self.canvas.mpl_connect("motion_notify_event", self._on_motion)
-        self.canvas.mpl_connect("button_release_event", self._on_release)
-        self.canvas.mpl_connect("scroll_event", self._on_scroll)
-        self.refresh()
-
-    def _setup_axes(self):
-        ax = self.ax
-        ax.set_facecolor("white")
-        try:
-            ax.disable_mouse_rotation()
-        except Exception:                              # noqa: BLE001
-            pass
-        try:
-            ax.set_proj_type("ortho")
-        except Exception:                              # noqa: BLE001
-            pass
-        ax.set_axis_off()
+        self._canvas = _PainterCanvas(self)
+        lay.addWidget(self._canvas, 1)
 
     def set_scene(self, scene, *, reset_view=False):
         """设置场景（None 清空）；同一结构的结果刷新默认保留当前视角。"""
@@ -326,130 +408,16 @@ class Structure3DView(QWidget):
                 f"<span style=\"color:{color};\">●</span> {el}")
         return "元素：" + "　".join(parts) if parts else ""
 
-    def _apply_limits(self):
-        scene = self.scene
-        if scene is None:
-            return
-        lo, hi = scene.get("bounds", (np.zeros(3), np.ones(3)))
-        lo = np.asarray(lo, dtype=float)
-        hi = np.asarray(hi, dtype=float)
-        center = 0.5 * (lo + hi)
-        span = np.maximum(hi - lo, 0.5)
-        half = span * 0.52 * self._zoom
-        self.ax.set_xlim(center[0] - half[0], center[0] + half[0])
-        self.ax.set_ylim(center[1] - half[1], center[1] + half[1])
-        self.ax.set_zlim(center[2] - half[2], center[2] + half[2])
-        max_span = float(np.max(span))
-        aspect = [max(float(v) / max_span, 0.05) for v in span]
-        try:
-            self.ax.set_box_aspect(aspect)
-        except Exception:                              # noqa: BLE001
-            pass
-
     def refresh(self, *_args):
-        """按当前场景和开关重画（只读显示，不改任何精修数据）。"""
-        ax = self.ax
-        ax.clear()
-        self._setup_axes()
-        scene = self.scene
-        if scene is None or not (scene.get("atoms") or []):
-            ax.set_axis_off()
-            ax.text2D(0.5, 0.5, "No structure", ha="center", va="center",
-                      color="#888888", fontsize=11, transform=ax.transAxes)
-            self.canvas.draw_idle()
-            return
-        lattice = np.asarray(scene["lattice"], dtype=float)
-        atoms = scene["atoms"]
-        fracs = np.asarray([atom["final_frac"] for atom in atoms],
-                           dtype=float)
-        cart = fracs @ lattice
-        colors = [atom.get("color", "#888888") for atom in atoms]
-        radii = np.asarray([atom.get("radius", 0.8) for atom in atoms])
-        # 占位越低越透明（0.15–1.0）
-        occ = np.asarray([atom.get("final_occ", 1.0) for atom in atoms])
-        rgba = []
-        for color, value in zip(colors, occ):
-            alpha = 0.15 + 0.85 * float(np.clip(value, 0.0, 1.0))
-            rgba.append(to_rgba(color, alpha))
-        # 单胞线框 + 晶轴
-        if self.chk_cell.isChecked():
-            edges = scene.get("cell_edges") or []
-            segs = [[tuple(e[0]), tuple(e[1])] for e in edges]
-            if segs:
-                ax.add_collection3d(Line3DCollection(
-                    segs, colors="#555555", linewidths=0.8, alpha=0.75))
-            origin = np.zeros(3)
-            axis_colors = ("#B03A2E", "#1E8449", "#1F618D")
-            for idx, label in enumerate(("a", "b", "c")):
-                vec = lattice[idx]
-                ax.plot([origin[0], vec[0]], [origin[1], vec[1]],
-                        [origin[2], vec[2]], color=axis_colors[idx],
-                        lw=1.2, alpha=0.9)
-                ax.text(vec[0] * 1.05, vec[1] * 1.05, vec[2] * 1.05,
-                        label, color=axis_colors[idx], fontsize=9)
-        # 键
-        if self.chk_bonds.isChecked():
-            bonds = scene.get("bonds") or []
-            if bonds:
-                segs = []
-                for i, j in bonds:
-                    segs.append([tuple(cart[i]), tuple(cart[j])])
-                ax.add_collection3d(Line3DCollection(
-                    segs, colors="#707070", linewidths=1.1, alpha=0.8))
-        # 初值虚影 + 位移箭头
-        if self.chk_compare.isChecked() and scene.get("has_moved"):
-            moved = [i for i, atom in enumerate(atoms) if atom.get("moved")]
-            if moved:
-                initial_xyz = np.asarray(
-                    [atoms[i]["initial_frac"] for i in moved],
-                    dtype=float) @ lattice
-                ghost_colors = [colors[i] for i in moved]
-                ghost_sizes = (radii[moved] * 14.0) ** 2
-                try:
-                    ax.scatter(
-                        initial_xyz[:, 0], initial_xyz[:, 1],
-                        initial_xyz[:, 2], s=ghost_sizes,
-                        facecolors="none", edgecolors=ghost_colors,
-                        linewidths=1.3, alpha=0.55, depthshade=False)
-                except Exception:                      # noqa: BLE001
-                    pass
-                for i in moved:
-                    start = np.asarray(atoms[i]["initial_frac"],
-                                       dtype=float) @ lattice
-                    end = cart[i]
-                    vec = end - start
-                    try:
-                        ax.quiver(start[0], start[1], start[2],
-                                  vec[0], vec[1], vec[2],
-                                  color="#222222", arrow_length_ratio=0.3,
-                                  linewidth=1.5)
-                    except Exception:                  # noqa: BLE001
-                        ax.plot([start[0], end[0]], [start[1], end[1]],
-                                [start[2], end[2]], color="#222222",
-                                lw=1.5)
-        # 原子球（边缘深色描边，保证 H 等浅色球在白底可见）
-        sizes = (radii * 14.0) ** 2
-        try:
-            ax.scatter(cart[:, 0], cart[:, 1], cart[:, 2], s=sizes,
-                       c=rgba, edgecolors="#2b2b2b", linewidths=0.4,
-                       depthshade=True)
-        except Exception:                              # noqa: BLE001
-            ax.scatter(cart[:, 0], cart[:, 1], cart[:, 2], s=sizes,
-                       c="#555555", depthshade=True)
-        ax.view_init(elev=self._elev, azim=self._azim)
-        self._apply_limits()
-        self.canvas.draw_idle()
+        """重画（只读显示，不改任何精修数据）。"""
+        self._canvas.update()
 
     def rotate_by(self, azim_delta, elev_delta):
         """程序化旋转（也用于无鼠标的单测）。"""
         self._azim = float(self._azim + float(azim_delta))
         self._elev = float(np.clip(self._elev + float(elev_delta),
-                                   -89.0, 89.0))
-        try:
-            self.ax.view_init(elev=self._elev, azim=self._azim)
-        except Exception:                              # noqa: BLE001
-            pass
-        self.canvas.draw_idle()
+                                   -85.0, 85.0))
+        self._canvas.update()
 
     def zoom_by(self, factor):
         """按倍率缩放（<1 放大，>1 缩小）；夹在 0.35–4.0。"""
@@ -460,40 +428,300 @@ class Structure3DView(QWidget):
         if not np.isfinite(factor) or factor <= 0:
             return
         self._zoom = float(np.clip(self._zoom * factor, 0.35, 4.0))
-        self._apply_limits()
-        self.canvas.draw_idle()
+        self._canvas.update()
 
     def reset_view(self, *_args):
         """恢复默认视角和缩放。"""
         self._elev = 20.0
         self._azim = -55.0
         self._zoom = 1.0
-        try:
-            self.ax.view_init(elev=self._elev, azim=self._azim)
-        except Exception:                              # noqa: BLE001
-            pass
-        self._apply_limits()
-        self.canvas.draw_idle()
+        self._canvas.update()
 
-    def _on_press(self, event):
-        if event.inaxes is self.ax and event.button == 1:
-            self._drag = (event.x, event.y)
+    def mousePressEvent(self, event):               # noqa: N802
+        if event.button() == Qt.LeftButton:
+            pos = event.position()
+            self._drag = (float(pos.x()), float(pos.y()))
+            self.setCursor(Qt.ClosedHandCursor)
 
-    def _on_motion(self, event):
+    def mouseMoveEvent(self, event):                # noqa: N802
         if self._drag is None:
             return
-        last_x, last_y = self._drag
-        dx = event.x - last_x
-        dy = event.y - last_y
-        self._drag = (event.x, event.y)
+        pos = event.position()
+        x, y = float(pos.x()), float(pos.y())
+        dx = x - self._drag[0]
+        dy = y - self._drag[1]
+        self._drag = (x, y)
         if dx == 0 and dy == 0:
             return
         self.rotate_by(dx * 0.7, dy * 0.5)
 
-    def _on_release(self, _event):
+    def mouseReleaseEvent(self, event):             # noqa: N802
         self._drag = None
+        self.setCursor(Qt.OpenHandCursor)
 
-    def _on_scroll(self, event):
-        if event.inaxes is not None and event.inaxes is not self.ax:
+    def wheelEvent(self, event):                    # noqa: N802
+        delta = event.angleDelta().y()
+        if delta > 0:
+            self.zoom_by(0.9)
+        elif delta < 0:
+            self.zoom_by(1.1)
+        event.accept()
+
+
+class _PainterCanvas(QWidget):
+    """实际绘制 3D 场景的子控件（Structure3DView 内部使用）。"""
+
+    def __init__(self, view):
+        super().__init__(view)
+        self._view = view
+        self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
+        self.setMinimumHeight(220)
+        self.setAutoFillBackground(False)
+
+    def paintEvent(self, _event):                   # noqa: N802
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.Antialiasing, True)
+        painter.setRenderHint(QPainter.TextAntialiasing, True)
+        painter.fillRect(self.rect(), QColor("white"))
+        view = self._view
+        scene = view.scene
+        width, height = self.width(), self.height()
+        if scene is None or not (scene.get("atoms") or []) or width < 20 \
+                or height < 20:
+            view._draw_stats = {"atoms": 0, "bonds": 0, "ghosts": 0,
+                                "arrows": 0, "items": 0}
+            painter.setPen(QColor("#888888"))
+            painter.setFont(QFont("Sans Serif", 11))
+            painter.drawText(self.rect(), Qt.AlignCenter, "No structure")
+            painter.end()
             return
-        self.zoom_by(0.9 if getattr(event, "button", "") == "up" else 1.1)
+        lattice = np.asarray(scene["lattice"], dtype=float)
+        atoms = scene["atoms"]
+        proj = _Projector(scene, width, height, view._zoom,
+                          view._elev, view._azim)
+        fracs = np.asarray([atom["final_frac"] for atom in atoms],
+                           dtype=float)
+        cart = fracs @ lattice
+        sx, sy, depths, scales = proj.project(cart)
+        centers = [QPointF(float(sx[i]), float(sy[i]))
+                   for i in range(len(atoms))]
+        items = []
+        # 晶胞线框：分段深度排序，远处略淡，干净细线
+        if view.chk_cell.isChecked():
+            edge_base = QColor("#64748B")
+            for a, b in scene.get("cell_edges") or []:
+                for t0, t1 in ((0.0, 0.25), (0.25, 0.5),
+                               (0.5, 0.75), (0.75, 1.0)):
+                    p0 = np.asarray(a) * (1.0 - t0) + np.asarray(b) * t0
+                    p1 = np.asarray(a) * (1.0 - t1) + np.asarray(b) * t1
+                    q0, d0, _s0 = proj.project_one(p0)
+                    q1, d1, _s1 = proj.project_one(p1)
+                    depth = 0.5 * (d0 + d1)
+                    alpha = 0.48 + 0.34 * proj.nearness(depth)
+                    items.append((depth, "cell", (q0, q1, alpha)))
+            # 晶轴：白描边 + 彩色箭头（之后在顶层补标签）
+            axis_colors = (QColor("#B03A2E"), QColor("#1E8449"),
+                           QColor("#1F618D"))
+            origin = QPointF(0.0, 0.0)
+            q0, d0, _s0 = proj.project_one(np.zeros(3))
+            axis_endpoints = []
+            for idx, _label in enumerate(("a", "b", "c")):
+                vec = lattice[idx]
+                q1, d1, _s1 = proj.project_one(vec)
+                depth = 0.5 * (d0 + d1)
+                items.append((depth, "axis",
+                              (q0, q1, axis_colors[idx])))
+                axis_endpoints.append((q1, axis_colors[idx], _label))
+        else:
+            axis_endpoints = []
+        # 键：两半按端点元素色 + 深色底描边；分段深度排序
+        if view.chk_bonds.isChecked():
+            for i, j in scene.get("bonds") or []:
+                mid_cart = 0.5 * (cart[i] + cart[j])
+                q_mid, d_mid, _s = proj.project_one(mid_cart)
+                ci = QColor(atoms[i].get("color", "#888888"))
+                cj = QColor(atoms[j].get("color", "#888888"))
+                near_i = proj.nearness(float(depths[i]))
+                near_j = proj.nearness(float(depths[j]))
+                items.append((0.5 * (depths[i] + d_mid), "bond",
+                              (q_mid, centers[i],
+                               _blend(ci, QColor("white"),
+                                      0.28 * (1.0 - near_i)),
+                               0.42 + 0.48 * near_i)))
+                items.append((0.5 * (depths[j] + d_mid), "bond",
+                              (q_mid, centers[j],
+                               _blend(cj, QColor("white"),
+                                      0.28 * (1.0 - near_j)),
+                               0.42 + 0.48 * near_j)))
+        # 初值虚影（空心环）与精修原子球
+        moved_indices = []
+        for i, atom in enumerate(atoms):
+            depth = float(depths[i])
+            near = proj.nearness(depth)
+            color = QColor(atom.get("color", "#888888"))
+            world_r = float(atom.get("radius", 0.8)) * 0.45
+            radius_px = max(2.2, world_r * float(scales[i]))
+            alpha_occ = 0.18 + 0.82 * float(
+                np.clip(atom.get("final_occ", 1.0), 0.0, 1.0))
+            if view.chk_compare.isChecked() and atom.get("moved"):
+                moved_indices.append(i)
+                init_cart = np.asarray(atom["initial_frac"],
+                                       dtype=float) @ lattice
+                q_init, d_init, s_init = proj.project_one(init_cart)
+                near_init = proj.nearness(d_init)
+                ghost_color = _blend(
+                    color, QColor("white"), 0.25 * (1.0 - near_init))
+                ghost_r = max(2.0, world_r * s_init)
+                items.append((d_init, "ghost",
+                              (q_init, ghost_r, ghost_color,
+                               0.42 + 0.42 * near_init)))
+            items.append((depth, "atom",
+                          (centers[i], radius_px, color, alpha_occ, near)))
+        # 远处先画（painter's algorithm）：深度越大越先画
+        items.sort(key=lambda item: item[0], reverse=True)
+        for _depth, kind, data in items:
+            if kind == "cell":
+                q0, q1, alpha = data
+                painter.setPen(QPen(_with_alpha(QColor("#64748B"), alpha),
+                                    1.25, Qt.SolidLine, Qt.RoundCap))
+                painter.drawLine(q0, q1)
+            elif kind == "axis":
+                q0, q1, color = data
+                self._draw_arrow(painter, q0, q1, color, width=2.0,
+                                 head_len=9.0, head_w=4.4,
+                                 alpha=0.95, halo=True)
+            elif kind == "bond":
+                q0, q1, color, alpha = data
+                under = QPen(_with_alpha(QColor("#1F2937"),
+                                         0.28 * alpha),
+                             5.4, Qt.SolidLine, Qt.RoundCap)
+                painter.setPen(under)
+                painter.drawLine(q0, q1)
+                painter.setPen(QPen(_with_alpha(color, alpha), 3.1,
+                                    Qt.SolidLine, Qt.RoundCap))
+                painter.drawLine(q0, q1)
+            elif kind == "ghost":
+                q, r, color, alpha = data
+                painter.setPen(QPen(_with_alpha(color, alpha),
+                                    max(1.2, r * 0.13),
+                                    Qt.SolidLine))
+                painter.setBrush(QBrush(_with_alpha(color, alpha * 0.10)))
+                painter.drawEllipse(q, r, r)
+                painter.setBrush(Qt.NoBrush)
+            elif kind == "atom":
+                q, r, color, alpha_occ, near = data
+                self._draw_sphere(painter, q, r, color, alpha_occ, near)
+        # 位移箭头画在最上层保证可见（初值中心 → 精修中心）
+        arrow_count = 0
+        if view.chk_compare.isChecked() and moved_indices:
+            for i in moved_indices:
+                atom = atoms[i]
+                init_cart = np.asarray(atom["initial_frac"],
+                                       dtype=float) @ lattice
+                q0, _d0, _s0 = proj.project_one(init_cart)
+                q1 = centers[i]
+                if (abs(q1.x() - q0.x()) < 1.0
+                        and abs(q1.y() - q0.y()) < 1.0):
+                    continue
+                self._draw_arrow(painter, q0, q1, QColor("#111827"),
+                                 width=1.7, head_len=7.0, head_w=3.2,
+                                 alpha=0.92, halo=True)
+                arrow_count += 1
+        # 晶轴标签置顶（白色柔光底 + 深色字）
+        if axis_endpoints:
+            font = QFont("Sans Serif", 9)
+            font.setBold(True)
+            painter.setFont(font)
+            for q1, color, label in axis_endpoints:
+                dx = q1.x() - proj.cx
+                dy = q1.y() - proj.cy
+                norm = max(float(np.hypot(dx, dy)), 1.0)
+                pos = QPointF(q1.x() + dx / norm * 11.0,
+                              q1.y() + dy / norm * 11.0)
+                rect = painter.fontMetrics().boundingRect(label)
+                box = rect.adjusted(-4, -2, 4, 2)
+                box.moveCenter(pos.toPoint())
+                painter.setPen(Qt.NoPen)
+                painter.setBrush(QColor(255, 255, 255, 205))
+                painter.drawRoundedRect(box, 4.0, 4.0)
+                painter.setPen(color)
+                painter.drawText(box, Qt.AlignCenter, label)
+        view._draw_stats = {
+            "atoms": len(atoms),
+            "bonds": len(scene.get("bonds") or []),
+            "ghosts": len(moved_indices),
+            "arrows": arrow_count,
+            "items": len(items),
+        }
+        painter.end()
+
+    @staticmethod
+    def _draw_sphere(painter, center: QPointF, radius: float,
+                     color: QColor, alpha_occ: float, near: float):
+        """带高光/边缘暗部的球体（径向渐变），远处略提亮。"""
+        r = max(float(radius), 1.0)
+        base = _blend(color, QColor("white"), 0.16 * (1.0 - near))
+        light = _blend(base, QColor("white"), 0.68)
+        bright = _blend(base, QColor("white"), 0.26)
+        dark = _blend(base, QColor("black"), 0.40)
+        deep = _blend(base, QColor("black"), 0.62)
+        fx = center.x() - r * 0.34
+        fy = center.y() - r * 0.36
+        grad = QRadialGradient(fx, fy, max(r * 1.65, 1.5))
+        grad.setColorAt(0.00, _with_alpha(light, alpha_occ))
+        grad.setColorAt(0.22, _with_alpha(bright, alpha_occ))
+        grad.setColorAt(0.50, _with_alpha(base, alpha_occ))
+        grad.setColorAt(0.80, _with_alpha(dark, alpha_occ))
+        grad.setColorAt(1.00, _with_alpha(deep, alpha_occ))
+        painter.setBrush(QBrush(grad))
+        outline = _blend(base, QColor("black"), 0.55)
+        pen_width = max(0.8, r * 0.055)
+        painter.setPen(QPen(_with_alpha(outline, 0.75 * alpha_occ),
+                            pen_width))
+        painter.drawEllipse(center, r, r)
+        # 小高光点：增强立体感
+        if r >= 4.0:
+            glint = QRadialGradient(center.x() - r * 0.34,
+                                    center.y() - r * 0.36,
+                                    max(r * 0.30, 1.0))
+            glint.setColorAt(0.0, QColor(255, 255, 255,
+                                         int(210 * alpha_occ)))
+            glint.setColorAt(1.0, QColor(255, 255, 255, 0))
+            painter.setPen(Qt.NoPen)
+            painter.setBrush(QBrush(glint))
+            painter.drawEllipse(QPointF(center.x() - r * 0.34,
+                                        center.y() - r * 0.36),
+                                r * 0.34, r * 0.34)
+
+    @staticmethod
+    def _draw_arrow(painter, p0: QPointF, p1: QPointF, color: QColor,
+                    *, width=2.0, head_len=8.0, head_w=4.0,
+                    alpha=0.95, halo=False):
+        dx = p1.x() - p0.x()
+        dy = p1.y() - p0.y()
+        length = float(np.hypot(dx, dy))
+        if length < 0.5:
+            return
+        ux, uy = dx / length, dy / length
+        px, py = -uy, ux
+        head = min(head_len, max(4.0, length * 0.45))
+        base = QPointF(p1.x() - ux * head, p1.y() - uy * head)
+        poly = QPolygonF([
+            p1,
+            QPointF(base.x() + px * head_w, base.y() + py * head_w),
+            QPointF(base.x() - px * head_w, base.y() - py * head_w),
+        ])
+        if halo:
+            halo_pen = QPen(QColor(255, 255, 255, int(190 * alpha)),
+                            width + 2.4, Qt.SolidLine, Qt.RoundCap)
+            painter.setPen(halo_pen)
+            painter.drawLine(p0, base)
+            painter.setPen(Qt.NoPen)
+            painter.setBrush(QColor(255, 255, 255, int(190 * alpha)))
+            painter.drawPolygon(poly)
+        painter.setPen(QPen(_with_alpha(color, alpha), width,
+                            Qt.SolidLine, Qt.RoundCap))
+        painter.drawLine(p0, base)
+        painter.setPen(Qt.NoPen)
+        painter.setBrush(_with_alpha(color, alpha))
+        painter.drawPolygon(poly)
