@@ -72,11 +72,52 @@ _OBS_COLOR = "#333333"
 
 def _path_identity(path) -> str:
     """CIF 路径归一（避免相对路径/软链接把同一份 CIF 重复加入）。"""
+    text = str(path or "").strip()
+    if not text:
+        return ""
     try:
-        resolved = Path(str(path)).expanduser().resolve()
+        resolved = Path(text).expanduser().resolve()
     except OSError:
-        resolved = Path(str(path)).expanduser().absolute()
+        resolved = Path(text).expanduser().absolute()
     return os.path.normcase(str(resolved))
+
+
+def _combo_cif_index(combo, cif_path) -> int:
+    """按路径找结构下拉项：先精确匹配，再按归一化路径匹配。"""
+    if not cif_path:
+        return -1
+    idx = combo.findData(str(Path(str(cif_path)).expanduser()))
+    if idx >= 0:
+        return idx
+    key = _path_identity(cif_path)
+    if not key:
+        return -1
+    for i in range(combo.count()):
+        data = combo.itemData(i)
+        if data and _path_identity(data) == key:
+            return i
+    return -1
+
+
+def _extra_phase_labels(paths) -> list:
+    """给其他相 CIF 生成唯一标签（任意相库/文件名都不撞：默认 stem 第一段，
+    重名时退回完整 stem 再加序号；冒号替换避免与 label:param 冲突）。"""
+    used = set()
+    labels = []
+    for raw in paths:
+        stem = Path(str(raw)).stem or "extra"
+        base = (stem.split("_")[0] or stem).replace(":", "_")
+        label = base
+        full = stem.replace(":", "_")
+        if label in used:
+            label = full
+        n = 2
+        while label in used:
+            label = f"{full}_{n}"
+            n += 1
+        used.add(label)
+        labels.append(label)
+    return labels
 
 
 def _stage_label(names) -> str:
@@ -1013,11 +1054,13 @@ def _fit_worker(cif_path, tth, y, wavelength, free, lebail, bg_window,
         background = estimate_baseline_sliding(tth, y, float(bg_window))
     extras = []
     extra_options = dict(extra_options or {})
-    for path in extra_paths:
+    extra_paths = list(extra_paths or ())
+    extra_labels = _extra_phase_labels(extra_paths)
+    for path, label in zip(extra_paths, extra_labels):
         opts = dict(extra_options.get(str(path), {}))
         item = {
             "structure": load_structure(str(path)),
-            "label": Path(path).stem.split("_")[0],
+            "label": label,
             "b_iso": b_iso_from_cif(str(path)) or None,
             "refine_intensities": bool(extra_lebail),
         }
@@ -1731,13 +1774,16 @@ class RefineWorkbench(QWidget):
         keep = self.cif_combo.currentData()
         self.cif_combo.blockSignals(True)
         self.cif_combo.clear()
-        seen = []
+        seen = set()
 
         def add(path):
-            path = Path(path)
-            if not path.is_file() or path in seen:
+            path = Path(str(path)).expanduser()
+            if not path.is_file():
                 return
-            seen.append(path)
+            key = _path_identity(path)
+            if key in seen:
+                return
+            seen.add(key)
             self.cif_combo.addItem(path.stem, str(path))
 
         base = self.lib_dir
@@ -1747,7 +1793,7 @@ class RefineWorkbench(QWidget):
         for path in self._extra_cifs:
             add(path)
         self.cif_combo.blockSignals(False)
-        idx = self.cif_combo.findData(keep) if keep else -1
+        idx = _combo_cif_index(self.cif_combo, keep) if keep else -1
         if idx >= 0:
             self.cif_combo.setCurrentIndex(idx)
 
@@ -1769,13 +1815,15 @@ class RefineWorkbench(QWidget):
             if idx >= 0:
                 self.curve_combo.setCurrentIndex(idx)
         if cif_path:
-            path = Path(cif_path)
-            idx = self.cif_combo.findData(str(path))
+            path = Path(str(cif_path)).expanduser()
+            idx = _combo_cif_index(self.cif_combo, path)
             if idx < 0:
-                if path not in self._extra_cifs:
+                key = _path_identity(path)
+                if not any(_path_identity(existing) == key
+                           for existing in self._extra_cifs):
                     self._extra_cifs.append(path)
                 self.refresh_cifs()
-                idx = self.cif_combo.findData(str(path))
+                idx = _combo_cif_index(self.cif_combo, path)
             if idx >= 0:
                 self.cif_combo.setCurrentIndex(idx)
         # 外部入口（物相 [送去精修]）进来时窗口已经显示：选完曲线立刻
@@ -1820,8 +1868,11 @@ class RefineWorkbench(QWidget):
 
     # ── 额外相与仪器基线 ────────────────────────────────────
     def add_extra_phase(self, path):
-        """加入一张其他相 CIF（多相）；主相/重复加入返回 False。"""
-        path = Path(path)
+        """加入一张其他相 CIF（多相）；主相/重复/不存在返回 False。"""
+        path = Path(str(path)).expanduser()
+        if not path.is_file():
+            self._set_status(f"找不到其他相 CIF：{path.name}")
+            return False
         key = _path_identity(path)
         main_data = (self.cif_combo.currentData()
                      if hasattr(self, "cif_combo") else None)

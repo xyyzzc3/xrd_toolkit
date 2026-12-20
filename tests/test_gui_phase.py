@@ -809,7 +809,85 @@ class TestPhaseWorkbench(unittest.TestCase):
             self.assertIn("送入精修", dlg.note_label.text())
         finally:
             dlg.close()
+        # 任意行对象/任意路径格式（缺 score/raw_score/note 也能显示）
+        bare = [
+            SimpleNamespace(path=str(ROOT / "tmp-a.cif")),
+            SimpleNamespace(path=str(ROOT / "sub" / ".." / "tmp-b.cif")),
+        ]
+        dlg2 = _MultiSendDialog(bare, current_row=SimpleNamespace(
+            path=ROOT / "tmp-a.cif"))
+        try:
+            self.assertIs(dlg2.main_row(), bare[0])
+            self.assertEqual(dlg2.extra_table.item(0, 1).text(), "0.000")
+            self.assertEqual(dlg2.extra_table.item(0, 2).text(), "0.000")
+            self.assertEqual(dlg2.extra_table.item(0, 3).text(), "")
+            self.assertTrue(dlg2.ok_button.isEnabled())
+        finally:
+            dlg2.close()
         QApplication.processEvents()
+
+    def test_multi_send_accepts_arbitrary_paths_and_formats(self):
+        """任意临时相库/CIF 名/空格/路径格式（..、字符串）都能带入精修。"""
+        from types import SimpleNamespace
+        from PySide6.QtWidgets import QTableWidgetItem
+        from xrd_toolkit.gui import phase_workbench as gui_phase
+        from xrd_toolkit.gui.refine_workbench import _path_identity
+        self._open_panel()
+        self.w.phase_btn.click()
+        QApplication.processEvents()
+        editor = self.w.phase_editor
+        with tempfile.TemporaryDirectory(prefix="xrd any phase ") as folder:
+            root = Path(folder)
+            (root / "sub").mkdir()
+            main_file = root / "alpha main.cif"
+            extra1 = root / "beta_extra one.cif"
+            extra2 = root / "beta_extra two.cif"
+            for path in (main_file, extra1, extra2):
+                path.write_text("data_placeholder\n", encoding="utf-8")
+            alias_main = root / "sub" / ".." / "alpha main.cif"
+            alias_extra2 = str(root / "sub" / ".." / "beta_extra two.cif")
+            fake_rows = [
+                SimpleNamespace(path=str(alias_main), score=1.0,
+                                raw_score=0.9, note=""),
+                SimpleNamespace(path=extra1, score=0.5, raw_score=0.4,
+                                note="任意备注"),
+                SimpleNamespace(path=alias_extra2, score=0.3, raw_score=0.2,
+                                note=""),
+            ]
+            editor.rows = fake_rows
+            editor.table.setRowCount(len(fake_rows))
+            for i, row in enumerate(fake_rows):
+                editor.table.setItem(i, 0, QTableWidgetItem(Path(row.path).stem))
+            editor.table.setCurrentCell(0, 0)
+            editor.table.selectRow(0)
+            model = editor.table.selectionModel()
+            idx = editor.table.model().index(1, 0)
+            model.select(idx, QItemSelectionModel.Select
+                         | QItemSelectionModel.Rows)
+            QApplication.processEvents()
+            editor._set_send_enabled(True)
+            with mock.patch.object(gui_phase._MultiSendDialog, "exec",
+                                   return_value=gui_phase.QDialog.Accepted):
+                editor.multi_send_btn.click()
+            QApplication.processEvents()
+            refine = self.w.refine_editor
+            self.assertIsNotNone(refine)
+            self.assertEqual(
+                _path_identity(refine.cif_combo.currentData()),
+                _path_identity(main_file))
+            # 主相在结构下拉里只出现一次（不同路径写法归一成同一份）
+            same_main = [
+                i for i in range(refine.cif_combo.count())
+                if _path_identity(refine.cif_combo.itemData(i))
+                == _path_identity(main_file)]
+            self.assertEqual(len(same_main), 1)
+            self.assertEqual(len(refine._extra_phase_paths), 1)
+            self.assertEqual(
+                _path_identity(refine._extra_phase_paths[0]),
+                _path_identity(extra1))
+            self.assertEqual(refine.extra_list.item(0).text(),
+                             "beta_extra one")
+            self.assertIn("beta_extra one", refine.status.text())
 
     def test_multi_send_to_refine_adds_extra_phases(self):
         """多选主相+其他相：确认后主相进精修，其他相追加并保留已有。"""

@@ -380,15 +380,23 @@ def _residual_worker(tth, y, lib, main_path, zero, tol, sigma_n,
 
 def _cif_identity(path) -> str:
     """CIF 路径归一（用于去重/排除主相；相对路径与软链接同一份）。"""
+    text = str(path or "").strip()
+    if not text:
+        return ""
     try:
-        resolved = Path(str(path)).expanduser().resolve()
+        resolved = Path(text).expanduser().resolve()
     except OSError:
-        resolved = Path(str(path)).expanduser().absolute()
+        resolved = Path(text).expanduser().absolute()
     return os.path.normcase(str(resolved))
 
 
 def _same_cif_path(a, b) -> bool:
     return _cif_identity(a) == _cif_identity(b)
+
+
+def _row_cif_path(row) -> Path:
+    """候选行（或直接路径）→ 展开用户目录后的 CIF 路径。"""
+    return Path(str(getattr(row, "path", row))).expanduser()
 
 
 class _MultiSendDialog(QDialog):
@@ -416,10 +424,12 @@ class _MultiSendDialog(QDialog):
         main_row.addWidget(QLabel("主相"))
         self.main_combo = QComboBox()
         for idx, row in enumerate(self._rows):
-            path = Path(row.path)
+            path = _row_cif_path(row)
+            score = float(getattr(row, "score", 0.0) or 0.0)
+            raw_score = float(getattr(row, "raw_score", 0.0) or 0.0)
             self.main_combo.addItem(
-                f"{path.stem}  相对 {float(row.score):.3f} · "
-                f"绝对 {float(row.raw_score):.3f}", idx)
+                f"{path.stem}  相对 {score:.3f} · "
+                f"绝对 {raw_score:.3f}", idx)
             self.main_combo.setItemData(idx, str(path), Qt.ToolTipRole)
         self.main_combo.currentIndexChanged.connect(
             self._rebuild_extra_table)
@@ -466,7 +476,8 @@ class _MultiSendDialog(QDialog):
                     break
             else:
                 for idx, row in enumerate(self._rows):
-                    if _same_cif_path(row.path, current_row.path):
+                    if _same_cif_path(_row_cif_path(row),
+                                      _row_cif_path(current_row)):
                         default_index = idx
                         break
         self.main_combo.blockSignals(True)
@@ -488,16 +499,18 @@ class _MultiSendDialog(QDialog):
                 continue
             table_row = self.extra_table.rowCount()
             self.extra_table.insertRow(table_row)
-            path = Path(row.path)
+            path = _row_cif_path(row)
             item = QTableWidgetItem(path.stem)
             item.setFlags(item.flags() | Qt.ItemIsUserCheckable)
             item.setCheckState(Qt.Checked)
             item.setData(Qt.UserRole, idx)
             item.setToolTip(str(path))
             self.extra_table.setItem(table_row, 0, item)
+            score = float(getattr(row, "score", 0.0) or 0.0)
+            raw_score = float(getattr(row, "raw_score", 0.0) or 0.0)
             for col, text in (
-                    (1, f"{float(row.score):.3f}"),
-                    (2, f"{float(row.raw_score):.3f}"),
+                    (1, f"{score:.3f}"),
+                    (2, f"{raw_score:.3f}"),
                     (3, str(getattr(row, "note", "") or ""))):
                 cell = QTableWidgetItem(text)
                 if col in (1, 2):
@@ -538,13 +551,14 @@ class _MultiSendDialog(QDialog):
         main = self.main_row()
         extras = self.extra_rows()
         self.ok_button.setEnabled(main is not None and bool(extras))
-        main_name = Path(main.path).stem if main is not None else "—"
+        main_name = (_row_cif_path(main).stem
+                     if main is not None else "—")
         if not self._extra_indexes:
             text = ("没有其他候选可选；请取消后在候选表多选至少两个相。")
         elif not extras:
             text = "至少勾选一个其他相；只送主相请用 [送去精修]。"
         else:
-            names = "、".join(Path(row.path).stem for row in extras)
+            names = "、".join(_row_cif_path(row).stem for row in extras)
             text = (f"将送入精修：主相 {main_name} + 其他相 {names}"
                     "（默认 Le Bail）。")
         self.note_label.setText(text)
@@ -2643,6 +2657,7 @@ class PhaseWorkbench(QWidget):
         if row is None:
             self._set_status("先在候选表里点一行")
             return False
+        main_path = _row_cif_path(row)
         curve_key = self.curve_combo.currentData()
         if str(curve_key or "").startswith("product:"):
             # 文件栏的 1D 产物：先读缓存开一张 1D 面板，再交给精修。
@@ -2667,7 +2682,7 @@ class PhaseWorkbench(QWidget):
         # 显示之前把曲线/CIF 选好，第一帧就是观测曲线。
         try:
             from xrd_toolkit.gui.app import prepare_refine_source
-            prepare_refine_source(self.main, curve_key, str(row.path))
+            prepare_refine_source(self.main, curve_key, str(main_path))
         except Exception as err:                   # noqa: BLE001
             self._set_status(f"送去精修失败：{user_error_text(err)}")
             return False
@@ -2677,17 +2692,17 @@ class PhaseWorkbench(QWidget):
         if editor is None:
             self._set_status("精修工作台没打开")
             return False
-        editor.set_source(curve_key, str(row.path))
+        editor.set_source(curve_key, str(main_path))
         extras = list(extra_rows or ())
         if not extras:
-            _log(self.main, f"已把 {row.path.stem} 送去精修"
+            _log(self.main, f"已把 {main_path.stem} 送去精修"
                             f"（{self.curve_combo.currentText()}）")
             return True
         added = []
         skipped = []
         for extra in extras:
-            extra_path = Path(extra.path)
-            if _same_cif_path(extra_path, row.path):
+            extra_path = _row_cif_path(extra)
+            if _same_cif_path(extra_path, main_path):
                 skipped.append(f"{extra_path.stem}（与主相相同）")
                 continue
             if not extra_path.is_file():
@@ -2705,7 +2720,7 @@ class PhaseWorkbench(QWidget):
         detail = "；".join(parts)
         editor._set_status(f"已选好曲线与结构；已带入{detail}")
         _log(self.main,
-             f"已把 {row.path.stem} 送去精修"
+             f"已把 {main_path.stem} 送去精修"
              f"（{self.curve_combo.currentText()}）；带入{detail}")
         return True
 

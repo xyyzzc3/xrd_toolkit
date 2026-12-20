@@ -480,7 +480,8 @@ def _restore_refine(window, state) -> bool:
             editor.curve_combo.setCurrentIndex(idx)
     cif = str(state.get("cif") or "")
     if cif:
-        idx = editor.cif_combo.findData(cif)
+        from xrd_toolkit.gui.refine_workbench import _combo_cif_index
+        idx = _combo_cif_index(editor.cif_combo, cif)
         if idx >= 0:
             editor.cif_combo.setCurrentIndex(idx)
     for path in state.get("extra_paths") or []:

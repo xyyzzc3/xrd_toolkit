@@ -692,6 +692,40 @@ class TestRefineWorkbench(unittest.TestCase):
         finally:
             dialog.close()
 
+    def test_path_formats_and_extra_labels_are_generic(self):
+        """任意 CIF/路径写法（相对路径、..）与重名前缀都能通用处理。"""
+        from xrd_toolkit.gui.refine_workbench import (
+            _extra_phase_labels, _path_identity)
+        self._enter()
+        editor = self.w.refine_editor
+        idx = editor.cif_combo.findData(str(LAB6_CIF))
+        editor.cif_combo.setCurrentIndex(idx)
+        rel_main = os.path.relpath(LAB6_CIF, os.getcwd())
+        editor.set_source(None, rel_main)
+        self.assertEqual(
+            _path_identity(editor.cif_combo.currentData()),
+            _path_identity(LAB6_CIF))
+        same = [i for i in range(editor.cif_combo.count())
+                if _path_identity(editor.cif_combo.itemData(i))
+                == _path_identity(LAB6_CIF)]
+        self.assertEqual(len(same), 1, "同一份主相 CIF 不应在列表里重复")
+        rel_extra = os.path.relpath(AL_CIF, os.getcwd())
+        self.assertTrue(editor.add_extra_phase(rel_extra))
+        self.assertFalse(editor.add_extra_phase(AL_CIF),
+                         "相对路径与绝对路径应识别为同一份")
+        self.assertEqual(len(editor._extra_phase_paths), 1)
+        self.assertFalse(editor.add_extra_phase("/tmp/does-not-exist.cif"))
+        self.assertIn("找不到", editor.status.text())
+        labels = _extra_phase_labels([
+            "/tmp/NaCl_alpha.cif", "/tmp/NaCl_beta.cif",
+            "/tmp/NaCl_alpha.cif", "/tmp/odd:name.cif",
+            "/tmp/solo.cif"])
+        self.assertEqual(len(labels), len(set(labels)))
+        self.assertEqual(labels[0], "NaCl")
+        self.assertNotEqual(labels[1], labels[0])
+        self.assertNotIn(":", labels[3])
+        self.assertEqual(labels[-1], "solo")
+
     def test_workbench_figure_appearance_is_reapplied(self):
         self._open_panel()
         self._enter()
