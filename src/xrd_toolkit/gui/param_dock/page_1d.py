@@ -246,6 +246,7 @@ def build_1d_page(window, form_1d, btns_1d):
     # 本页产出：对勾选文件出 1D 图（常用循环不用切到「原图」页）
     btn_plot_1d = QPushButton("出图（尚未勾选）")
     btn_plot_1d.setObjectName("plot_1d_btn")
+    theme.set_role(btn_plot_1d, "primary")
     btn_plot_1d.setToolTip("对<b>文件栏里勾选</b>的条目出 1D 图（勾了多少项，"
                            "按钮上就写着多少）：勾原始文件 = 现场积分；"
                            "勾产物条目 = 直接读那一份，不重算")
@@ -431,6 +432,7 @@ def build_1d_page(window, form_1d, btns_1d):
     btn_select_all.setToolTip(
         "选中峰表里全部峰；再点 [拟合选中] = 原来的全部拟合")
     btn_fit_sel = QPushButton("拟合选中")
+    theme.set_role(btn_fit_sel, "primary")
     btn_fit_sel.setToolTip(
         "对峰表里选中的峰逐根拟合（Ctrl/Cmd 多选；其余结果保留）")
     btn_clear_fit = QPushButton("清除")

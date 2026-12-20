@@ -219,6 +219,7 @@ class Calib1DDialog(QDialog):
 
         btns = QHBoxLayout()
         self.fit_btn = QPushButton("拟合零位 + 样品位移")
+        theme.set_role(self.fit_btn, "primary")
         self.fit_btn.clicked.connect(self._fit)
         btns.addWidget(self.fit_btn)
         self.apply_btn = QPushButton("生成校正曲线…")
@@ -341,6 +342,8 @@ class Calib1DDialog(QDialog):
         self.report.clear()
         self.apply_btn.setEnabled(False)
         self.save_btn.setEnabled(False)
+        theme.set_role(self.fit_btn, "primary")
+        theme.set_role(self.apply_btn, "secondary")
         self._sync_mode()
 
     def _sync_mode(self):
@@ -375,6 +378,8 @@ class Calib1DDialog(QDialog):
         self.apply_btn.setEnabled(False)
         self.save_btn.setEnabled(False)
         self.report.clear()
+        theme.set_role(self.fit_btn, "primary")
+        theme.set_role(self.apply_btn, "secondary")
         mode = str(self.mode_combo.currentData())
         try:
             if mode == "manual":
@@ -416,6 +421,8 @@ class Calib1DDialog(QDialog):
         self.result = result
         self.apply_btn.setEnabled(True)
         self.save_btn.setEnabled(True)
+        theme.set_role(self.fit_btn, "secondary")
+        theme.set_role(self.apply_btn, "primary")
         self.report.setPlainText(result.report())
         if result.method == "manual":
             self._say(f"手动 zero {result.zero_deg:+.5f}°，位移 k "

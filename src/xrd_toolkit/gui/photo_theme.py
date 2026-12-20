@@ -244,6 +244,9 @@ def _derive_light(info: dict) -> dict:
     hover = n(h, 0.9, 0.905)
     press = n(h, 0.9, 0.85)
     button_bg = n(h, 0.6, 0.975)
+    btn_bg = n(h, 0.9, 0.925)
+    btn_hover = n(h, 0.9, 0.885)
+    btn_press = n(h, 0.9, 0.84)
 
     acc_h = info["primary_h"] if not gray else _BRAND_HUE
     acc_s = 0.55 if gray else _clamp(0.38 + 0.30 * atmos, 0.42, 0.60)
@@ -252,6 +255,9 @@ def _derive_light(info: dict) -> dict:
                             lighten=False)
     accent_hover = _fit_lightness(acc_h, acc_s, 0.34, "#ffffff", 4.5,
                                   lighten=False)
+    primary_bg = _hsl(acc_h, acc_s, 0.29)
+    primary_hover = _hsl(acc_h, acc_s, 0.24)
+    primary_press = _hsl(acc_h, acc_s, 0.19)
     accent_soft = _hsl(acc_h, acc_s * 0.35, 0.89)
     accent_text = _fit_lightness_multi(
         acc_h, acc_s, 0.33, bgs + [accent_soft], 4.5, lighten=False)
@@ -278,6 +284,12 @@ def _derive_light(info: dict) -> dict:
         "HOVER_BG": hover,
         "PRESS_BG": press,
         "BUTTON_BG": button_bg,
+        "BTN_BG": btn_bg,
+        "BTN_HOVER": btn_hover,
+        "BTN_PRESS": btn_press,
+        "PRIMARY_BG": primary_bg,
+        "PRIMARY_HOVER": primary_hover,
+        "PRIMARY_PRESS": primary_press,
         "PLACEHOLDER": placeholder,
         "ACCENT": accent,
         "ACCENT_HOVER": accent_hover,
@@ -329,6 +341,9 @@ def _derive_dark(info: dict) -> dict:
     disabled = n(h, 0.06, 0.44)
     placeholder = _fit_lightness(h, 0.06, 0.52, surface, 3.0, lighten=True)
     button_bg = n(h, 0.45, 0.19)
+    btn_bg = n(h, 0.45, 0.235)
+    btn_hover = n(h, 0.45, 0.275)
+    btn_press = n(h, 0.45, 0.315)
     hover = n(h, 0.45, 0.24)
     press = n(h, 0.45, 0.29)
 
@@ -339,6 +354,9 @@ def _derive_dark(info: dict) -> dict:
                             lighten=False)
     accent_hover = _fit_lightness(acc_h, acc_s, 0.48, "#ffffff", 4.5,
                                   lighten=False)
+    primary_bg = _hsl(acc_h, acc_s, 0.39)
+    primary_hover = _hsl(acc_h, acc_s, 0.35)
+    primary_press = _hsl(acc_h, acc_s, 0.31)
     accent_soft = _hsl(acc_h, min(0.45, acc_s * 0.55), 0.24)
     accent_text = _fit_lightness_multi(
         acc_h, acc_s, 0.68, bgs + [accent_soft], 4.5, lighten=True)
@@ -365,6 +383,12 @@ def _derive_dark(info: dict) -> dict:
         "HOVER_BG": hover,
         "PRESS_BG": press,
         "BUTTON_BG": button_bg,
+        "BTN_BG": btn_bg,
+        "BTN_HOVER": btn_hover,
+        "BTN_PRESS": btn_press,
+        "PRIMARY_BG": primary_bg,
+        "PRIMARY_HOVER": primary_hover,
+        "PRIMARY_PRESS": primary_press,
         "PLACEHOLDER": placeholder,
         "PRIMARY_DISABLED_BG": n(h, 0.4, 0.26),
         "PRIMARY_DISABLED_TEXT": n(h, 0.06, 0.55),

@@ -146,6 +146,7 @@ class UpdateDialog(QDialog):
 
         buttons = QHBoxLayout()
         self.btn_download = QPushButton("下载并校验")
+        theme.set_role(self.btn_download, "primary")
         self.btn_download.setEnabled(bool(asset))
         self.btn_download.clicked.connect(self._download)
         buttons.addWidget(self.btn_download)

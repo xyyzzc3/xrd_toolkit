@@ -340,6 +340,7 @@ def build_processing_page(window, form_bg, btns_bg):
     # 绝对强度不能跨文件套，见 plot_views._proc_batch_apply 的说明。
     btn_proc_save = QPushButton("存成产物")
     btn_proc_save.setObjectName("proc_save_btn")
+    theme.set_role(btn_proc_save, "primary")
     btn_proc_save.setToolTip("勾了文件 = 把当前这套处理（背景 / 平滑 / 裁剪）"
                              "用到勾选的每一份（锚点只传 2θ 位置、强度逐文件"
                              "重取）；一个都没勾 = 存编辑对象这一张。结果都进"

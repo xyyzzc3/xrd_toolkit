@@ -53,7 +53,7 @@ class TestSaveButtonStyle(unittest.TestCase):
         self.assertFalse(button.icon().isNull())
         self.assertEqual((button.iconSize().width(),
                           button.iconSize().height()), (14, 14))
-        self.assertGreaterEqual(button.minimumHeight(), 26)
+        self.assertGreaterEqual(button.minimumHeight(), 28)
         # 主题切换时图标会重新取色（缓存的 key 随令牌变化）
         light_icon = button.icon()
         theme.set_preference("dark", persist=False)

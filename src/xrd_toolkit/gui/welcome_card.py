@@ -87,15 +87,15 @@ class WelcomeCard(QWidget):
             open_btn,
             lambda t: (
                 "QPushButton#welcomeOpenBtn {"
-                f" background: {t['ACCENT']}; color: #ffffff;"
-                f" border: 1px solid {t['ACCENT']};"
-                " border-radius: 8px; padding: 7px 20px;"
+                f" background: {t['PRIMARY_BG']}; color: #ffffff;"
+                f" border: 1px solid {t['PRIMARY_BG']};"
+                " border-radius: 8px; padding: 8px 22px;"
                 " font-weight: 600; font-size: 10pt; }"
                 "QPushButton#welcomeOpenBtn:hover {"
-                f" background: {t['ACCENT_HOVER']};"
-                f" border-color: {t['ACCENT_HOVER']}; }}"
+                f" background: {t['PRIMARY_HOVER']};"
+                f" border-color: {t['PRIMARY_HOVER']}; }}"
                 "QPushButton#welcomeOpenBtn:pressed {"
-                f" background: {t['ACCENT_HOVER']}; }}"))
+                f" background: {t['PRIMARY_PRESS']}; }}"))
         btn_row.addWidget(open_btn)
         btn_row.addStretch(1)
         self.open_button = open_btn

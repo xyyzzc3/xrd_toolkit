@@ -55,6 +55,14 @@ LIGHT_TOKENS = {
     "HOVER_BG": "#e6edf6",
     "PRESS_BG": "#cfdff2",
     "BUTTON_BG": "#f7f9fc",
+    # 2026-12-21 按钮层级（方案 A）：常用次要按钮加深浅底，
+    # 主操作独立用更深的主蓝，不改动 ACCENT（仍用于选中/强调线条）。
+    "BTN_BG": "#e9eff6",
+    "BTN_HOVER": "#dce6f2",
+    "BTN_PRESS": "#cfdff2",
+    "PRIMARY_BG": "#17457d",
+    "PRIMARY_HOVER": "#123966",
+    "PRIMARY_PRESS": "#0e2f55",
     "ON_ACCENT": "#ffffff",
     "PRIMARY_DISABLED_BG": "#b8c6d6",
     "PRIMARY_DISABLED_TEXT": "#f2f5f8",
@@ -107,6 +115,14 @@ DARK_TOKENS = {
     "HOVER_BG": "#33363a",
     "PRESS_BG": "#3c4045",
     "BUTTON_BG": "#2f3236",
+    # 夜间“加深”不往黑里压：次要按钮比 SURFACE 略亮一档 +
+    # 更强边框，主操作主蓝提高饱和度/对比。
+    "BTN_BG": "#34383e",
+    "BTN_HOVER": "#3d4249",
+    "BTN_PRESS": "#464c54",
+    "PRIMARY_BG": "#356193",
+    "PRIMARY_HOVER": "#2f5685",
+    "PRIMARY_PRESS": "#294a74",
     "ON_ACCENT": "#ffffff",
     "PRIMARY_DISABLED_BG": "#3a3d42",
     "PRIMARY_DISABLED_TEXT": "#858a92",
@@ -518,17 +534,17 @@ QToolBar QPushButton:pressed {{
    数字框、分组框、菜单、滚动条都用同一套主题令牌的轻圆角样式，
    不再靠 Fusion 原生灰按钮/系统焦点框。 */
 QPushButton {{
-    background: {t['SURFACE']};
+    background: {t['BTN_BG']};
     color: {t['TEXT']};
-    border: 1px solid {t['BORDER']};
+    border: 1px solid {t['BORDER_STRONG']};
     border-radius: 6px;
-    padding: 3px 7px;
+    padding: 5px 11px;
 }}
 QPushButton:hover {{
-    background: {t['HOVER_BG']};
+    background: {t['BTN_HOVER']};
     border-color: {t['BORDER_STRONG']};
 }}
-QPushButton:pressed {{ background: {t['PRESS_BG']}; }}
+QPushButton:pressed {{ background: {t['BTN_PRESS']}; }}
 QPushButton:checked {{
     background: {t['ACCENT_SOFT']};
     border-color: {css_rgba(t['ACCENT'], 0.35)};
@@ -633,18 +649,21 @@ QScrollBar::add-page:horizontal, QScrollBar::sub-page:horizontal {{
 }}
 
 QPushButton[role="primary"] {{
-    background: {t['ACCENT']};
+    background: {t['PRIMARY_BG']};
     color: {t['ON_ACCENT']};
-    border: 1px solid {t['ACCENT']};
+    border: 1px solid {t['PRIMARY_BG']};
     border-radius: 6px;
-    padding: 6px 14px;
+    padding: 8px 16px;
     font-weight: bold;
 }}
 QPushButton[role="primary"]:hover {{
-    background: {t['ACCENT_HOVER']};
-    border-color: {t['ACCENT_HOVER']};
+    background: {t['PRIMARY_HOVER']};
+    border-color: {t['PRIMARY_HOVER']};
 }}
-QPushButton[role="primary"]:pressed {{ background: {t['ACCENT_HOVER']}; }}
+QPushButton[role="primary"]:pressed {{
+    background: {t['PRIMARY_PRESS']};
+    border-color: {t['PRIMARY_PRESS']};
+}}
 QPushButton[role="primary"]:disabled {{
     background: {t['PRIMARY_DISABLED_BG']};
     border-color: {t['PRIMARY_DISABLED_BG']};
@@ -666,7 +685,7 @@ QPushButton[role="save"] {{
     color: {t['TEXT']};
     border: 1px solid {t['BORDER_STRONG']};
     border-radius: 6px;
-    padding: 3px 10px;
+    padding: 4px 10px;
     font-weight: 500;
 }}
 QPushButton[role="save"]:hover {{
@@ -1184,7 +1203,7 @@ def style_save_button(button: QPushButton) -> None:
     button.setProperty("role", "save")
     button.setIcon(save_icon())
     button.setIconSize(QSize(14, 14))
-    button.setMinimumHeight(26)
+    button.setMinimumHeight(28)
     previous = getattr(button, "_on_theme_changed", None)
 
     def _sync_icon():
