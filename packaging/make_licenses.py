@@ -28,7 +28,9 @@ OUT = HERE / "THIRD_PARTY_NOTICES.txt"
 BUILD_ONLY = {"pip", "setuptools", "wheel", "pyinstaller",
               "pyinstaller-hooks-contrib", "altgraph", "macholib",
               "modulegraph", "pyinstaller-hooks", "git-filter-repo",
-              "filelock", "markdown", "xrd-toolkit"}
+              "filelock", "markdown", "xrd-toolkit",
+              # 测试/开发工具：只在本机 conda 环境里，不进发布包
+              "pytest", "iniconfig", "pluggy", "pygments", "py-spy"}
 
 # 许可正文兜底：PySide6/Qt 的 wheel 不带任何许可文件 → 用官方文本
 QT_LICENSE_FILES = ("LGPL-3.0.txt", "GPL-3.0.txt")

@@ -198,24 +198,31 @@ docs/              manual, long-form notes, Chinese README
 
 ## Status
 
-**v0.2.7** (2026-12-13) is the latest release. It rounds out the display side
-of the sequence-batch and refinement workbenches. The sequence-batch workbench
-can switch fraction axes between relative scattering fractions f and Rietveld
-wt%, adds a structure-evolution view (Δa / Δc / ΔV / V/Z with propagated V
-error bands), a phase-presence strip with QC rows, a separate reference-phase
-panel, and a display dialog with simple/full presets, plus a one-click
-figure-maximize mode. The refinement workbench adds a summary tab (Rwp / Rp /
-reduced χ², point/parameter counts and a quantitative phase-fraction bar),
-display-only fit controls (local zoom, difference ×1/×2/×5, linear/√/log
-intensity), residual curves on the same count scale as the main pattern (×1
-is the true ratio; ×N is deliberate magnification), and relative-esd colouring
-in parameter tables. Website and documentation were refreshed (quick start,
-FAQ, 2D + 1D positioning) and the signing status is documented as unsigned.
-Next: agent/MCP access, in-app themes, and deeper
-structural options (ML-assisted phase/peak classification remains
-deliberately last). Experimental validation is covered by the synchrotron
-LaB₆ + LMFP work; laboratory-source and Si-standard data remain a separate
-dataset task.
+**v0.3.0** (2026-12-21) is the latest release. It unifies the desktop
+experience and adds several analysis workflows:
+
+- **Desktop & appearance**: windowed layout with saved geometry and per-scene
+  defaults (default laboratory 1D Cu Kα preset); day/night themes, background
+  photos, photo-derived palettes and built-in gradient styles with frosted
+  glass chrome and paper-white chart exports; redesigned minimal welcome page
+  with a prominent manual button (F1 / Help → Manual also work).
+- **Consistent UI**: unified save buttons, dialog buttons/ordering/modality
+  and remembered file directories, enlarged/darker primary and common buttons,
+  and formal concise Chinese UI copy.
+- **Analysis**: read-only data evaluation with concrete advice, refinement
+  history snapshots and two-run comparison, 3D structure preview with
+  initial-vs-refined sites and selective image/CSV export, sending multiple
+  phase-screening candidates to refinement as extra phases, Le Bail and
+  extra-phase fixes.
+- **Phase libraries & licensing**: COD-based replacement libraries with
+  clarified provenance, the 66-CIF mineral library, `[外部晶体库…]` external
+  database entry points, and atomic `[更新相库]` updates.
+
+Website, manual, release notes and third-party notices were refreshed.
+Next: agent/MCP access and deeper structural options (ML-assisted phase/peak
+classification remains deliberately last). Experimental validation is covered
+by the synchrotron LaB₆ + LMFP work; laboratory-source and Si-standard data
+remain a separate dataset task.
 
 ## Data, privacy & compliance
 

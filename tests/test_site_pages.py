@@ -62,6 +62,16 @@ class TestLandingPages(unittest.TestCase):
         self.assertTrue(dates[0])
         self.assertEqual(dates[0], dates[1])
 
+        # 公开页面的版本/日期必须跟包版本和 CITATION 一致，避免只改了一半
+        init = (ROOT / "src" / "xrd_toolkit" / "__init__.py").read_text(
+            encoding="utf-8")
+        version = re.search(r'__version__\s*=\s*"([^"]+)"', init).group(1)
+        self.assertEqual(versions[0], {version})
+        citation = (ROOT / "CITATION.cff").read_text(encoding="utf-8")
+        released = re.search(r"^date-released:\s*(\S+)", citation,
+                             re.MULTILINE).group(1)
+        self.assertEqual(dates[0], {released})
+
     def test_download_hooks_match(self):
         for asset in ASSET_NAMES:
             self.assertIn(f'data-dl-asset="{asset}"', self.zh)

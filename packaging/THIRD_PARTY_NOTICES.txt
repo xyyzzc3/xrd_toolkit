@@ -1,5 +1,5 @@
 ========================================================================
-THIRD-PARTY NOTICES — XRD Toolkit 0.2.7
+THIRD-PARTY NOTICES — XRD Toolkit 0.3.0
 ========================================================================
 
 本软件随附以下第三方组件。各组件版权归其各自作者所有，按各自的
@@ -63,7 +63,6 @@ each under its own license. Full license texts follow.
   typing_extensions 4.16.0 — PSF-2.0
   uncertainties 3.2.3 — Revised BSD License
   urllib3 2.8.0 — MIT
-
 
 相库与参考 CIF 数据来源 / Phase-library data notices
 ------------------------------------------------------------------------
