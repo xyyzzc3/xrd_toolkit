@@ -433,13 +433,13 @@ class _StructureExportDialog(QDialog):
         lay.addWidget(self._note)
         buttons = QDialogButtonBox(
             QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
-        dialog_style.style_button_box(buttons, accept_text="保存",
-                                      cancel_text="取消")
         self.save_btn = buttons.button(QDialogButtonBox.Ok)
         self.cancel_btn = buttons.button(QDialogButtonBox.Cancel)
         buttons.accepted.connect(self._on_accept)
         buttons.rejected.connect(self.reject)
         lay.addWidget(buttons)
+        dialog_style.style_button_box(buttons, accept_text="保存",
+                                      cancel_text="取消")
 
         self.chk_image.toggled.connect(self._sync_enabled)
         self._sync_enabled()
@@ -4090,11 +4090,11 @@ class RefineWorkbench(QWidget):
         lay.addLayout(row_hi)
         buttons = QDialogButtonBox(
             QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
-        dialog_style.style_button_box(buttons, accept_text="确定",
-                                      cancel_text="取消")
         buttons.accepted.connect(dialog.accept)
         buttons.rejected.connect(dialog.reject)
         lay.addWidget(buttons)
+        dialog_style.style_button_box(buttons, accept_text="确定",
+                                      cancel_text="取消")
         if dialog.exec() != QDialog.Accepted:
             return None
         lo, hi = spin_lo.value(), spin_hi.value()

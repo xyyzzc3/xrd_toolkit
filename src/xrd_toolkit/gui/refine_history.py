@@ -840,10 +840,10 @@ class HistoryDialog(QDialog):
         lay.addWidget(self.tabs, 1)
 
         buttons = QDialogButtonBox(QDialogButtonBox.Close)
-        dialog_style.style_button_box(buttons)
         buttons.rejected.connect(self.reject)
         buttons.accepted.connect(self.accept)
         lay.addWidget(buttons)
+        dialog_style.style_button_box(buttons)
 
     def _populate_history(self):
         self.combo_a.blockSignals(True)

@@ -112,6 +112,8 @@ def style_button_box(box: QDialogButtonBox, *, accept_text=OK,
 
     必须显式写中文文案——没装 Qt 中文翻译时（离屏测试/精简环境）
     QDialogButtonBox 默认显示英文 Cancel/Close。
+    需在 box 加入对话框布局**之后**调用：QDialogButtonBox 在重新
+    parent/Polish 时会按平台默认重排按钮，提前重排会被覆盖。
     """
     ok = box.button(QDialogButtonBox.StandardButton.Ok)
     if ok is not None:
@@ -130,6 +132,19 @@ def style_button_box(box: QDialogButtonBox, *, accept_text=OK,
         close.setText(str(close_text))
         close.setDefault(True)
         close.setAutoDefault(True)
+    # 平台默认布局把主按钮放左边（macOS 等），统一重排成
+    # [拉伸][取消/关闭][主操作]（或只有关闭时 [拉伸][关闭]）。
+    layout = box.layout()
+    if isinstance(layout, QHBoxLayout) and layout.count():
+        while layout.count():
+            layout.takeAt(0)
+        layout.addStretch(1)
+        if cancel is not None:
+            layout.addWidget(cancel)
+        if close is not None:
+            layout.addWidget(close)
+        if ok is not None:
+            layout.addWidget(ok)
     return box
 
 

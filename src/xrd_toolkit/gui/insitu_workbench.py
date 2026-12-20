@@ -320,10 +320,10 @@ class _DisplayDialog(QDialog):
 
         buttons = QDialogButtonBox(
             QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
-        dialog_style.style_button_box(buttons)
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
         layout.addWidget(buttons)
+        dialog_style.style_button_box(buttons)
 
     @staticmethod
     def _phase_info(phase):

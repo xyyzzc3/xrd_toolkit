@@ -463,13 +463,13 @@ class _MultiSendDialog(QDialog):
         lay.addWidget(self.note_label)
         self.button_box = QDialogButtonBox(
             QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
-        dialog_style.style_button_box(
-            self.button_box, accept_text="送入精修", cancel_text="取消")
         self.ok_button = self.button_box.button(QDialogButtonBox.Ok)
         self.cancel_button = self.button_box.button(QDialogButtonBox.Cancel)
         self.button_box.accepted.connect(self.accept)
         self.button_box.rejected.connect(self.reject)
         lay.addWidget(self.button_box)
+        dialog_style.style_button_box(
+            self.button_box, accept_text="送入精修", cancel_text="取消")
 
         default_index = 0
         if current_row is not None:

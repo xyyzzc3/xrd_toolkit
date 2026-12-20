@@ -66,10 +66,10 @@ class _NamesDialog(QDialog):
         form.addRow(hint)
         buttons = QDialogButtonBox(
             QDialogButtonBox.Ok | QDialogButtonBox.Cancel, parent=self)
-        dialog_style.style_button_box(buttons)
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
         form.addRow(buttons)
+        dialog_style.style_button_box(buttons)
 
     def values(self):
         return (self.display_edit.text().strip(),
@@ -180,10 +180,10 @@ class _DetailsDialog(QDialog):
 
         buttons = QDialogButtonBox(
             QDialogButtonBox.Ok | QDialogButtonBox.Cancel, parent=self)
-        dialog_style.style_button_box(buttons)
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
         form.addRow(buttons)
+        dialog_style.style_button_box(buttons)
 
         self._prefill()
         self.use_cif_b.toggled.connect(

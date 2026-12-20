@@ -60,10 +60,10 @@ def edit_figure_appearance(parent, fig, opts=None):
     lay.addLayout(form)
     buttons = QDialogButtonBox(
         QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
-    dialog_style.style_button_box(buttons)
     buttons.accepted.connect(dlg.accept)
     buttons.rejected.connect(dlg.reject)
     lay.addWidget(buttons)
+    dialog_style.style_button_box(buttons)
     if dlg.exec() != QDialog.Accepted:
         return None
     out = {}

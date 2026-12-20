@@ -96,10 +96,14 @@ class TestDialogHelpers(unittest.TestCase):
 
     def test_style_button_box_translates_and_roles(self):
         dlg = QDialog()
+        lay = QVBoxLayout(dlg)
         box = QDialogButtonBox(
             QDialogButtonBox.Ok | QDialogButtonBox.Cancel, parent=dlg)
+        lay.addWidget(box)
         dialog_style.style_button_box(box, accept_text="保存",
                                       cancel_text="取消")
+        dlg.show()
+        _app().processEvents()
         ok = box.button(QDialogButtonBox.Ok)
         cancel = box.button(QDialogButtonBox.Cancel)
         self.assertEqual(ok.text(), "保存")
@@ -109,15 +113,32 @@ class TestDialogHelpers(unittest.TestCase):
         self.assertTrue(ok.autoDefault())
         self.assertFalse(cancel.isDefault())
         self.assertFalse(cancel.autoDefault())
+        # 统一顺序：[拉伸][取消][保存]，不跟随平台默认的 OK 在左
+        row = box.layout()
+        order = [row.itemAt(i).widget().text() for i in range(row.count())
+                 if row.itemAt(i).widget() is not None]
+        self.assertEqual(order, ["取消", "保存"])
+        self.assertIsNotNone(row.itemAt(0).spacerItem())
+        self.assertLess(cancel.geometry().x(), ok.geometry().x())
+        dlg.close()
 
     def test_style_button_box_close_only(self):
         dlg = QDialog()
+        lay = QVBoxLayout(dlg)
         box = QDialogButtonBox(QDialogButtonBox.Close, parent=dlg)
+        lay.addWidget(box)
         dialog_style.style_button_box(box)
+        dlg.show()
+        _app().processEvents()
         close = box.button(QDialogButtonBox.Close)
         self.assertEqual(close.text(), "关闭")
         self.assertTrue(close.isDefault())
         self.assertTrue(close.autoDefault())
+        row = box.layout()
+        order = [row.itemAt(i).widget().text() for i in range(row.count())
+                 if row.itemAt(i).widget() is not None]
+        self.assertEqual(order, ["关闭"])
+        dlg.close()
 
     def test_prepare_dialog_title_modal_min_width_and_hint(self):
         dlg = QDialog()
