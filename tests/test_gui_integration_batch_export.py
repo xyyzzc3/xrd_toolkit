@@ -202,7 +202,7 @@ class TestBatchProgress(unittest.TestCase):
             QApplication.processEvents()
             log = w.log_text.toPlainText()
             self.assertIn("超过一次最多画的 25 张", log, "防爆线那行照旧在")
-            self.assertIn("都已经算好", log, "全缓存也要有收尾说明")
+            self.assertIn("均已算好", log, "全缓存也要有收尾说明")
             # 不断死数：缓存目录是整个测试模块共用的，别的用例留下的
             # 产物也会被算成"新产物"（只认这行的机制发生过）
             self.assertIn("文件栏出现 ", log, "产物要进文件栏")

@@ -824,7 +824,7 @@ class TestProcessingPageExits(unittest.TestCase):
                 QApplication.processEvents()
                 w.proc_batch_btn.click()      # 补算还没完：第二次点
                 QApplication.processEvents()
-                self.assertIn("还在按当前设置重算 1D",
+                self.assertIn("仍在按当前设置重算 1D",
                               w.log_text.toPlainText())
                 self.assertTrue(_wait_until(
                     lambda: "批量处理完成：1/1" in w.log_text.toPlainText()))

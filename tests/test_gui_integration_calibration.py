@@ -2441,7 +2441,7 @@ class TestCalibModel(unittest.TestCase):
         take, note = gui_calib_model._adopt_decision(st, name)
         self.assertTrue(take)
         self.assertIn("自定义", note)
-        self.assertIn("随时能选回来", note)
+        self.assertIn("可随时重新选择", note)
 
     def test_metrics_dev_accepts_both_shapes(self):
         """口径：结果 dict 里套着 metrics，而"当前配置"的指标就是 metrics。"""

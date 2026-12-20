@@ -673,6 +673,12 @@ def _widen_param_dock_for_task(window, ax=None, *, comfort=TASK_DOCK_WIDTH,
         dock.resize(target, dock.height())
     else:
         window.resizeDocks([dock], [target], Qt.Horizontal)
+    # 让这次 resizeDocks 的布局请求立刻落地：调用方（以及测试）随后读
+    # dock.width() 时不必依赖下一轮事件循环，避免并行负载下的时序抖动。
+    lay = window.layout()
+    if lay is not None:
+        lay.activate()
+    QApplication.processEvents()
     if target < comfort:
         _log(window, f"参数栏拉宽到 {target} px（再宽会缩小中央图）")
     return target

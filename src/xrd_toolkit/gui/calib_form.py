@@ -257,7 +257,7 @@ def _build_calib_form(window: QMainWindow) -> QWidget:
     page = QWidget()
     page.setObjectName("calib_page")
     lay = QVBoxLayout(page)
-    lay.setContentsMargins(4, 4, 4, 4)
+    lay.setContentsMargins(2, 4, 2, 4)
     lay.setSpacing(4)
 
     # ── 操作区：编辑 / 保存 / 删除（紧跟坞顶「几何」行）──────────
@@ -290,7 +290,7 @@ def _build_calib_form(window: QMainWindow) -> QWidget:
     for btn in (btn_edit, btn_save_cfg, btn_del_cfg):
         btn.setStyleSheet("padding: 2px 5px;")
     btn_row = QHBoxLayout()
-    btn_row.setSpacing(2)
+    btn_row.setSpacing(1)
     btn_row.addWidget(btn_edit, 1)
     btn_row.addWidget(btn_save_cfg, 1)
     btn_row.addWidget(btn_del_cfg, 1)

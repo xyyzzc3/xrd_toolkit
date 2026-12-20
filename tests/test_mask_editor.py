@@ -16,7 +16,8 @@ from pathlib import Path
 from unittest import mock
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+_ROOT = Path(__file__).resolve().parents[1]
+sys.path[:0] = [str(_ROOT / "src"), str(_ROOT)]
 
 import fabio  # noqa: E402
 import numpy as np  # noqa: E402
@@ -33,8 +34,10 @@ from xrd_toolkit.gui import sources as gui_sources
 from xrd_toolkit.gui import file_dock as gui_file_dock  # noqa: E402
 from xrd_toolkit.gui.plot import runners as gui_runners  # noqa: E402
 from xrd_toolkit.services import mask_params, masked2d, stage_cache  # noqa: E402
+from tests import _gui_integration_support as _support  # noqa: E402
 
 _app = QApplication.instance() or QApplication([])
+_support.setUpModule()
 
 
 def _write_image(path):
