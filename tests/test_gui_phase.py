@@ -559,8 +559,8 @@ class TestPhaseWorkbench(unittest.TestCase):
         self.w.phase_btn.click()
         QApplication.processEvents()
         editor = self.w.phase_editor
-        self.assertTrue(editor.export_default_btn.isEnabled())
-        editor.export_default_btn.click()
+        self.assertTrue(editor.export_btn.isEnabled())
+        editor.export_btn.click()
         QApplication.processEvents()
         self.assertIn("先点 [开始筛相]", editor.status.text())
 
@@ -731,18 +731,55 @@ class TestPhaseWorkbench(unittest.TestCase):
             self.assertTrue(files, editor.status.text())
             self.assertIn("已导出", editor.status.text())
 
-    def test_export_default_button_writes_without_dialog(self):
-        """一键导出到默认位置，不弹保存框（2026-11-02）。"""
+    def test_export_button_opens_save_dialog_with_outputs_default(self):
+        """导出候选 CSV：弹保存对话框，默认在 outputs，可自选位置。"""
         self._screen()
         editor = self.w.phase_editor
         from xrd_toolkit.gui import phase_workbench as gui_phase
+        self.assertEqual(editor.export_btn.text(), "导出候选 CSV…")
         with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            fallback = root / "outputs"
+            chosen = root / "my_choice"
+            seen = {}
+
+            def fake_save(_parent, title, default, filters, **kwargs):
+                seen.update(title=title, default=default,
+                            filters=filters, kwargs=kwargs)
+                return (str(chosen), "CSV (*.csv)")
+
             with mock.patch.object(gui_phase.paths, "default_outputs_dir",
-                                   return_value=Path(folder)):
-                editor.export_default_btn.click()
+                                   return_value=fallback), \
+                    mock.patch.object(gui_phase.QFileDialog,
+                                      "getSaveFileName",
+                                      side_effect=fake_save):
+                editor.export_btn.click()
                 QApplication.processEvents()
-            files = list(Path(folder).glob("phase_screen_*.csv"))
-            self.assertTrue(files, editor.status.text())
+            # 说明：点的是候选表按键，不是真的写 default
+            default_path = Path(seen["default"])
+            self.assertEqual(default_path.parent, fallback)
+            self.assertTrue(default_path.name.startswith("phase_screen_"))
+            self.assertTrue(default_path.name.endswith(".csv"))
+            self.assertIn("CSV", seen["filters"])
+            self.assertEqual(seen["kwargs"].get("options"),
+                             gui_phase.QFileDialog.DontUseNativeDialog)
+            # 用户选择的非默认位置生成了文件（无后缀自动补 .csv）
+            actual = root / "my_choice.csv"
+            self.assertTrue(actual.is_file(), editor.status.text())
+            text = actual.read_text(encoding="utf-8-sig")
+            self.assertIn("phase,score", text)
+            self.assertIn("LaB6", text)
+            self.assertIn("my_choice", editor.status.text())
+            # 取消保存：不写文件、状态提示
+            with mock.patch.object(gui_phase.paths, "default_outputs_dir",
+                                   return_value=fallback), \
+                    mock.patch.object(gui_phase.QFileDialog,
+                                      "getSaveFileName",
+                                      return_value=("", "")):
+                editor.export_btn.click()
+                QApplication.processEvents()
+            self.assertIn("已取消", editor.status.text())
+            self.assertEqual(list(fallback.glob("*.csv")), [])
 
     def test_ebadf_error_is_explained(self):
         import errno

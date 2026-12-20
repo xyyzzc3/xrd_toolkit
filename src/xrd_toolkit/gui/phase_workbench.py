@@ -789,7 +789,7 @@ class PhaseWorkbench(QWidget):
         self._set_send_enabled(False)
         self.cell_btn.setEnabled(False)
         self.residual_btn.setEnabled(False)
-        self.export_default_btn.setEnabled(True)
+        self.export_btn.setEnabled(True)
         self._clear_residual_note()
         self._clear_quality_hint()
         self._clear_phase_info()
@@ -1218,11 +1218,12 @@ class PhaseWorkbench(QWidget):
         self.multi_send_btn.clicked.connect(self._multi_send_to_refine)
         left_lay.addWidget(self.multi_send_btn)
         left_lay.addWidget(section_header("输出"))
-        self.export_default_btn = QPushButton("导出到默认位置")
-        self.export_default_btn.setToolTip(
-            "把候选表写成 CSV，直接写到默认输出目录；先 [开始筛相] 出候选")
-        self.export_default_btn.clicked.connect(self._export_default)
-        left_lay.addWidget(self.export_default_btn)
+        self.export_btn = QPushButton("导出候选 CSV…")
+        self.export_btn.setToolTip(
+            "把候选表写成 CSV；弹出保存对话框（默认在 outputs 目录），"
+            "可自选保存位置；先 [开始筛相] 出候选")
+        self.export_btn.clicked.connect(self._export_csv_dialog)
+        left_lay.addWidget(self.export_btn)
         self.save_fig_btn = QPushButton("保存图片…")
         self.save_fig_btn.setToolTip(
             "把当前候选叠加图存成 PNG/TIF/PDF/SVG；矢量格式可再编辑")
@@ -1395,7 +1396,7 @@ class PhaseWorkbench(QWidget):
             self._set_send_enabled(False)
             self.cell_btn.setEnabled(False)
             self.residual_btn.setEnabled(False)
-            self.export_default_btn.setEnabled(True)
+            self.export_btn.setEnabled(True)
             self._clear_residual_note()
             self._clear_phase_info()
             self.best_label.setText("还没有筛相")
@@ -1621,7 +1622,7 @@ class PhaseWorkbench(QWidget):
         self._set_send_enabled(False)
         self.cell_btn.setEnabled(False)
         self.residual_btn.setEnabled(False)
-        self.export_default_btn.setEnabled(False)
+        self.export_btn.setEnabled(False)
         self._clear_residual_note()
         self._set_status("筛相中，请稍候…")
         self._show_screen_progress(1)
@@ -1871,7 +1872,7 @@ class PhaseWorkbench(QWidget):
             self._set_send_enabled(True)
             self.cell_btn.setEnabled(True)
             self.residual_btn.setEnabled(True)
-            self.export_default_btn.setEnabled(True)
+            self.export_btn.setEnabled(True)
             tmax = getattr(self, "_curve_tmax", None)
             range_warn = ""
             if tmax is not None and tmax < 30.0:
@@ -1900,7 +1901,7 @@ class PhaseWorkbench(QWidget):
             self._set_send_enabled(False)
             self.cell_btn.setEnabled(False)
             self.residual_btn.setEnabled(False)
-            self.export_default_btn.setEnabled(True)
+            self.export_btn.setEnabled(True)
             self._set_status(("已恢复上次筛相结果：没有候选相"
                               if restored else "筛相完成：没有候选相"))
         self._show_near_misses(rows, near)
@@ -2225,7 +2226,7 @@ class PhaseWorkbench(QWidget):
         self._set_send_enabled(False)
         self.cell_btn.setEnabled(False)
         self.residual_btn.setEnabled(False)
-        self.export_default_btn.setEnabled(False)
+        self.export_btn.setEnabled(False)
         self._set_status("扣主相再筛中，请稍候…")
         _log(self.main, f"扣主相再筛：{row.path.stem}（零位自动估计）")
 
@@ -2238,7 +2239,7 @@ class PhaseWorkbench(QWidget):
             self._set_send_enabled(True)
             self.cell_btn.setEnabled(True)
             self.residual_btn.setEnabled(True)
-            self.export_default_btn.setEnabled(True)
+            self.export_btn.setEnabled(True)
             self._show_residual(result)
             self.residual_label.setText("扣主相再筛结论：" + result.conclusion())
             self.residual_label.setVisible(True)
@@ -2252,7 +2253,7 @@ class PhaseWorkbench(QWidget):
             self._set_send_enabled(True)
             self.cell_btn.setEnabled(True)
             self.residual_btn.setEnabled(True)
-            self.export_default_btn.setEnabled(True)
+            self.export_btn.setEnabled(True)
             self._set_status(f"扣主相再筛失败：{message}")
             _log(self.main, f"扣主相再筛失败：{message}")
 
@@ -2791,7 +2792,7 @@ class PhaseWorkbench(QWidget):
         return p
 
     def _export_results(self, path, *, fallback=True):
-        """把候选表写成 CSV（path 必给；界面按钮走 _export_default）。"""
+        """把候选表写成 CSV（path 必给；界面按钮走 _export_csv_dialog）。"""
         if not self.rows:
             self._set_status("还没有可导出的筛相结果；先点 [开始筛相] 出候选")
             return
@@ -2817,16 +2818,28 @@ class PhaseWorkbench(QWidget):
             return
         self._set_status(f"已导出 {actual.name}（{len(self.rows)} 行）")
         _log(self.main, f"筛相结果已导出：{actual}")
+        return actual
 
-    def _export_default(self):
-        """不弹保存框，直接写到默认输出目录。"""
+    def _export_csv_dialog(self):
+        """弹出保存对话框选择候选表 CSV 位置（默认在 outputs 目录）。"""
         if not self.rows:
             self._set_status("还没有可导出的筛相结果；先点 [开始筛相] 出候选")
-            return
+            return None
         stamp = time.strftime("%Y%m%d-%H%M%S")
-        self._export_results(
-            paths.default_outputs_dir() / f"phase_screen_{stamp}.csv",
-            fallback=False)
+        default_dir = paths.default_outputs_dir()
+        try:
+            default_dir.mkdir(parents=True, exist_ok=True)
+        except OSError:
+            pass
+        default_path = default_dir / f"phase_screen_{stamp}.csv"
+        path, _selected = QFileDialog.getSaveFileName(
+            self, "导出候选表 CSV", str(default_path),
+            "CSV (*.csv);;文本 (*.txt);;所有文件 (*)",
+            options=QFileDialog.DontUseNativeDialog)
+        if not path:
+            self._set_status("已取消导出")
+            return None
+        return self._export_results(path)
 
     def _clear_residual_note(self):
         """清掉上一次 [扣主相再筛] 的常驻结论（换曲线/相库/重新筛时）。"""
