@@ -16,7 +16,7 @@ from PySide6.QtWidgets import (
     QCheckBox, QComboBox, QDialog, QFileDialog, QFormLayout, QGroupBox,
     QHBoxLayout, QLabel, QPushButton, QSlider, QVBoxLayout)
 
-from xrd_toolkit.gui import backdrop, theme, theme_styles
+from xrd_toolkit.gui import backdrop, dialog_style, theme, theme_styles
 
 _THEME_LABELS = (
     ("跟随系统", "system"),
@@ -32,9 +32,9 @@ class AppearanceDialog(QDialog):
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.setWindowTitle("外观")
+        dialog_style.prepare_dialog(self, title="外观", modal=True,
+                                    min_width=420)
         self.setObjectName("appearance_dialog")
-        self.setMinimumWidth(420)
 
         root = QVBoxLayout(self)
         root.setContentsMargins(16, 14, 16, 12)
@@ -155,13 +155,8 @@ class AppearanceDialog(QDialog):
         root.addWidget(photo_box)
         self._refresh_photo_status()
 
-        row = QHBoxLayout()
-        row.addStretch(1)
-        self.close_btn = QPushButton("关闭")
+        self.close_btn = dialog_style.close_footer(self, root, text="关闭")
         self.close_btn.setObjectName("appearance_close_btn")
-        self.close_btn.clicked.connect(self.accept)
-        row.addWidget(self.close_btn)
-        root.addLayout(row)
 
     def _slider_row(self, lay, label: str, value: int, slot):
         row = QHBoxLayout()
@@ -248,9 +243,12 @@ class AppearanceDialog(QDialog):
 
     def _choose_photo(self) -> None:
         path, _ = QFileDialog.getOpenFileName(
-            self, "选择背景照片", str(Path.home()), _PHOTO_FILTER)
+            self, "选择背景照片",
+            str(dialog_style.last_dir("backdrop_photo", Path.home())),
+            _PHOTO_FILTER)
         if not path:
             return
+        dialog_style.remember_dir("backdrop_photo", path)
         ok, msg = backdrop.install_photo(path)
         if not ok:
             theme.tone(self.photo_status, "danger")
@@ -282,9 +280,4 @@ class AppearanceDialog(QDialog):
 def _open_appearance_dialog(window) -> None:
     """工具栏 [外观] 入口：打开模态外观设置。"""
     dlg = AppearanceDialog(window)
-    try:
-        from xrd_toolkit.gui.ui_state import clamp_dialog_to_screen
-        clamp_dialog_to_screen(dlg)
-    except Exception:                                  # noqa: BLE001
-        pass
     dlg.exec()

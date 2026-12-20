@@ -8,6 +8,7 @@ from PySide6.QtWidgets import (
     QButtonGroup, QCheckBox, QDialog, QFormLayout, QHBoxLayout, QLabel,
     QLineEdit, QMainWindow, QPushButton, QRadioButton, QSpinBox, QWidget)
 
+from xrd_toolkit.gui import dialog_style
 from xrd_toolkit.gui import sources as gui_sources
 from xrd_toolkit.gui.files.model import (
     _group_state, _is_checkable, _refresh_group_badges, is_group)
@@ -242,7 +243,7 @@ def _selection_dialog_spec(window: QMainWindow, total: int):
     if not window.isVisible():
         return None
     dlg = QDialog(window)
-    dlg.setWindowTitle("按条件选择文件")
+    dialog_style.prepare_dialog(dlg, title="按条件选择文件", modal=True)
     form = QFormLayout(dlg)
 
     rb_range = QRadioButton("区间：第")
@@ -323,14 +324,7 @@ def _selection_dialog_spec(window: QMainWindow, total: int):
     edit_text.textChanged.connect(refresh_preview)
     refresh_preview()
 
-    ok = QPushButton("确定")
-    cancel = QPushButton("取消")
-    row_btn = QHBoxLayout()
-    row_btn.addWidget(ok)
-    row_btn.addWidget(cancel)
-    form.addRow(row_btn)
-    ok.clicked.connect(dlg.accept)
-    cancel.clicked.connect(dlg.reject)
+    dialog_style.footer(dlg, form, accept_text="确定", cancel_text="取消")
     if dlg.exec() != QDialog.Accepted:
         return None
     return current_spec()

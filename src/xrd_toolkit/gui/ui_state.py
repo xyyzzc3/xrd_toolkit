@@ -6,7 +6,10 @@
   * `window`：主窗口 saveGeometry、文件/参数/日志三个坞的尺寸、
     物相/精修/序列批处理的分栏尺寸与左栏折叠状态；
   * `scenes`：每个场景（lab_1d / synchrotron_2d）上次用的默认参数
-    （2θ 范围/点数、背景、平滑、寻峰、拟合线型等）。
+    （2θ 范围/点数、背景、平滑、寻峰、拟合线型等）；
+  * `theme`：主题模式、背景照片等外观设置；
+  * `dialog_dirs`：各类文件对话框上次选的目录（保存图片/导出 1D/
+    掩膜/方案等，2026-12-20 起）。
 
 原则：
   * 只有真正的 main() 入口（window._session_enabled=True）在关窗时写盘；
@@ -32,7 +35,8 @@ STATE_PATH = Path(os.environ.get("XRD_UI_STATE", _default_path()))
 
 def _empty_state() -> dict:
     # theme：外观设置（主题模式、背景照片等，2026-12-17 起）
-    return {"version": 1, "window": {}, "scenes": {}, "theme": {}}
+    return {"version": 1, "window": {}, "scenes": {}, "theme": {},
+            "dialog_dirs": {}}
 
 
 def _clean_state(raw) -> dict:
@@ -59,6 +63,13 @@ def _clean_state(raw) -> dict:
             str(k): v for k, v in theme.items()
             if isinstance(k, str)
             and isinstance(v, (str, int, float, bool, list, dict))
+        }
+    dirs = raw.get("dialog_dirs")
+    if isinstance(dirs, dict):
+        out["dialog_dirs"] = {
+            str(k): str(v) for k, v in dirs.items()
+            if isinstance(k, str) and str(k).strip()
+            and isinstance(v, str) and str(v).strip()
         }
     return out
 
@@ -128,6 +139,43 @@ def clear_scene_memory(scene: str, path=None) -> None:
     if str(scene or "") in scenes:
         del scenes[str(scene or "")]
         save_state(state, path)
+
+
+def dialog_dir(key: str, fallback=None) -> Path:
+    """某类文件框上次目录（存在时用记录，否则用 fallback）。"""
+    key = str(key or "")
+    dirs = load_state().get("dialog_dirs") or {}
+    raw = dirs.get(key) if isinstance(dirs, dict) else None
+    if isinstance(raw, str) and raw.strip():
+        saved = Path(raw).expanduser()
+        if saved.is_dir():
+            return saved
+    if fallback is not None:
+        return Path(fallback).expanduser()
+    return Path.home()
+
+
+def remember_dialog_dir(key: str, folder) -> None:
+    """记住上次目录；写盘失败不抛错（记忆丢了不该打断当前操作）。"""
+    key = str(key or "")
+    if not key:
+        return
+    try:
+        folder_path = str(Path(folder).expanduser())
+    except (TypeError, ValueError):
+        return
+    state = load_state()
+    dirs = state.setdefault("dialog_dirs", {})
+    if not isinstance(dirs, dict):
+        dirs = {}
+        state["dialog_dirs"] = dirs
+    if dirs.get(key) == folder_path:
+        return
+    dirs[key] = folder_path
+    try:
+        save_state(state)
+    except OSError:
+        pass
 
 
 def initial_window_size(avail_w: int, avail_h: int, *,

@@ -40,6 +40,7 @@ from PySide6.QtWidgets import (
 
 from xrd_toolkit import paths
 from xrd_toolkit.config import get_config
+from xrd_toolkit.gui import dialog_style
 from xrd_toolkit.gui.files.model import IMAGE_FILTER
 from xrd_toolkit.gui.figure_appearance import (
     apply_figure_appearance, edit_figure_appearance)
@@ -319,6 +320,7 @@ class _DisplayDialog(QDialog):
 
         buttons = QDialogButtonBox(
             QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        dialog_style.style_button_box(buttons)
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
         layout.addWidget(buttons)
@@ -1263,8 +1265,11 @@ class InSituWorkbench(QWidget):
                  if paths.phase_library_dir().is_dir()
                  else paths.structures_dir())
         files, _ = QFileDialog.getOpenFileNames(
-            self, "加 CIF（默认样品相，可再切换角色）", str(start),
+            self, "加 CIF（默认样品相，可再切换角色）",
+            str(dialog_style.last_dir("phase_cif", start)),
             "CIF (*.cif);;所有文件 (*)")
+        if files:
+            dialog_style.remember_dir("phase_cif", files[0])
         added = self.phase_table.add_paths(files)
         if added:
             self._set_status(f"加了 {added} 相")
@@ -1338,11 +1343,14 @@ class InSituWorkbench(QWidget):
         if not phases:
             self._set_status("相表为空，没有可保存的方案")
             return
-        start = str(Path.home() / "Data" / "XRD" / "insitu_scheme.json")
+        start = str(dialog_style.last_dir(
+            "insitu_scheme", Path.home() / "Data" / "XRD")
+            / "insitu_scheme.json")
         name, _ = QFileDialog.getSaveFileName(
             self, "保存批处理方案", start, "方案 (*.json);;所有文件 (*)")
         if not name:
             return
+        dialog_style.remember_dir("insitu_scheme", name)
         path = Path(name)
         if path.suffix.lower() != ".json":
             path = path.with_suffix(".json")
@@ -1361,7 +1369,7 @@ class InSituWorkbench(QWidget):
             save_phase_set(pset, path)
         except Exception as err:                    # noqa: BLE001
             from PySide6.QtWidgets import QMessageBox
-            QMessageBox.warning(self, "保存方案失败", str(err))
+            QMessageBox.warning(self, "保存方案失败", user_error_text(err))
             return
         self.phase_table.dirty = False
         self._add_scheme_item(path, name=path.stem, select=True)
@@ -1369,11 +1377,13 @@ class InSituWorkbench(QWidget):
         _log(self.main, f"批处理方案已保存：{path}")
 
     def _load_scheme(self):
-        start = str(Path.home() / "Data" / "XRD")
+        start = str(dialog_style.last_dir(
+            "insitu_scheme", Path.home() / "Data" / "XRD"))
         name, _ = QFileDialog.getOpenFileName(
             self, "载入批处理方案", start, "方案 (*.json);;所有文件 (*)")
         if not name:
             return
+        dialog_style.remember_dir("insitu_scheme", name)
         self._load_scheme_path(Path(name))
 
     def _load_scheme_path(self, path):
@@ -1383,7 +1393,7 @@ class InSituWorkbench(QWidget):
             pset = load_phase_set(path)
         except Exception as err:                    # noqa: BLE001
             from PySide6.QtWidgets import QMessageBox
-            QMessageBox.warning(self, "载入方案失败", str(err))
+            QMessageBox.warning(self, "载入方案失败", user_error_text(err))
             return
         self._apply_phase_set(pset)
         self._add_scheme_item(Path(path), name=Path(path).stem, select=True)
@@ -1405,11 +1415,13 @@ class InSituWorkbench(QWidget):
             self._preset_index = idx
 
     def _choose_data(self):
+        start = (self.data_dir if self._data_dir_set
+                 else dialog_style.last_dir("insitu_data", Path.home()))
         chosen = QFileDialog.getExistingDirectory(
-            self, "选择帧序列目录",
-            str(self.data_dir) if self._data_dir_set else str(Path.home()))
+            self, "选择帧序列目录", str(start))
         if not chosen:
             return
+        dialog_style.remember_dir("insitu_data", chosen)
         self.data_dir = Path(chosen)
         self._data_dir_set = True
         self._use_checked = False
@@ -1442,10 +1454,12 @@ class InSituWorkbench(QWidget):
 
     def _choose_mask(self):
         path, _ = QFileDialog.getOpenFileName(
-            self, "选择掩膜文件", str(self.data_dir),
+            self, "选择掩膜文件",
+            str(dialog_style.last_dir("insitu_mask", self.data_dir)),
             "掩膜 (*.mask.npz *.npy *.edf);;所有文件 (*)")
         if not path:
             return
+        dialog_style.remember_dir("insitu_mask", path)
         self.mask_path = Path(path)
         self._refresh_mask_label()
 
@@ -1455,17 +1469,22 @@ class InSituWorkbench(QWidget):
 
     def _choose_lab6(self):
         path, _ = QFileDialog.getOpenFileName(
-            self, "选择标样帧", str(self.data_dir), IMAGE_FILTER)
+            self, "选择标样帧",
+            str(dialog_style.last_dir("insitu_lab6", self.data_dir)),
+            IMAGE_FILTER)
         if not path:
             return
+        dialog_style.remember_dir("insitu_lab6", path)
         self.lab6_path = Path(path)
         self._refresh_instrument_label()
 
     def _choose_outdir(self):
         chosen = QFileDialog.getExistingDirectory(
-            self, "选择输出目录", str(self.outdir))
+            self, "选择输出目录",
+            str(dialog_style.last_dir("insitu_outdir", self.outdir)))
         if not chosen:
             return
+        dialog_style.remember_dir("insitu_outdir", chosen)
         self.outdir = Path(chosen)
         self.out_label.setText(str(self.outdir))
 

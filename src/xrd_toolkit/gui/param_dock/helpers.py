@@ -11,10 +11,12 @@ from PySide6.QtWidgets import (
     QLabel, QMainWindow, QMessageBox, QPushButton, QWidget)
 
 from xrd_toolkit.config import entry_display
+from xrd_toolkit.gui import dialog_style
 from xrd_toolkit.gui.files.model import IMAGE_FILTER
 from xrd_toolkit.gui.panel_state import (
     _bg_geom_sig, _collect_geometry, _log, _note_user_edit, _pending_names,
     _proc_settings)
+from xrd_toolkit.gui.tasks import user_error_text
 from xrd_toolkit.gui.plot_views import (
     _compute_integration, _refresh_proc, _retarget_product_panel_to_source,
     _spawn_task, apply_recipe, chain_label_of, recipe_text)
@@ -220,7 +222,7 @@ def _save_processing_to_preset_dialog(window: QMainWindow) -> None:
     try:
         save_user_preset(name, values)
     except (OSError, ValueError) as err:
-        QMessageBox.warning(window, "保存到方案", str(err))
+        QMessageBox.warning(window, "保存到方案失败", user_error_text(err))
         return
     _log(window, f"处理设置已存进方案：{name}"
                  f"（{chain_label_of(snapshot)}）")
@@ -296,9 +298,12 @@ def _on_choose_blank(window: QMainWindow) -> None:
     积分 ≡ 先积分再扣"的线性前提不成立。
     """
     path_str, _ = QFileDialog.getOpenFileName(
-        window, "选择空扫图（没有样品的空白测量）", "", IMAGE_FILTER)
+        window, "选择空扫图（没有样品的空白测量）",
+        str(dialog_style.last_dir("blank_image", Path.home())),
+        IMAGE_FILTER)
     if not path_str:
         return
+    dialog_style.remember_dir("blank_image", path_str)
     geom = _collect_geometry(window)
     npt = int(window.params["输出点数"].value())
     key = f"空扫|{path_str}"   # 独立键：不占 1D 面板缓存

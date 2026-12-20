@@ -57,8 +57,8 @@ from xrd_toolkit.gui.files.open_figures import set_workbench_open
 from xrd_toolkit.gui.figure_layout import compact_margins
 from xrd_toolkit.gui.image_utils import downsample_max
 from xrd_toolkit.gui.panel_state import _collect_geometry, _log
-from xrd_toolkit.gui.tasks import BackgroundTask
-from xrd_toolkit.gui import theme
+from xrd_toolkit.gui.tasks import BackgroundTask, user_error_text
+from xrd_toolkit.gui import dialog_style, theme
 from xrd_toolkit.gui.theme import TEXT, section_header, set_role
 from xrd_toolkit.paths import OUTPUTS_DIR
 from xrd_toolkit.services.data_loader import load_diffraction_image
@@ -767,7 +767,8 @@ class MaskWorkbench(QWidget):
         prev = {str(Path(p).expanduser().resolve())
                 for p in self._scope_paths}
         dialog = QDialog(self)
-        dialog.setWindowTitle("选择要应用掩膜的文件")
+        dialog_style.prepare_dialog(dialog, title="选择要应用掩膜的文件",
+                                    modal=True)
         lay = QVBoxLayout(dialog)
         lay.addWidget(QLabel("勾选要生成「掩膜后的 2D」的原始文件："))
         listw = QListWidget(dialog)
@@ -781,7 +782,6 @@ class MaskWorkbench(QWidget):
                 else Qt.Unchecked)
             listw.addItem(item)
         lay.addWidget(listw, 1)
-        row = QHBoxLayout()
         btn_all = QPushButton("全选")
         btn_none = QPushButton("全不选")
         btn_all.clicked.connect(
@@ -790,16 +790,9 @@ class MaskWorkbench(QWidget):
         btn_none.clicked.connect(
             lambda: [listw.item(i).setCheckState(Qt.Unchecked)
                      for i in range(listw.count())])
-        row.addWidget(btn_all)
-        row.addWidget(btn_none)
-        row.addStretch(1)
-        ok = QPushButton("确定")
-        cancel = QPushButton("取消")
-        ok.clicked.connect(dialog.accept)
-        cancel.clicked.connect(dialog.reject)
-        row.addWidget(ok)
-        row.addWidget(cancel)
-        lay.addLayout(row)
+        dialog_style.footer(dialog, lay, accept_text="确定",
+                            cancel_text="取消",
+                            extra_buttons=(btn_all, btn_none))
         if dialog.exec() != QDialog.Accepted:
             return []
         return [listw.item(i).data(Qt.UserRole)
@@ -1134,7 +1127,7 @@ class MaskWorkbench(QWidget):
         try:
             img = load_diffraction_image(str(path))
         except Exception as err:                       # noqa: BLE001
-            QMessageBox.critical(self, "读取失败", str(err))
+            QMessageBox.critical(self, "读取失败", user_error_text(err))
             return
         if img.ndim != 2:
             QMessageBox.critical(self, "读取失败", "不是 2D 图像")
@@ -1963,7 +1956,8 @@ class MaskWorkbench(QWidget):
         center = tuple(getattr(self.main, "config", {}).get(
             "beam_center", (shape[0] / 2.0, shape[1] / 2.0)))
         dlg = QDialog(self)
-        dlg.setWindowTitle("直射光斑/束挡（参数化候选）")
+        dialog_style.prepare_dialog(
+            dlg, title="直射光斑/束挡（参数化候选）", modal=True)
         form = QFormLayout(dlg)
         form.addRow("束心（行, 列）",
                     QLabel(f"{float(center[0]):.1f}, {float(center[1]):.1f}"))
@@ -2015,15 +2009,8 @@ class MaskWorkbench(QWidget):
         direction.currentIndexChanged.connect(sync_arm)
         sync_arm()
 
-        buttons = QHBoxLayout()
-        ok = QPushButton("应用")
-        cancel = QPushButton("取消")
-        ok.clicked.connect(dlg.accept)
-        cancel.clicked.connect(dlg.reject)
-        buttons.addStretch(1)
-        buttons.addWidget(ok)
-        buttons.addWidget(cancel)
-        form.addRow(buttons)
+        dialog_style.footer(dlg, form, accept_text="应用",
+                            cancel_text="取消")
         if dlg.exec() != QDialog.Accepted:
             return
         custom = direction.currentData() == "custom"
@@ -2069,17 +2056,20 @@ class MaskWorkbench(QWidget):
         if self.mask is None or not self.mask.any():
             self._say("掩膜为空：没有可保存的掩膜工程")
             return
+        default = self._default_mask_path()
+        start = dialog_style.last_dir("mask_file", default.parent) / default.name
         path, _ = QFileDialog.getSaveFileName(
-            self, "保存掩膜工程", str(self._default_mask_path()),
+            self, "保存掩膜工程", str(start),
             f"掩膜工程 (*{RECIPE_SUFFIX})")
         if not path:
             return
+        dialog_style.remember_dir("mask_file", path)
         try:
             p = save_recipe(Path(path), self.mask,
                             source=self._ensure_source(),
                             meta=self._recipe_meta())
         except Exception as err:                       # noqa: BLE001
-            QMessageBox.critical(self, "导出失败", str(err))
+            QMessageBox.critical(self, "导出失败", user_error_text(err))
             return
         self.mask_path = p
         self._update_status()
@@ -2090,18 +2080,21 @@ class MaskWorkbench(QWidget):
         if self.mask is None or not self.mask.any():
             self._say("掩膜为空：没有可导出的掩膜")
             return
+        default = self._default_generic_path()
+        start = dialog_style.last_dir("mask_file", default.parent) / default.name
         path, _ = QFileDialog.getSaveFileName(
-            self, "导出通用掩膜", str(self._default_generic_path()),
+            self, "导出通用掩膜", str(start),
             "通用掩膜 (*.npy *.edf)")
         if not path:
             return
+        dialog_style.remember_dir("mask_file", path)
         p = Path(path)
         if p.suffix.lower() not in (".npy", ".edf"):
             p = p.with_suffix(".npy")
         try:
             save_mask(p, self.mask)
         except Exception as err:                       # noqa: BLE001
-            QMessageBox.critical(self, "导出失败", str(err))
+            QMessageBox.critical(self, "导出失败", user_error_text(err))
             return
         self._say(f"通用掩膜已导出：{p}"
                        "（只有掩膜，没有来源分层）")
@@ -2114,10 +2107,12 @@ class MaskWorkbench(QWidget):
             return
         path, _ = QFileDialog.getOpenFileName(
             self, "打开掩膜工程或通用掩膜",
-            str(self._default_mask_path().parent),
+            str(dialog_style.last_dir("mask_file",
+                                      self._default_mask_path().parent)),
             f"掩膜工程 (*{RECIPE_SUFFIX});;通用掩膜 (*.npy *.edf)")
         if not path:
             return
+        dialog_style.remember_dir("mask_file", path)
         p = Path(path)
         try:
             if is_recipe(p):
@@ -2125,7 +2120,7 @@ class MaskWorkbench(QWidget):
             else:
                 mask, src = load_mask(p), None
         except Exception as err:                       # noqa: BLE001
-            QMessageBox.critical(self, "导入失败", str(err))
+            QMessageBox.critical(self, "导入失败", user_error_text(err))
             return
         if mask.shape != self.image.shape:
             QMessageBox.critical(
@@ -2238,7 +2233,7 @@ class MaskWorkbench(QWidget):
         try:
             self._create_masked2d([self.image_path], label=label)
         except Exception as err:                       # noqa: BLE001
-            QMessageBox.critical(self, "生成失败", str(err))
+            QMessageBox.critical(self, "生成失败", user_error_text(err))
             self._say(f"掩膜 2D 生成失败：{err}")
             return
         self._uncheck_raw([self.image_path])

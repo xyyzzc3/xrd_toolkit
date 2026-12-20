@@ -19,6 +19,7 @@ from PySide6.QtWidgets import (
     QGroupBox, QHBoxLayout, QLineEdit, QMainWindow, QPushButton,
     QScrollArea, QVBoxLayout, QWidget)
 
+from xrd_toolkit.gui import dialog_style
 from xrd_toolkit.gui.panel_state import (
     _content, _DISPLAY_DEFAULTS, _family_label, _GRADIENT_FAMILY_ORDER, _log,
     _panel_param, _set_widget_value)
@@ -86,8 +87,8 @@ def _build_customize_dialog(window: QMainWindow, dock, ax, fig) -> QDialog:
     """搭 Customize 对话框并预填当前轴状态（供 _open_customize_dialog
     与测试复用：测试可直改 _fields 再走 _apply_customize）。"""
     dlg = QDialog(window)
-    dlg.setWindowTitle(f"外观：{dock.panel_display}")
-    dlg.setMinimumWidth(460)
+    dialog_style.prepare_dialog(dlg, title=f"外观：{dock.panel_display}",
+                                modal=True, min_width=460)
     root = QVBoxLayout(dlg)
     # 内容区套滚动区（2026-10-08 用户："有时包含图例，但是会看不全，添加
     # 滚动轮"）：原起因是对比面板的「逐曲线颜色」是每曲线一行、勾 81 条
@@ -240,19 +241,10 @@ def _build_customize_dialog(window: QMainWindow, dock, ax, fig) -> QDialog:
         scale_pos = corner
         body_lay.addWidget(color_box)
 
-    btn_row = QHBoxLayout()
     reset = QPushButton("恢复默认")
-    cancel = QPushButton("取消")
-    apply_btn = QPushButton("应用")
-    apply_btn.setDefault(True)
-    cancel.clicked.connect(dlg.reject)
-    apply_btn.clicked.connect(dlg.accept)
     reset.clicked.connect(lambda: _reset_customize_fields(dock, dlg._fields))
-    btn_row.addWidget(reset)
-    btn_row.addStretch(1)
-    btn_row.addWidget(cancel)
-    btn_row.addWidget(apply_btn)
-    root.addLayout(btn_row)
+    dialog_style.footer(dlg, root, accept_text="应用", cancel_text="取消",
+                        extra_buttons=(reset,))
 
     dlg._fields = {"title": title, "xlabel": xlabel, "ylabel": ylabel,
                    "scale": scale, **fields}

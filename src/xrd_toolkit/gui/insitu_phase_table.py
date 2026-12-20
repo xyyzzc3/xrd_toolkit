@@ -19,7 +19,7 @@ from PySide6.QtWidgets import (
     QHeaderView, QLabel, QLineEdit, QPushButton, QTableWidget,
     QTableWidgetItem, QWidget)
 
-from xrd_toolkit.gui import theme
+from xrd_toolkit.gui import dialog_style, theme
 
 COLUMNS = ("角色", "相", "晶胞", "强度", "计入分数", "B/峰宽")
 ROLE_SAMPLE = "sample"
@@ -66,6 +66,7 @@ class _NamesDialog(QDialog):
         form.addRow(hint)
         buttons = QDialogButtonBox(
             QDialogButtonBox.Ok | QDialogButtonBox.Cancel, parent=self)
+        dialog_style.style_button_box(buttons)
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
         form.addRow(buttons)
@@ -179,6 +180,7 @@ class _DetailsDialog(QDialog):
 
         buttons = QDialogButtonBox(
             QDialogButtonBox.Ok | QDialogButtonBox.Cancel, parent=self)
+        dialog_style.style_button_box(buttons)
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
         form.addRow(buttons)

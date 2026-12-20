@@ -12,6 +12,8 @@ from PySide6.QtWidgets import (
     QCheckBox, QDialog, QDialogButtonBox, QFormLayout, QLineEdit,
     QVBoxLayout)
 
+from xrd_toolkit.gui import dialog_style
+
 
 def _num(text):
     text = str(text).strip()
@@ -29,8 +31,8 @@ def edit_figure_appearance(parent, fig, opts=None):
         return None
     opts = dict(opts or {})
     dlg = QDialog(parent)
-    dlg.setWindowTitle("图外观")
-    dlg.setMinimumWidth(360)
+    dialog_style.prepare_dialog(dlg, title="图外观", modal=True,
+                                min_width=360)
     lay = QVBoxLayout(dlg)
     form = QFormLayout()
     fields = {}
@@ -58,6 +60,7 @@ def edit_figure_appearance(parent, fig, opts=None):
     lay.addLayout(form)
     buttons = QDialogButtonBox(
         QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+    dialog_style.style_button_box(buttons)
     buttons.accepted.connect(dlg.accept)
     buttons.rejected.connect(dlg.reject)
     lay.addWidget(buttons)

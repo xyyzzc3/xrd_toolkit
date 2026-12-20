@@ -46,6 +46,7 @@ from PySide6.QtWidgets import (
     QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
 from xrd_toolkit import config, paths
+from xrd_toolkit.gui import dialog_style
 from xrd_toolkit.gui import sources as gui_sources
 from xrd_toolkit.gui.files.open_figures import set_workbench_open
 from xrd_toolkit.gui.figure_appearance import (
@@ -316,8 +317,9 @@ class _StructureExportDialog(QDialog):
     def __init__(self, parent=None, *, cif_name="", has_result=False,
                  view=None, default_dir="", default_prefix=""):
         super().__init__(parent)
-        self.setWindowTitle("保存 3D 结构 / 数据")
         self.resize(580, 540)
+        dialog_style.prepare_dialog(self, title="保存 3D 结构 / 数据",
+                                    modal=True)
         self._view = view
         lay = QVBoxLayout(self)
         lay.setContentsMargins(10, 10, 10, 10)
@@ -431,10 +433,10 @@ class _StructureExportDialog(QDialog):
         lay.addWidget(self._note)
         buttons = QDialogButtonBox(
             QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        dialog_style.style_button_box(buttons, accept_text="保存",
+                                      cancel_text="取消")
         self.save_btn = buttons.button(QDialogButtonBox.Ok)
-        self.save_btn.setText("保存")
         self.cancel_btn = buttons.button(QDialogButtonBox.Cancel)
-        self.cancel_btn.setText("取消")
         buttons.accepted.connect(self._on_accept)
         buttons.rejected.connect(self.reject)
         lay.addWidget(buttons)
@@ -1990,8 +1992,10 @@ class RefineWorkbench(QWidget):
         # 结构参数/额外相 = 配置，不与结果混在一起：改成非模态弹窗
         # （2026-11-18 用户问题 2，按建议 A）。右侧标签只留参数表/报告。
         self.site_dialog = QDialog(self)
-        self.site_dialog.setWindowTitle("结构参数（原子坐标 / 占位）")
         self.site_dialog.resize(1080, 850)
+        dialog_style.prepare_dialog(
+            self.site_dialog, title="结构参数（原子坐标 / 占位）",
+            modal=False)
         site_lay = QVBoxLayout(self.site_dialog)
         site_lay.setContentsMargins(8, 8, 8, 8)
         site_lay.setSpacing(4)
@@ -2036,8 +2040,9 @@ class RefineWorkbench(QWidget):
         self.site_dialog.hide()
 
         self.extra_dialog = QDialog(self)
-        self.extra_dialog.setWindowTitle("其他相（多相）")
         self.extra_dialog.resize(460, 320)
+        dialog_style.prepare_dialog(self.extra_dialog, title="其他相（多相）",
+                                    modal=False)
         extra_lay = QVBoxLayout(self.extra_dialog)
         extra_lay.setContentsMargins(8, 8, 8, 8)
         extra_lay.setSpacing(4)
@@ -2250,12 +2255,13 @@ class RefineWorkbench(QWidget):
         self._set_status(f"已切换到「{dlg.chosen_name}」（{count} 张 CIF）")
 
     def _open_cif(self):
-        start = self.lib_dir
+        start = dialog_style.last_dir("phase_cif", self.lib_dir)
         path, _ = QFileDialog.getOpenFileName(
             self, "打开 CIF", str(start),
             "CIF (*.cif);;所有文件 (*)")
         if not path:
             return
+        dialog_style.remember_dir("phase_cif", path)
         chosen = Path(path)
         if chosen not in self._extra_cifs:
             self._extra_cifs.append(chosen)
@@ -2345,11 +2351,12 @@ class RefineWorkbench(QWidget):
         _log(self.main, "精修：已套用当前方案的精修配方")
 
     def _choose_extra_cif(self):
-        start = self.lib_dir
+        start = dialog_style.last_dir("phase_cif", self.lib_dir)
         path, _ = QFileDialog.getOpenFileName(
             self, "加入其他相 CIF", str(start),
             "CIF (*.cif);;所有文件 (*)")
         if path:
+            dialog_style.remember_dir("phase_cif", path)
             self.add_extra_phase(path)
 
     def _remove_extra_cif(self):
@@ -2370,7 +2377,8 @@ class RefineWorkbench(QWidget):
         path = self._extra_phase_paths[row]
         opts = dict(self._extra_options.get(str(path)) or {})
         dlg = QDialog(self.extra_dialog)
-        dlg.setWindowTitle(f"其他相选项：{path.stem}")
+        dialog_style.prepare_dialog(
+            dlg, title=f"其他相选项：{path.stem}", modal=True)
         lay = QVBoxLayout(dlg)
         lay.setContentsMargins(10, 10, 10, 10)
         lay.setSpacing(6)
@@ -2430,15 +2438,7 @@ class RefineWorkbench(QWidget):
         hint.setWordWrap(True)
         theme.hint(hint)
         lay.addWidget(hint)
-        row_btn = QHBoxLayout()
-        row_btn.addStretch(1)
-        ok = QPushButton("确定")
-        ok.clicked.connect(dlg.accept)
-        cancel = QPushButton("取消")
-        cancel.clicked.connect(dlg.reject)
-        row_btn.addWidget(ok)
-        row_btn.addWidget(cancel)
-        lay.addLayout(row_btn)
+        dialog_style.footer(dlg, lay, accept_text="确定", cancel_text="取消")
         if dlg.exec() != QDialog.Accepted:
             return
         values = dict(opts)
@@ -3108,7 +3108,8 @@ class RefineWorkbench(QWidget):
         return _StructureExportDialog(
             self.site_dialog, cif_name=cif_name,
             has_result=result is not None, view=self.site_3d,
-            default_dir=str(paths.default_outputs_dir()),
+            default_dir=str(dialog_style.last_dir(
+                "structure_export", paths.default_outputs_dir())),
             default_prefix=prefix)
 
     def _show_structure_export_dialog(self):
@@ -3129,6 +3130,7 @@ class RefineWorkbench(QWidget):
             return
         names = "、".join(path.name for path in saved)
         folder = Path(str(opts.get("folder") or "")).expanduser()
+        dialog_style.remember_dir("structure_export", folder)
         self._set_status(
             f"已保存 3D 结构导出（{len(saved)} 个文件）：{names}")
         _log(self.main, f"3D 结构导出：{names} -> {folder}")
@@ -4065,8 +4067,8 @@ class RefineWorkbench(QWidget):
             span = max(xhi - xlo, 1e-6)
             lo0, hi0 = xlo + 0.35 * span, xlo + 0.55 * span
         dialog = QDialog(self)
-        dialog.setWindowTitle("局部放大范围")
-        dialog.setMinimumWidth(280)
+        dialog_style.prepare_dialog(dialog, title="局部放大范围", modal=True,
+                                    min_width=280)
         lay = QVBoxLayout(dialog)
         row_lo = QHBoxLayout()
         row_lo.addWidget(QLabel("2θ 下限 (°)"))
@@ -4088,6 +4090,8 @@ class RefineWorkbench(QWidget):
         lay.addLayout(row_hi)
         buttons = QDialogButtonBox(
             QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        dialog_style.style_button_box(buttons, accept_text="确定",
+                                      cancel_text="取消")
         buttons.accepted.connect(dialog.accept)
         buttons.rejected.connect(dialog.reject)
         lay.addWidget(buttons)

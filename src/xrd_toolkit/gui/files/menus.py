@@ -9,6 +9,7 @@ from PySide6.QtCore import QPoint
 from PySide6.QtWidgets import (
     QFileDialog, QInputDialog, QMainWindow, QMenu, QMessageBox)
 
+from xrd_toolkit.gui import dialog_style
 from xrd_toolkit.gui import sources as gui_sources
 from xrd_toolkit.gui.files.actions import (
     _open_checked_views, _open_entry_view, _open_group_views,
@@ -140,12 +141,14 @@ def _export_masked2d(window, src) -> None:
         _log(window, f"导出掩膜 2D 失败：{err}")
         return
     raw = Path(meta.get("raw_path") or "image")
-    default = str(Path(OUTPUTS_DIR) / f"{raw.stem}_mask2d.npz")
+    start = dialog_style.last_dir("masked2d_export", OUTPUTS_DIR)
+    default = str(start / f"{raw.stem}_mask2d.npz")
     target, _ = QFileDialog.getSaveFileName(
         window, "导出掩膜 2D 数据", default,
         "Numpy 数据 (*.npz)")
     if not target:
         return
+    dialog_style.remember_dir("masked2d_export", target)
     try:
         out, shape, npx = masked2d.export_npz(src.path, target)
     except Exception as err:                           # noqa: BLE001

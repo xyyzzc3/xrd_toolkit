@@ -26,7 +26,7 @@ from PySide6.QtWidgets import (
     QVBoxLayout)
 
 from xrd_toolkit import paths
-from xrd_toolkit.gui import theme
+from xrd_toolkit.gui import dialog_style, theme
 from xrd_toolkit.gui.panel_state import _log, _panel_param
 from xrd_toolkit.gui.peak_view import _wavelength_for
 from xrd_toolkit.gui.plot_export import (
@@ -400,8 +400,8 @@ def show_wh_dialog(window, dock):
         except Exception:                          # noqa: BLE001
             pass
     dlg = QDialog(window)
-    dlg.setWindowTitle("Williamson–Hall")
     dlg.resize(660, 520)
+    dialog_style.prepare_dialog(dlg, title="Williamson–Hall", modal=False)
     lay = QVBoxLayout(dlg)
     fig = Figure(figsize=(5.8, 4.2))
     canvas = FigureCanvasQTAgg(fig)
@@ -446,11 +446,7 @@ def show_wh_dialog(window, dock):
             window, fig, f"williamson_hall_{stamp}", title="保存 W-H 图")
 
     save.clicked.connect(_save)
-    row.addWidget(save)
-    close = QPushButton("关闭")
-    close.clicked.connect(dlg.close)
-    row.addWidget(close)
-    lay.addLayout(row)
+    dialog_style.close_footer(dlg, lay, extra_buttons=(save,))
     window._wh_dialog = dlg
     dlg.show()
     return dlg
@@ -477,13 +473,14 @@ def save_wh_plot(window, dock, path=None):
             return None
         stamp = time.strftime("%Y%m%d-%H%M%S")
         ext = options["fmt"]
-        default = (paths.default_outputs_dir()
+        default = (dialog_style.last_dir("save_figure")
                    / f"williamson_hall_{stamp}.{ext}")
         path, _ = QFileDialog.getSaveFileName(
             window, "保存 W-H 图", str(default),
             f"{ext.upper()} 图片 (*.{ext})")
         if not path:
             return None
+        dialog_style.remember_dir("save_figure", path)
         if not str(path).lower().endswith(f".{ext}"):
             path = f"{path}.{ext}"
     try:

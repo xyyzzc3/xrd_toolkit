@@ -28,7 +28,7 @@ from PySide6.QtWidgets import (
 
 from xrd_toolkit import paths
 from xrd_toolkit.gui import sources as gui_sources
-from xrd_toolkit.gui import theme
+from xrd_toolkit.gui import dialog_style, theme
 from xrd_toolkit.gui.panel_state import (_content, _log, _proc_curve,
                                             _proc_settings)
 from xrd_toolkit.services import export as data_export
@@ -48,7 +48,8 @@ def _ask_save_options(window: QMainWindow):
     pdf.fonttype=42），投稿系统不会因为 Type 3 字体退稿。
     """
     dlg = QDialog(window)
-    dlg.setWindowTitle("保存图片选项")
+    dialog_style.prepare_dialog(dlg, title="保存图片选项", modal=True,
+                                min_width=340)
     lay = QFormLayout(dlg)
     dpi_spin = QSpinBox()
     dpi_spin.setObjectName("save_dpi_spin")
@@ -65,17 +66,9 @@ def _ask_save_options(window: QMainWindow):
     fmt_combo.addItem("SVG（矢量，可进 Illustrator/Inkscape 再改）", "svg")
     fmt_combo.setCurrentIndex(2)          # 论文格式：矢量 PDF（2026-11-17）
     lay.addRow("格式", fmt_combo)
-    btn_row = QWidget()
-    btn_lay = QHBoxLayout(btn_row)
-    btn_lay.setContentsMargins(0, 0, 0, 0)
-    ok = QPushButton("确定")
+    ok, _cancel = dialog_style.footer(dlg, lay, accept_text="确定",
+                                      cancel_text="取消")
     ok.setObjectName("save_opt_ok_btn")
-    cancel = QPushButton("取消")
-    ok.clicked.connect(dlg.accept)
-    cancel.clicked.connect(dlg.reject)
-    btn_lay.addWidget(ok)
-    btn_lay.addWidget(cancel)
-    lay.addRow("", btn_row)
     if dlg.exec() != QDialog.Accepted:
         return None
     return {"dpi": dpi_spin.value(), "fmt": fmt_combo.currentData()}
@@ -103,11 +96,13 @@ def save_figure_with_options(window: QMainWindow, figure, stem: str,
         return None
     ext = options["fmt"]
     base = Path(default_dir) if default_dir is not None else paths.OUTPUTS_DIR
-    default = str(base / f"{stem}.{ext}")
+    start = dialog_style.last_dir("save_figure", base)
+    default = str(start / f"{stem}.{ext}")
     name, _ = QFileDialog.getSaveFileName(
         window, title, default, f"{ext.upper()} 图片 (*.{ext})")
     if not name:
         return None
+    dialog_style.remember_dir("save_figure", name)
     if not name.lower().endswith(f".{ext}"):
         name += f".{ext}"
     try:
@@ -147,7 +142,8 @@ def _save_figures(window: QMainWindow) -> bool:
     ext = options["fmt"]
     saved, skipped = 0, 0
     for dock in chosen:
-        default = str(paths.OUTPUTS_DIR / f"{dock.windowTitle()}.{ext}")
+        start = dialog_style.last_dir("save_figure", paths.OUTPUTS_DIR)
+        default = str(start / f"{dock.windowTitle()}.{ext}")
         name, _ = QFileDialog.getSaveFileName(
             window, f"保存 {dock.windowTitle()}", default,
             f"{ext.upper()} 图片 (*.{ext})")
@@ -155,6 +151,7 @@ def _save_figures(window: QMainWindow) -> bool:
             skipped += 1   # 这张图用户没存：不算"保存完成"
             _log(window, f"已跳过保存 {dock.windowTitle()}")
             continue
+        dialog_style.remember_dir("save_figure", name)
         if not name.lower().endswith(f".{ext}"):
             name += f".{ext}"
         try:
@@ -178,7 +175,8 @@ def _choose_panels(window: QMainWindow, panels) -> list:
     """弹窗勾选要保存的面板（默认全勾）；确定 = 勾选列表（可为空），
     取消 = None（与"确定但一张没勾"区分开）。"""
     dlg = QDialog(window)
-    dlg.setWindowTitle("保存哪些图")
+    dialog_style.prepare_dialog(dlg, title="保存哪些图", modal=True,
+                                min_width=320)
     lay = QVBoxLayout(dlg)
     lay.addWidget(QLabel("勾选要保存的图："))
     lst = QListWidget()
@@ -188,14 +186,7 @@ def _choose_panels(window: QMainWindow, panels) -> list:
         it.setCheckState(Qt.Checked)   # 默认全勾
         lst.addItem(it)
     lay.addWidget(lst)
-    row = QHBoxLayout()
-    ok = QPushButton("确定")
-    cancel = QPushButton("取消")
-    row.addWidget(ok)
-    row.addWidget(cancel)
-    lay.addLayout(row)
-    ok.clicked.connect(dlg.accept)
-    cancel.clicked.connect(dlg.reject)
+    dialog_style.footer(dlg, lay, accept_text="确定", cancel_text="取消")
     if dlg.exec() != QDialog.Accepted:
         return None
     return [panels[i] for i in range(lst.count())
@@ -362,9 +353,12 @@ def _build_export_dialog(window: QMainWindow, n_results: int, results=None):
     可以 mock 本函数直接给 dict，也可以 patch QDialog.exec 走真实
     控件。"""
     dlg = QDialog(window)
-    dlg.setWindowTitle(f"导出 1D 数据（{n_results} 个文件）")
+    dialog_style.prepare_dialog(
+        dlg, title=f"导出 1D 数据（{n_results} 个文件）", modal=True,
+        min_width=440)
     lay = QFormLayout(dlg)
-    dir_edit = QLineEdit(str(paths.OUTPUTS_DIR))
+    dir_edit = QLineEdit(str(dialog_style.last_dir("export_1d",
+                                                   paths.OUTPUTS_DIR)))
     dir_edit.setObjectName("export_dir_edit")
     browse = QPushButton("浏览…")
     browse.setObjectName("export_browse_btn")
@@ -442,20 +436,14 @@ def _build_export_dialog(window: QMainWindow, n_results: int, results=None):
                         "导出原始积分结果。扣完可能出现负值（噪声地板），"
                         "这是正常的")
     lay.addRow("", bg_check)
-    btn_row = QWidget()
-    btn_lay = QHBoxLayout(btn_row)
-    btn_lay.setContentsMargins(0, 0, 0, 0)
-    ok = QPushButton("导出")
+    ok, _cancel = dialog_style.footer(dlg, lay, accept_text="导出",
+                                      cancel_text="取消")
     ok.setObjectName("export_ok_btn")
-    cancel = QPushButton("取消")
-    ok.clicked.connect(dlg.accept)
-    cancel.clicked.connect(dlg.reject)
-    btn_lay.addWidget(ok)
-    btn_lay.addWidget(cancel)
-    lay.addRow("", btn_row)
     if dlg.exec() != QDialog.Accepted:
         return None
-    return {"dir": Path(dir_edit.text()), "suffix": suffix_combo.currentData(),
+    chosen_dir = Path(dir_edit.text().strip() or str(paths.OUTPUTS_DIR))
+    dialog_style.remember_dir("export_1d", chosen_dir)
+    return {"dir": chosen_dir, "suffix": suffix_combo.currentData(),
             "csv": csv_check.isChecked(), "bg": bg_check.isChecked(),
             "name": name_edit.text().strip(), "default_name": default_name}
 

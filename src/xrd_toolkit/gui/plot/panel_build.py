@@ -31,7 +31,7 @@ from xrd_toolkit.gui.panels import (_apply_area_zoom, _apply_panel_chrome,
                                     _panel_extra, _PlotSubWindow, _settle,
                                     _toggle_pop_out)
 from xrd_toolkit.gui.plot_export import _ask_save_options, _resolution_note
-from xrd_toolkit.gui import theme
+from xrd_toolkit.gui import dialog_style, theme
 from xrd_toolkit.gui.theme import (
     ACCENT_SOFT, BORDER_STRONG, SURFACE, SURFACE_ALT, TEXT)
 # 画布辅助与交互层（2026-10-21 从本文件原样搬出；再导出，plot_views 与
@@ -312,12 +312,14 @@ def _save_panel(window: QMainWindow, key: str, get_dock=None) -> None:
     if options is None:
         return   # 选项弹窗取消：不动已保存记账
     ext = options["fmt"]
-    default = str(paths.OUTPUTS_DIR / f"{dock.windowTitle()}.{ext}")
+    start = dialog_style.last_dir("save_figure", paths.OUTPUTS_DIR)
+    default = str(start / f"{dock.windowTitle()}.{ext}")
     name, _ = QFileDialog.getSaveFileName(
         window, f"保存 {dock.windowTitle()}", default,
         f"{ext.upper()} 图片 (*.{ext})")
     if not name:
         return   # 用户取消：不动已保存记账
+    dialog_style.remember_dir("save_figure", name)
     if not name.lower().endswith(f".{ext}"):
         name += f".{ext}"
     try:

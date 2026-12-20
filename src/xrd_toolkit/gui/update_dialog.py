@@ -15,7 +15,7 @@ from PySide6.QtWidgets import (
     QDialog, QHBoxLayout, QLabel, QMessageBox, QPlainTextEdit,
     QProgressBar, QPushButton, QVBoxLayout)
 
-from xrd_toolkit.gui import theme
+from xrd_toolkit.gui import dialog_style, theme
 from xrd_toolkit.gui.panel_state import _log
 from xrd_toolkit.gui.tasks import BackgroundTask
 from xrd_toolkit.services import updates
@@ -108,8 +108,8 @@ class UpdateDialog(QDialog):
         self.window = window
         self.info = info
         self._task = None
-        self.setWindowTitle("发现新版本")
-        self.setMinimumWidth(560)
+        dialog_style.prepare_dialog(self, title="发现新版本", modal=True,
+                                    min_width=560)
         root = QVBoxLayout(self)
         head = QLabel(
             f"<b>XRD Toolkit {info.latest}</b> "

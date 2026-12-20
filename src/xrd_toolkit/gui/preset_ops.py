@@ -42,7 +42,7 @@ from xrd_toolkit.gui.config_ops import (
 from xrd_toolkit.gui.panel_state import _log, set_geometry
 from xrd_toolkit.gui.periodic_table import PeriodicTableDialog, sort_elements
 from xrd_toolkit.gui.tasks import user_error_text
-from xrd_toolkit.gui import theme
+from xrd_toolkit.gui import dialog_style, theme, ui_state
 from xrd_toolkit.gui.theme import set_role
 from xrd_toolkit.presets import (
     DEFAULT_ACTIVE_PRESET, DEFAULT_PRESET_NAME, LAB_PRESET_NAME,
@@ -371,7 +371,7 @@ def save_current_preset(window, name, values=None) -> bool:
             name, values if values is not None
             else current_preset_values(window))
     except (OSError, ValueError) as err:
-        QMessageBox.warning(window, "方案", user_error_text(err))
+        QMessageBox.warning(window, "保存方案失败", user_error_text(err))
         return False
     _log(window, f"方案已{'新建' if is_new else '更新'}：{name}")
     # apply_preset 成功时会刷新下拉；失败（工作台忙）时保持"已偏离"
@@ -393,7 +393,7 @@ def save_preset_dialog(window) -> None:
         return
     if is_builtin(name):
         QMessageBox.warning(
-            window, "方案",
+            window, "保存方案失败",
             f"「{name}」是内置预设，不能覆盖；换个名字。")
         return
     if name in preset_names():
@@ -476,7 +476,7 @@ class PresetManagerDialog(QDialog):
 
     def __init__(self, window):
         super().__init__(window)
-        self.setWindowTitle("管理方案")
+        dialog_style.prepare_dialog(self, title="管理方案", modal=True)
         self.setMinimumSize(820, 680)
         self.window = window
         window._preset_manager = self      # _reload_config_combo 的刷新入口
@@ -687,9 +687,6 @@ class PresetManagerDialog(QDialog):
         body.addLayout(right, 3)
         root.addLayout(body, 1)
 
-        buttons = QHBoxLayout()
-        self.apply_btn = QPushButton("应用")
-        self.apply_btn.clicked.connect(self._apply)
         self.save_scheme_btn = QPushButton("保存方案")
         theme.style_save_button(self.save_scheme_btn)
         self.save_scheme_btn.setToolTip(
@@ -713,20 +710,13 @@ class PresetManagerDialog(QDialog):
         save_btn = QPushButton("保存当前…")
         theme.style_save_button(save_btn)
         save_btn.clicked.connect(self._save_current)
-        close_btn = QPushButton("关闭")
-        close_btn.clicked.connect(self.accept)
-        buttons.addWidget(self.apply_btn)
-        buttons.addWidget(self.save_scheme_btn)
-        buttons.addWidget(self.update_btn)
-        buttons.addWidget(self.delete_btn)
-        buttons.addWidget(self.reset_defaults_btn)
-        buttons.addWidget(save_btn)
-        buttons.addStretch(1)
-        buttons.addWidget(close_btn)
-        root.addLayout(buttons)
+        self.apply_btn, _close_btn = dialog_style.footer(
+            self, root, accept_text="应用", cancel_text="关闭",
+            on_accept=self._apply, extra_buttons=(
+                self.save_scheme_btn, self.update_btn, self.delete_btn,
+                self.reset_defaults_btn, save_btn))
 
         self._refresh()
-        from xrd_toolkit.gui import ui_state
         ui_state.clamp_dialog_to_screen(self)
 
     def closeEvent(self, event):
@@ -881,8 +871,11 @@ class PresetManagerDialog(QDialog):
     def _pick_library(self) -> None:
         chosen = QFileDialog.getExistingDirectory(
             self, "选择相库目录",
-            self.lib_edit.text() or str(paths.phase_library_dir()))
+            str(dialog_style.last_dir(
+                "phase_library_dir",
+                self.lib_edit.text() or paths.phase_library_dir())))
         if chosen:
+            dialog_style.remember_dir("phase_library_dir", chosen)
             self.lib_edit.setText(chosen)
             self._refresh_second_combo(self.second_combo.currentText())
 
@@ -912,32 +905,44 @@ class PresetManagerDialog(QDialog):
         combo.blockSignals(False)
 
     def _pick_second_phase(self) -> None:
-        start = (self.lib_edit.text().strip()
-                 or str(paths.phase_library_dir()))
+        start = dialog_style.last_dir(
+            "phase_cif",
+            self.lib_edit.text().strip() or paths.phase_library_dir())
         name, _ = QFileDialog.getOpenFileName(
-            self, "选择第二相 CIF", start, "CIF (*.cif);;所有文件 (*)")
+            self, "选择第二相 CIF", str(start),
+            "CIF (*.cif);;所有文件 (*)")
         if name:
+            dialog_style.remember_dir("phase_cif", name)
             self.second_combo.setCurrentText(Path(name).name)
 
     def _pick_insitu_dir(self) -> None:
         chosen = QFileDialog.getExistingDirectory(
             self, "选择帧序列目录",
-            self.insitu_dir_edit.text() or str(Path.home()))
+            str(dialog_style.last_dir(
+                "insitu_data",
+                self.insitu_dir_edit.text() or Path.home())))
         if chosen:
+            dialog_style.remember_dir("insitu_data", chosen)
             self.insitu_dir_edit.setText(_portable_dir(chosen))
 
     def _pick_insitu_mask(self) -> None:
         path, _ = QFileDialog.getOpenFileName(
-            self, "选择批处理掩膜", str(paths.default_outputs_dir() / "masks"),
+            self, "选择批处理掩膜",
+            str(dialog_style.last_dir("insitu_mask",
+                                      paths.default_outputs_dir() / "masks")),
             "掩膜 (*.mask.npz *.npy *.edf);;所有文件 (*)")
         if path:
+            dialog_style.remember_dir("insitu_mask", path)
             self.insitu_mask_edit.setText(mask_ref(path))
 
     def _pick_mask_recipe(self) -> None:
         path, _ = QFileDialog.getOpenFileName(
-            self, "选择掩膜工程", str(paths.default_outputs_dir() / "masks"),
+            self, "选择掩膜工程",
+            str(dialog_style.last_dir("mask_file",
+                                      paths.default_outputs_dir() / "masks")),
             f"掩膜工程 (*{RECIPE_SUFFIX});;所有文件 (*)")
         if path:
+            dialog_style.remember_dir("mask_file", path)
             self.mask_recipe_edit.setText(_portable_dir(path))
 
     def _edit_elements(self) -> None:
@@ -1045,7 +1050,7 @@ class PresetManagerDialog(QDialog):
         try:
             save_user_preset(name, values)
         except (OSError, ValueError) as err:
-            QMessageBox.warning(self, "方案", user_error_text(err))
+            QMessageBox.warning(self, "保存方案失败", user_error_text(err))
             return
         geom_text = values["geometry"] or "未设置（保持当前）"
         _log(self.window, f"方案已更新：{name}（几何 {geom_text}）")
@@ -1074,7 +1079,7 @@ class PresetManagerDialog(QDialog):
         try:
             save_user_preset(name, values)
         except (OSError, ValueError) as err:
-            QMessageBox.warning(self, "方案", user_error_text(err))
+            QMessageBox.warning(self, "更新方案失败", user_error_text(err))
             return
         _log(self.window, f"方案已更新：{name}")
         if getattr(self.window, "preset_name", None) == name:
@@ -1099,7 +1104,7 @@ class PresetManagerDialog(QDialog):
         try:
             remove_user_preset(name)
         except (OSError, ValueError) as err:
-            QMessageBox.warning(self, "方案", user_error_text(err))
+            QMessageBox.warning(self, "删除方案失败", user_error_text(err))
             return
         _log(self.window, f"方案已删除：{name}")
         if getattr(self.window, "preset_name", None) == name:

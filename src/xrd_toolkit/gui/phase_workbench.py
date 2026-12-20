@@ -39,6 +39,7 @@ from PySide6.QtWidgets import (
     QTableWidgetItem, QVBoxLayout, QWidget)
 
 from xrd_toolkit import config, paths
+from xrd_toolkit.gui import dialog_style
 from xrd_toolkit.gui import sources as gui_sources
 from xrd_toolkit.gui.figure_appearance import (
     apply_figure_appearance, edit_figure_appearance)
@@ -405,8 +406,8 @@ class _MultiSendDialog(QDialog):
     def __init__(self, rows, current_row=None, parent=None,
                  default_lebail=True):
         super().__init__(parent)
-        self.setWindowTitle("多相送去精修")
         self.resize(660, 400)
+        dialog_style.prepare_dialog(self, title="多相送去精修", modal=True)
         self._rows = list(rows or [])
         self._extra_indexes = []
         self._updating = False
@@ -462,10 +463,10 @@ class _MultiSendDialog(QDialog):
         lay.addWidget(self.note_label)
         self.button_box = QDialogButtonBox(
             QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        dialog_style.style_button_box(
+            self.button_box, accept_text="送入精修", cancel_text="取消")
         self.ok_button = self.button_box.button(QDialogButtonBox.Ok)
-        self.ok_button.setText("送入精修")
         self.cancel_button = self.button_box.button(QDialogButtonBox.Cancel)
-        self.cancel_button.setText("取消")
         self.button_box.accepted.connect(self.accept)
         self.button_box.rejected.connect(self.reject)
         lay.addWidget(self.button_box)
@@ -1464,9 +1465,12 @@ class PhaseWorkbench(QWidget):
 
     def _choose_curve_file(self):
         path, _ = QFileDialog.getOpenFileName(
-            self, "打开 1D 曲线", str(paths.default_outputs_dir()),
+            self, "打开 1D 曲线",
+            str(dialog_style.last_dir("curve_file",
+                                      paths.default_outputs_dir())),
             CURVE_FILTER)
         if path:
+            dialog_style.remember_dir("curve_file", path)
             self.load_curve_file(path)
 
     def load_curve_file(self, path):
@@ -1542,9 +1546,11 @@ class PhaseWorkbench(QWidget):
 
     def _choose_lib(self):
         chosen = QFileDialog.getExistingDirectory(
-            self, "选择相库目录", str(self.lib_dir))
+            self, "选择相库目录",
+            str(dialog_style.last_dir("phase_library_dir", self.lib_dir)))
         if not chosen:
             return
+        dialog_style.remember_dir("phase_library_dir", chosen)
         self.lib_dir = Path(chosen)
         self._refresh_lib_label()
         # 换库后旧候选不再对应当前库，清空结果，等用户重新筛
@@ -1795,22 +1801,16 @@ class PhaseWorkbench(QWidget):
             except Exception:                     # noqa: BLE001
                 pass
         dlg = QDialog(self)
-        dlg.setWindowTitle("批量筛相报告")
         dlg.resize(900, 600)
+        dialog_style.prepare_dialog(dlg, title="批量筛相报告", modal=False)
         lay = QVBoxLayout(dlg)
         view = QPlainTextEdit()
         view.setReadOnly(True)
         view.setPlainText(text)
         lay.addWidget(view, 1)
-        buttons = QHBoxLayout()
-        buttons.addStretch(1)
         copy = QPushButton("复制报告")
         copy.clicked.connect(lambda: QApplication.clipboard().setText(text))
-        buttons.addWidget(copy)
-        close = QPushButton("关闭")
-        close.clicked.connect(dlg.close)
-        buttons.addWidget(close)
-        lay.addLayout(buttons)
+        dialog_style.close_footer(dlg, lay, extra_buttons=(copy,))
         self._batch_dialog = dlg
         dlg.show()
 
@@ -2285,8 +2285,9 @@ class PhaseWorkbench(QWidget):
             except Exception:                  # noqa: BLE001
                 pass
         dlg = QDialog(self)
-        dlg.setWindowTitle(f"扣主相再筛：{result.main_name}")
         dlg.resize(840, 620)
+        dialog_style.prepare_dialog(
+            dlg, title=f"扣主相再筛：{result.main_name}", modal=False)
         lay = QVBoxLayout(dlg)
         summary = QLabel(result.conclusion())
         summary.setWordWrap(True)
@@ -2297,21 +2298,19 @@ class PhaseWorkbench(QWidget):
         view.setReadOnly(True)
         view.setPlainText(text)
         lay.addWidget(view, 1)
-        buttons = QHBoxLayout()
-        buttons.addStretch(1)
         copy = QPushButton("复制报告")
         copy.clicked.connect(lambda: QApplication.clipboard().setText(text))
-        buttons.addWidget(copy)
 
         def _save():
             stamp = time.strftime("%Y%m%d-%H%M%S")
-            default = (paths.default_outputs_dir()
-                       / f"residual_phase_id_{result.main_name}_{stamp}.txt")
+            start = dialog_style.last_dir("phase_report")
+            default = start / f"residual_phase_id_{result.main_name}_{stamp}.txt"
             path, _ = QFileDialog.getSaveFileName(
                 dlg, "保存扣主相再筛报告", str(default), "文本 (*.txt)",
                 options=QFileDialog.DontUseNativeDialog)
             if not path:
                 return
+            dialog_style.remember_dir("phase_report", path)
             p = Path(path).expanduser()
             if p.is_dir():
                 p = p / default.name
@@ -2328,11 +2327,7 @@ class PhaseWorkbench(QWidget):
         save = QPushButton("保存报告…")
         theme.style_save_button(save)
         save.clicked.connect(_save)
-        buttons.addWidget(save)
-        close = QPushButton("关闭")
-        close.clicked.connect(dlg.close)
-        buttons.addWidget(close)
-        lay.addLayout(buttons)
+        dialog_style.close_footer(dlg, lay, extra_buttons=(copy, save))
         self._residual_dialog = dlg
         dlg.show()
 
@@ -2529,22 +2524,17 @@ class PhaseWorkbench(QWidget):
         ]
         text = "\n".join(lines)
         dlg = QDialog(self)
-        dlg.setWindowTitle(f"自动找峰：{row.path.stem}")
         dlg.resize(760, 480)
+        dialog_style.prepare_dialog(
+            dlg, title=f"自动找峰：{row.path.stem}", modal=False)
         lay = QVBoxLayout(dlg)
         view = QPlainTextEdit()
         view.setReadOnly(True)
         view.setPlainText(text)
         lay.addWidget(view, 1)
-        buttons = QHBoxLayout()
-        buttons.addStretch(1)
         copy = QPushButton("复制")
         copy.clicked.connect(lambda: QApplication.clipboard().setText(text))
-        buttons.addWidget(copy)
-        close = QPushButton("关闭")
-        close.clicked.connect(dlg.close)
-        buttons.addWidget(close)
-        lay.addLayout(buttons)
+        dialog_style.close_footer(dlg, lay, extra_buttons=(copy,))
         self._auto_peak_dialog = dlg
         dlg.show()
 
@@ -2556,8 +2546,9 @@ class PhaseWorkbench(QWidget):
             except Exception:                      # noqa: BLE001
                 pass
         dlg = QDialog(self)
-        dlg.setWindowTitle(f"峰位精修晶胞：{row.path.stem}")
         dlg.resize(760, 560)
+        dialog_style.prepare_dialog(
+            dlg, title=f"峰位精修晶胞：{row.path.stem}", modal=False)
         lay = QVBoxLayout(dlg)
         note = (
             "结果不写回 CIF/候选；叠加图已按这次精修的晶胞 + 零位"
@@ -2569,22 +2560,20 @@ class PhaseWorkbench(QWidget):
         view.setReadOnly(True)
         view.setPlainText(text)
         lay.addWidget(view, 1)
-        buttons = QHBoxLayout()
-        buttons.addStretch(1)
         copy = QPushButton("复制报告")
         copy.clicked.connect(
             lambda: QApplication.clipboard().setText(text))
-        buttons.addWidget(copy)
 
         def _save():
             stamp = time.strftime("%Y%m%d-%H%M%S")
-            default = (paths.default_outputs_dir()
-                       / f"cell_refine_{row.path.stem}_{stamp}.txt")
+            start = dialog_style.last_dir("phase_report")
+            default = start / f"cell_refine_{row.path.stem}_{stamp}.txt"
             path, _ = QFileDialog.getSaveFileName(
                 dlg, "保存峰位精修晶胞报告", str(default), "文本 (*.txt)",
                 options=QFileDialog.DontUseNativeDialog)
             if not path:
                 return
+            dialog_style.remember_dir("phase_report", path)
             p = Path(path).expanduser()
             if p.is_dir():
                 p = p / f"cell_refine_{row.path.stem}_{stamp}.txt"
@@ -2601,11 +2590,7 @@ class PhaseWorkbench(QWidget):
         save = QPushButton("保存报告…")
         theme.style_save_button(save)
         save.clicked.connect(_save)
-        buttons.addWidget(save)
-        close = QPushButton("关闭")
-        close.clicked.connect(dlg.close)
-        buttons.addWidget(close)
-        lay.addLayout(buttons)
+        dialog_style.close_footer(dlg, lay, extra_buttons=(copy, save))
         self._cell_dialog = dlg
         dlg.show()
 
@@ -2830,7 +2815,8 @@ class PhaseWorkbench(QWidget):
             self._set_status("还没有可导出的筛相结果；先点 [开始筛相] 出候选")
             return None
         stamp = time.strftime("%Y%m%d-%H%M%S")
-        default_dir = paths.default_outputs_dir()
+        default_dir = dialog_style.last_dir(
+            "phase_csv", paths.default_outputs_dir())
         try:
             default_dir.mkdir(parents=True, exist_ok=True)
         except OSError:
@@ -2843,6 +2829,7 @@ class PhaseWorkbench(QWidget):
         if not path:
             self._set_status("已取消导出")
             return None
+        dialog_style.remember_dir("phase_csv", path)
         return self._export_results(path)
 
     def _clear_residual_note(self):

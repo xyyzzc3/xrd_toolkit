@@ -10,6 +10,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QApplication, QFileDialog, QMainWindow
 
 from xrd_toolkit import config
+from xrd_toolkit.gui import dialog_style
 from xrd_toolkit.gui import sources as gui_sources
 from xrd_toolkit.gui.calib_panel import (
     _calib_standard_path, _close_calib_panel, _open_calib_panel)
@@ -105,9 +106,11 @@ def _choose_calib_file(window: QMainWindow) -> None:
     """[打开…]：选一张不在文件栏里的标样，直接开校准面板。"""
     start = getattr(window, "calib_path", None) or Path.home()
     path, _ = QFileDialog.getOpenFileName(
-        window, "选择标样文件", str(start), IMAGE_FILTER)
+        window, "选择标样文件",
+        str(dialog_style.last_dir("calib_image", start)), IMAGE_FILTER)
     if not path:
         return
+    dialog_style.remember_dir("calib_image", path)
     _select_calib_file(window, Path(path))
 
 

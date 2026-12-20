@@ -11,6 +11,7 @@ from PySide6.QtWidgets import (
     QDockWidget, QFileDialog, QGridLayout, QMainWindow, QMenu, QPushButton,
     QTreeWidget, QVBoxLayout, QWidget)
 
+from xrd_toolkit.gui import dialog_style
 from xrd_toolkit.gui import sources as gui_sources
 from xrd_toolkit.gui.files.actions import _open_entry_view, _remove_from_list
 from xrd_toolkit.gui.files.groups import refresh_product_groups
@@ -293,8 +294,10 @@ def _build_file_dock(window: QMainWindow) -> QDockWidget:
 
     def open_dialog():
         chosen, _ = QFileDialog.getOpenFileNames(
-            window, "选择数据文件", "data", DATA_FILTER)
+            window, "选择数据文件",
+            str(dialog_style.last_dir("open_data", "data")), DATA_FILTER)
         if chosen:
+            dialog_style.remember_dir("open_data", chosen[0])
             window.add_files(chosen)
             _note_recent(window, chosen)   # 记进「最近打开」
 
@@ -302,8 +305,10 @@ def _build_file_dock(window: QMainWindow) -> QDockWidget:
         """文件夹导入 = 弹目录选择框 → _scan_folder 扫描加入
         （与拖文件夹进窗口同一套逻辑）。"""
         folder = QFileDialog.getExistingDirectory(
-            window, "选择数据文件夹", "data")
+            window, "选择数据文件夹",
+            str(dialog_style.last_dir("open_folder", "data")))
         if folder:
+            dialog_style.remember_dir("open_folder", folder)
             _scan_folder(window, folder)
             _note_recent(window, [folder])   # 记进「最近打开」
 

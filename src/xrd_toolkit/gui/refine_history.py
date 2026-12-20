@@ -28,7 +28,7 @@ from PySide6.QtWidgets import (
     QHBoxLayout, QHeaderView, QLabel, QTableWidget, QTableWidgetItem,
     QTabWidget, QVBoxLayout, QWidget)
 
-from xrd_toolkit.gui import theme
+from xrd_toolkit.gui import dialog_style, theme
 
 HISTORY_LIMIT = 10
 
@@ -840,6 +840,7 @@ class HistoryDialog(QDialog):
         lay.addWidget(self.tabs, 1)
 
         buttons = QDialogButtonBox(QDialogButtonBox.Close)
+        dialog_style.style_button_box(buttons)
         buttons.rejected.connect(self.reject)
         buttons.accepted.connect(self.accept)
         lay.addWidget(buttons)

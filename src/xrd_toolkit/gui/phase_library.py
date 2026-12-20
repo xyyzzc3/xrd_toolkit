@@ -15,8 +15,9 @@ from PySide6.QtWidgets import (
     QLabel, QLineEdit, QMessageBox, QPlainTextEdit, QProgressBar,
     QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout)
 
-from xrd_toolkit.gui import theme
+from xrd_toolkit.gui import dialog_style, theme
 from xrd_toolkit import paths
+from xrd_toolkit.gui import ui_state
 from xrd_toolkit.gui.tasks import BackgroundTask, user_error_text
 from xrd_toolkit.services import phase_libraries as libs
 
@@ -45,8 +46,8 @@ class ExternalSourcesDialog(QDialog):
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.setWindowTitle("外部晶体库")
-        self.setMinimumWidth(620)
+        dialog_style.prepare_dialog(self, title="外部晶体库", modal=True,
+                                    min_width=620)
         root = QVBoxLayout(self)
         hint = QLabel(
             "需要官方扩展库之外的结构？下面这些开放晶体数据库可以按化学式"
@@ -73,12 +74,8 @@ class ExternalSourcesDialog(QDialog):
         usage.setWordWrap(True)
         usage.setFixedWidth(580)
         root.addWidget(usage)
-        row = QHBoxLayout()
-        row.addStretch(1)
-        close = QPushButton("关闭")
-        close.clicked.connect(self.reject)
-        row.addWidget(close)
-        root.addLayout(row)
+        dialog_style.close_footer(self, root, text="关闭",
+                                  on_close=self.reject)
         self.adjustSize()
 
 
@@ -116,7 +113,7 @@ class PhaseLibraryDialog(QDialog):
 
     def __init__(self, parent=None, current: Path = None):
         super().__init__(parent)
-        self.setWindowTitle("相库管理")
+        dialog_style.prepare_dialog(self, title="相库管理", modal=True)
         self.setMinimumSize(760, 640)
         self.current = Path(current) if current else None
         self.chosen_path = None
@@ -164,12 +161,10 @@ class PhaseLibraryDialog(QDialog):
         self.preview.setMaximumHeight(150)
         root.addWidget(self.preview)
 
-        row = QHBoxLayout()
         self.btn_refresh = QPushButton("刷新列表")
         self.btn_refresh.setToolTip(
             "重新读取在线 manifest；我们发布新库后，点这里就能看到")
         self.btn_refresh.clicked.connect(self._fetch_remote)
-        row.addWidget(self.btn_refresh)
         self.btn_download = QPushButton("下载并安装")
         self.btn_download.clicked.connect(self._download)
         self.btn_import = QPushButton("从文件安装…")
@@ -181,18 +176,12 @@ class PhaseLibraryDialog(QDialog):
         self.btn_external.clicked.connect(self._open_external)
         self.btn_delete = QPushButton("删除")
         self.btn_delete.clicked.connect(self._delete)
-        self.btn_use = QPushButton("使用这个库")
-        self.btn_use.clicked.connect(self._use)
-        close = QPushButton("关闭")
-        close.clicked.connect(self.reject)
-        row.addWidget(self.btn_download)
-        row.addWidget(self.btn_import)
-        row.addWidget(self.btn_external)
-        row.addWidget(self.btn_delete)
-        row.addStretch(1)
-        row.addWidget(self.btn_use)
-        row.addWidget(close)
-        root.addLayout(row)
+        self.btn_use, _close_btn = dialog_style.footer(
+            self, root, accept_text="使用这个库", cancel_text="关闭",
+            on_accept=self._use, on_reject=self.reject,
+            extra_buttons=(self.btn_refresh, self.btn_download,
+                           self.btn_import, self.btn_external,
+                           self.btn_delete))
         self.progress = QProgressBar()
         self.progress.setRange(0, 0)
         self.progress.setVisible(False)
@@ -205,7 +194,6 @@ class PhaseLibraryDialog(QDialog):
                             for e in bundled.get("libraries", [])
                             if e.get("id")}
         self.reload()
-        from xrd_toolkit.gui import ui_state
         ui_state.clamp_dialog_to_screen(self)
         if self._remote:
             self._status.setText(
@@ -375,9 +363,12 @@ class PhaseLibraryDialog(QDialog):
 
     def _import_zip(self):
         path, _ = QFileDialog.getOpenFileName(
-            self, "安装相库（zip）", "", "相库压缩包 (*.zip);;所有文件 (*)")
+            self, "安装相库（zip）",
+            str(dialog_style.last_dir("phase_library_zip", Path.home())),
+            "相库压缩包 (*.zip);;所有文件 (*)")
         if not path:
             return
+        dialog_style.remember_dir("phase_library_zip", path)
         try:
             info = libs.install_from_zip(path)
         except Exception as err:                       # noqa: BLE001

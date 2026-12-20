@@ -18,7 +18,7 @@ from PySide6.QtWidgets import (
     QCheckBox, QDialog, QGridLayout, QHBoxLayout, QLabel, QPushButton,
     QVBoxLayout, QWidget)
 
-from xrd_toolkit.gui import theme
+from xrd_toolkit.gui import dialog_style, theme
 
 # 118 个元素，按原子序数排列（Z 即下标 + 1）
 SYMBOLS = tuple("""
@@ -99,8 +99,8 @@ class PeriodicTableDialog(QDialog):
     def __init__(self, selected=(), possible=(), parent=None, *,
                  allow_screen=False, strict_required=False):
         super().__init__(parent)
-        self.setWindowTitle("元素周期表")
-        self.setMinimumWidth(760)
+        dialog_style.prepare_dialog(self, title="元素周期表", modal=True,
+                                    min_width=760)
         self.screen_requested = False
         theme.style(
             self,
@@ -177,16 +177,22 @@ class PeriodicTableDialog(QDialog):
         buttons.addWidget(clear_btn)
         buttons.addStretch(1)
         cancel_btn = QPushButton("取消")
+        cancel_btn.setDefault(False)
+        cancel_btn.setAutoDefault(False)
         cancel_btn.clicked.connect(self.reject)
         buttons.addWidget(cancel_btn)
         ok_btn = QPushButton("确定")
+        theme.set_role(ok_btn, "primary")
         ok_btn.setDefault(not allow_screen)
+        ok_btn.setAutoDefault(not allow_screen)
         ok_btn.clicked.connect(self.accept)
         buttons.addWidget(ok_btn)
         if allow_screen:
             screen_btn = QPushButton("确定并筛相")
             screen_btn.setObjectName("periodic_screen_btn")
+            theme.set_role(screen_btn, "primary")
             screen_btn.setDefault(True)
+            screen_btn.setAutoDefault(True)
             screen_btn.setToolTip(
                 "把两组元素写回物相页，并直接开始筛相"
                 "（需要先在物相页选好一条 1D 曲线）")

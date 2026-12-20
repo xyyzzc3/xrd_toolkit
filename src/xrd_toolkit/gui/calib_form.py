@@ -14,6 +14,8 @@ from PySide6.QtWidgets import (
     QLineEdit, QMainWindow, QMdiSubWindow, QMessageBox, QPushButton,
     QScrollArea, QSizePolicy, QSpinBox, QVBoxLayout, QWidget)
 
+from xrd_toolkit.gui import dialog_style
+
 # 常量都住在 calib_model（纯逻辑层）。这里把面板/表格用的几个也一并
 # 导入，保持『经 gui_calib 取用』的历史引用可用（同 app.py 的再导出惯例）。
 from xrd_toolkit.gui.calib_model import (
@@ -111,7 +113,7 @@ def _edit_current(window: QMainWindow) -> None:
     beam = geom.get("beam_center_rc") or (None, None)
     row0, col0 = (beam + (None, None))[:2] if beam else (None, None)
     dlg = QDialog(window)
-    dlg.setWindowTitle("编辑当前配置")
+    dialog_style.prepare_dialog(dlg, title="编辑当前配置", modal=True)
     form = QFormLayout(dlg)
     pre = QComboBox()
     pre.addItem("（不改名称，只编辑数值）", None)
@@ -176,15 +178,9 @@ def _edit_current(window: QMainWindow) -> None:
             boxes["beam_col"].setValue(float(bc[1]))
 
     pre.currentIndexChanged.connect(prefill)
-    row = QHBoxLayout()
-    ok_btn = QPushButton("确定")
-    cancel_btn = QPushButton("取消")
+    ok_btn, _cancel_btn = dialog_style.footer(
+        dlg, form, accept_text="确定", cancel_text="取消")
     ok_btn.setObjectName("edit_current_ok")
-    ok_btn.clicked.connect(dlg.accept)
-    cancel_btn.clicked.connect(dlg.reject)
-    row.addWidget(ok_btn)
-    row.addWidget(cancel_btn)
-    form.addRow(row)
     if dlg.exec() != QDialog.Accepted:
         return
     pixel = boxes["pixel_um"].value() * 1e-6

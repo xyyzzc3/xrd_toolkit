@@ -13,6 +13,7 @@ from PySide6.QtWidgets import (
     QMainWindow, QMessageBox, QPushButton)
 
 from xrd_toolkit import config, paths
+from xrd_toolkit.gui import dialog_style
 from xrd_toolkit.gui.calib_model import _calib_state, _result_by_name
 from xrd_toolkit.gui.panel_state import _log, _reload_config_combo
 from xrd_toolkit.gui.tasks import user_error_text
@@ -29,10 +30,12 @@ def _import_poni(window: QMainWindow, apply_now: bool = True) -> None:
     """
     from xrd_toolkit.gui.calib import (_borrow_entry, _calib_sync)   # 破循环：见本模块说明
     path_str, _ = QFileDialog.getOpenFileName(
-        window, "选择 .poni 几何文件", "data",
+        window, "选择 .poni 几何文件",
+        str(dialog_style.last_dir("geometry_poni", Path.home())),
         "pyFAI 几何 (*.poni);;所有文件 (*)")
     if not path_str:
         return
+    dialog_style.remember_dir("geometry_poni", path_str)
     p = Path(path_str)
     try:
         import pyFAI
@@ -149,12 +152,14 @@ def _save_poni(window: QMainWindow, key=None) -> None:
             cfg = window.config   # 当前选中条目（label / geometry / beam_center）
             geom = cfg["geometry"]
             src_txt = f"配置条目「{window.config_name}」"
-    default = str(paths.OUTPUTS_DIR / f"{key or window.config_name}.poni")
+    start = dialog_style.last_dir("geometry_poni", paths.OUTPUTS_DIR)
+    default = str(start / f"{key or window.config_name}.poni")
     path_str, _ = QFileDialog.getSaveFileName(
         window, "保存几何参数（.poni）", default,
         "pyFAI 几何 (*.poni);;所有文件 (*)")
     if not path_str:
         return   # 用户取消
+    dialog_style.remember_dir("geometry_poni", path_str)
     if not path_str.lower().endswith(".poni"):
         path_str += ".poni"
     try:
@@ -201,7 +206,7 @@ def _edit_entry(window: QMainWindow, key: str) -> bool:
     px = float(g["pixel_size_m"])
     beam = entry.get("beam_center") or (0.0, 0.0)
     dlg = QDialog(window)
-    dlg.setWindowTitle(f"编辑几何条目：{key}")
+    dialog_style.prepare_dialog(dlg, title=f"编辑几何条目：{key}", modal=True)
     form = QFormLayout(dlg)
     specs = (
         ("像素尺寸 (µm)", "pixel_um", px * 1e6, 3),
@@ -222,14 +227,7 @@ def _edit_entry(window: QMainWindow, key: str) -> bool:
         box.setValue(float(value))
         form.addRow(text, box)
         boxes[name] = box
-    row = QHBoxLayout()
-    ok_btn = QPushButton("确定")
-    cancel_btn = QPushButton("取消")
-    ok_btn.clicked.connect(dlg.accept)
-    cancel_btn.clicked.connect(dlg.reject)
-    row.addWidget(ok_btn)
-    row.addWidget(cancel_btn)
-    form.addRow(row)
+    dialog_style.footer(dlg, form, accept_text="确定", cancel_text="取消")
     if dlg.exec() != QDialog.Accepted:
         return False
     pixel = boxes["pixel_um"].value() * 1e-6

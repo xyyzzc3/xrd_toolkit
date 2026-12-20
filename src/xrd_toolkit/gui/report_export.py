@@ -21,7 +21,7 @@ from PySide6.QtWidgets import (
     QGroupBox, QHBoxLayout, QLabel, QLineEdit, QMessageBox, QProgressDialog,
     QPushButton, QVBoxLayout, QWidget)
 
-from xrd_toolkit.gui import theme
+from xrd_toolkit.gui import dialog_style, theme
 from xrd_toolkit import __version__, paths
 from xrd_toolkit.gui.fit_view import BACKGROUND_LABELS, SHAPE_LABELS
 from xrd_toolkit.gui.panel_state import (
@@ -712,8 +712,8 @@ class ReportDialog(QDialog):
 
     def __init__(self, window):
         super().__init__(window)
-        self.setWindowTitle("一键分析报告")
-        self.setMinimumWidth(460)
+        dialog_style.prepare_dialog(self, title="一键分析报告", modal=True,
+                                    min_width=460)
         self._window = window
         self.curves = available_curves(window)
 
@@ -773,19 +773,10 @@ class ReportDialog(QDialog):
         theme.tone(self.status, "warn")
         root.addWidget(self.status)
 
-        buttons = QHBoxLayout()
-        buttons.addStretch(1)
-        self.generate_btn = QPushButton("生成报告")
-        set_role(self.generate_btn, "primary")
+        self.generate_btn, _cancel = dialog_style.footer(
+            self, root, accept_text="生成报告", cancel_text="取消",
+            accept_enabled=bool(self.curves), on_accept=self._generate)
         self.generate_btn.setObjectName("report_generate_btn")
-        self.generate_btn.setDefault(True)
-        self.generate_btn.setEnabled(bool(self.curves))
-        self.generate_btn.clicked.connect(self._generate)
-        cancel = QPushButton("取消")
-        cancel.clicked.connect(self.reject)
-        buttons.addWidget(self.generate_btn)
-        buttons.addWidget(cancel)
-        root.addLayout(buttons)
 
         if self.curves:
             self._set_curve_defaults()
@@ -815,12 +806,14 @@ class ReportDialog(QDialog):
 
     def _browse(self):
         start = self.path_edit.text() or str(
-            paths.default_outputs_dir() / "reports")
+            dialog_style.last_dir("report_html",
+                                  paths.default_outputs_dir() / "reports"))
         path, _ = QFileDialog.getSaveFileName(
             self, "保存分析报告", start, "HTML (*.html)")
         if path:
             if not path.lower().endswith(".html"):
                 path += ".html"
+            dialog_style.remember_dir("report_html", path)
             self.path_edit.setText(path)
 
     def _sync(self):
@@ -885,6 +878,7 @@ class ReportDialog(QDialog):
             _log(self._window, f"报告生成失败：{text}")
             return
         progress.close()
+        dialog_style.remember_dir("report_html", target)
         _log(self._window, f"分析报告已生成：{target}")
         if self.open_after.isChecked():
             QDesktopServices.openUrl(QUrl.fromLocalFile(str(target)))

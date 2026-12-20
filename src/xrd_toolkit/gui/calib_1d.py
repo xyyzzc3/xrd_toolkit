@@ -15,7 +15,7 @@ from PySide6.QtWidgets import (
     QHBoxLayout, QLabel, QMessageBox, QPlainTextEdit, QPushButton,
     QVBoxLayout, QWidget)
 
-from xrd_toolkit.gui import theme
+from xrd_toolkit.gui import dialog_style, theme
 from xrd_toolkit import config, paths
 from xrd_toolkit.gui import sources as gui_sources
 from xrd_toolkit.gui.panel_state import (
@@ -69,8 +69,9 @@ class Calib1DDialog(QDialog):
         self.result = None
         self._setting_wavelength = False
         self.entries = _curve_entries(window)
-        self.setWindowTitle("1D 2θ 校准（标样 / CIF 内标 / 手动）")
-        self.setMinimumWidth(700)
+        dialog_style.prepare_dialog(
+            self, title="1D 2θ 校准（标样 / CIF 内标 / 手动）",
+            modal=False, min_width=700)
         lay = QVBoxLayout(self)
         hint = QLabel(
             "普通 1D 数据不需要 2D 束心/距离。标样模式用标样已知峰位拟合 "
@@ -282,11 +283,14 @@ class Calib1DDialog(QDialog):
     def _choose_cif(self):
         root = paths.phase_library_dir()
         path, _ = QFileDialog.getOpenFileName(
-            self, "选择内标 CIF", str(root) if root.is_dir() else "",
+            self, "选择内标 CIF",
+            str(dialog_style.last_dir(
+                "phase_cif", root if root.is_dir() else Path.home())),
             "CIF (*.cif);;所有文件 (*)",
             options=QFileDialog.DontUseNativeDialog)
         if not path:
             return
+        dialog_style.remember_dir("phase_cif", path)
         idx = self.cif_combo.findData(path)
         if idx < 0:
             self.cif_combo.addItem(Path(path).stem, path)
@@ -443,13 +447,14 @@ class Calib1DDialog(QDialog):
         corr, inten = np.asarray(corr)[order], np.asarray(y)[order]
         stem = Path(self.sample_combo.currentText().split("（")[0]).stem
         stamp = time.strftime("%Y%m%d-%H%M%S")
-        default = (paths.default_outputs_dir()
+        default = (dialog_style.last_dir("calib_curve")
                    / f"{stem}_2thcal_{stamp}.txt")
         path, _ = QFileDialog.getSaveFileName(
             self, "保存校正后的 1D 曲线", str(default), "文本 (*.txt)",
             options=QFileDialog.DontUseNativeDialog)
         if not path:
             return
+        dialog_style.remember_dir("calib_curve", path)
         out = Path(path)
         if out.is_dir():
             out = out / default.name
@@ -485,13 +490,14 @@ class Calib1DDialog(QDialog):
         if self.result is None:
             return
         stamp = time.strftime("%Y%m%d-%H%M%S")
-        default = (paths.default_outputs_dir()
+        default = (dialog_style.last_dir("calib_report")
                    / f"1d_axis_calib_{stamp}.txt")
         path, _ = QFileDialog.getSaveFileName(
             self, "保存 1D 2θ 校准报告", str(default), "文本 (*.txt)",
             options=QFileDialog.DontUseNativeDialog)
         if not path:
             return
+        dialog_style.remember_dir("calib_report", path)
         out = Path(path)
         if out.is_dir():
             out = out / default.name
