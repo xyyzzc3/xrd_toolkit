@@ -964,12 +964,53 @@ class TestRefineWorkbench(unittest.TestCase):
         alias = AL_CIF.parent / ".." / AL_CIF.parent.name / AL_CIF.name
         self.assertFalse(editor.add_extra_phase(alias),
                          "等价路径应视为重复")
+        # 其他相选“精修温度因子 B”：Al_fcc.cif 本身没有 B 初值也不能崩
+        editor._extra_options[str(AL_CIF)] = {
+            "refine_intensities": True, "free": ["b_iso"],
+            "refine_cell": False}
         editor.run_btn.click()
         ok = _wait_until(lambda: editor.result is not None
                          and editor._task is None, timeout_ms=30000)
         self.assertTrue(ok, "带额外相的精修没有完成")
         self.assertIn("Al:scale", editor.result.params)
+        self.assertIn("Al:b_iso", editor.result.params)
         self.assertIn("Al", editor.result.extra_peak_tth or {})
+
+    def test_lebail_auto_disables_intensity_poly_and_b_with_extra_phase(self):
+        """主相 Le Bail + 配方里的强度多项式/B/额外相不应被‘不能同时用’拦住。"""
+        self._open_panel()
+        self._enter()
+        editor = self.w.refine_editor
+        idx = editor.cif_combo.findData(str(LAB6_CIF))
+        editor.cif_combo.setCurrentIndex(idx)
+        self.assertTrue(editor.add_extra_phase(AL_CIF))
+        editor.chk_b.setChecked(True)
+        editor.chk_intensity_poly.setChecked(True)
+        editor.chk_lebail.setChecked(True)
+        QApplication.processEvents()
+        self.assertFalse(editor.chk_b.isChecked())
+        self.assertFalse(editor.chk_intensity_poly.isChecked())
+        self.assertFalse(editor.chk_b.isEnabled())
+        self.assertFalse(editor.chk_intensity_poly.isEnabled())
+        self.assertIn("Le Bail 模式", editor.chk_intensity_poly.toolTip())
+        self.assertFalse(editor._refine_context()["checked"]["intensity_poly"])
+        # 取消 Le Bail：恢复原来的 B / 强度多项式勾选
+        editor.chk_lebail.setChecked(False)
+        QApplication.processEvents()
+        self.assertTrue(editor.chk_b.isChecked())
+        self.assertTrue(editor.chk_intensity_poly.isChecked())
+        self.assertTrue(editor.chk_b.isEnabled())
+        self.assertTrue(editor.chk_intensity_poly.isEnabled())
+        # 再勾 Le Bail 直接精修：不应出现“Le Bail 模式不能同时用…”报错
+        editor.chk_lebail.setChecked(True)
+        QApplication.processEvents()
+        editor.run_btn.click()
+        ok = _wait_until(lambda: editor._task is None, timeout_ms=30000)
+        self.assertTrue(ok, "Le Bail + 额外相精修超时")
+        self.assertIn("精修完成", editor.status.text())
+        self.assertNotIn("不能同时用", editor.status.text())
+        self.assertIsNotNone(editor.result)
+        self.assertFalse(editor._fit_meta["intensity_poly"])
 
     def test_fix_instrument_unchecks_on_wavelength_mismatch(self):
         """换到不匹配的几何时自动取消「固定仪器」，换回来再恢复。"""

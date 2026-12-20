@@ -1149,6 +1149,10 @@ class RefineWorkbench(QWidget):
             getattr(main_window, "instrument_baseline_name", "") or "")
         self._last_wavelength = None
         self._fix_auto_unchecked = False
+        # Le Bail 勾上时临时关掉 B / 强度多项式，取消勾选再恢复原选择
+        self._lebail_latched = False
+        self._lebail_saved_b = False
+        self._lebail_saved_poly = False
         # 拟合开始那一刻的参数快照：报告用（拟合完再改下拉框也不会写错）
         self._fit_meta = None
         self._fit_result_note = ""
@@ -1417,14 +1421,17 @@ class RefineWorkbench(QWidget):
             "从 CIF 的 Uiso 起步；默认固定——窄 2θ 范围下 B 与强度标度、"
             "背景强相关，容易被它们吸收；数据含高角峰、想看热振动或精修"
             "占位时再勾。B 与占位是简并对；Le Bail 模式下不可用。")
+        self._chk_b_tip = self.chk_b.toolTip()
         self.chk_lebail = QCheckBox("Le Bail（强度自由）")
         self.chk_lebail.setToolTip(
-            "每条峰的强度单独解出，不看结构因子；适合只看峰形与晶胞")
+            "每条峰的强度单独解出，不看结构因子；适合只看峰形与晶胞。"
+            "勾选后会自动关闭并置灰「温度因子 B」与「强度多项式」")
         self.chk_intensity_poly = QCheckBox("强度多项式（2θ 2 阶）")
         self.chk_intensity_poly.setChecked(False)
         self.chk_intensity_poly.setToolTip(
             "给结构强度乘 1 + a1·z + a2·z²，吸收偏振/吸收/消光等平滑响应；"
             "生产配方默认打开")
+        self._chk_poly_tip = self.chk_intensity_poly.toolTip()
         self.chk_displacement = QCheckBox("样品位移（低角 cosθ）")
         self.chk_displacement.setChecked(False)
         self.chk_displacement.setToolTip(
@@ -2385,7 +2392,8 @@ class RefineWorkbench(QWidget):
                 "b": bool(self.chk_b.isChecked()),
                 "lebail": bool(self.chk_lebail.isChecked()),
                 "intensity_poly": bool(
-                    self.chk_intensity_poly.isChecked()),
+                    self.chk_intensity_poly.isChecked()
+                    and not self.chk_lebail.isChecked()),
             },
             "fixed_instrument": fixed,
             "has_baseline": self._instrument is not None,
@@ -2673,9 +2681,35 @@ class RefineWorkbench(QWidget):
         self._apply_site_enabled()
 
     def _apply_site_enabled(self):
-        """Le Bail（强度自由）下坐标/占位没有意义：整表置灰。"""
-        enabled = not self.chk_lebail.isChecked()
+        """Le Bail（强度自由）下坐标/占位/B/强度多项式没有意义：置灰。
+
+        B 与强度多项式勾选后会与 Le Bail 冲突（B 简并、多项式无意义）；
+        这里勾上 Le Bail 时自动取消勾选并置灰，取消 Le Bail 再恢复原选择，
+        避免配方里带着强度多项式时出现「不能同时用」的报错。
+        """
+        lebail = self.chk_lebail.isChecked()
+        if lebail:
+            if not self._lebail_latched:
+                self._lebail_saved_b = self.chk_b.isChecked()
+                self._lebail_saved_poly = self.chk_intensity_poly.isChecked()
+                self._lebail_latched = True
+            self.chk_b.setChecked(False)
+            self.chk_intensity_poly.setChecked(False)
+        elif self._lebail_latched:
+            self.chk_b.setChecked(bool(self._lebail_saved_b))
+            self.chk_intensity_poly.setChecked(
+                bool(self._lebail_saved_poly))
+            self._lebail_latched = False
+        enabled = not lebail
         self.site_table.setEnabled(enabled)
+        self.chk_b.setEnabled(enabled)
+        self.chk_intensity_poly.setEnabled(enabled)
+        suffix = "（Le Bail 模式下不可用）"
+        self.chk_b.setToolTip(
+            self._chk_b_tip if enabled else self._chk_b_tip + suffix)
+        self.chk_intensity_poly.setToolTip(
+            self._chk_poly_tip
+            if enabled else self._chk_poly_tip + suffix)
         if not enabled:
             self.site_hint.setText(
                 "Le Bail（强度自由）下不精修结构参数；"
@@ -2843,11 +2877,9 @@ class RefineWorkbench(QWidget):
             return
         free = self._free_params()
         lebail = self.chk_lebail.isChecked()
-        intensity_poly = 2 if self.chk_intensity_poly.isChecked() else 0
-        if lebail and intensity_poly:
-            self._set_status(
-                "Le Bail 模式不能同时用强度多项式；请取消其中一个")
-            return
+        intensity_poly = (2 if (not lebail
+                                and self.chk_intensity_poly.isChecked())
+                          else 0)
         bg_mode = str(self.bg_combo.currentData() or "none")
         bg_window = (float(self.bg_window.value())
                      if bg_mode in ("auto", "auto_flat") else 0.0)

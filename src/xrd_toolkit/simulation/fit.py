@@ -1411,9 +1411,13 @@ def fit_pattern(structure, tth, intensity, *, wavelength=1.5406,
                     continue
                 free = free + (name,)
                 extra_free_names.append(name)
-                default = {"b_iso": float(spec.get("b_iso", 0.5)),
-                           "size_um": float(spec.get("size_um", 1e4)),
-                           "mustrain": float(spec.get("mustrain", 0.0))}[key]
+                b_default = spec.get("b_iso")
+                default = {
+                    "b_iso": (float(b_default)
+                              if b_default is not None else 0.5),
+                    "size_um": float(spec.get("size_um", 1e4)),
+                    "mustrain": float(spec.get("mustrain", 0.0)),
+                }[key]
                 extra_cell_init[name] = default
                 if key == "b_iso":
                     extra_cell_bounds[name] = (-50.0, 50.0)
