@@ -53,7 +53,7 @@ def _process_source(window, source, kw, settings, params0, blank_curve,
         # 1D 产物：读那一份（钉住的键），不按当前设置重算
         got = gui_sources.load_product(source)
         if got is None:
-            return {"ok": False, "why": "产物读不到了（被删了？）", "path": path}
+            return {"ok": False, "why": "无法读取产物（文件可能已被删除）", "path": path}
         tth, intensity = got
     xs = [x for x, _ in settings["anchors"]]
     per_file, dropped = _anchors_on_curve(xs, tth, intensity)
@@ -62,7 +62,7 @@ def _process_source(window, source, kw, settings, params0, blank_curve,
                                           blank_curve=blank_curve)
     if base is None and settings["mode"] != "off":
         return {"ok": False, "path": path,
-                "why": "背景拟合没成功（锚点太少 / 全落在数据范围外？）"}
+                "why": "背景拟合失败（锚点过少或全部超出数据范围）"}
     proc_settings = {**settings, "anchors": per_file}
     if masked2d.is_manifest(path):
         try:
@@ -165,8 +165,8 @@ def _proc_keep_this(window: QMainWindow) -> None:
         settings={k: v for k, v in settings.items() if k != "anchors"},
         note="1 个文件")
     _log(window, f"已存成产物：{Path(path).name}"
-                 f"（{process.chain_label(settings)}）——文件栏「{label}」里"
-                 f"可以整组拿去 [对比] / [热图]，双击看这一条")
+                 f"（{process.chain_label(settings)}）——可在文件栏「{label}」"
+                 f"中整组用于 [对比] / [热图]，或双击查看该条")
     window.refresh_groups()       # 文件栏里立刻长出这一组
 
 def _proc_ensure_curves(window: QMainWindow, missing: list, kw: dict,
@@ -189,7 +189,7 @@ def _proc_ensure_curves(window: QMainWindow, missing: list, kw: dict,
     两拨回调会各自接着跑一遍处理，产物与台账都翻倍）。
     """
     if getattr(window, "_proc_prep", None) is not None:
-        _log(window, "上一批还在按当前设置重算 1D，等它跑完再点 [存成产物]")
+        _log(window, "上一批仍在按当前设置重算 1D，请等待完成后再次点击 [存成产物]")
         return
     lo, hi = kw.get("tth_min"), kw.get("tth_max")
     span = (f"2θ {lo:g}–{hi:g}°" if lo is not None and hi is not None

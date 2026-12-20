@@ -50,8 +50,8 @@ class ExternalSourcesDialog(QDialog):
                                     min_width=620)
         root = QVBoxLayout(self)
         hint = QLabel(
-            "需要官方扩展库之外的结构？下面这些开放晶体数据库可以按化学式"
-            "或矿物名搜索并下载 CIF；点按钮会用系统浏览器打开网页。")
+            "需要官方扩展库之外的结构？下列开放晶体数据库可按化学式"
+            "或矿物名搜索并下载 CIF；点击按钮将使用系统浏览器打开网页。")
         hint.setWordWrap(True)
         hint.setFixedWidth(580)
         root.addWidget(hint)
@@ -163,7 +163,7 @@ class PhaseLibraryDialog(QDialog):
 
         self.btn_refresh = QPushButton("刷新列表")
         self.btn_refresh.setToolTip(
-            "重新读取在线 manifest；我们发布新库后，点这里就能看到")
+            "重新读取在线 manifest，以获取最新相库列表")
         self.btn_refresh.clicked.connect(self._fetch_remote)
         self.btn_download = QPushButton("下载并安装")
         self.btn_download.clicked.connect(self._download)
@@ -392,7 +392,7 @@ class PhaseLibraryDialog(QDialog):
         action = "更新" if is_update else "下载并安装"
         body = f"{action}「{entry.get('name') or sel['id']}」？\n"
         if is_update:
-            body += ("会替换用户目录里已安装的旧版本，不动内置库和你的"
+            body += ("将替换用户目录中已安装的旧版本，不会改动内置库和"
                      "原始 CIF。\n")
         body += (f"{entry.get('description') or ''}\n"
                  f"许可：{entry.get('license') or '见库内 SOURCES.md'}")
@@ -448,7 +448,7 @@ class PhaseLibraryDialog(QDialog):
         answer = QMessageBox.question(
             self, "删除相库",
             f"删除已安装的「{sel['name']}」？\n"
-            "只删用户目录里的这副本，不动内置库和你的原始 CIF。",
+            "仅删除用户目录中的此副本，不会改动内置库和原始 CIF。",
             QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
         if answer != QMessageBox.Yes:
             return

@@ -84,7 +84,7 @@ def check_for_updates(window) -> None:
         _log(window, f"检查更新失败：{message}")
         box = QMessageBox(window)
         box.setWindowTitle("检查更新失败")
-        box.setText("暂时读不到更新清单。")
+        box.setText("暂时无法读取更新清单。")
         box.setInformativeText(
             f"{message}\n\n可以到 GitHub Releases 页面手动下载新版本。")
         site = box.addButton("打开下载页", QMessageBox.ActionRole)

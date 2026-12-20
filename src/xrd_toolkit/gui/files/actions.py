@@ -74,8 +74,8 @@ def _open_group_views(window: QMainWindow, item, name: str = "1D") -> None:
     if len(sources) > MAX_PANELS_PER_BATCH and window.isVisible():
         if not _confirm_open_many(
                 window, f"打开整组 {name} 图",
-                f"要打开 {len(sources)} 张 {name} 图吗？每张约占 15 MB 内存"
-                f"（合计约 {len(sources) * 15} MB），开完会占满面板区。"):
+                f"将打开 {len(sources)} 张 {name} 图，每张约占 15 MB 内存"
+                f"（合计约 {len(sources) * 15} MB），可能占满面板区。是否继续？"):
             return
     opener = getattr(window, "open_view_group", None)
     if opener is not None:
@@ -128,8 +128,8 @@ def _open_checked_views(window: QMainWindow, name: str = "1D") -> None:
     if len(sources) > MAX_PANELS_PER_BATCH and window.isVisible():
         if not _confirm_open_many(
                 window, f"打开勾选的 {len(sources)} 张图",
-                f"要打开 {len(sources)} 张 {name} 图吗？每张约占 15 MB 内存"
-                f"（合计约 {len(sources) * 15} MB），开完会占满面板区。"):
+                f"将打开 {len(sources)} 张 {name} 图，每张约占 15 MB 内存"
+                f"（合计约 {len(sources) * 15} MB），可能占满面板区。是否继续？"):
             return
     opener = getattr(window, "open_view_group", None)
     if opener is not None:

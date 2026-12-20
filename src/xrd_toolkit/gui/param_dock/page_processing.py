@@ -110,19 +110,19 @@ def build_processing_page(window, form_bg, btns_bg):
     bg_mode.setToolTip(
         "背景：不含样品结构信息的加性信号（空气散射、非晶漫散射、"
         "荧光、暗电流、直射束光晕）。\n"
-        "空扫相减：实测——先拍一张没有样品的图，从样品图里逐点减掉"
-        "（最干净，但必须真有空扫、曝光/几何一致）。\n"
+        "空扫相减：实测方法——先采集一张无样品图像，再从样品图逐点扣除"
+        "（准确性最高，但必须有真实空扫且曝光/几何一致）。\n"
         "自动基线：自动估计——假设背景比峰宽且平滑，按窗口宽度估计"
-        "（一键，无需额外数据）。\n"
-        "手动锚点：手动标定——在图上点几个只有背景的位置连成底线"
-        "（最可控，适合宽鼓包样品）。")
+        "（自动完成，无需额外数据）。\n"
+        "手动锚点：手动标定——在图上选择若干仅含背景的位置连成底线"
+        "（可控性最好，适合宽鼓包样品）。")
     window.params["背景扣除模式"] = bg_mode
     form_bg.addRow(bg_mode)
 
     # 空扫模式：选图 + 归一化系数
     bg_blank_btn = QPushButton("选择空扫图")
     bg_blank_btn.setObjectName("bg_blank_btn")
-    bg_blank_btn.setToolTip("挑一张没有样品的空扫/空白图（同一几何、同一曝光）")
+    bg_blank_btn.setToolTip("选择一张无样品的空扫/空白图像（要求同一几何、同一曝光）")
     bg_blank_btn.setStyleSheet("padding: 2px 5px;")
     bg_scale_box = QDoubleSpinBox()
     bg_scale_box.setRange(0.01, 100.0)
@@ -246,10 +246,10 @@ def build_processing_page(window, form_bg, btns_bg):
     # 少得多、峰形保得住；与 panel_state._DISPLAY_DEFAULTS 同一口径
     smooth_method.setCurrentIndex(smooth_method.findData("savgol"))
     smooth_method.setToolTip(
-        "滑动平均：窗口内取平均（最简单，削峰明显）。\n"
+        "滑动平均：窗口内取平均（实现最简单，削峰明显）。\n"
         "Savitzky–Golay：窗口内拟合多项式再取中心值：<b>同样的窗口宽度削峰"
-        "少得多</b>、峰形保得更住，代价是接触陡边（低角鼓包）时可能压出轻微"
-        "负值下冲。窄峰、要做峰形分析时用它。")
+        "更少</b>、峰形保持更完整，代价是接触陡边（低角鼓包）时可能产生轻微"
+        "负值下冲。窄峰、需做峰形分析时使用此法。")
     window.params["平滑方法"] = smooth_method
 
     smooth_order = QSpinBox()

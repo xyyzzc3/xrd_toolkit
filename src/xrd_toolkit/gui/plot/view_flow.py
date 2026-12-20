@@ -179,11 +179,11 @@ def _open_product_panel(window: QMainWindow, source) -> str:
     got = gui_sources.load_product(source)
     if got is None:
         if source.kind == gui_sources.CURVE:
-            _log(window, f"{source.display}：外部 1D 曲线读不到了"
-                         "（文件被移动/删了，或格式不对）")
+            _log(window, f"{source.display}：外部 1D 曲线无法读取"
+                         "（文件可能已被移动或删除，或格式不正确）")
         else:
-            _log(window, f"{source.display}：产物读不到了（被删了？）"
-                         "——重算一次，或右键分组删掉这一条")
+            _log(window, f"{source.display}：产物无法读取（文件可能已被删除）"
+                         "——请重新计算，或在分组上右键删除该条")
         return key
     dock = window.plot_docks.get(key)
     if dock is None:
@@ -412,8 +412,8 @@ def _plot_view(window: QMainWindow, name: str) -> None:
         # 出口的收尾：刷新文件栏（"文件栏出现 N 条新产物"由它写）+ 明说
         # 一句，让这一次点击有下文。
         window.refresh_groups()
-        _log(window, f"这 {len(rest)} 张的 1D 结果都已经算好（复用缓存，"
-                     "本次无需重算）——产物就在文件栏「1D 产物」：双击看"
-                     "一张；想一次开多张：勾上要看的产物 → 右键 →「打开"
-                     "勾选的 N 张图」→ 1D")
+        _log(window, f"这 {len(rest)} 张图的 1D 结果均已算好（复用缓存，"
+                     "本次无需重算）——产物位于文件栏「1D 产物」：双击查看"
+                     "单张；如需一次打开多张：勾选要查看的产物 → 右键 →"
+                     "「打开勾选的 N 张图」→ 1D")
         return

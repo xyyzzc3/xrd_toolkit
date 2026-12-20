@@ -132,7 +132,7 @@ class _DetailsDialog(QDialog):
             grid0.addWidget(spin, 0, col * 2 + 1)
         form.addRow(self.use_cell0, cell0_box)
         cell0_hint = QLabel(
-            "不勾 = 用 CIF 晶胞；参考相要按实测值固定时可勾上"
+            "不勾选 = 使用 CIF 晶胞；参考相需按实测值固定时可勾选"
             "（例如 Al 填 4.061）")
         theme.hint(cell0_hint)
         cell0_hint.setWordWrap(True)
@@ -357,7 +357,7 @@ class InsituPhaseTable(QTableWidget):
 
         cell = QCheckBox()
         cell.setChecked(bool(spec.get("cell_free", True)))
-        cell.setToolTip("勾上 = 该相 a/b/c 参与精修（只对正交/立方开放）")
+        cell.setToolTip("勾选 = 该相 a/b/c 参与精修（仅对正交/立方开放）")
         cell.toggled.connect(self._mark_dirty)
         self.setCellWidget(row, 2, cell)
 

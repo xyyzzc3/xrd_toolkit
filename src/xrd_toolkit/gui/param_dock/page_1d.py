@@ -165,10 +165,10 @@ def build_1d_page(window, form_1d, btns_1d):
     auto_range_chk = QCheckBox("自动范围（2D 宽角）")
     auto_range_chk.setChecked(True)
     auto_range_chk.setToolTip(
-        "只对 2D 图像积分生效：探测器覆盖上限 >20° 的宽角几何，积分前"
-        "按几何自动选 2θ 范围；窄角同步辐射（如 1–8°）保留预设"
-        "范围；外部 1D 曲线自带 2θ，不用这项。下方 [2D 自动范围] 可"
-        "手动填一次。")
+        "仅对 2D 图像积分生效：探测器覆盖上限 >20° 的宽角几何，积分前"
+        "按几何自动选择 2θ 范围；窄角同步辐射（如 1–8°）保留预设"
+        "范围；外部 1D 曲线自带 2θ，不适用此选项。可用下方 [2D 自动范围] "
+        "手动填写一次。")
     window.params["自动范围（2D）"] = auto_range_chk
     # 和 2D 积分行并排贴在一起（见 builder 的 auto_range_row）：自动范围
     # 勾选后会覆盖手动 2θ，两者必须挨着才看得出是"二选一"。
@@ -285,8 +285,8 @@ def build_1d_page(window, form_1d, btns_1d):
     peak_rows.append(spin_max)
 
     show_peaks = QCheckBox("在图上标出峰位并列出峰表")
-    show_peaks.setToolTip("在曲线上画出峰位短线与 2θ 标签，并在下方列出峰表"
-                          "（按当前面板自己的参数；勾上即为找峰）")
+    show_peaks.setToolTip("在曲线上绘制峰位短线与 2θ 标签，并在下方列出峰表"
+                          "（按当前面板参数；勾选后即执行找峰）")
     window.params["显示峰位"] = show_peaks
     form_1d.addRow(show_peaks)
     peak_rows.append(show_peaks)
@@ -424,9 +424,9 @@ def build_1d_page(window, form_1d, btns_1d):
         bg_combo.addItem(text, key)
     k2_chk = QCheckBox("Kα2 双线（实验室靶）")
     k2_chk.setToolTip(
-        "实验室靶（Cu/Co/Mo/Cr/Fe/Ni/Ag）数据勾上：按当前几何靶材的 "
-        "Kα1/Kα2 间距再叠一个 Kα2 分量（比例 0.5），峰心/峰宽报 Kα1；"
-        "同步辐射或没有靶材信息的自定义 λ 不要勾。")
+        "实验室靶（Cu/Co/Mo/Cr/Fe/Ni/Ag）数据请勾选：按当前几何靶材的 "
+        "Kα1/Kα2 间距叠加一个 Kα2 分量（比例 0.5），峰心/峰宽报告 Kα1；"
+        "同步辐射或没有靶材信息的自定义 λ 请勿勾选。")
     all_chk = QCheckBox("叠加全部拟合")
     btn_select_all = QPushButton("全选")
     btn_select_all.setToolTip(

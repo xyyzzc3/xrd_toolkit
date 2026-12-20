@@ -122,7 +122,7 @@ class TestHelpMenu(unittest.TestCase):
         with mock.patch.object(gui_app.paths, "shipped_file",
                                return_value=None):
             gui_app._open_notices(self.w)
-        self.assertIn("第三方许可声明读不到", self.w.log_text.toPlainText())
+        self.assertIn("第三方许可声明无法读取", self.w.log_text.toPlainText())
 
 
 if __name__ == "__main__":

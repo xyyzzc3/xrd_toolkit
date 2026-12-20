@@ -200,8 +200,8 @@ def _adopt_decision(state: dict, name: str) -> tuple:
     cur_dev = _metrics_dev(state.get("current_metrics"))
     cur_txt = state.get("current_from") or "当前配置"
     dev_txt = f"环位偏差 {dev:.2f} px" if dev is not None else "无可用环信号"
-    custom_tail = ("；你手输或手改的那份仍在结果列表里（自定义），"
-                   "随时能选回来" if state.get("custom") else "")
+    custom_tail = ("；手动输入或修改的配置仍保留在结果列表（自定义）中，"
+                   "可随时重新选择" if state.get("custom") else "")
     if state["slots"]["current"] is None and not state.get("custom"):
         # 借来的出发点：它是在别的批次的图上量出来的，环位偏差在这张图上
         # 没有可比性——它是起点，不是候选者（新批次的第一条结果总是采纳）
@@ -327,12 +327,12 @@ def _verdict(ref_res, ref_name: str, others) -> str:
     是当前配置，A、B 各自报。
     """
     if ref_res is None:
-        return (f"结论：{ref_name} 还没有结果，判不了（先跑一次自动或手动"
-                f"校准，或把一条结果选进{ref_name}那一列）")
+        return (f"结论：{ref_name} 暂无结果，无法判定（请先运行一次自动或手动"
+                f"校准，或将一条结果选入{ref_name}列）")
     ref_dev = _result_dev(ref_res)
     if ref_dev is None:
-        return (f"结论：{ref_name} 没有可用环位偏差，判不了"
-                f"（看上面两列的数值自行判断）")
+        return (f"结论：{ref_name} 没有可用环位偏差，无法判定"
+                f"（请查看上方两列数值自行判断）")
     tell, nums = [], [f"{ref_name} {ref_dev:.2f} px"]
     for name, res in others:
         dev = _result_dev(res) if res is not None else None
@@ -350,7 +350,7 @@ def _verdict(ref_res, ref_name: str, others) -> str:
             tell.append(f"{name} 比 {ref_name} 差 {abs(diff):.2f} px")
     if not tell:
         return (f"结论：{ref_name} 还没有可比的候选"
-                f"（把另一份结果放进对比位 A 或 B，或先跑一次自动校准）")
+                f"（请将另一份结果放入对比位 A 或 B，或先运行一次自动校准）")
     return ("结论：" + "；".join(tell)
             + "（环位偏差 " + " ｜ ".join(nums) + "）")
 

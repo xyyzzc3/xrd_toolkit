@@ -71,8 +71,8 @@ def build_draw_page(window, form_draw):
     # 没有这个标记（用户 2026-10-01："绘图的 2d……校准不要加"）
     beam_cross = QCheckBox("显示束心")
     beam_cross.setChecked(False)
-    beam_cross.setToolTip("在 2D 图上画出当前几何配置的束心十字（+）；"
-                          "默认不画，勾上才叠这个标记（校准图不参与）")
+    beam_cross.setToolTip("在 2D 图上绘制当前几何配置的束心十字（+）；"
+                          "默认不绘制，勾选后才叠加此标记（校准图不参与）")
     window.params["显示束心"] = beam_cross
     beam_cross.toggled.connect(lambda _on: _refresh_image_display(window))
     form_draw.addRow(beam_cross)
@@ -95,10 +95,10 @@ def build_draw_page(window, form_draw):
     add_caption(form_draw, "瀑布")
 
     wf_step_chk = QCheckBox("手动行距")
-    wf_step_chk.setToolTip("默认自动：行距 = 第二高的行峰 × 0.7（各扇区同一个"
-                           "行高，强弱能横向比）；勾上后按倍数手动定（只影响"
-                           "显示，不动数据）。对比的 [手动行距] 用同一条规则，"
-                           "两边各管各的图")
+    wf_step_chk.setToolTip("默认自动：行距 = 第二高的行峰 × 0.7（各扇区使用同一"
+                           "行高，便于横向比较强弱）；勾选后按倍数手动设置（仅影响"
+                           "显示，不改动数据）。对比页 [手动行距] 使用同一规则，"
+                           "两者分别作用于各自的图")
     window.params["瀑布手动行距"] = wf_step_chk
     wf_step_mult = QDoubleSpinBox()
     wf_step_mult.setRange(0.1, 10.0)

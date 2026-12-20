@@ -541,10 +541,10 @@ def _build_calib_form(window: QMainWindow) -> QWidget:
     ml.addLayout(row)
     btn_manual = QPushButton("用选点精修")
     btn_manual.setObjectName("start_manual_calib")
-    btn_manual.setToolTip(f"按你选的点反推几何。至少要 {MIN_POINTS} 个点、"
-                          f"覆盖 {MIN_RINGS} 个<b>不同的环</b>才能点（灰着时看上面"
-                          f"那行说明；都判成同一个环号了：右键选中那个点，"
-                          f"把环号改掉）")
+    btn_manual.setToolTip(f"根据所选点反算几何。至少需要 {MIN_POINTS} 个点、"
+                          f"覆盖 {MIN_RINGS} 个<b>不同的环</b>才能使用"
+                          f"（按钮置灰时请查看上方说明；若多个点被判为同一环号，"
+                          f"请右键选中对应点并修改环号）")
     ml.addWidget(btn_manual)
     lay.addWidget(manual_box)     # 手动在上、自动在下（用户 2026-10-13 定）
     lay.addWidget(auto_box)
@@ -607,9 +607,9 @@ def _calib_sync(window: QMainWindow) -> None:
     window.calib_points_label.setText(
         f"已选 {len(points)} 个点 / {n_rings} 个环"
         if (n_rings >= MIN_RINGS or not points) else
-        f"已选 {len(points)} 个点 / {n_rings} 个环——至少要 {MIN_POINTS} 个点、"
-        f"覆盖 {MIN_RINGS} 个不同的环才能精修（都判成同一个环号了？"
-        f"右键选中那个点，把环号改掉）")
+        f"已选 {len(points)} 个点 / {n_rings} 个环——至少需要 {MIN_POINTS} 个点、"
+        f"覆盖 {MIN_RINGS} 个不同的环才能精修（若多个点被判为同一环号，"
+        f"请右键选中对应点并修改环号）")
     # 选中点的环号框上界跟当前标样/环数走（不再写死 LaB₆ 的 0–15）
     n_sel = max(1, int(state.get("n_rings") or 1))
     ring_spin = getattr(window, "calib_ring_spin", None)

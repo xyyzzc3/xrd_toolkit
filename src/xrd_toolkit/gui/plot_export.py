@@ -243,7 +243,7 @@ def _checked_1d_results(window: QMainWindow, want_bg: bool = False,
             got = gui_sources.load_product(src)
             if got is None:
                 if not quiet:
-                    _log(window, f"跳过 {display}：产物读不到了（被删了？）")
+                    _log(window, f"跳过 {display}：无法读取产物（文件可能已被删除）")
                 continue
             # 名字带阶段后缀：同一张图的原始结果与处理结果各存一份，
             # 不重名、不互相覆盖（导出文件名 = 这个名字）
@@ -478,7 +478,7 @@ def _ask_csv_range(window: QMainWindow) -> str:
         return "skip"
     box = QMessageBox(window)
     box.setWindowTitle("2θ 网格不一致")
-    box.setText("这批文件的 2θ 网格不一致，全部数据总表怎么出？")
+    box.setText("这批文件的 2θ 网格不一致，请选择全部数据总表的生成方式：")
     b_common = box.addButton("取公共交集（重插值）", QMessageBox.AcceptRole)
     b_skip = box.addButton("跳过 2θ 网格不同的文件", QMessageBox.RejectRole)
     box.addButton("取消", QMessageBox.DestructiveRole)

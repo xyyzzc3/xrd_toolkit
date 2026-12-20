@@ -55,5 +55,5 @@ def _on_calib_result(window: QMainWindow, kind: str, result: dict) -> None:
     _calib_sync(window)
     if kind == "manual" and state.get("manual_n", 99) < 6:
         # 点数少时最小二乘对单点点击误差敏感，残差小也不代表可信
-        _log(window, "提示：点数较少（<6）时手动结果可能不稳，建议多点"
-                     "几个环上的点再跑一次，以环位偏差判断可信度")
+        _log(window, "提示：点数较少（<6）时手动结果可能不稳定，建议增加环上"
+                     "选点数量后重新计算，并以环位偏差判断可信度")

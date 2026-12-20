@@ -159,9 +159,9 @@ def _start_manual_calib(window: QMainWindow) -> None:
     _pts = state["points"]
     if len(_pts) < MIN_POINTS or len({p[2] for p in _pts}) < MIN_RINGS:
         _log(window, f"手动校准至少需要 {MIN_POINTS} 个点、覆盖 {MIN_RINGS} 个"
-                     f"不同的环——现在是 {len(_pts)} 个点 / "
-                     f"{len({p[2] for p in _pts})} 个环；都挤在同一个环号上时，"
-                     f"右键选中那个点，把环号改掉")
+                     f"不同的环——当前为 {len(_pts)} 个点 / "
+                     f"{len({p[2] for p in _pts})} 个环；若多个点集中在同一环号，"
+                     f"请右键选中对应点并修改环号")
         return
     _warn_pixel_unchecked(window)     # 没核对像素只提醒，不拦（2026-10-05）
     geom = dict(state.get("current_geom") or {})

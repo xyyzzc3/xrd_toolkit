@@ -240,7 +240,7 @@ def _finish_heatmap(window: QMainWindow, key: str) -> None:
     tth, matrix, stems, interp = data
     n_blank = int((~np.isfinite(np.asarray(matrix, dtype=float))).sum())
     if n_blank:
-        _log(window, f"热图提示：{n_blank} 个格子是空的（那几段被裁剪过）"
+        _log(window, f"热图提示：{n_blank} 个数据点为空（对应区段已被裁剪）"
                      f"——显示为该行的一段空白带")
     if interp:
         _log(window, "热图提示：各文件 2θ 网格不一致，已统一到"

@@ -79,8 +79,8 @@ def _element_button(symbol: str) -> QPushButton:
     button.setObjectName(f"element_{symbol}")
     button.setProperty("element", True)
     button.setProperty("elementState", "off")
-    button.setToolTip(f"{symbol}（Z = {atomic_number(symbol)}）：点一下 = "
-                      "一定有，再点 = 可能有，再点 = 取消")
+    button.setToolTip(f"{symbol}（Z = {atomic_number(symbol)}）：单击 = "
+                      "一定有，再次单击 = 可能有，第三次单击 = 取消")
     button.setFocusPolicy(Qt.NoFocus)
     return button
 
@@ -262,7 +262,7 @@ class PeriodicTableDialog(QDialog):
         button.update()
         button.setToolTip(
             f"{symbol}（Z = {atomic_number(symbol)}）：{_STATE_TEXT[int(state)]}"
-            " · 点一下 = 一定有，再点 = 可能有，再点 = 取消")
+            " · 单击 = 一定有，再次单击 = 可能有，第三次单击 = 取消")
 
     def _clear(self) -> None:
         for symbol in self._buttons:

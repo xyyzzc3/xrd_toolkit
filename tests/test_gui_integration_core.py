@@ -901,7 +901,7 @@ class TestFileCheckSelection(unittest.TestCase):
             self.assertEqual(btn.text(), "全不选（全部条目）",
                              "全勾上后标签该翻过来")
             self.assertEqual(w.file_label.text(), "已勾选 5 项")
-            self.assertIn("全选：勾上「原始数据」整组 5 个文件",
+            self.assertIn("全选：选中「原始数据」整组 5 个文件",
                           w.log_text.toPlainText())
             btn.click()                     # 同一个按钮：这次是"全不选"
             self.assertTrue(all(w.file_list.item(i).checkState() == Qt.Unchecked

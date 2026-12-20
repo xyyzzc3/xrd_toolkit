@@ -357,7 +357,7 @@ def _confirm_overwrite(window: QMainWindow, key: str) -> bool:
     return QMessageBox.question(
         window, "覆盖已有配置",
         f"配置 {config.entry_display(key, config.USER_CONFIGS.get(key) or {})} "
-        f"已存在。用这次的校准结果覆盖它吗？"
+        f"已存在。是否用本次校准结果覆盖？"
     ) == QMessageBox.Yes
 
 

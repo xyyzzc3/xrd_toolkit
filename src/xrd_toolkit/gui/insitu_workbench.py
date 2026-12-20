@@ -563,8 +563,8 @@ class InSituWorkbench(QWidget):
         self.checked_btn = QPushButton("用勾选的帧")
         self.checked_btn.setObjectName("insitu_use_checked_btn")
         self.checked_btn.setToolTip(
-            "把文件栏里勾选的原始图按文件名排序当作帧序列"
-            "（不用先进文件夹；只认原始图，同几何/同形状）")
+            "把文件栏中勾选的原始图像按文件名排序作为帧序列"
+            "（无需先选择文件夹；仅支持原始图像，要求同几何/同形状）")
         self.checked_btn.clicked.connect(self._use_checked_frames)
         top.addWidget(self.checked_btn)
         # 一个入口、一份通用页面：方案只替换相表/策略/视图，不另开界面。
@@ -844,10 +844,10 @@ class InSituWorkbench(QWidget):
         self.copy_report_btn.setEnabled(False)
         self.copy_report_btn.clicked.connect(self._copy_fit_report)
         left_lay.addWidget(self.copy_report_btn)
-        hint = QLabel("双击表格行看单帧拟合；f_相 是相对散射强度分数，"
-                      "看趋势用；wt 相% 是晶态相的 Rietveld 重量分数"
-                      "（不计入分数的相单列）。多数帧只跑一次（种子收敛"
-                      "就采用），通常几秒/帧，两相区更慢；晶胞只在相占"
+        hint = QLabel("双击表格行查看单帧拟合；f_相 为相对散射强度分数，"
+                      "用于观察趋势；wt 相% 为晶态相的 Rietveld 重量分数"
+                      "（不计入分数的相单列）。多数帧仅运行一次（种子收敛"
+                      "后采用），通常数秒/帧，两相区较慢；晶胞仅在相占"
                       "多数时可信。")
         hint.setWordWrap(True)
         theme.hint(hint)
@@ -984,7 +984,7 @@ class InSituWorkbench(QWidget):
             from PySide6.QtWidgets import QMessageBox
             answer = QMessageBox.question(
                 self, "替换方案",
-                "当前相表有未保存的修改，替换会丢掉这些改动。继续？",
+                "当前相表有未保存的修改，替换将丢失这些改动。是否继续？",
                 QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
             if answer != QMessageBox.Yes:
                 self._sync_preset_combo()
@@ -1282,7 +1282,7 @@ class InSituWorkbench(QWidget):
         if self.phase_table.toggle_role():
             self._set_status("已切换角色（参考相默认固定晶胞 + Le Bail + 不进分母）")
         else:
-            self._set_status("先点一下相名选中那一行，再点 [切换角色]")
+            self._set_status("请先在相表中选中一行，再点击 [切换角色]")
 
     def _rename_phase(self):
         if not self.phase_table.rename_selected(self):

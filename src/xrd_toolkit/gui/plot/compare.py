@@ -463,7 +463,7 @@ def _plot_compare(window: QMainWindow) -> None:
     """
     checked = gui_sources.checked_sources(window)
     if len(checked) < 2:
-        _log(window, "对比至少勾选两个文件（勾上的文件叠到一张图）")
+        _log(window, "对比至少勾选两个文件（将勾选的文件叠加到一张图）")
         return
     files = list(checked)   # 来源条目：原始文件 + 各组产物混着也能对比
     # 栅栏（见 docstring）：判据与取数同一把尺（_ready_curve）——拒绝要

@@ -928,7 +928,7 @@ class PhaseWorkbench(QWidget):
         top.addWidget(self.use_focus_btn)
         self.open_curve_btn = QPushButton("打开 1D…")
         self.open_curve_btn.setToolTip(
-            "读两列文本（2θ, 强度），不用先在 1D 页出图")
+            "读取两列文本（2θ, 强度），无需先在 1D 页出图")
         self.open_curve_btn.clicked.connect(self._choose_curve_file)
         top.addWidget(self.open_curve_btn)
         top.addSpacing(10)
@@ -1031,7 +1031,7 @@ class PhaseWorkbench(QWidget):
         row2.addWidget(self.strict_required_chk)
         self.periodic_btn = QPushButton("周期表…")
         self.periodic_btn.setToolTip(
-            "打开元素周期表：点一下 = 一定有、再点 = 可能有、再点 = 取消；"
+            "打开元素周期表：单击 = 一定有，再次单击 = 可能有，第三次单击 = 取消；"
             "确定后写回左右两个元素表")
         self.periodic_btn.clicked.connect(self._open_periodic_table)
         row2.addWidget(self.periodic_btn)
@@ -1383,7 +1383,7 @@ class PhaseWorkbench(QWidget):
             self.status.setText(
                 f"曲线 {tth.size} 点，2θ {tth.min():.3f}–{tth.max():.3f}°")
         elif str(self.curve_combo.currentData() or "").startswith("product:"):
-            self.status.setText("这条曲线读不到了（产物被删 / 文本文件被移动？）")
+            self.status.setText("无法读取该曲线（产物可能已删除，或文本文件已移动）")
         if clear:
             # 换曲线后旧候选不再对应这条曲线（[送去精修] 会送错配对），
             # 清空结果等用户重新筛；进入工作台时的 refresh 不清（状态保留）
@@ -2665,7 +2665,7 @@ class PhaseWorkbench(QWidget):
             from xrd_toolkit.gui.plot_views import _open_product_panel
             panel_key = _open_product_panel(self.main, source)
             if panel_key not in self.main.plot_docks:
-                self._set_status("这条 1D 产物读不到了（被删了？）")
+                self._set_status("无法读取该 1D 产物（文件可能已被删除）")
                 return False
             self.refresh_curves()
             idx = self.curve_combo.findData(panel_key)

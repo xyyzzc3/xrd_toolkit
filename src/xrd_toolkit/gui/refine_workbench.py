@@ -1165,7 +1165,7 @@ def _result_advice_lines(facts: dict, context=None) -> list[str]:
         lines.append(
             "◎ 背景窗口：建议按峰宽重新检查（点 [按峰宽建议窗口]）— "
             "已有峰位或成段残差，先核对背景/峰形模型")
-        add("b", False, "已有峰位/背景类残差先不要用 B/占位去吸收")
+        add("b", False, "存在峰位/背景类残差时，请勿使用 B/占位吸收")
         add("intensity_poly", False, "先解决背景/峰宽模型，暂不靠多项式吸收")
 
     bad = [str(x) for x in facts.get("bad_params") or []]
@@ -1283,7 +1283,7 @@ def _result_diag_lines(result, context=None):
                 shown = ", ".join(f"{v:.2f}°" for v in sorted(old_peaks)[:4])
                 lines.append(
                     f"残余峰集中在已有峰位：{shown}——峰位/峰宽/背景模型"
-                    "还没完全对上（中置信度），不要用它判断峰高/占位。")
+                    "尚未完全吻合（中置信度），请勿据此判断峰高/占位。")
 
             # 观测峰与计算峰的峰位/峰宽对照
             obs_span = float(np.max(obs) - np.min(obs))
@@ -2612,7 +2612,7 @@ class RefineWorkbench(QWidget):
         if name in baseline_names() and name != self._instrument_name:
             answer = QMessageBox.question(
                 self, "覆盖仪器基线",
-                f"已存在同名仪器基线「{name}」，覆盖它？",
+                f"已存在同名仪器基线「{name}」，是否覆盖？",
                 QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
             if answer != QMessageBox.Yes:
                 return

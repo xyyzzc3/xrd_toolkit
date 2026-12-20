@@ -166,11 +166,11 @@ def _build_file_dock(window: QMainWindow) -> QDockWidget:
     btn_pick.setObjectName("select_pick_btn")
     # 两个方向的作用范围不同（勾只勾原始数据、清清全部），标签已经写出来；
     # tooltip 再说一遍"为什么"（用户 2026-09-28 第 3 条问过）
-    btn_all.setToolTip("按下去做哪件事、作用于谁，看按钮上的字：\n"
-                       "[全选（原始数据）]：勾上原始数据整组"
-                       "（产物分组请点组名自己勾——勾选集是出图/批量处理的"
-                       "输入，顺手全勾会让输入集合翻倍）；\n"
-                       "[全不选（全部条目）]：清掉全树的勾（含各产物分组）")
+    btn_all.setToolTip("按钮文字已标明作用范围：\n"
+                       "[全选（原始数据）]：选中「原始数据」整组"
+                       "（产物分组请点击组名单独勾选；勾选集是出图与批量处理"
+                       "的输入，同时勾选产物会使输入集合翻倍）；\n"
+                       "[全不选（全部条目）]：清除全部勾选（含各产物分组）")
     window.select_all_btn = btn_all
     btn_pick.setToolTip("按区间（第几个到第几个）、间隔（每 N 个选 1 个）"
                         "或名称包含来勾选，可叠加，可追加；"
@@ -341,8 +341,8 @@ def _build_file_dock(window: QMainWindow) -> QDockWidget:
         # [全选]：勾上「原始数据」整组（产物分组不自动勾——那要自己挑）
         _set_checks(window, [(window.file_list.item(i), True)
                              for i in range(total)])
-        _log(window, f"全选：勾上「原始数据」整组 {total} 个文件"
-                     "（各产物分组要自己点组名勾）")
+        _log(window, f"全选：选中「原始数据」整组 {total} 个文件"
+                     "（各产物分组请点击组名单独勾选）")
 
     def _all_raw_checked() -> bool:
         """「原始数据」里是不是每一条都勾上了（切换按钮据此决定做哪件事）。"""

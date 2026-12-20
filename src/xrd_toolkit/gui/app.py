@@ -566,7 +566,7 @@ def _open_with_system(window: QMainWindow, path, what: str,
     日志并给出去哪找——不弹错误框吓人。
     """
     if path is None:
-        _log(window, f"{what}读不到（随包文件缺失）{hint}")
+        _log(window, f"{what}无法读取（随包文件缺失）{hint}")
         return
     QDesktopServices.openUrl(QUrl.fromLocalFile(str(path)))
 
@@ -1639,7 +1639,7 @@ def _confirm_close(window: QMainWindow, n_unsaved: int) -> str:
         return "discard"
     ans = QMessageBox.question(
         window, "关闭 XRD Toolkit",
-        f"有 {n_unsaved} 张图尚未保存，要保存后再关闭吗？",
+        f"有 {n_unsaved} 张图尚未保存，是否先保存再关闭？",
         QMessageBox.Save | QMessageBox.Discard | QMessageBox.Cancel,
         QMessageBox.Save)
     return {QMessageBox.Save: "save", QMessageBox.Discard: "discard"}.get(

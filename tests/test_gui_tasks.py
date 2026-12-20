@@ -82,7 +82,7 @@ class TestBackgroundTask(unittest.TestCase):
         self.assertTrue(_wait_until(lambda: errors), "报错应在 5 s 内送达")
         text = errors[0]
         self.assertIn("程序内部出错", text)
-        self.assertIn("不是你操作的问题", text)
+        self.assertIn("并非操作问题", text)
         self.assertIn("KeyError: 'poni1_px'", text)      # 原文保留，可复制反馈
         self.assertIn("发给开发者", text)
         self.assertFalse(text.startswith("KeyError"), "不许裸异常打头")

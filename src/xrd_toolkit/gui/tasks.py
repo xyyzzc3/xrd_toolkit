@@ -181,7 +181,7 @@ def user_error_text(exc) -> str:
     """
     detail = f"{type(exc).__name__}: {exc}" if str(exc) else type(exc).__name__
     if is_internal_bug(exc):
-        return f"程序内部出错（{detail}，不是你操作的问题）"
+        return f"程序内部出错（{detail}，并非操作问题）"
     hint = _env_error_hint(exc)
     if hint:
         return f"{hint}（{detail}）"

@@ -82,7 +82,7 @@ def _apply_params(window: QMainWindow) -> None:
         try:
             tth, intensity = load_curve_file(dock.panel_file)
         except (OSError, ValueError) as err:       # noqa: BLE001
-            _log(window, f"外部 1D 曲线读不到：{err}")
+            _log(window, f"外部 1D 曲线无法读取：{err}")
             return
         dock.last_tth, dock.last_intensity = tth, intensity
         _draw_1d(window, dock, tth, intensity)

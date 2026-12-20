@@ -178,8 +178,8 @@ class WelcomeCard(QWidget):
         lay.addSpacing(6)
 
         guide_hint = QLabel(
-            "第一次用？完整图文步骤、快捷键和常见问题都在《使用说明》；"
-            "顶部 [帮助] → 使用说明也能打开。")
+            "完整图文步骤、快捷键与常见问题见《使用说明》；"
+            "也可从顶部 [帮助] → 使用说明打开。")
         guide_hint.setWordWrap(True)
         guide_hint.setAlignment(Qt.AlignmentFlag.AlignHCenter)
         theme.hint(guide_hint)

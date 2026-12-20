@@ -36,7 +36,7 @@ def _refresh_dock_geom_combo(window: QMainWindow) -> None:
             combo.addItem(entry_display(name, entry), name)
             tip = entry.get("label") or name
             if is_1d_only(entry):
-                tip += "\n（1D 占位几何，不要用于 2D 积分）"
+                tip += "\n（1D 占位几何，不可用于 2D 积分）"
             combo.setItemData(combo.count() - 1, tip, Qt.ToolTipRole)
         combo.blockSignals(False)
     _sync_geom_row(window)

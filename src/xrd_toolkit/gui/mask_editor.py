@@ -363,7 +363,7 @@ class MaskWorkbench(QWidget):
         # 的剩余高度拉成一个大方块（2026-11-14 截图抓到的）
         self.image_combo.setSizePolicy(QSizePolicy.Ignored,
                                        QSizePolicy.Fixed)
-        self.image_combo.setToolTip("文件栏里的全部原始数据；换图不用关工作台")
+        self.image_combo.setToolTip("文件栏里的全部原始数据；切换图像无需关闭工作台")
         self.image_combo.activated.connect(self._on_image_combo)
         box.addWidget(self.image_combo)
 
@@ -479,23 +479,23 @@ class MaskWorkbench(QWidget):
         gl.addWidget(self.btn_sat)
         self.btn_beamstop = QPushButton("直射光斑/束挡…")
         self.btn_beamstop.setToolTip(
-            "按束心画圆形挡板 + 可选支撑臂（参数化候选，不靠图像识别）；"
-            "半径/臂长臂宽按你的仪器填，画完可撤销再改。")
+            "以束心为圆心绘制圆形挡板 + 可选支撑臂（参数化候选，不依赖"
+            "图像识别）；半径/臂长/臂宽按仪器参数填写，应用后可撤销并调整。")
         self.btn_beamstop.clicked.connect(self._auto_beamstop)
         gl.addWidget(self.btn_beamstop)
         row = QHBoxLayout()
         self.n_sigma_label = QLabel("nσ（仅整环离群）")
         self.n_sigma_label.setToolTip(
-            "整环离群的阈值：稳健 σ 的倍数。越小越激进（标得越多）；"
-            "孤立坏点检测不用这个值")
+            "整环离群的阈值：稳健 σ 的倍数。数值越小越敏感（标记越多）；"
+            "孤立坏点检测不使用此值")
         row.addWidget(self.n_sigma_label, 1)
         self.n_sigma = QDoubleSpinBox()
         self.n_sigma.setRange(1.0, 20.0)
         self.n_sigma.setSingleStep(0.5)
         self.n_sigma.setValue(5.0)
         self.n_sigma.setToolTip(
-            "整环离群阈值（稳健 σ 倍数）：越小越激进；"
-            "孤立坏点检测不用这个值")
+            "整环离群阈值（稳健 σ 倍数）：数值越小越敏感；"
+            "孤立坏点检测不使用此值")
         row.addWidget(self.n_sigma)
         gl.addLayout(row)
         self.btn_locate = QPushButton("查看改动")
@@ -1846,10 +1846,10 @@ class MaskWorkbench(QWidget):
                 ans = QMessageBox.question(
                     self, "孤立坏点：结果异常",
                     f"{why}\n\n"
-                    "建议先取消，改用样品帧的掩膜工程：在样品上"
-                    "[保存掩膜工程…]，再在这张图上 [打开掩膜…]，共享探测器"
-                    "固定坏点坐标；或者用手动画笔只遮坏点。\n\n"
-                    "仍然应用这次结果吗？",
+                    "建议先取消并改用样品帧的掩膜工程：在样品帧上"
+                    "[保存掩膜工程…]，再在此帧上 [打开掩膜…]，以共享探测器"
+                    "固定坏点坐标；或使用手动画笔仅遮罩坏点。\n\n"
+                    "是否仍应用本次结果？",
                     QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
                 if ans != QMessageBox.Yes:
                     self._say("掩膜孤立坏点：已取消（标出的像素太多，"
@@ -1864,7 +1864,7 @@ class MaskWorkbench(QWidget):
             self._update_status()
             self._schedule_preview()
             hint = (f"（青色；扩张 {info.get('grown_pixels', 0)} px；"
-                    "点 [查看改动] 定位）" if new.any()
+                    "点击 [查看改动] 定位）" if new.any()
                     else "（没有新增像素）")
             self._say(f"掩膜孤立坏点："
                            f"{info.get('masked_components', '?')} 团 / "
@@ -1885,11 +1885,11 @@ class MaskWorkbench(QWidget):
             return
         ans = QMessageBox.question(
             self, "整环离群（实验性）",
-            "这个方法按径向环带找离群像素（与 GSAS-II 的自动斑点掩膜（spot mask）\n"
-            "同一思路）；真实衍射环的强弧段/织构（如强织构基片）会被误标\n"
-            "（实测当前数据上约 18k px）。\n\n"
-            "不要用它去遮真实峰；跑完用 [查看改动] 和 1D 预览逐处确认，\n"
-            "误标用 [撤销] 或橡皮擦掉。继续？",
+            "该方法按径向环带检测离群像素（与 GSAS-II 的自动斑点掩膜（spot mask）\n"
+            "思路相同）；真实衍射环的强弧段/织构（如强织构基片）会被误标\n"
+            "（当前数据实测约 18k px）。\n\n"
+            "请勿用于遮挡真实衍射峰；运行后请用 [查看改动] 和 1D 预览逐处确认，\n"
+            "误标可用 [撤销] 或橡皮擦除。是否继续？",
             QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
         if ans != QMessageBox.Yes:
             return
@@ -2333,7 +2333,7 @@ class MaskWorkbench(QWidget):
                 self.main.status_text.setText("掩膜为空：未生成产物")
             return
         if getattr(self, "_generating", False):
-            self._say("正在生成掩膜 2D，等这一批跑完再点")
+            self._say("正在生成掩膜 2D，当前批次完成后再试")
             return
         self._generating = True
         try:

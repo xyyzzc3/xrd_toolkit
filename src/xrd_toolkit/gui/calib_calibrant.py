@@ -187,7 +187,7 @@ def _on_calibrant_changed(window: QMainWindow, _index: int) -> None:
             window, "换标样",
             f"换标样会清空本次选点和校准结果（当前几何保留）。\n\n"
             f"{calibrant_short_label(old)} → {calibrant_short_label(name)}\n"
-            f"继续吗？",
+            f"是否继续？",
             QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
         if answer != QMessageBox.Yes:
             _sync_calibrant_widgets(window)          # 下拉框还原
@@ -274,8 +274,8 @@ def _current_geom_text(window: QMainWindow) -> str:
     cal_txt = calibrant_short_label(
         state.get("calibrant") or DEFAULT_CALIBRANT)
     entry = config.CONFIGS.get(str(getattr(window, "config_name", "") or ""))
-    warn = ("\n⚠ 这是 1D 占位几何，不能用于 2D 积分/校准；"
-            "2D 请先拿标样图定几何。" if config.is_1d_only(entry) else "")
+    warn = ("\n⚠ 这是 1D 占位几何，不可用于 2D 积分/校准；"
+            "2D 请先用标样图确定几何。" if config.is_1d_only(entry) else "")
     if geom.get("dist_m") is None:
         return f"当前配置：{from_txt}（标样 {cal_txt}）{warn}"
     return (f"当前配置：{from_txt}（标样 {cal_txt}；距离 "

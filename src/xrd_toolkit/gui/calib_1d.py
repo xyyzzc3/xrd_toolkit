@@ -56,7 +56,7 @@ def _load_entry(entry):
         return dock.last_tth, dock.last_intensity
     got = gui_sources.load_product(obj)
     if got is None:
-        raise ValueError("这条曲线读不到了（文件被移动/删除？）")
+        raise ValueError("无法读取该曲线（文件可能已被移动或删除）")
     return got
 
 

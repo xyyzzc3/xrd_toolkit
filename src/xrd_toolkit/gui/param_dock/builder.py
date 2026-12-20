@@ -205,9 +205,9 @@ def _build_param_dock(window: QMainWindow) -> QDockWidget:
         # 转盘的最小尺寸提示更大，不设的话窄坞里最右边的「点数」会被裁
         # （2026-10-04 试用反馈："3000 点显示不全"）
         box.setMinimumWidth(58)
-        box.setToolTip("2D 图像积分的 2θ 范围——只在「1D」页显示（别页不读"
-                       "它）；外部 1D 曲线自带 2θ，不用这项。改了要重出图"
-                       "才生效")
+        box.setToolTip("2D 图像积分的 2θ 范围——仅在「1D」页显示（其他页面不读取）；"
+                       "外部 1D 曲线自带 2θ，不适用此选项。修改后需重新出图"
+                       "生效")
         window.params[key] = box
     dlay.addWidget(window.params["2θ 下限 (°)"], 1)
     dlay.addWidget(QLabel("–"))
@@ -218,8 +218,8 @@ def _build_param_dock(window: QMainWindow) -> QDockWidget:
     npt.setSingleStep(100)           # 3000 点按 1 点滚太慢，按 100 点
     _fit_max_width(npt)              # 上限 = 完整显示 "100000" 所需
     npt.setMinimumWidth(56)
-    npt.setToolTip("2D 图像积分的采样点数——只在「1D」页显示；外部 1D "
-                   "曲线不用这项。改了要重出图才生效")
+    npt.setToolTip("2D 图像积分的采样点数——仅在「1D」页显示；外部 1D "
+                   "曲线不适用此选项。修改后需重新出图生效")
     window.params["输出点数"] = npt
     dlay.addWidget(QLabel("点数"))
     dlay.addWidget(npt, 1)

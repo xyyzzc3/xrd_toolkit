@@ -394,12 +394,12 @@ def save_preset_dialog(window) -> None:
     if is_builtin(name):
         QMessageBox.warning(
             window, "保存方案失败",
-            f"「{name}」是内置预设，不能覆盖；换个名字。")
+            f"「{name}」是内置预设，不能覆盖；请更换名称。")
         return
     if name in preset_names():
         answer = QMessageBox.question(
             window, "方案",
-            f"用户预设「{name}」已存在，覆盖它？",
+            f"用户预设「{name}」已存在，是否覆盖？",
             QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
         if answer != QMessageBox.Yes:
             return
@@ -488,10 +488,10 @@ class PresetManagerDialog(QDialog):
             "方案 = 场景 + 八项输入的一组快照：场景（实验室普通 XRD / "
             "同步辐射 2D）、几何、第二相 CIF、相库目录、"
             "样品元素（一定有 / 可能有）、处理设置、帧序列目录、批处理掩膜、"
-            "掩膜工程。换方案 = 一起换，不用一项一项改。\n"
-            "每一项都能在下面手动选：选好点 [保存方案] 写进这份用户方案"
-            "（如果它正是当前方案，立即生效）。内置方案只读——先用 "
-            "[保存当前…] 另存一份再改。")
+            "掩膜工程。切换方案将一并切换这些设置，无需逐项修改。\n"
+            "各项均可在下方手动选择：完成选择后点击 [保存方案] 写入该用户方案"
+            "（若为当前方案则立即生效）。内置方案只读——请先用 "
+            "[保存当前…] 另存一份后再修改。")
         hint.setWordWrap(True)
         theme.hint(hint)
         root.addWidget(hint)
@@ -1071,7 +1071,7 @@ class PresetManagerDialog(QDialog):
             self, "更新预设",
             f"用当前窗口的几何 / 相库 / 帧序列目录 / 掩膜 / 处理设置 / "
             f"掩膜工程覆盖用户预设"
-            f"「{name}」？\n没打开的工作台与第二相 CIF 保留该预设原值。",
+            f"「{name}」？\n未打开的工作台与第二相 CIF 保留该预设原值。",
             QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
         if answer != QMessageBox.Yes:
             return
@@ -1132,8 +1132,8 @@ class PresetManagerDialog(QDialog):
     def _reset_defaults(self):
         answer = QMessageBox.question(
             self, "恢复默认设置",
-            "清空当前场景记住的默认参数，恢复该场景的出厂默认？\n"
-            "（方案、已打开的文件和已有结果不动）",
+            "是否清空当前场景记住的默认参数，并恢复该场景的出厂默认设置？\n"
+            "（方案、已打开的文件和已有结果不受影响）",
             QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
         if answer != QMessageBox.Yes:
             return

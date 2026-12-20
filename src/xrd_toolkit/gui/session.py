@@ -775,7 +775,7 @@ def offer_resume(window) -> None:
     has_session = data is not None
     box = QMessageBox(window)
     if has_session:
-        box.setWindowTitle("继续上次任务？")
+        box.setWindowTitle("继续上次任务")
         box.setText(_summary_text(data))
         box.setInformativeText("「继续上次任务」会恢复文件栏、勾选、页面、"
                                "上次开着的图（最多 12 张），以及物相/精修/"
@@ -783,8 +783,8 @@ def offer_resume(window) -> None:
     else:
         box.setWindowTitle("开始工作")
         box.setText("没有上次任务记录。")
-        box.setInformativeText("可以从一份已保存方案开始（几何/相库/目录"
-                               "一起切好），或先新建空白工作区。")
+        box.setInformativeText("可从已保存方案开始（一并切换几何/相库/目录），"
+                               "或新建空白工作区。")
     btn_resume = None
     if has_session:
         btn_resume = box.addButton("继续上次任务", QMessageBox.AcceptRole)
@@ -803,7 +803,7 @@ def offer_resume(window) -> None:
         if not names:
             return
         name, ok = QInputDialog.getItem(
-            window, "选择方案", "启动后使用哪份方案？", names, 0, False)
+            window, "选择方案", "选择启动后使用的方案：", names, 0, False)
         if ok and name:
             apply_preset(window, name, persist=True)
         return

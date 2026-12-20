@@ -81,10 +81,10 @@ def build_compare_page(window, form_cmp):
     # 见 services/stacking），不按各自的峰（用户 2026-09-26 定）。旧文案
     # 还写着"按自身峰高抬到自己的行上"——那是被否掉的那条，实现早改了，
     # 2026-10-02 顺出来的
-    cmp_stack.setToolTip("瀑布式错开叠放：所有行同一个行高（按多数行的峰定，"
-                         "少数特别强的行会探进上一行），y 刻度为样品名；"
-                         "堆叠下纵轴范围/对数不适用。勾上立刻重画，"
-                         "不用手动应用")
+    cmp_stack.setToolTip("瀑布式错开叠放：所有行使用同一行高（按多数行的峰确定，"
+                         "少数特别强的行会探入上一行），y 刻度为样品名；"
+                         "堆叠时纵轴范围/对数不适用。勾选后立即重画，"
+                         "无需手动应用")
     window.params["对比堆叠"] = cmp_stack
     form_cmp.addRow(cmp_stack)
 
@@ -93,8 +93,8 @@ def build_compare_page(window, form_cmp):
     # 的行会探进上一行）；勾上 [手动行距] 后按倍数微调。纯显示参数，
     # 改了立刻重画（与上面那组同一个来由）。
     step_chk = QCheckBox("手动行距")
-    step_chk.setToolTip("默认自动：行距 = 第二高的行峰 × 0.7；勾上后按倍数"
-                        "手动定（只影响显示，不动数据）")
+    step_chk.setToolTip("默认自动：行距 = 第二高的行峰 × 0.7；勾选后按倍数"
+                        "手动设置（仅影响显示，不改动数据）")
     window.params["手动行距"] = step_chk
     step_mult = QDoubleSpinBox()
     step_mult.setRange(0.1, 10.0)
@@ -130,10 +130,10 @@ def build_compare_page(window, form_cmp):
     # 堆叠纵轴名）；瀑布的 χ 刻度同日也拍板"甲"——那是**纵轴的刻度**不是
     # "名字"，退出开关、默认就画（见 plot_views._draw_waterfall）。
     name_chk = QCheckBox("显示数据名")
-    name_chk.setToolTip("默认不显示（认线看悬停读数）。勾上按放得下的"
-                        "方式显示：平铺画短名图例（12 条以内）、堆叠画"
-                        "短名+抽稀的纵轴样品名。热图行名在「热图显示」"
-                        "小节有自己的同名勾选，两把互不影响。勾上立刻重画")
+    name_chk.setToolTip("默认不显示（识别曲线时可查看悬停读数）。勾选后按可用"
+                        "空间显示：平铺画短名图例（12 条以内）、堆叠画"
+                        "短名与抽稀的纵轴样品名。热图行名在「热图显示」"
+                        "小节有独立勾选，互不影响。勾选后立即重画")
     window.params["显示数据名"] = name_chk
     form_cmp.addRow(name_chk)
     name_chk.toggled.connect(lambda _on: _refresh_compare(window))
@@ -146,10 +146,10 @@ def build_compare_page(window, form_cmp):
     # 那条说明文字与放图的哪个角在面板 [外观…] 里可改（用户："自行更改
     # 描述方式"）。
     scale_chk = QCheckBox("显示色标")
-    scale_chk.setToolTip("对比图那条颜色刻度（读颜色跟数据的对应：左端 = "
-                         "颜色最深的、右端 = 最浅的，颜色按文件名尾号排）。"
-                         "默认不显示；勾上两条也画。放图的哪个角与下方那行"
-                         "说明文字在面板标题栏的 [外观…] 里改。勾上立刻重画")
+    scale_chk.setToolTip("对比图的颜色刻度（左端 = 颜色最深、右端 = 最浅，"
+                         "颜色按文件名尾号排序）。默认不显示；勾选后绘制。"
+                         "色标所在角落与下方说明文字可在面板标题栏的 "
+                         "[外观…] 中修改。勾选后立即重画")
     window.params["色标"] = scale_chk
     form_cmp.addRow(scale_chk)
     scale_chk.toggled.connect(lambda _on: _refresh_compare(window))
@@ -247,11 +247,11 @@ def build_heatmap_section(window, form_cmp):
     # 跑回上半页。键独立成「热图显示数据名」（同 2θ 那对的拆法），默认关、
     # 勾上立刻重画（_refresh_heatmap_names，同上面这组显示参数）。
     heat_name_chk = QCheckBox("显示数据名")
-    heat_name_chk.setToolTip("默认不显示（认行看悬停读数）。勾上按放得下"
-                             "的方式显示热图行名（行数多时按面板高度抽稀）；"
-                             "与「对比显示」小节的同名勾选相互独立——那里"
-                             "管平铺图例/堆叠纵轴名，这里只管热图行名。"
-                             "勾上立刻重画")
+    heat_name_chk.setToolTip("默认不显示（识别行时可查看悬停读数）。勾选后按可用"
+                             "空间显示热图行名（行数多时按面板高度抽稀）；"
+                             "与「对比显示」小节的同名勾选相互独立：那里"
+                             "控制平铺图例/堆叠纵轴名，这里仅控制热图行名。"
+                             "勾选后立即重画")
     window.params["热图显示数据名"] = heat_name_chk
     form_cmp.addRow(heat_name_chk)
     heat_name_chk.toggled.connect(
@@ -269,9 +269,9 @@ def build_heatmap_section(window, form_cmp):
         window, form_cmp, "热图视图 2θ 下限 (°)", "热图视图 2θ 上限 (°)", 0.0, 90.0,
         DATA_PARAM_DEFAULTS["2θ 下限 (°)"], DATA_PARAM_DEFAULTS["2θ 上限 (°)"],
         label="视图 2θ", suffix="°", decimals=1, step=0.1,
-        tooltip="热图横轴只看这一段 2θ：填完立刻裁剪重画（重看，不重算）；"
-                "图上的缩放/平移会实时写回这两个框。数据按各文件自己的积分"
-                "范围算——超出已算范围的那一段是空白")
+        tooltip="热图横轴仅显示此 2θ 区间：填写后立即裁剪重画（仅改变显示，"
+                "不重新计算）；图上的缩放/平移会实时写回这两个输入框。数据按"
+                "各文件自身的积分范围计算——超出已计算范围的部分显示为空白")
     wv_lo.valueChanged.connect(lambda _v: _refresh_heatmap_view(window))
     wv_hi.valueChanged.connect(lambda _v: _refresh_heatmap_view(window))
 

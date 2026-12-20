@@ -200,13 +200,13 @@ def _save_processing_to_preset_dialog(window: QMainWindow) -> None:
         return
     name = str(name).strip()
     if is_builtin(name):
-        _log(window, f"「{name}」是内置方案，不能覆盖；换个名字")
+        _log(window, f"「{name}」是内置方案，不能覆盖；请更换名称")
         return
     existing = name in preset_names()
     if existing:
         answer = QMessageBox.question(
             window, "保存到方案",
-            f"把当前处理设置写进用户方案「{name}」？\n"
+            f"是否将当前处理设置写入用户方案「{name}」？\n"
             "该方案的几何 / 相库 / 帧序列目录 / 掩膜工程保持原值。",
             QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
         if answer != QMessageBox.Yes:

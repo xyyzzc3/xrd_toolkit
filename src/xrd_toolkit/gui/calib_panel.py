@@ -162,10 +162,10 @@ def _open_calib_panel(window: QMainWindow, path: Path) -> None:
     chk_fit = QPushButton("看环全貌")
     chk_fit.setObjectName("calib_fit_rings")
     chk_fit.setCheckable(True)
-    chk_fit.setToolTip("把视野放大到包住全部理论环（默认关：图像始终是"
-                       "那一框、不随几何变；环全跑到图像外时勾上它，"
-                       "才看得到环在哪儿）。翻它 = 换回这种视野；"
-                       "[放大镜] 点亮后可框选放大 / 滚轮缩放")
+    chk_fit.setToolTip("将视野放大到包含全部理论环（默认关闭：图像保持固定"
+                       "视野，不随几何变化；理论环超出图像范围时勾选后可显示"
+                       "全部环）。切换此开关即恢复该视野；"
+                       "点亮 [放大镜] 后可框选放大 / 滚轮缩放")
     chk_fit.toggled.connect(lambda on: _set_fit_rings(window, on))
     fit_row = QHBoxLayout()
     fit_row.setContentsMargins(4, 2, 4, 2)

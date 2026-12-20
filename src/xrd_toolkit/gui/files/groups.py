@@ -95,12 +95,12 @@ def _oned_group_tip(sig, cur) -> str:
     """1D 产物组的悬停提示：这一组是什么、与当前设置差在哪儿。"""
     config, npt_, lo, hi, _engine = sig
     txt = (f"按这套设置算好的 1D 产物：几何 {config or '—'}、{npt_} 点、"
-           f"2θ {_fmt_deg(lo)}–{_fmt_deg(hi)}°。\n整组勾上可去 [对比] / [热图]；"
-           "点开读的就是这一份，不重算。")
+           f"2θ {_fmt_deg(lo)}–{_fmt_deg(hi)}°。\n整组勾选后可生成 [对比] / [热图]；"
+           "点开即读取该份数据，不重新计算。")
     if not _oned_sig_is_current(sig, cur):
         txt += (f"\n（当前设置：几何 {cur['config']}、{cur['npt']} 点、"
                 f"2θ {_fmt_deg(cur['tth_min'])}–{_fmt_deg(cur['tth_max'])}°"
-                f"——要按当前设置再算一批，勾上文件点 [1D]）")
+                f"——如需按当前设置重新计算，请勾选文件后点击 [1D]）")
     return txt
 
 def _group_key(item, tree):
@@ -457,7 +457,7 @@ def refresh_product_groups(window: QMainWindow, quiet: bool = False) -> None:
             group = _make_group(
                 label,
                 f"几何 {node.get('config')}、{node.get('npt')} 点、{span}\n"
-                "整组勾上可去 [对比] / [热图]；右键删掉这一组。" + more)
+                "整组勾选后可生成 [对比] / [热图]；右键可删除该组。" + more)
             group.setData(0, GROUP_BATCH_ROLE, node["id"])   # 右键删这一组用
             for raw_item, meta, is_stale in kids:
                 tail = "处理产物（旧算法，不可信）" if is_stale else "处理产物"
