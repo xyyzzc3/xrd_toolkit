@@ -236,6 +236,77 @@ class TestRefineWorkbench(unittest.TestCase):
         QApplication.processEvents()
         self.assertNotIn("Fe4", editor._site_rows)
 
+    def test_site_dialog_shows_initial_and_refined_positions(self):
+        """结构参数弹窗：每位点显示初值 → 精修后、Δ、esd、占位与 |Δ|。"""
+        from types import SimpleNamespace
+        self._enter()
+        editor = self.w.refine_editor
+        cif = ROOT / "data" / "phase_library" / "LiFePO4_olivine.cif"
+        editor.set_source(None, str(cif))
+        QApplication.processEvents()
+        editor._show_site_page()
+        QApplication.processEvents()
+        labels = list(editor._site_rows)
+        self.assertIn("Fe4", labels)
+        fe_row = labels.index("Fe4")
+        # 还没精修：显示初值 + 未精修
+        before = editor.site_table.item(fe_row, 3).text()
+        self.assertIn("初值", before)
+        self.assertIn("未精修", before)
+        self.assertIn("尚未精修", editor.site_hint.text())
+        self.assertIn("初值", editor.site_table.item(fe_row, 5).text())
+        # 注入本 CIF 的拟合结果（与真实 FitResult 字段同形）
+        model = editor._site_model
+        orbit = model.orbit("Fe4")
+        params = {name: 0.002 for name in orbit.params}
+        stderrs = {name: 0.0004 for name in orbit.params}
+        params[orbit.occ_param] = orbit.base_occ * 0.9
+        stderrs[orbit.occ_param] = 0.02
+        editor.result = SimpleNamespace(params=params, stderr=stderrs)
+        editor._fit_meta = {"cif": str(cif)}
+        editor._update_site_values()
+        coord_text = editor.site_table.item(fe_row, 3).text()
+        self.assertIn("初值", coord_text)
+        self.assertIn("精修", coord_text)
+        self.assertIn("Δ", coord_text)
+        self.assertIn("esd", coord_text)
+        self.assertIn("Å", coord_text)
+        self.assertIn("±0.00040", coord_text)
+        occ_text = editor.site_table.item(fe_row, 5).text()
+        self.assertIn("0.9000", occ_text)
+        self.assertIn("±0.0200", occ_text)
+        # 特殊位置只显示初值 + 固定；未精修的其他轨道标未精修
+        li_row = labels.index("Li0")
+        self.assertIn("固定（特殊位置）",
+                      editor.site_table.item(li_row, 3).text())
+        other = next(label for label in labels
+                     if label not in ("Fe4", "Li0"))
+        other_row = labels.index(other)
+        self.assertIn("未精修",
+                      editor.site_table.item(other_row, 3).text())
+        self.assertIn("初值", editor.site_hint.text())
+        # 结果属于另一张 CIF：不把旧结果贴到新结构上
+        editor._fit_meta = {"cif": str(AL_CIF)}
+        editor._update_site_values()
+        self.assertIn("另一张 CIF", editor.site_hint.text())
+        self.assertIn("未精修", editor.site_table.item(fe_row, 3).text())
+        # 恢复匹配并清结果 → 回到只有初值
+        editor._fit_meta = {"cif": str(cif)}
+        editor._update_site_values()
+        editor.result = None
+        editor._update_site_values()
+        self.assertIn("尚未精修", editor.site_hint.text())
+        self.assertIn("未精修", editor.site_table.item(fe_row, 3).text())
+        # 斜方向基只给方向系数 esd，不伪造逐轴 esd
+        from xrd_toolkit.gui import refine_workbench as gui_refine
+        text = gui_refine._format_site_coord_text({
+            "base_xyz": (0.1, 0.2, 0.3), "final_xyz": (0.11, 0.2, 0.3),
+            "delta_xyz": (0.01, 0.0, 0.0), "coord_refined": True,
+            "coord_esd_xyz": None, "coord_esd_note": "方向 c0 ±0.00020",
+            "delta_angstrom": 0.002, "n_free": 1})
+        self.assertIn("方向 c0", text)
+        self.assertIn("±0.00020", text)
+
     def test_config_panels_are_nonmodal_dialogs(self):
         """结构参数/额外相是配置弹窗，右标签只留结果（2026-11-18 问题 2）。"""
         self._enter()

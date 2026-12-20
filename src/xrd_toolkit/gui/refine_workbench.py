@@ -120,6 +120,174 @@ def _extra_phase_labels(paths) -> list:
     return labels
 
 
+def _finite_float(value):
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return None
+    return number if np.isfinite(number) else None
+
+
+def _site_refinement_rows(model, result=None) -> list:
+    """SiteModel + FitResult → 每个位点的初值/修后/Δ/esd（纯函数，无 Qt）。
+
+    坐标参数是沿 orbit.basis 的位移系数，这里换算成代表位点的绝对
+    分数坐标；Δ 用未绕回的位移（避免 0/1 周期边界误判）。占位参数
+    occ_<位点> 是总占位绝对值（初值 orbit.base_occ）。
+    """
+    params = (getattr(result, "params", None) or {}) \
+        if result is not None else {}
+    stderr = (getattr(result, "stderr", None) or {}) \
+        if result is not None else {}
+    rows = []
+    for orbit in model.orbits.values():
+        row = {
+            "label": orbit.label,
+            "wyckoff": orbit.wyckoff,
+            "n_free": int(orbit.n_free),
+            "n_equiv": len(orbit.indices),
+            "params": tuple(orbit.params),
+            "base_xyz": tuple(float(v) for v in orbit.base),
+            "final_xyz": None,
+            "delta_xyz": None,
+            "coord_esd_xyz": None,
+            "coord_esd_note": "",
+            "coord_refined": False,
+            "delta_angstrom": None,
+            "base_occ": float(orbit.base_occ),
+            "final_occ": float(orbit.base_occ),
+            "delta_occ": None,
+            "occ_esd": None,
+            "occ_refined": False,
+        }
+        if result is not None and orbit.params:
+            vals = [_finite_float(params.get(name))
+                    for name in orbit.params]
+            if all(v is not None for v in vals):
+                coeffs = np.asarray(vals, dtype=float)
+                disp = np.asarray(orbit.basis, dtype=float) @ coeffs
+                if np.all(np.isfinite(disp)):
+                    final = (orbit.base + disp) % 1.0
+                    row["final_xyz"] = tuple(float(v) for v in final)
+                    row["delta_xyz"] = tuple(float(v) for v in disp)
+                    row["coord_refined"] = True
+                    # 轴向基（x_Fe5/z_Fe5）可直接给逐轴 esd；斜方向基
+                    # （c0_…）只给方向系数 esd，不硬拆成假 xyz esd。
+                    axis_esd = {}
+                    axis_aligned = True
+                    for j, pname in enumerate(orbit.params):
+                        vec = np.asarray(orbit.basis[:, j], dtype=float)
+                        axis = None
+                        for i, _name in enumerate("xyz"):
+                            if (abs(abs(vec[i]) - 1.0) < 1e-8
+                                    and np.all(np.abs(
+                                        vec[np.arange(3) != i]) < 1e-8)):
+                                axis = i
+                                break
+                        if axis is None or axis in axis_esd:
+                            axis_aligned = False
+                            break
+                        axis_esd[axis] = _finite_float(
+                            stderr.get(pname))
+                    if axis_aligned:
+                        row["coord_esd_xyz"] = tuple(
+                            axis_esd.get(i) for i in range(3))
+                    else:
+                        parts = []
+                        for pname in orbit.params:
+                            esd = _finite_float(stderr.get(pname))
+                            parts.append(
+                                f"{pname} ±{esd:.5f}"
+                                if esd is not None else f"{pname} ±—")
+                        row["coord_esd_note"] = "方向 " + "，".join(parts)
+                    try:
+                        cart = model.structure.lattice.get_cartesian_coords(
+                            disp)
+                        dist = float(np.linalg.norm(cart))
+                        if np.isfinite(dist):
+                            row["delta_angstrom"] = dist
+                    except Exception:                  # noqa: BLE001
+                        pass
+        if result is not None and orbit.occ_param in params:
+            val = _finite_float(params.get(orbit.occ_param))
+            if val is not None:
+                row["occ_refined"] = True
+                row["final_occ"] = float(val)
+                row["delta_occ"] = float(val) - row["base_occ"]
+                row["occ_esd"] = _finite_float(
+                    stderr.get(orbit.occ_param))
+        rows.append(row)
+    return rows
+
+
+def _fmt_fixed_num(value, digits=5) -> str:
+    number = _finite_float(value)
+    if number is None:
+        return "—"
+    if abs(number) < 0.5 * 10.0 ** (-digits):
+        number = 0.0
+    return f"{number:.{digits}f}"
+
+
+def _fmt_signed_num(value, digits=5) -> str:
+    number = _finite_float(value)
+    if number is None:
+        return "—"
+    if abs(number) < 0.5 * 10.0 ** (-digits):
+        return f"{0.0:.{digits}f}"
+    return f"{number:+.{digits}f}"
+
+
+def _fmt_site_vector(values, *, signed=False, digits=5) -> str:
+    parts = []
+    for value in values:
+        if signed:
+            parts.append(_fmt_signed_num(value, digits))
+        else:
+            parts.append(_fmt_fixed_num(value, digits))
+    return "  ".join(parts)
+
+
+def _format_site_coord_text(row) -> str:
+    lines = [f"初值  {_fmt_site_vector(row.get('base_xyz') or ())}"]
+    if row.get("coord_refined"):
+        lines.append(f"精修  {_fmt_site_vector(row.get('final_xyz') or ())}")
+        lines.append(
+            f"Δ     {_fmt_site_vector(row.get('delta_xyz') or (), signed=True)}")
+        esd_xyz = row.get("coord_esd_xyz")
+        if esd_xyz is not None:
+            parts = []
+            for value in esd_xyz:
+                number = _finite_float(value)
+                parts.append("—" if number is None
+                             else f"±{number:.5f}")
+            lines.append("esd   " + "  ".join(parts))
+        elif row.get("coord_esd_note"):
+            lines.append("esd   " + str(row["coord_esd_note"]))
+        dist = _finite_float(row.get("delta_angstrom"))
+        if dist is not None:
+            lines.append(f"|Δ| ≈ {dist:.4f} Å")
+    elif int(row.get("n_free") or 0) == 0:
+        lines.append("精修  固定（特殊位置）")
+    else:
+        lines.append("精修  —（未精修）")
+    return "\n".join(lines)
+
+
+def _format_site_occ_text(row) -> str:
+    lines = [f"初值  {_fmt_fixed_num(row.get('base_occ'), 4)}"]
+    if row.get("occ_refined"):
+        lines.append(
+            f"精修  {_fmt_fixed_num(row.get('final_occ'), 4)}")
+        esd = _finite_float(row.get("occ_esd"))
+        esd_text = "—" if esd is None else f"±{esd:.4f}"
+        lines.append(
+            f"Δ     {_fmt_signed_num(row.get('delta_occ'), 4)}  {esd_text}")
+    else:
+        lines.append("精修  —（未精修）")
+    return "\n".join(lines)
+
+
 def _stage_label(names) -> str:
     """参数名元组 → 用户看得懂的阶段名（只用于进度条文字）。"""
     labels = []
@@ -1145,6 +1313,7 @@ class RefineWorkbench(QWidget):
         self._site_model = None
         self._site_cif = None
         self._site_rows = {}           # label -> (orbit, 坐标项, 占位项)
+        self._site_info_items = {}     # label -> (坐标结果项, 占位结果项)
         # {"params": {...}, "wavelength": Å, ...}：启动时从落盘文件读回
         # （app.create_window 的 window.instrument_baseline），保存时再
         # 写回磁盘；W-H 页读同一份。
@@ -1624,7 +1793,7 @@ class RefineWorkbench(QWidget):
         # （2026-11-18 用户问题 2，按建议 A）。右侧标签只留参数表/报告。
         self.site_dialog = QDialog(self)
         self.site_dialog.setWindowTitle("结构参数（原子坐标 / 占位）")
-        self.site_dialog.resize(560, 380)
+        self.site_dialog.resize(1080, 580)
         site_lay = QVBoxLayout(self.site_dialog)
         site_lay.setContentsMargins(8, 8, 8, 8)
         site_lay.setSpacing(4)
@@ -1632,18 +1801,28 @@ class RefineWorkbench(QWidget):
         self.site_hint.setWordWrap(True)
         theme.hint(self.site_hint)
         site_lay.addWidget(self.site_hint)
-        self.site_table = QTableWidget(0, 4)
+        self.site_table = QTableWidget(0, 6)
         self.site_table.setHorizontalHeaderLabels(
-            ["位点", "Wyckoff", "坐标", "占位"])
+            ["位点", "Wyckoff", "精修坐标",
+             "坐标 x, y, z（初值 → 精修后）", "精修占位",
+             "占位（初值 → 精修后）"])
+        self.site_table.horizontalHeaderItem(3).setToolTip(
+            "分数坐标 x / y / z：CIF 初值 → 本次精修结果；"
+            "Δ = 精修后 − 初值；esd 为坐标位移拟合标准误")
+        self.site_table.horizontalHeaderItem(5).setToolTip(
+            "位点总占位：CIF 初值 → 本次精修结果；"
+            "Δ = 精修后 − 初值；esd 为占位拟合标准误")
         self.site_table.verticalHeader().setVisible(False)
         self.site_table.setEditTriggers(QAbstractItemView.NoEditTriggers)
         self.site_table.setSelectionMode(QAbstractItemView.NoSelection)
+        self.site_table.setWordWrap(True)
         self.site_table.setShowGrid(False)
         self.site_table.setFrameShape(QFrame.NoFrame)
+        self.site_table.setAlternatingRowColors(True)
         header = self.site_table.horizontalHeader()
-        header.setSectionResizeMode(0, QHeaderView.Stretch)
-        for col in (1, 2, 3):
-            header.setSectionResizeMode(col, QHeaderView.ResizeToContents)
+        header.setSectionResizeMode(QHeaderView.ResizeToContents)
+        header.setSectionResizeMode(3, QHeaderView.Stretch)
+        header.setSectionResizeMode(5, QHeaderView.ResizeToContents)
         site_lay.addWidget(self.site_table, 1)
         self.site_dialog.hide()
 
@@ -2629,6 +2808,8 @@ class RefineWorkbench(QWidget):
     def _show_site_page(self):
         """左侧入口：打开非模态「结构参数」窗口并分析位点。"""
         self._ensure_sites()
+        if self._site_model is not None:
+            self._update_site_values()
         self.site_dialog.show()
         self.site_dialog.raise_()
         self.site_dialog.activateWindow()
@@ -2651,9 +2832,50 @@ class RefineWorkbench(QWidget):
         self._site_model = None
         self._site_cif = None
         self._site_rows = {}
+        self._site_info_items = {}
         self.site_table.setRowCount(0)
         if self.site_dialog.isVisible():
             self._ensure_sites()
+        self._apply_site_enabled()
+
+    def _site_result_state(self):
+        """当前精修结果是否属于这张 CIF：返回 (result 或 None, 提示语)。"""
+        if self.result is None:
+            return None, ("尚未精修：下表为 CIF 初值，完成精修后显示修后"
+                          "位置、Δ 与 esd")
+        meta = self._fit_meta or {}
+        meta_cif = str(meta.get("cif") or "")
+        current = str(self.cif_combo.currentData() or self._site_cif or "")
+        if not meta_cif:
+            return None, "当前结果未记录对应 CIF，暂不显示修后位置"
+        if current and _path_identity(meta_cif) != _path_identity(current):
+            return None, ("当前精修结果属于另一张 CIF，暂不显示修后位置；"
+                          "请重新精修")
+        return self.result, ("下表：CIF 初值 → 本次精修结果（Δ = 精修后 − "
+                             "初值，esd 为拟合标准误）；同一轨道等效位点一起移动")
+
+    def _update_site_values(self):
+        """按当前结果刷新结构参数弹窗里的初值 → 精修后 / Δ / esd。"""
+        if self._site_model is None:
+            return
+        result, _message = self._site_result_state()
+        rows = _site_refinement_rows(self._site_model, result)
+        coord_tip = (
+            "分数坐标 x / y / z：CIF 初值 → 本次精修结果；"
+            "Δ = 精修后 − 初值；esd 为拟合标准误；同一轨道等效位点一起移动")
+        occ_tip = (
+            "位点总占位：CIF 初值 → 本次精修结果；"
+            "Δ = 精修后 − 初值；esd 为拟合标准误")
+        for row_index, data in enumerate(rows):
+            coord_item = self.site_table.item(row_index, 3)
+            occ_item = self.site_table.item(row_index, 5)
+            if coord_item is not None:
+                coord_item.setText(_format_site_coord_text(data))
+                coord_item.setToolTip(coord_tip)
+            if occ_item is not None:
+                occ_item.setText(_format_site_occ_text(data))
+                occ_item.setToolTip(occ_tip)
+        self.site_table.resizeRowsToContents()
         self._apply_site_enabled()
 
     def _ensure_sites(self):
@@ -2669,6 +2891,7 @@ class RefineWorkbench(QWidget):
         if self._site_model is not None and self._site_cif == str(path):
             return
         self._site_rows = {}
+        self._site_info_items = {}
         self.site_table.setRowCount(0)
         self._site_model = None
         self._site_cif = None
@@ -2687,9 +2910,13 @@ class RefineWorkbench(QWidget):
             row = self.site_table.rowCount()
             self.site_table.insertRow(row)
             label = QTableWidgetItem(orbit.label)
-            label.setToolTip(
-                "、".join(orbit.params) if orbit.params
-                else "坐标由对称性固定")
+            if orbit.params:
+                label.setToolTip(
+                    "可修方向：" + "、".join(orbit.params)
+                    + f"；等效位点 {len(orbit.indices)} 个")
+            else:
+                label.setToolTip(
+                    f"坐标由对称性固定；等效位点 {len(orbit.indices)} 个")
             self.site_table.setItem(row, 0, label)
             wyckoff = QTableWidgetItem(orbit.wyckoff)
             wyckoff.setToolTip(f"CIF 占位 {orbit.base_occ:g}")
@@ -2706,14 +2933,19 @@ class RefineWorkbench(QWidget):
                 coord.setFlags(Qt.ItemIsEnabled)
                 coord.setToolTip("特殊位置：坐标由对称性固定")
             self.site_table.setItem(row, 2, coord)
+            coord_text = QTableWidgetItem()
+            self.site_table.setItem(row, 3, coord_text)
             occ = QTableWidgetItem()
             occ.setFlags(Qt.ItemIsUserCheckable | Qt.ItemIsEnabled)
             occ.setCheckState(Qt.Unchecked)
             occ.setToolTip(
                 f"精修 {orbit.label} 的总占位（CIF 初值 {orbit.base_occ:g}）")
-            self.site_table.setItem(row, 3, occ)
+            self.site_table.setItem(row, 4, occ)
+            occ_text = QTableWidgetItem()
+            self.site_table.setItem(row, 5, occ_text)
             self._site_rows[orbit.label] = (orbit, coord, occ)
-        self._apply_site_enabled()
+            self._site_info_items[orbit.label] = (coord_text, occ_text)
+        self._update_site_values()
 
     def _on_lebail_toggled(self, checked):
         """Le Bail 开关：同步置灰/恢复 B、强度多项式与结构参数，并给状态反馈。"""
@@ -2759,12 +2991,12 @@ class RefineWorkbench(QWidget):
             if enabled else self._chk_poly_tip + suffix)
         if not enabled:
             self.site_hint.setText(
-                "Le Bail（强度自由）下不精修结构参数；"
-                "取消勾选才能用坐标/占位")
+                "Le Bail（强度自由）下不精修结构参数；取消勾选才能用"
+                "坐标/占位（下表保留 CIF 初值）")
         elif self._site_model is not None:
+            _result, message = self._site_result_state()
             self.site_hint.setText(
-                f"{self._site_model.space_group}：勾上要精修的位点；"
-                "坐标按空间群只放开允许的方向，占位精修该位点的总占位。")
+                f"{self._site_model.space_group}：{message}")
         else:
             self.site_hint.setText("切到本页时列出这张 CIF 可精修的位点")
 
@@ -3057,6 +3289,7 @@ class RefineWorkbench(QWidget):
         self._draw(result)
         self._fill_params(result)
         self._fill_summary(result)
+        self._update_site_values()
         report = result.report()
         if note:
             report += "\n\n【数据来源提示】" + str(note)
@@ -3193,6 +3426,7 @@ class RefineWorkbench(QWidget):
         self.save_instrument_btn.setEnabled(False)
         self.tabs.setCurrentIndex(0)
         self._update_result_diagnosis(None)
+        self._update_site_values()
         self._draw_observed()
 
     def _on_geometry_changed(self, _index=0):
