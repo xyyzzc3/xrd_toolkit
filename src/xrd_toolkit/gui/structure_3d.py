@@ -4,8 +4,8 @@
   * 纯数据函数 `build_structure_scene(model, params=None)`：把 SiteModel +
     精修参数（可选）转成原子/晶胞/键/范围，不依赖 Qt；
   * `Structure3DView(QWidget)`：QPainter 软件 3D 渲染（透视投影、深度排序、
-    球体高光/明暗渐变、半透明键、晶胞线框与晶轴），不引入新依赖；保留
-    旋转/缩放/重置交互。
+    球体高光/明暗渐变、半透明键、晶胞线框与晶轴，被遮挡的线段画虚线），
+    不引入新依赖；保留旋转/缩放/重置交互。
 
 显示约定：
   * 原子颜色按元素（通用 CPK 风格表 + 未见元素确定性哈希色）；
@@ -217,7 +217,7 @@ def build_structure_scene(model, params=None) -> dict | None:
     }
 
 
-# ── 软件 3D 渲染辅助色 ──────────────────────────────────────
+# ── 软件 3D 渲染辅助 ────────────────────────────────────────
 def _blend(a: QColor, b: QColor, t: float) -> QColor:
     t = float(np.clip(t, 0.0, 1.0))
     return QColor(
@@ -231,6 +231,13 @@ def _with_alpha(color: QColor, alpha: float) -> QColor:
     out = QColor(color)
     out.setAlpha(int(round(float(np.clip(alpha, 0.0, 1.0)) * 255)))
     return out
+
+
+def _dash_pen(color: QColor, width: float, *, pattern=(4.0, 3.0)):
+    pen = QPen(color, width, Qt.CustomDashLine)
+    pen.setDashPattern(list(pattern))
+    pen.setCapStyle(Qt.FlatCap)
+    return pen
 
 
 class _Projector:
@@ -321,6 +328,77 @@ class _Projector:
             / max(2.0 * self.radius, 1e-9), 0.0, 1.0))
 
 
+def _points_hidden(mx, my, md, occluders, exclude=()):
+    """点是否被原子球挡住：屏幕落在球内且深度在球前表面之后。"""
+    cx, cy, depth_c, r_world, focal = occluders
+    n_atoms = len(cx)
+    if n_atoms == 0 or len(mx) == 0:
+        return np.zeros(len(mx), dtype=bool)
+    dx = np.asarray(mx, dtype=float)[:, None] - cx[None, :]
+    dy = np.asarray(my, dtype=float)[:, None] - cy[None, :]
+    lat_px = np.sqrt(dx * dx + dy * dy)
+    # 屏幕同一射线在球心深度处的横向距离（世界单位）
+    lateral = lat_px * depth_c[None, :] / max(float(focal), 1e-9)
+    r = r_world[None, :] * 0.98
+    inside = lateral < r
+    half_chord = np.sqrt(np.maximum(r * r - lateral * lateral, 0.0))
+    near_depth = depth_c[None, :] - half_chord
+    hidden = inside & (np.asarray(md, dtype=float)[:, None]
+                       > near_depth + 1e-3)
+    for idx in exclude:
+        if 0 <= int(idx) < n_atoms:
+            hidden[:, int(idx)] = False
+    return np.any(hidden, axis=1)
+
+
+def _polyline_runs(points3d, proj, occluders, exclude=()):
+    """3D 折线 → [(hidden, [QPointF...])]，可见/被遮挡段分组。"""
+    pts = np.asarray(points3d, dtype=float)
+    if len(pts) < 2:
+        return []
+    sx, sy, _depths, _scale = proj.project(pts)
+    mids = 0.5 * (pts[:-1] + pts[1:])
+    mx, my, md, _ms = proj.project(mids)
+    hidden = _points_hidden(mx, my, md, occluders, exclude)
+    runs = []
+    start = 0
+    cur = bool(hidden[0]) if len(hidden) else False
+    for k in range(1, len(hidden) + 1):
+        if k == len(hidden) or bool(hidden[k]) != cur:
+            qpts = [QPointF(float(sx[j]), float(sy[j]))
+                    for j in range(start, k + 1)]
+            runs.append((cur, qpts))
+            if k < len(hidden):
+                cur = bool(hidden[k])
+                start = k
+    return runs
+
+
+def _line_runs(p0, p1, proj, occluders, exclude=(), *, step_px=4.5):
+    """直线段细分后按遮挡状态分组（返回 [(hidden, [QPointF...])]）。"""
+    p0 = np.asarray(p0, dtype=float)
+    p1 = np.asarray(p1, dtype=float)
+    q0, _d0, _s0 = proj.project_one(p0)
+    q1, _d1, _s1 = proj.project_one(p1)
+    screen_len = float(np.hypot(q1.x() - q0.x(), q1.y() - q0.y()))
+    if screen_len < 0.6:
+        return []
+    n = int(np.clip(np.ceil(screen_len / float(step_px)), 4, 96))
+    ts = np.linspace(0.0, 1.0, n + 1)
+    pts = p0[None, :] + ts[:, None] * (p1 - p0)[None, :]
+    return _polyline_runs(pts, proj, occluders, exclude)
+
+
+def _draw_polyline(painter, qpts, pen):
+    if len(qpts) < 2:
+        return
+    painter.setPen(pen)
+    if len(qpts) == 2:
+        painter.drawLine(qpts[0], qpts[1])
+    else:
+        painter.drawPolyline(QPolygonF(qpts))
+
+
 class Structure3DView(QWidget):
     """可嵌入的 3D 结构视图（QPainter 透视渲染 + 旋转/缩放/重置）。"""
 
@@ -333,7 +411,7 @@ class Structure3DView(QWidget):
         self._drag = None
         self._view_ready = False
         self._draw_stats = {"atoms": 0, "bonds": 0, "ghosts": 0,
-                            "arrows": 0, "items": 0}
+                            "arrows": 0, "hidden": 0, "items": 0}
         self.setMinimumHeight(220)
         self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
         self.setMouseTracking(False)
@@ -489,7 +567,7 @@ class _PainterCanvas(QWidget):
         if scene is None or not (scene.get("atoms") or []) or width < 20 \
                 or height < 20:
             view._draw_stats = {"atoms": 0, "bonds": 0, "ghosts": 0,
-                                "arrows": 0, "items": 0}
+                                "arrows": 0, "hidden": 0, "items": 0}
             painter.setPen(QColor("#888888"))
             painter.setFont(QFont("Sans Serif", 11))
             painter.drawText(self.rect(), Qt.AlignCenter, "No structure")
@@ -505,113 +583,161 @@ class _PainterCanvas(QWidget):
         sx, sy, depths, scales = proj.project(cart)
         centers = [QPointF(float(sx[i]), float(sy[i]))
                    for i in range(len(atoms))]
-        items = []
-        # 晶胞线框：分段深度排序，远处略淡，干净细线
+        world_radii = np.asarray(
+            [float(atom.get("radius", 0.8)) * 0.45 for atom in atoms],
+            dtype=float)
+        occluders = (sx.astype(float), sy.astype(float),
+                     depths.astype(float), world_radii,
+                     float(proj.focal))
+        # 先收齐线段：可见段实线、被原子挡住的段虚线（画在球之后）
+        solid_runs = []
+        hidden_runs = []
+        run_count = 0
+        hidden_count = 0
+
+        def add_runs(runs, kind, color, width, alpha, *,
+                     hidden_color=None, hidden_alpha=0.40,
+                     hidden_width=None):
+            nonlocal run_count, hidden_count
+            for is_hidden, qpts in runs:
+                run_count += 1
+                if is_hidden:
+                    hidden_count += 1
+                    hc = hidden_color if hidden_color is not None \
+                        else _blend(color, QColor("white"), 0.25)
+                    hidden_runs.append(
+                        (kind, qpts, _with_alpha(hc, hidden_alpha),
+                         hidden_width if hidden_width is not None
+                         else max(1.0, width * 0.55)))
+                else:
+                    solid_runs.append(
+                        (kind, qpts, _with_alpha(color, alpha), width))
+
+        # 晶胞线框 + 晶轴
+        axis_endpoints = []
         if view.chk_cell.isChecked():
-            edge_base = QColor("#64748B")
+            edge_color = QColor("#64748B")
             for a, b in scene.get("cell_edges") or []:
-                for t0, t1 in ((0.0, 0.25), (0.25, 0.5),
-                               (0.5, 0.75), (0.75, 1.0)):
-                    p0 = np.asarray(a) * (1.0 - t0) + np.asarray(b) * t0
-                    p1 = np.asarray(a) * (1.0 - t1) + np.asarray(b) * t1
-                    q0, d0, _s0 = proj.project_one(p0)
-                    q1, d1, _s1 = proj.project_one(p1)
-                    depth = 0.5 * (d0 + d1)
-                    alpha = 0.48 + 0.34 * proj.nearness(depth)
-                    items.append((depth, "cell", (q0, q1, alpha)))
-            # 晶轴：白描边 + 彩色箭头（之后在顶层补标签）
+                runs = _line_runs(a, b, proj, occluders)
+                add_runs(runs, "cell", edge_color, 1.25, 0.72,
+                         hidden_color=QColor("#475569"), hidden_alpha=0.50,
+                         hidden_width=1.15)
             axis_colors = (QColor("#B03A2E"), QColor("#1E8449"),
                            QColor("#1F618D"))
-            origin = QPointF(0.0, 0.0)
-            q0, d0, _s0 = proj.project_one(np.zeros(3))
-            axis_endpoints = []
-            for idx, _label in enumerate(("a", "b", "c")):
+            origin = np.zeros(3)
+            for idx, label in enumerate(("a", "b", "c")):
                 vec = lattice[idx]
-                q1, d1, _s1 = proj.project_one(vec)
-                depth = 0.5 * (d0 + d1)
-                items.append((depth, "axis",
-                              (q0, q1, axis_colors[idx])))
-                axis_endpoints.append((q1, axis_colors[idx], _label))
-        else:
-            axis_endpoints = []
-        # 键：两半按端点元素色 + 深色底描边；分段深度排序
+                runs = _line_runs(origin, vec, proj, occluders)
+                add_runs(runs, "axis", axis_colors[idx], 2.0, 0.95,
+                         hidden_color=axis_colors[idx], hidden_alpha=0.68,
+                         hidden_width=1.7)
+                q1, _d1, _s1 = proj.project_one(vec)
+                axis_endpoints.append((q1, axis_colors[idx], label))
+        # 键：两端从球表面出发到中点，按端点元素分两半
         if view.chk_bonds.isChecked():
             for i, j in scene.get("bonds") or []:
-                mid_cart = 0.5 * (cart[i] + cart[j])
-                q_mid, d_mid, _s = proj.project_one(mid_cart)
+                pi = cart[i]
+                pj = cart[j]
+                vec = pj - pi
+                length = float(np.linalg.norm(vec))
+                if length < 1e-6:
+                    continue
+                unit = vec / length
+                mid = 0.5 * (pi + pj)
+                ri = min(float(world_radii[i]) * 0.92, 0.45 * length)
+                rj = min(float(world_radii[j]) * 0.92, 0.45 * length)
+                start_i = pi + unit * ri
+                start_j = pj - unit * rj
                 ci = QColor(atoms[i].get("color", "#888888"))
                 cj = QColor(atoms[j].get("color", "#888888"))
                 near_i = proj.nearness(float(depths[i]))
                 near_j = proj.nearness(float(depths[j]))
-                items.append((0.5 * (depths[i] + d_mid), "bond",
-                              (q_mid, centers[i],
-                               _blend(ci, QColor("white"),
-                                      0.28 * (1.0 - near_i)),
-                               0.42 + 0.48 * near_i)))
-                items.append((0.5 * (depths[j] + d_mid), "bond",
-                              (q_mid, centers[j],
-                               _blend(cj, QColor("white"),
-                                      0.28 * (1.0 - near_j)),
-                               0.42 + 0.48 * near_j)))
-        # 初值虚影（空心环）与精修原子球
+                col_i = _blend(ci, QColor("black"), 0.20)
+                col_i = _blend(col_i, QColor("white"),
+                               0.28 * (1.0 - near_i))
+                col_j = _blend(cj, QColor("black"), 0.20)
+                col_j = _blend(col_j, QColor("white"),
+                               0.28 * (1.0 - near_j))
+                runs_i = _line_runs(start_i, mid, proj, occluders,
+                                    exclude=(i,))
+                runs_j = _line_runs(start_j, mid, proj, occluders,
+                                    exclude=(j,))
+                add_runs(runs_i, "bond", col_i, 3.1,
+                         0.88 * (0.62 + 0.38 * near_i),
+                         hidden_color=col_i, hidden_alpha=0.72,
+                         hidden_width=1.8)
+                add_runs(runs_j, "bond", col_j, 3.1,
+                         0.88 * (0.62 + 0.38 * near_j),
+                         hidden_color=col_j, hidden_alpha=0.72,
+                         hidden_width=1.8)
+        # 初值虚影环：按遮挡拆成可见实线 / 被挡虚线
         moved_indices = []
-        for i, atom in enumerate(atoms):
-            depth = float(depths[i])
-            near = proj.nearness(depth)
-            color = QColor(atom.get("color", "#888888"))
-            world_r = float(atom.get("radius", 0.8)) * 0.45
-            radius_px = max(2.2, world_r * float(scales[i]))
-            alpha_occ = 0.18 + 0.82 * float(
-                np.clip(atom.get("final_occ", 1.0), 0.0, 1.0))
-            if view.chk_compare.isChecked() and atom.get("moved"):
+        ghost_rings = []
+        if view.chk_compare.isChecked():
+            for i, atom in enumerate(atoms):
+                if not atom.get("moved"):
+                    continue
                 moved_indices.append(i)
                 init_cart = np.asarray(atom["initial_frac"],
                                        dtype=float) @ lattice
-                q_init, d_init, s_init = proj.project_one(init_cart)
-                near_init = proj.nearness(d_init)
-                ghost_color = _blend(
-                    color, QColor("white"), 0.25 * (1.0 - near_init))
-                ghost_r = max(2.0, world_r * s_init)
-                items.append((d_init, "ghost",
-                              (q_init, ghost_r, ghost_color,
-                               0.42 + 0.42 * near_init)))
-            items.append((depth, "atom",
-                          (centers[i], radius_px, color, alpha_occ, near)))
-        # 远处先画（painter's algorithm）：深度越大越先画
-        items.sort(key=lambda item: item[0], reverse=True)
-        for _depth, kind, data in items:
-            if kind == "cell":
-                q0, q1, alpha = data
-                painter.setPen(QPen(_with_alpha(QColor("#64748B"), alpha),
-                                    1.25, Qt.SolidLine, Qt.RoundCap))
-                painter.drawLine(q0, q1)
-            elif kind == "axis":
-                q0, q1, color = data
-                self._draw_arrow(painter, q0, q1, color, width=2.0,
-                                 head_len=9.0, head_w=4.4,
-                                 alpha=0.95, halo=True)
-            elif kind == "bond":
-                q0, q1, color, alpha = data
+                q_init, _d_init, s_init = proj.project_one(init_cart)
+                ghost_r = max(1.0, float(world_radii[i]) * s_init)
+                if ghost_r < 2.2:
+                    continue
+                ring_pts = []
+                angles = np.linspace(0.0, 2.0 * np.pi, 33)
+                for ang in angles:
+                    p3 = (init_cart
+                          + ghost_r / max(s_init, 1e-9)
+                          * (np.cos(ang) * proj.right
+                             + np.sin(ang) * proj.up))
+                    ring_pts.append(p3)
+                runs = _polyline_runs(ring_pts, proj, occluders)
+                color = QColor(atom.get("color", "#888888"))
+                color = _blend(color, QColor("white"), 0.18)
+                add_runs(runs, "ghost", color, 1.6, 0.72,
+                         hidden_color=color, hidden_alpha=0.55,
+                         hidden_width=1.35)
+                ghost_rings.append(i)
+
+        # 1) 原子球按深度从远到近绘制（近球遮住远球）
+        atom_order = sorted(range(len(atoms)),
+                            key=lambda k: float(depths[k]), reverse=True)
+        for i in atom_order:
+            atom = atoms[i]
+            near = proj.nearness(float(depths[i]))
+            color = QColor(atom.get("color", "#888888"))
+            radius_px = max(2.2, float(world_radii[i]) * float(scales[i]))
+            alpha_occ = 0.18 + 0.82 * float(
+                np.clip(atom.get("final_occ", 1.0), 0.0, 1.0))
+            self._draw_sphere(painter, centers[i], radius_px, color,
+                              alpha_occ, near)
+        # 2) 可见线段（实线）：在球表面之外或位于球前方的线要盖在球上
+        for kind, qpts, color, line_width in solid_runs:
+            if kind == "bond":
                 under = QPen(_with_alpha(QColor("#1F2937"),
-                                         0.28 * alpha),
-                             5.4, Qt.SolidLine, Qt.RoundCap)
-                painter.setPen(under)
-                painter.drawLine(q0, q1)
-                painter.setPen(QPen(_with_alpha(color, alpha), 3.1,
-                                    Qt.SolidLine, Qt.RoundCap))
-                painter.drawLine(q0, q1)
-            elif kind == "ghost":
-                q, r, color, alpha = data
-                painter.setPen(QPen(_with_alpha(color, alpha),
-                                    max(1.2, r * 0.13),
-                                    Qt.SolidLine))
-                painter.setBrush(QBrush(_with_alpha(color, alpha * 0.10)))
-                painter.drawEllipse(q, r, r)
-                painter.setBrush(Qt.NoBrush)
-            elif kind == "atom":
-                q, r, color, alpha_occ, near = data
-                self._draw_sphere(painter, q, r, color, alpha_occ, near)
-        # 位移箭头画在最上层保证可见（初值中心 → 精修中心）
+                                         0.28 * color.alphaF()),
+                             5.2, Qt.SolidLine, Qt.RoundCap)
+                _draw_polyline(painter, qpts, under)
+                _draw_polyline(painter, qpts,
+                               QPen(color, line_width, Qt.SolidLine,
+                                    Qt.RoundCap))
+            else:
+                _draw_polyline(painter, qpts,
+                               QPen(color, line_width, Qt.SolidLine,
+                                    Qt.RoundCap))
+        # 3) 被原子遮挡的线段：虚线透出（弱化），不画实心
+        for kind, qpts, color, line_width in hidden_runs:
+            halo = _dash_pen(QColor(255, 255, 255, 165),
+                             max(1.0, line_width + 1.7))
+            _draw_polyline(painter, qpts, halo)
+            _draw_polyline(painter, qpts,
+                           _dash_pen(color, line_width))
+        # 4) 晶轴箭头（在球/线之上，保证方向清楚）
+        for q1, color, _label in axis_endpoints:
+            origin_q, _d0, _s0 = proj.project_one(np.zeros(3))
+            self._draw_arrow_head_only(painter, origin_q, q1, color)
+        # 5) 位移箭头画在最上层（初值中心 → 精修中心）
         arrow_count = 0
         if view.chk_compare.isChecked() and moved_indices:
             for i in moved_indices:
@@ -627,7 +753,7 @@ class _PainterCanvas(QWidget):
                                  width=1.7, head_len=7.0, head_w=3.2,
                                  alpha=0.92, halo=True)
                 arrow_count += 1
-        # 晶轴标签置顶（白色柔光底 + 深色字）
+        # 6) 晶轴标签置顶（白色柔光底 + 深色字）
         if axis_endpoints:
             font = QFont("Sans Serif", 9)
             font.setBold(True)
@@ -648,10 +774,12 @@ class _PainterCanvas(QWidget):
                 painter.drawText(box, Qt.AlignCenter, label)
         view._draw_stats = {
             "atoms": len(atoms),
-            "bonds": len(scene.get("bonds") or []),
-            "ghosts": len(moved_indices),
+            "bonds": len(scene.get("bonds") or [])
+            if view.chk_bonds.isChecked() else 0,
+            "ghosts": len(ghost_rings),
             "arrows": arrow_count,
-            "items": len(items),
+            "hidden": hidden_count,
+            "items": len(atoms) + run_count + arrow_count,
         }
         painter.end()
 
@@ -679,7 +807,6 @@ class _PainterCanvas(QWidget):
         painter.setPen(QPen(_with_alpha(outline, 0.75 * alpha_occ),
                             pen_width))
         painter.drawEllipse(center, r, r)
-        # 小高光点：增强立体感
         if r >= 4.0:
             glint = QRadialGradient(center.x() - r * 0.34,
                                     center.y() - r * 0.36,
@@ -694,14 +821,13 @@ class _PainterCanvas(QWidget):
                                 r * 0.34, r * 0.34)
 
     @staticmethod
-    def _draw_arrow(painter, p0: QPointF, p1: QPointF, color: QColor,
-                    *, width=2.0, head_len=8.0, head_w=4.0,
-                    alpha=0.95, halo=False):
+    def _arrow_geometry(p0: QPointF, p1: QPointF, *, head_len=8.0,
+                        head_w=4.0):
         dx = p1.x() - p0.x()
         dy = p1.y() - p0.y()
         length = float(np.hypot(dx, dy))
         if length < 0.5:
-            return
+            return None
         ux, uy = dx / length, dy / length
         px, py = -uy, ux
         head = min(head_len, max(4.0, length * 0.45))
@@ -711,6 +837,27 @@ class _PainterCanvas(QWidget):
             QPointF(base.x() + px * head_w, base.y() + py * head_w),
             QPointF(base.x() - px * head_w, base.y() - py * head_w),
         ])
+        return base, poly
+
+    @classmethod
+    def _draw_arrow_head_only(cls, painter, p0: QPointF, p1: QPointF,
+                              color: QColor):
+        geom = cls._arrow_geometry(p0, p1, head_len=9.0, head_w=4.4)
+        if geom is None:
+            return
+        _base, poly = geom
+        painter.setPen(Qt.NoPen)
+        painter.setBrush(_with_alpha(color, 0.95))
+        painter.drawPolygon(poly)
+
+    @classmethod
+    def _draw_arrow(cls, painter, p0: QPointF, p1: QPointF, color: QColor,
+                    *, width=2.0, head_len=8.0, head_w=4.0,
+                    alpha=0.95, halo=False):
+        geom = cls._arrow_geometry(p0, p1, head_len=head_len, head_w=head_w)
+        if geom is None:
+            return
+        base, poly = geom
         if halo:
             halo_pen = QPen(QColor(255, 255, 255, int(190 * alpha)),
                             width + 2.4, Qt.SolidLine, Qt.RoundCap)

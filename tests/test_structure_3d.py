@@ -80,6 +80,33 @@ class TestStructure3DScene(unittest.TestCase):
     def test_scene_none_for_missing_structure(self):
         self.assertIsNone(s3d.build_structure_scene(object()))
 
+    def test_line_occlusion_splits_hidden_and_visible_runs(self):
+        """被原子挡住的线段判定为 hidden，球前方的线段保持可见。"""
+        scene = s3d.build_structure_scene(self.model)
+        proj = s3d._Projector(scene, 800, 500, 1.0, 20.0, -55.0)
+        lattice = np.asarray(scene["lattice"], dtype=float)
+        atom = scene["atoms"][0]
+        atom_cart = np.asarray(atom["final_frac"], dtype=float) @ lattice
+        atom_r = float(atom["radius"]) * 0.45
+        sx, sy, depths, scales = proj.project(
+            np.asarray([a["final_frac"] for a in scene["atoms"]],
+                       dtype=float) @ lattice)
+        world_r = np.asarray([float(a["radius"]) * 0.45
+                              for a in scene["atoms"]])
+        occ = (sx, sy, depths, world_r, float(proj.focal))
+        behind_mid = atom_cart + proj.fwd * (atom_r + 1.2)
+        halfline = proj.right * (atom_r * 0.5)
+        hidden_runs = s3d._line_runs(behind_mid - halfline,
+                                     behind_mid + halfline, proj, occ)
+        self.assertTrue(any(flag for flag, _pts in hidden_runs),
+                        "球后方穿过球影的线应出现隐藏段")
+        front_mid = atom_cart - proj.fwd * (atom_r + 1.2)
+        front_runs = s3d._line_runs(front_mid - halfline,
+                                    front_mid + halfline, proj, occ)
+        self.assertTrue(front_runs)
+        self.assertFalse(any(flag for flag, _pts in front_runs),
+                         "球前方的线不应被隐藏")
+
 
 class TestStructure3DView(unittest.TestCase):
     def _scene(self):
@@ -108,6 +135,7 @@ class TestStructure3DView(unittest.TestCase):
             self.assertGreater(view._draw_stats["bonds"], 0)
             self.assertGreater(view._draw_stats["ghosts"], 0)
             self.assertGreater(view._draw_stats["arrows"], 0)
+            self.assertGreater(view._draw_stats["hidden"], 0)
             self.assertEqual(view._zoom, 1.0)
             view.zoom_by(0.5)
             self.assertLess(view._zoom, 1.0)
