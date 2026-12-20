@@ -172,7 +172,9 @@ def build_structure_scene(model, params=None) -> dict | None:
         else:
             element = "X"
         disp_cart = (final_display[i] - initial[i]) @ lattice
-        moved = bool(np.linalg.norm(disp_cart) > 1e-4)
+        disp_ang = float(np.linalg.norm(disp_cart))
+        # 位移太小（<0.01 Å）不画虚影/箭头，避免数值抖动造成满屏虚影
+        moved = bool(disp_ang > 0.01)
         atoms.append({
             "element": element,
             "color": element_color(element),
@@ -183,6 +185,7 @@ def build_structure_scene(model, params=None) -> dict | None:
             "final_occ": float(max(0.0, final_occ[i])),
             "moved": moved,
             "disp_cart": tuple(float(v) for v in disp_cart),
+            "disp_angstrom": disp_ang,
         })
     radii = [atom["radius"] for atom in atoms]
     bonds = _compute_bonds(final_display, lattice, radii)
@@ -462,8 +465,8 @@ class Structure3DView(QWidget):
         self.chk_compare = QCheckBox("对比初值（虚影+位移）")
         self.chk_compare.setChecked(True)
         self.chk_compare.setToolTip(
-            "精修后画实心原子；有坐标变化的位点额外画初值空心虚影和"
-            "初值→精修后的位移箭头")
+            "精修后画实心原子；有坐标变化（位移 >0.01 Å）的位点额外画"
+            "半透明初值虚影小球和初值→精修后的位移箭头")
         self.chk_compare.toggled.connect(self.refresh)
         controls.addWidget(self.chk_compare)
         self.chk_bonds = QCheckBox("显示键")
@@ -712,9 +715,9 @@ class _PainterCanvas(QWidget):
                          0.90 * (0.64 + 0.36 * near_j),
                          hidden_color=col_j, hidden_alpha=0.58,
                          hidden_width=1.55)
-        # 初值虚影环：按遮挡拆成可见实线 / 被挡虚线
+        # 初值虚影：半透明淡色小球（不是大圆环），与实心球一起按深度排序
         moved_indices = []
-        ghost_rings = []
+        ghost_items = []
         if view.chk_compare.isChecked():
             for i, atom in enumerate(atoms):
                 if not atom.get("moved"):
@@ -722,30 +725,34 @@ class _PainterCanvas(QWidget):
                 moved_indices.append(i)
                 init_cart = np.asarray(atom["initial_frac"],
                                        dtype=float) @ lattice
-                q_init, _d_init, s_init = proj.project_one(init_cart)
-                ghost_r = max(1.0, float(world_radii[i]) * s_init)
-                if ghost_r < 2.2:
-                    continue
-                ring_pts = []
-                angles = np.linspace(0.0, 2.0 * np.pi, 33)
-                for ang in angles:
-                    p3 = (init_cart
-                          + ghost_r / max(s_init, 1e-9)
-                          * (np.cos(ang) * proj.right
-                             + np.sin(ang) * proj.up))
-                    ring_pts.append(p3)
-                runs = _polyline_runs(ring_pts, proj, occluders)
-                color = QColor(atom.get("color", "#888888"))
-                color = _blend(color, palette["far_tint"], 0.16)
-                add_runs(runs, "ghost", color, 1.3, 0.66,
-                         hidden_color=color, hidden_alpha=0.40,
-                         hidden_width=1.1)
-                ghost_rings.append(i)
+                q_init, d_init, s_init = proj.project_one(init_cart)
+                ghost_r = max(1.8, float(world_radii[i]) * s_init * 0.94)
+                raw = QColor(atom.get("color", "#888888"))
+                ghost_color = _blend(
+                    raw, palette["far_tint"],
+                    0.42 if not palette["dark"] else 0.18)
+                ghost_items.append({
+                    "depth": float(d_init),
+                    "center": q_init,
+                    "radius": ghost_r,
+                    "color": ghost_color,
+                    "near": proj.nearness(float(d_init)),
+                })
 
-        # 1) 原子球按深度从远到近绘制（近球遮住远球）
-        atom_order = sorted(range(len(atoms)),
-                            key=lambda k: float(depths[k]), reverse=True)
-        for i in atom_order:
+        # 1) 原子球与初值虚影球按深度从远到近绘制（近球遮住远球）
+        draw_items = [(float(depths[i]), 0, i)
+                      for i in range(len(atoms))]
+        draw_items += [(float(item["depth"]), 1, idx)
+                       for idx, item in enumerate(ghost_items)]
+        draw_items.sort(key=lambda item: item[0], reverse=True)
+        for _depth, kind, idx in draw_items:
+            if kind == 1:
+                item = ghost_items[idx]
+                self._draw_ghost_sphere(
+                    painter, item["center"], item["radius"],
+                    item["color"], item["near"], palette)
+                continue
+            i = idx
             atom = atoms[i]
             near = proj.nearness(float(depths[i]))
             color = QColor(atom.get("color", "#888888"))
@@ -767,10 +774,9 @@ class _PainterCanvas(QWidget):
                                     Qt.RoundCap))
         # 3) 被原子遮挡的线段：虚线透出（弱化），不画实心
         for kind, qpts, color, line_width in hidden_runs:
-            if kind in ("bond", "axis", "ghost"):
-                halo_alpha = 128 if kind != "cell" else 80
+            if kind in ("bond", "axis"):
                 halo = _dash_pen(
-                    QColor(255, 255, 255, halo_alpha),
+                    QColor(255, 255, 255, 128),
                     max(1.0, line_width + 1.25),
                     pattern=(3.4, 2.8))
                 _draw_polyline(painter, qpts, halo)
@@ -824,10 +830,10 @@ class _PainterCanvas(QWidget):
             "atoms": len(atoms),
             "bonds": len(scene.get("bonds") or [])
             if view.chk_bonds.isChecked() else 0,
-            "ghosts": len(ghost_rings),
+            "ghosts": len(ghost_items),
             "arrows": arrow_count,
             "hidden": hidden_count,
-            "items": len(atoms) + run_count + arrow_count,
+            "items": len(atoms) + len(ghost_items) + run_count + arrow_count,
         }
         painter.end()
 
@@ -856,6 +862,39 @@ class _PainterCanvas(QWidget):
         grad.setColorAt(0.80, mid)
         grad.setColorAt(1.00, edge)
         return QPen(QBrush(grad), width, Qt.SolidLine, Qt.RoundCap)
+
+    @staticmethod
+    def _draw_ghost_sphere(painter, center: QPointF, radius: float,
+                           color: QColor, near: float, palette=None):
+        """初值位置的半透明淡色小球（比圆环自然，仍能透出后方结构）。"""
+        palette = palette or {}
+        r = max(float(radius), 1.5)
+        far_tint = palette.get("far_tint", QColor("#FFFFFF"))
+        base = _blend(color, far_tint, 0.18 * (1.0 - near))
+        lift = 1.15 if palette.get("dark") else 1.0
+        alpha_scale = 0.32 * lift
+        light = _blend(base, QColor("white"), 0.42)
+        dark = _blend(base, QColor("black"), 0.18)
+        fx = center.x() - r * 0.30
+        fy = center.y() - r * 0.32
+        grad = QRadialGradient(fx, fy, max(r * 1.60, 1.5))
+        grad.setColorAt(0.00, _with_alpha(light, alpha_scale * 1.15))
+        grad.setColorAt(0.28, _with_alpha(base, alpha_scale))
+        grad.setColorAt(0.65, _with_alpha(base, alpha_scale * 0.78))
+        grad.setColorAt(1.00, _with_alpha(dark, alpha_scale * 0.50))
+        painter.setBrush(QBrush(grad))
+        outline = _blend(base, QColor("black"), 0.16)
+        painter.setPen(QPen(_with_alpha(outline, 0.24 * lift),
+                            max(0.7, r * 0.03)))
+        painter.drawEllipse(center, r, r)
+        if r >= 5.0:
+            glint = QRadialGradient(fx, fy, max(r * 0.24, 1.0))
+            glint.setColorAt(0.0, QColor(255, 255, 255,
+                                         int(90 * lift)))
+            glint.setColorAt(1.0, QColor(255, 255, 255, 0))
+            painter.setPen(Qt.NoPen)
+            painter.setBrush(QBrush(glint))
+            painter.drawEllipse(QPointF(fx, fy), r * 0.24, r * 0.24)
 
     @staticmethod
     def _draw_sphere(painter, center: QPointF, radius: float,

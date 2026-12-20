@@ -80,6 +80,13 @@ class TestStructure3DScene(unittest.TestCase):
     def test_scene_none_for_missing_structure(self):
         self.assertIsNone(s3d.build_structure_scene(object()))
 
+    def test_tiny_displacement_is_not_marked_moved(self):
+        orbit = self.model.orbit("Fe4")
+        params = {name: 1e-5 for name in orbit.params}
+        scene = s3d.build_structure_scene(self.model, params)
+        self.assertFalse(scene["has_moved"],
+                         "极小位移按数值抖动处理，不画虚影/箭头")
+
     def test_line_occlusion_splits_hidden_and_visible_runs(self):
         """被原子挡住的线段判定为 hidden，球前方的线段保持可见。"""
         scene = s3d.build_structure_scene(self.model)
