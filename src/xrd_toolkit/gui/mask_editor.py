@@ -276,6 +276,7 @@ class MaskWorkbench(QWidget):
         top.addWidget(self.btn_zoom)
         top.addStretch(1)
         self.btn_save = QPushButton("保存图片…")
+        theme.style_save_button(self.btn_save)
         self.btn_save.setToolTip(
             "把当前掩膜画布（2D + 1D 预览）存成 PNG/TIF/PDF/SVG")
         self.btn_save.clicked.connect(self._save_figure)
@@ -379,12 +380,14 @@ class MaskWorkbench(QWidget):
         self.btn_load.clicked.connect(self._import_mask)
         grid.addWidget(self.btn_load, 0, 0)
         self.btn_save_recipe = QPushButton("保存掩膜工程…")
+        theme.style_save_button(self.btn_save_recipe)
         self.btn_save_recipe.setToolTip(
             "保存 .mask.npz <b>掩膜工程</b>：掩膜、来源分层和参数一起存，"
             "以后可 [打开掩膜…] 继续改；给外部软件用请选 [导出通用掩膜…]")
         self.btn_save_recipe.clicked.connect(self._save_recipe)
         grid.addWidget(self.btn_save_recipe, 0, 1)
         self.btn_save_generic = QPushButton("导出通用掩膜…")
+        theme.style_save_button(self.btn_save_generic)
         self.btn_save_generic.setToolTip(
             "另存 .npy/.edf，给 pyFAI-drawmask 等外部工具用"
             "（不含来源分层）")

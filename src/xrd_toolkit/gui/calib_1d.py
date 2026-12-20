@@ -225,6 +225,7 @@ class Calib1DDialog(QDialog):
         self.apply_btn.clicked.connect(self._apply)
         btns.addWidget(self.apply_btn)
         self.save_btn = QPushButton("保存报告…")
+        theme.style_save_button(self.save_btn)
         self.save_btn.setEnabled(False)
         self.save_btn.clicked.connect(self._save_report)
         btns.addWidget(self.save_btn)

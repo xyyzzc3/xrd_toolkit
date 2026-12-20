@@ -1836,14 +1836,15 @@ class RefineWorkbench(QWidget):
         self.chk_fix_instrument = QCheckBox("固定仪器（标样基线）")
         self.chk_fix_instrument.setEnabled(False)
         self.chk_fix_instrument.setToolTip(
-            "先精修一张标样（LaB₆/CeO₂/Si 等）并点 [存为仪器基线]；"
+            "先精修一张标样（LaB₆/CeO₂/Si 等）并点 [保存为仪器基线…]；"
             "之后精修样品时固定 zero/U/V/W/X/Y，只精修样品的晶胞与微结构")
         left_lay.addWidget(self.chk_fix_instrument)
         self.instrument_label = QLabel("仪器基线：未保存")
         self.instrument_label.setWordWrap(True)
         theme.hint(self.instrument_label)
         left_lay.addWidget(self.instrument_label)
-        self.save_instrument_btn = QPushButton("存为仪器基线")
+        self.save_instrument_btn = QPushButton("保存为仪器基线…")
+        theme.style_save_button(self.save_instrument_btn)
         self.save_instrument_btn.setEnabled(False)
         self.save_instrument_btn.setToolTip(
             "把这次标样精修得到的仪器峰形参数存起来，供样品精修复用")
@@ -1878,6 +1879,7 @@ class RefineWorkbench(QWidget):
         save_row = QHBoxLayout()
         save_row.setSpacing(4)
         self.save_btn = QPushButton("保存图片…")
+        theme.style_save_button(self.save_btn)
         self.save_btn.setEnabled(False)
         self.save_btn.clicked.connect(self._save_figure)
         self.copy_btn = QPushButton("复制报告")

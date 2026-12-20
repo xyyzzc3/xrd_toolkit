@@ -10,7 +10,7 @@
 
 这里的数字块跟着单峰拟合结果自动更新：≥3 根峰就重算，<3 根提示再拟合。
 仪器展宽有两种扣法：**常数 FWHM**（°）近似，或直接用精修工作台
-[存为仪器基线] 的 LaB₆ zero/U/V/W/X/Y（按角度逐峰算 FWHM，与命令行
+[保存为仪器基线…] 的 LaB₆ zero/U/V/W/X/Y（按角度逐峰算 FWHM，与命令行
 `fit_peaks.py --instrument-from` 同口径）。基线波长和当前几何不符时
 自动回退常数并写明原因。
 """
@@ -109,7 +109,7 @@ def _baseline_state(window, dock):
     inst = _instrument_baseline(window)
     if not inst:
         return False, ("未保存标样仪器基线：在 [精修] 工作台精修标样后"
-                       "点 [存为仪器基线]")
+                       "点 [保存为仪器基线…]")
     wavelength = _wavelength_for(dock) if dock is not None else None
     if wavelength is None:
         return False, "这张图没有几何配置，取不到波长"
@@ -437,6 +437,7 @@ def show_wh_dialog(window, dock):
     row = QHBoxLayout()
     row.addStretch(1)
     save = QPushButton("保存图片…")
+    theme.style_save_button(save)
     save.setToolTip("把这个 W-H 图存成 PNG/TIF/PDF/SVG")
 
     def _save():

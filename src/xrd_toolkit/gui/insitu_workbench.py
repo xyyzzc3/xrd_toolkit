@@ -577,7 +577,8 @@ class InSituWorkbench(QWidget):
             "项目方案/本页选择。")
         self.preset_combo.activated.connect(self._on_preset_changed)
         top.addWidget(self.preset_combo)
-        self.save_scheme_btn = QPushButton("存方案…")
+        self.save_scheme_btn = QPushButton("保存方案…")
+        theme.style_save_button(self.save_scheme_btn)
         self.save_scheme_btn.setToolTip(
             "把当前相表 + 策略 + 视图 + 仪器来源存成 .json 方案文件")
         self.save_scheme_btn.clicked.connect(self._save_scheme)
@@ -829,6 +830,7 @@ class InSituWorkbench(QWidget):
         self.appearance_btn.clicked.connect(self._edit_appearance)
         left_lay.addWidget(self.appearance_btn)
         self.save_btn = QPushButton("保存当前图…")
+        theme.style_save_button(self.save_btn)
         self.save_btn.setToolTip(
             "保存当前标签页的图（趋势 / 汇总 / 单帧拟合 / 峰窗跟踪 / 结构）")
         self.save_btn.setEnabled(False)

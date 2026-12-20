@@ -135,7 +135,9 @@ class _SlimToolbar(QWidget):
         for name, text, tip, icon in self.ACTION_SPECS:
             path = str(icon_dir / f"{icon}.png")
             self._icon_paths[name] = path
-            action = QAction(theme.tinted_icon(path), text, self)
+            icon_obj = (theme.save_icon() if name == "save_figure"
+                        else theme.tinted_icon(path))
+            action = QAction(icon_obj, text, self)
             action.setToolTip(tip)
             self._actions[name] = action
         # 放大镜只当纯开关：点击只翻亮灭 + 写日志（旧版还要断开 mpl 的
@@ -164,7 +166,9 @@ class _SlimToolbar(QWidget):
         for name, path in getattr(self, "_icon_paths", {}).items():
             action = self._actions.get(name)
             if action is not None:
-                action.setIcon(theme.tinted_icon(path))
+                action.setIcon(theme.save_icon()
+                               if name == "save_figure"
+                               else theme.tinted_icon(path))
 
     @contextmanager
     def _wait_cursor_for_draw_cm(self):

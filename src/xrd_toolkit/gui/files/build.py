@@ -82,6 +82,7 @@ def _build_file_dock(window: QMainWindow) -> QDockWidget:
     # 砍成两个，文件列会收得比参数列窄
     btn_open = QPushButton("打开…")
     btn_save = QPushButton("保存图片…")
+    theme.style_save_button(btn_save)
     btn_delete = QPushButton("删除")
     set_role(btn_delete, "danger")
     btn_export = QPushButton("导出数据")

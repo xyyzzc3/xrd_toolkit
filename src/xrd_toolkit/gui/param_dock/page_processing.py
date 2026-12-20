@@ -288,7 +288,8 @@ def build_processing_page(window, form_bg, btns_bg):
         "锚点位置照搬、强度按本图曲线重取，其余设置填进本页控件并立刻重画。"
         "切换方案时不会自动套用——这一下必须由你按。")
     preset_apply_btn.clicked.connect(lambda: _apply_preset_processing(window))
-    preset_save_btn = QPushButton("存进方案…")
+    preset_save_btn = QPushButton("保存到方案…")
+    theme.style_save_button(preset_save_btn)
     preset_save_btn.setObjectName("preset_proc_save_btn")
     preset_save_btn.setToolTip(
         "把<b>本页当前这套设置</b>（背景 / 平滑 / 裁剪）写进一份方案；"
@@ -343,7 +344,7 @@ def build_processing_page(window, form_bg, btns_bg):
                              "用到勾选的每一份（锚点只传 2θ 位置、强度逐文件"
                              "重取）；一个都没勾 = 存编辑对象这一张。结果都进"
                              "文件栏「处理产物 …」，对比 / 热图 / 导出直接复用；"
-                             "存的是数据，要存「这套设置」用最下面的 [存进方案…]")
+                             "存的是数据，要存「这套设置」用最下面的 [保存到方案…]")
     btn_proc_save.clicked.connect(lambda: _proc_save(window))
     window.proc_save_btn = btn_proc_save
     # 兼容别名：旧名（测试与探针按它们找按钮）现在都指向这一颗，行为 = 合并语义

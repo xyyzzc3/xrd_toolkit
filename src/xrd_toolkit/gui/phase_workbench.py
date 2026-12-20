@@ -1219,12 +1219,14 @@ class PhaseWorkbench(QWidget):
         left_lay.addWidget(self.multi_send_btn)
         left_lay.addWidget(section_header("输出"))
         self.export_btn = QPushButton("导出候选 CSV…")
+        theme.style_save_button(self.export_btn)
         self.export_btn.setToolTip(
             "把候选表写成 CSV；弹出保存对话框（默认在 outputs 目录），"
             "可自选保存位置；先 [开始筛相] 出候选")
         self.export_btn.clicked.connect(self._export_csv_dialog)
         left_lay.addWidget(self.export_btn)
         self.save_fig_btn = QPushButton("保存图片…")
+        theme.style_save_button(self.save_fig_btn)
         self.save_fig_btn.setToolTip(
             "把当前候选叠加图存成 PNG/TIF/PDF/SVG；矢量格式可再编辑")
         self.save_fig_btn.clicked.connect(self._save_figure)
@@ -2324,6 +2326,7 @@ class PhaseWorkbench(QWidget):
             self._set_status(f"已保存报告：{p.name}")
 
         save = QPushButton("保存报告…")
+        theme.style_save_button(save)
         save.clicked.connect(_save)
         buttons.addWidget(save)
         close = QPushButton("关闭")
@@ -2596,6 +2599,7 @@ class PhaseWorkbench(QWidget):
             self._set_status(f"已保存报告：{p.name}")
 
         save = QPushButton("保存报告…")
+        theme.style_save_button(save)
         save.clicked.connect(_save)
         buttons.addWidget(save)
         close = QPushButton("关闭")

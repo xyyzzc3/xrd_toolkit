@@ -16,6 +16,7 @@ from xrd_toolkit.gui.files.open_figures import set_workbench_open
 from xrd_toolkit.gui.panels import _install_resize_grip, _settle
 from xrd_toolkit.gui.panel_state import _collect_geometry, _log
 from xrd_toolkit.gui.tasks import user_error_text
+from xrd_toolkit.gui import theme
 from xrd_toolkit.gui.theme import brand_subwindow
 from xrd_toolkit.services.calibrants import calibrant_short_label
 from xrd_toolkit.services.data_loader import load_diffraction_image
@@ -201,6 +202,7 @@ def _open_calib_panel(window: QMainWindow, path: Path) -> None:
     # 防覆盖），容器用取用函数传（校准面板不进 plot_docks）。惰性
     # import：calib_panel ↔ plot_panels 别在模块层绕成环。
     btn_save = QPushButton("保存图片…")
+    theme.style_save_button(btn_save)
     btn_save.setObjectName("calib_save_btn")
     btn_save.setToolTip("把校准图另存为图片（对话框与普通图面板同一个）")
 

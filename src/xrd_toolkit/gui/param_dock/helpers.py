@@ -132,11 +132,11 @@ def _sync_preset_proc_rows(window: QMainWindow) -> None:
         preset_lbl.setText(
             f"当前方案「{name}」：{chain_label_of(proc)}\n"
             "点 [套用当前方案] 把这套设置用到编辑对象；调好新设置后"
-            "点 [存进方案…] 写回去。")
+            "点 [保存到方案…] 写回去。")
     else:
         preset_lbl.setText(
             f"当前方案「{name}」还没有处理设置；调好背景/平滑/裁剪后"
-            "点 [存进方案…]。")
+            "点 [保存到方案…]。")
 
 
 def _apply_preset_processing(window: QMainWindow) -> None:
@@ -149,7 +149,7 @@ def _apply_preset_processing(window: QMainWindow) -> None:
     recipe = preset.get("processing")
     if not isinstance(recipe, dict):
         _log(window, "当前方案没有处理设置；先在「处理」页调好，"
-                     "再点 [存进方案…]")
+                     "再点 [保存到方案…]")
         return
     dock = window.plot_docks.get(window.focus_panel)
     path = getattr(dock, "panel_file", None)
@@ -168,7 +168,7 @@ def _apply_preset_processing(window: QMainWindow) -> None:
 
 
 def _save_processing_to_preset_dialog(window: QMainWindow) -> None:
-    """[存进方案…]：把编辑对象当前处理设置写进一份方案（只改 processing）。
+    """[保存到方案…]：把编辑对象当前处理设置写进一份方案（只改 processing）。
 
     方案的几何 / 相库 / 原位目录 / 掩膜工程保持原值；用户方案已存在时
     先问一次，内置方案不能覆盖（要另存新名字）。
@@ -191,7 +191,7 @@ def _save_processing_to_preset_dialog(window: QMainWindow) -> None:
     default = (current if not is_builtin(current) else f"{current} 副本")
     default = default or "我的方案"
     name, ok = QInputDialog.getText(
-        window, "存进方案",
+        window, "保存到方案",
         "方案名称（处理设置只写进这一份方案；几何/相库等保持原值）：",
         text=default)
     if not ok or not str(name).strip():
@@ -203,7 +203,7 @@ def _save_processing_to_preset_dialog(window: QMainWindow) -> None:
     existing = name in preset_names()
     if existing:
         answer = QMessageBox.question(
-            window, "存进方案",
+            window, "保存到方案",
             f"把当前处理设置写进用户方案「{name}」？\n"
             "该方案的几何 / 相库 / 帧序列目录 / 掩膜工程保持原值。",
             QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
@@ -220,7 +220,7 @@ def _save_processing_to_preset_dialog(window: QMainWindow) -> None:
     try:
         save_user_preset(name, values)
     except (OSError, ValueError) as err:
-        QMessageBox.warning(window, "存进方案", str(err))
+        QMessageBox.warning(window, "保存到方案", str(err))
         return
     _log(window, f"处理设置已存进方案：{name}"
                  f"（{chain_label_of(snapshot)}）")

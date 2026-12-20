@@ -553,6 +553,7 @@ class PresetManagerDialog(QDialog):
         self.geom_load_btn = QPushButton("加载几何…")
         self.geom_load_btn.clicked.connect(self._load_geometry)
         self.geom_save_btn = QPushButton("保存几何…")
+        theme.style_save_button(self.geom_save_btn)
         self.geom_save_btn.clicked.connect(self._save_geometry)
         self.geom_del_btn = QPushButton("删除")
         self.geom_del_btn.setObjectName("del_config_btn")
@@ -560,7 +561,6 @@ class PresetManagerDialog(QDialog):
         window.del_config_btn = self.geom_del_btn   # _sync_del_config_btn 共用
         for btn in (self.geom_edit_btn, self.geom_load_btn,
                     self.geom_save_btn, self.geom_del_btn):
-            btn.setStyleSheet("padding: 2px 5px;")
             geom_btns.addWidget(btn, 1)
         gl.addLayout(geom_btns)
         hl.addWidget(geom_box)
@@ -691,6 +691,7 @@ class PresetManagerDialog(QDialog):
         self.apply_btn = QPushButton("应用")
         self.apply_btn.clicked.connect(self._apply)
         self.save_scheme_btn = QPushButton("保存方案")
+        theme.style_save_button(self.save_scheme_btn)
         self.save_scheme_btn.setToolTip(
             "把这里手动选的八项写进选中的用户方案；"
             "如果它正是当前方案，立即生效")
@@ -710,6 +711,7 @@ class PresetManagerDialog(QDialog):
             "恢复该场景出厂默认；方案、文件和已有结果不动")
         self.reset_defaults_btn.clicked.connect(self._reset_defaults)
         save_btn = QPushButton("保存当前…")
+        theme.style_save_button(save_btn)
         save_btn.clicked.connect(self._save_current)
         close_btn = QPushButton("关闭")
         close_btn.clicked.connect(self.accept)

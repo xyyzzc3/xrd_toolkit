@@ -586,6 +586,7 @@ def build_1d_page(window, form_1d, btns_1d):
     wh_view.clicked.connect(
         lambda: show_wh_dialog(window, dock_for_wh(window)))
     wh_save = QPushButton("保存 W-H 图…")
+    theme.style_save_button(wh_save)
     wh_save.setEnabled(False)
     wh_save.clicked.connect(
         lambda: save_wh_plot(window, dock_for_wh(window)))

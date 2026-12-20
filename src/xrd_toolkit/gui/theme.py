@@ -19,9 +19,10 @@ from __future__ import annotations
 import tempfile
 from pathlib import Path
 
-from PySide6.QtCore import QPointF, Qt
+from PySide6.QtCore import QPointF, QSize, Qt
 from PySide6.QtGui import (
-    QColor, QFont, QIcon, QLinearGradient, QPainter, QPalette, QPen, QPixmap)
+    QColor, QFont, QIcon, QLinearGradient, QPainter, QPalette, QPen,
+    QPixmap, QPolygonF)
 from PySide6.QtWidgets import (
     QApplication, QFrame, QLabel, QMdiArea, QMdiSubWindow, QPushButton,
     QVBoxLayout, QWidget)
@@ -660,6 +661,28 @@ QPushButton[role="danger"]:hover {{
     background: {t['DANGER_SOFT']};
     border-color: {t['DANGER']};
 }}
+QPushButton[role="save"] {{
+    background: {t['SURFACE']};
+    color: {t['TEXT']};
+    border: 1px solid {t['BORDER_STRONG']};
+    border-radius: 6px;
+    padding: 3px 10px;
+    font-weight: 500;
+}}
+QPushButton[role="save"]:hover {{
+    background: {t['HOVER_BG']};
+    border-color: {t['ACCENT']};
+    color: {t['ACCENT_TEXT']};
+}}
+QPushButton[role="save"]:pressed {{
+    background: {t['PRESS_BG']};
+    border-color: {t['ACCENT']};
+}}
+QPushButton[role="save"]:disabled {{
+    background: {t['SURFACE_ALT']};
+    border-color: {t['BORDER']};
+    color: {t['MUTED']};
+}}
 
 QHeaderView::section {{
     background: {t['SURFACE_ALT']};
@@ -1101,6 +1124,81 @@ def set_role(button: QPushButton, role: str) -> None:
     用动态属性而不是 objectName，避免影响现有测试/样式钩子。
     """
     button.setProperty("role", str(role))
+    style_obj = button.style()
+    if style_obj is not None:
+        style_obj.unpolish(button)
+        style_obj.polish(button)
+
+
+_SAVE_ICON_CACHE: dict = {}
+
+
+def save_icon() -> QIcon:
+    """主题感知的「保存/写出」细线图标：托盘 + 向下箭头（按令牌色缓存）。"""
+    t = tokens()
+    key = (t["ACCENT_TEXT"], t["MUTED"])
+    cached = _SAVE_ICON_CACHE.get(key)
+    if cached is not None:
+        return QIcon(cached)
+
+    def _make(color: str) -> QPixmap:
+        px = 32
+        pm = QPixmap(px, px)
+        pm.fill(Qt.GlobalColor.transparent)
+        p = QPainter(pm)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        pen = QPen(QColor(color), 2.6, Qt.PenStyle.SolidLine,
+                   Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin)
+        p.setPen(pen)
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        m = px * 0.20
+        bottom = px * 0.80
+        p.drawPolyline(QPolygonF([
+            QPointF(m, px * 0.57), QPointF(m, bottom),
+            QPointF(px - m, bottom), QPointF(px - m, px * 0.57)]))
+        cx = px * 0.5
+        tip = px * 0.62
+        p.drawLine(QPointF(cx, px * 0.18), QPointF(cx, tip))
+        p.drawPolyline(QPolygonF([
+            QPointF(cx - px * 0.18, tip - px * 0.17),
+            QPointF(cx, tip),
+            QPointF(cx + px * 0.18, tip - px * 0.17)]))
+        p.end()
+        return pm
+
+    icon = QIcon()
+    active = _make(t["ACCENT_TEXT"])
+    disabled = _make(t["MUTED"])
+    icon.addPixmap(active, QIcon.Mode.Normal, QIcon.State.On)
+    icon.addPixmap(active, QIcon.Mode.Active, QIcon.State.On)
+    icon.addPixmap(disabled, QIcon.Mode.Disabled, QIcon.State.Off)
+    _SAVE_ICON_CACHE[key] = icon
+    return icon
+
+
+def style_save_button(button: QPushButton) -> None:
+    """统一所有保存类按钮：次要 save 角色 + 14px 保存图标 + 统一下限高度。
+
+    悬停/按下/禁用样式走 QSS role=\"save\"；换主题时自动换图标颜色。
+    """
+    button.setProperty("role", "save")
+    button.setIcon(save_icon())
+    button.setIconSize(QSize(14, 14))
+    button.setMinimumHeight(26)
+    previous = getattr(button, "_on_theme_changed", None)
+
+    def _sync_icon():
+        try:
+            button.setIcon(save_icon())
+        except RuntimeError:
+            return
+        if callable(previous) and previous is not _sync_icon:
+            try:
+                previous()
+            except Exception:                          # noqa: BLE001
+                pass
+
+    button._on_theme_changed = _sync_icon
     style_obj = button.style()
     if style_obj is not None:
         style_obj.unpolish(button)

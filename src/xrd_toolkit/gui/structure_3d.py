@@ -488,6 +488,7 @@ class Structure3DView(QWidget):
         self.reset_btn.clicked.connect(self.reset_view)
         controls.addWidget(self.reset_btn)
         self.save_btn = QPushButton("保存…")
+        theme.style_save_button(self.save_btn)
         self.save_btn.setToolTip(
             "选择要保存的内容：当前视角 3D 图（PNG/SVG，可选分辨率/透明"
             "背景/显示项）和/或位点表、原子坐标 CSV")
