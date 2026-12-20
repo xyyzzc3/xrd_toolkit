@@ -18,12 +18,13 @@ from __future__ import annotations
 
 import colorsys
 import zlib
+from pathlib import Path
 
 import numpy as np
-from PySide6.QtCore import QPointF, Qt
+from PySide6.QtCore import QPointF, QRect, QSize, Qt, Signal
 from PySide6.QtGui import (
-    QBrush, QColor, QFont, QLinearGradient, QPainter, QPen, QPolygonF,
-    QRadialGradient)
+    QBrush, QColor, QFont, QImage, QLinearGradient, QPainter, QPen,
+    QPolygonF, QRadialGradient)
 from PySide6.QtWidgets import (
     QCheckBox, QHBoxLayout, QLabel, QPushButton, QSizePolicy, QVBoxLayout,
     QWidget)
@@ -443,6 +444,8 @@ def _draw_polyline(painter, qpts, pen):
 class Structure3DView(QWidget):
     """可嵌入的 3D 结构视图（QPainter 透视渲染 + 旋转/缩放/重置）。"""
 
+    export_requested = Signal()
+
     def __init__(self, parent=None):
         super().__init__(parent)
         self.scene = None
@@ -484,6 +487,12 @@ class Structure3DView(QWidget):
         self.reset_btn.setToolTip("恢复默认视角和缩放（也可拖动旋转、滚轮缩放）")
         self.reset_btn.clicked.connect(self.reset_view)
         controls.addWidget(self.reset_btn)
+        self.save_btn = QPushButton("保存…")
+        self.save_btn.setToolTip(
+            "选择要保存的内容：当前视角 3D 图（PNG/SVG，可选分辨率/透明"
+            "背景/显示项）和/或位点表、原子坐标 CSV")
+        self.save_btn.clicked.connect(self.export_requested.emit)
+        controls.addWidget(self.save_btn)
         hint = QLabel("拖动旋转 · 滚轮缩放")
         theme.hint(hint)
         controls.addWidget(hint)
@@ -556,6 +565,63 @@ class Structure3DView(QWidget):
         self._zoom = 1.0
         self._canvas.update()
 
+    def save_image(self, path, *, scale=1, show_compare=None,
+                   show_bonds=None, show_cell=None, transparent=False,
+                   legend=True):
+        """把当前视角渲染成 PNG 或 SVG（按扩展名），不影响当前显示开关。"""
+        path = Path(str(path)).expanduser()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            scale = float(scale)
+        except (TypeError, ValueError):
+            scale = 1.0
+        scale = max(0.25, min(scale, 4.0))
+        base_w = max(int(self._canvas.width()), 1)
+        base_h = max(int(self._canvas.height()), 1)
+        if base_w < 200 or base_h < 120:
+            base_w, base_h = 1000, 420
+        width = max(120, int(round(base_w * scale)))
+        height = max(80, int(round(base_h * scale)))
+        if show_compare is None:
+            show_compare = self.chk_compare.isChecked()
+        if show_bonds is None:
+            show_bonds = self.chk_bonds.isChecked()
+        if show_cell is None:
+            show_cell = self.chk_cell.isChecked()
+        suffix = path.suffix.lower()
+        if suffix == ".svg":
+            from PySide6.QtSvg import QSvgGenerator
+            gen = QSvgGenerator()
+            gen.setFileName(str(path))
+            gen.setSize(QSize(width, height))
+            gen.setViewBox(QRect(0, 0, width, height))
+            gen.setTitle("3D structure")
+            gen.setDescription("XRD Toolkit 3D structure preview")
+            painter = QPainter(gen)
+            self._canvas._render_scene(
+                painter, width, height, scene=self.scene, zoom=self._zoom,
+                elev=self._elev, azim=self._azim,
+                show_compare=bool(show_compare),
+                show_bonds=bool(show_bonds),
+                show_cell=bool(show_cell),
+                background=not bool(transparent), legend=bool(legend))
+            painter.end()
+        else:
+            image = QImage(width, height, QImage.Format_ARGB32_Premultiplied)
+            image.fill(Qt.transparent if transparent else QColor("white"))
+            painter = QPainter(image)
+            self._canvas._render_scene(
+                painter, width, height, scene=self.scene, zoom=self._zoom,
+                elev=self._elev, azim=self._azim,
+                show_compare=bool(show_compare),
+                show_bonds=bool(show_bonds),
+                show_cell=bool(show_cell),
+                background=not bool(transparent), legend=bool(legend))
+            painter.end()
+            if not image.save(str(path), "PNG"):
+                raise OSError(f"无法写入图片：{path}")
+        return path
+
     def mousePressEvent(self, event):               # noqa: N802
         if event.button() == Qt.LeftButton:
             pos = event.position()
@@ -598,30 +664,43 @@ class _PainterCanvas(QWidget):
         self.setAutoFillBackground(False)
 
     def paintEvent(self, _event):                   # noqa: N802
+        view = self._view
         painter = QPainter(self)
+        view._draw_stats = self._render_scene(
+            painter, self.width(), self.height(), scene=view.scene,
+            zoom=view._zoom, elev=view._elev, azim=view._azim,
+            show_compare=view.chk_compare.isChecked(),
+            show_bonds=view.chk_bonds.isChecked(),
+            show_cell=view.chk_cell.isChecked(),
+            background=True, legend=False)
+        painter.end()
+
+    def _render_scene(self, painter, width, height, *, scene, zoom,
+                      elev, azim, show_compare, show_bonds, show_cell,
+                      background=True, legend=False) -> dict:
         painter.setRenderHint(QPainter.Antialiasing, True)
         painter.setRenderHint(QPainter.TextAntialiasing, True)
         palette = _scene_palette()
-        bg_grad = QLinearGradient(0.0, 0.0, 0.0, float(self.height()))
-        bg_grad.setColorAt(0.0, palette["bg_top"])
-        bg_grad.setColorAt(1.0, palette["bg_bottom"])
-        painter.fillRect(self.rect(), QBrush(bg_grad))
-        view = self._view
-        scene = view.scene
-        width, height = self.width(), self.height()
+        if background:
+            bg_grad = QLinearGradient(0.0, 0.0, 0.0, float(height))
+            bg_grad.setColorAt(0.0, palette["bg_top"])
+            bg_grad.setColorAt(1.0, palette["bg_bottom"])
+            painter.fillRect(0, 0, int(width), int(height),
+                             QBrush(bg_grad))
+        width, height = int(width), int(height)
         if scene is None or not (scene.get("atoms") or []) or width < 20 \
                 or height < 20:
-            view._draw_stats = {"atoms": 0, "bonds": 0, "ghosts": 0,
-                                "arrows": 0, "hidden": 0, "items": 0}
-            painter.setPen(palette["muted"])
-            painter.setFont(QFont("Sans Serif", 11))
-            painter.drawText(self.rect(), Qt.AlignCenter, "No structure")
-            painter.end()
-            return
+            empty_stats = {"atoms": 0, "bonds": 0, "ghosts": 0,
+                           "arrows": 0, "hidden": 0, "items": 0}
+            if scene is not None or background:
+                painter.setPen(palette["muted"])
+                painter.setFont(QFont("Sans Serif", 11))
+                painter.drawText(QRect(0, 0, width, height),
+                                 Qt.AlignCenter, "No structure")
+            return empty_stats
         lattice = np.asarray(scene["lattice"], dtype=float)
         atoms = scene["atoms"]
-        proj = _Projector(scene, width, height, view._zoom,
-                          view._elev, view._azim)
+        proj = _Projector(scene, width, height, zoom, elev, azim)
         fracs = np.asarray([atom["final_frac"] for atom in atoms],
                            dtype=float)
         cart = fracs @ lattice
@@ -659,7 +738,7 @@ class _PainterCanvas(QWidget):
 
         # 晶胞线框 + 晶轴
         axis_endpoints = []
-        if view.chk_cell.isChecked():
+        if show_cell:
             edge_color = palette["cell"]
             for a, b in scene.get("cell_edges") or []:
                 runs = _line_runs(a, b, proj, occluders)
@@ -679,7 +758,7 @@ class _PainterCanvas(QWidget):
                 q1, _d1, _s1 = proj.project_one(vec)
                 axis_endpoints.append((q1, axis_colors[idx], label))
         # 键：两端从球表面出发到中点，按端点元素分两半
-        if view.chk_bonds.isChecked():
+        if show_bonds:
             for i, j in scene.get("bonds") or []:
                 pi = cart[i]
                 pj = cart[j]
@@ -718,7 +797,7 @@ class _PainterCanvas(QWidget):
         # 初值虚影：半透明淡色小球（不是大圆环），与实心球一起按深度排序
         moved_indices = []
         ghost_items = []
-        if view.chk_compare.isChecked():
+        if show_compare:
             for i, atom in enumerate(atoms):
                 if not atom.get("moved"):
                     continue
@@ -790,7 +869,7 @@ class _PainterCanvas(QWidget):
                                        head_len=7.5, head_w=3.7)
         # 5) 位移箭头画在最上层（初值中心 → 精修中心）
         arrow_count = 0
-        if view.chk_compare.isChecked() and moved_indices:
+        if show_compare and moved_indices:
             for i in moved_indices:
                 atom = atoms[i]
                 init_cart = np.asarray(atom["initial_frac"],
@@ -826,16 +905,71 @@ class _PainterCanvas(QWidget):
                                      Qt.AlignCenter, label)
                 painter.setPen(color)
                 painter.drawText(box, Qt.AlignCenter, label)
-        view._draw_stats = {
+        if legend:
+            self._draw_legend_overlay(painter, scene, palette, width,
+                                      transparent=not background)
+        return {
             "atoms": len(atoms),
-            "bonds": len(scene.get("bonds") or [])
-            if view.chk_bonds.isChecked() else 0,
+            "bonds": len(scene.get("bonds") or []) if show_bonds else 0,
             "ghosts": len(ghost_items),
             "arrows": arrow_count,
             "hidden": hidden_count,
             "items": len(atoms) + len(ghost_items) + run_count + arrow_count,
         }
-        painter.end()
+
+    @staticmethod
+    def _draw_legend_overlay(painter, scene, palette, width, *,
+                             transparent=False):
+        """导出图内的元素图例（小圆点 + 元素符号，按宽度自动换行）。"""
+        elements = list(scene.get("elements") or [])
+        if not elements:
+            seen = []
+            for atom in scene.get("atoms") or []:
+                el = atom.get("element", "")
+                if el and el not in seen:
+                    seen.append(el)
+            elements = seen
+        if not elements:
+            return
+        font = QFont("Sans Serif", 9)
+        font.setWeight(QFont.DemiBold)
+        painter.setFont(font)
+        fm = painter.fontMetrics()
+        entries = []
+        x = 14.0
+        y = 12.0
+        row_h = max(fm.height() + 5, 20)
+        max_x = max(float(width) - 14.0, 120.0)
+        for el in elements:
+            text_w = fm.horizontalAdvance(str(el))
+            cell_w = 9.0 + 4.0 + text_w + 12.0
+            if entries and x + cell_w > max_x:
+                x = 14.0
+                y += row_h
+            entries.append((x, y, str(el), text_w))
+            x += cell_w
+        if not transparent:
+            card = QRect(6, 6, int(max(x, max_x) - max_x + (max_x - 6)),
+                         int(y + row_h - 2))
+            # 只覆盖实际用到的行宽
+            line_end = max((px + 9 + 4 + tw for px, _py, _el, tw in entries),
+                           default=20.0)
+            card = QRect(6, 6, int(line_end - 6 + 10),
+                         int(y + row_h - 2))
+            bg = QColor(palette["halo"])
+            bg.setAlpha(190)
+            painter.setPen(Qt.NoPen)
+            painter.setBrush(bg)
+            painter.drawRoundedRect(card, 7.0, 7.0)
+        painter.setPen(Qt.NoPen)
+        for px, py, el, _tw in entries:
+            painter.setBrush(QColor(element_color(el)))
+            painter.drawEllipse(QPointF(px + 5.0, py + row_h * 0.45),
+                                4.2, 4.2)
+        painter.setPen(palette["text"])
+        for px, py, el, _tw in entries:
+            box = QRect(int(px + 13), int(py), 120, int(row_h))
+            painter.drawText(box, Qt.AlignVCenter | Qt.AlignLeft, el)
 
     @staticmethod
     def _cylinder_pen(color: QColor, qpts, width):

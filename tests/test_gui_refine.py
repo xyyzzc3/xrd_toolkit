@@ -325,6 +325,107 @@ class TestRefineWorkbench(unittest.TestCase):
         self.assertIn("方向 c0", text)
         self.assertIn("±0.00020", text)
 
+    def test_structure_export_options_and_csv_files(self):
+        """3D 结构保存：有选择地导出图/位点表/原子坐标 CSV，且不覆盖同名。"""
+        from types import SimpleNamespace
+        import csv as _csv
+        self._enter()
+        editor = self.w.refine_editor
+        cif = ROOT / "data" / "phase_library" / "LiFePO4_olivine.cif"
+        editor.set_source(None, str(cif))
+        QApplication.processEvents()
+        editor._show_site_page()
+        QApplication.processEvents()
+        model = editor._site_model
+        orbit = model.orbit("Fe4")
+        params = {name: 0.002 for name in orbit.params}
+        stderrs = {name: 0.0004 for name in orbit.params}
+        params[orbit.occ_param] = orbit.base_occ * 0.9
+        stderrs[orbit.occ_param] = 0.02
+        editor.result = SimpleNamespace(params=params, stderr=stderrs)
+        editor._fit_meta = {"cif": str(cif)}
+        editor._update_site_values()
+        self.assertEqual(editor.site_3d.save_btn.text(), "保存…")
+        dlg = editor._make_structure_export_dialog()
+        self.assertIsNotNone(dlg)
+        try:
+            self.assertTrue(dlg.chk_image.isChecked())
+            self.assertFalse(dlg.chk_sites.isChecked())
+            self.assertFalse(dlg.chk_atoms.isChecked())
+            self.assertEqual(dlg.fmt_combo.currentData(), "png")
+            self.assertTrue(dlg.prefix_edit.text().startswith(
+                "structure_LiFePO4_"))
+            self.assertTrue(dlg.chk_compare.isChecked())
+            # 取消图像 → 图像相关选项置灰；全不选不能保存
+            dlg.chk_image.setChecked(False)
+            QApplication.processEvents()
+            self.assertFalse(dlg.fmt_combo.isEnabled())
+            self.assertFalse(dlg.chk_bonds.isEnabled())
+            dlg._on_accept()
+            self.assertIn("至少勾选", dlg._note.text())
+            # 选图像 + 两份 CSV
+            dlg.chk_image.setChecked(True)
+            dlg.chk_sites.setChecked(True)
+            dlg.chk_atoms.setChecked(True)
+            dlg.fmt_combo.setCurrentIndex(
+                dlg.fmt_combo.findData("svg"))
+            dlg.scale_combo.setCurrentIndex(dlg.scale_combo.findData(2))
+            with tempfile.TemporaryDirectory() as folder:
+                dlg.folder_edit.setText(folder)
+                dlg.prefix_edit.setText("demo out")
+                saved = editor._export_structure_files(dlg.options())
+                self.assertEqual(
+                    [p.name for p in saved],
+                    ["demo out.svg", "demo out_sites.csv",
+                     "demo out_atoms.csv"])
+                for path in saved:
+                    self.assertTrue(path.is_file())
+                self.assertIn(
+                    "<svg", saved[0].read_text(encoding="utf-8"))
+                # 位点表 CSV
+                lines = saved[1].read_text(
+                    encoding="utf-8-sig").splitlines()
+                self.assertTrue(lines[0].startswith(
+                    "# XRD Toolkit structure sites"))
+                self.assertIn("result_applied: yes", "\n".join(lines))
+                body = [ln for ln in lines if not ln.startswith("#")]
+                rows = list(_csv.DictReader(body))
+                self.assertEqual(len(rows), len(model.orbits))
+                fe = next(r for r in rows if r["site"] == "Fe4")
+                self.assertEqual(fe["coord_refined"], "yes")
+                self.assertEqual(fe["occ_refined"], "yes")
+                self.assertTrue(fe["dx"] or fe["dz"])
+                self.assertNotEqual(fe["x_refined"], "")
+                self.assertAlmostEqual(
+                    float(fe["occ_refined_value"]),
+                    orbit.base_occ * 0.9, places=5)
+                # 全部原子坐标 CSV
+                lines2 = saved[2].read_text(
+                    encoding="utf-8-sig").splitlines()
+                body2 = [ln for ln in lines2 if not ln.startswith("#")]
+                atoms = list(_csv.DictReader(body2))
+                self.assertEqual(len(atoms), len(model.structure))
+                self.assertEqual(atoms[0]["atom_index"], "0")
+                self.assertTrue(any(r["moved"] == "yes" for r in atoms))
+                self.assertFalse(any(
+                    r["moved"] == "yes" and r["element"] != "Fe"
+                    for r in atoms))
+                # 同名文件不覆盖，自动加 _2
+                saved2 = editor._export_structure_files(dlg.options())
+                self.assertEqual(
+                    [p.name for p in saved2],
+                    ["demo out_2.svg", "demo out_sites_2.csv",
+                     "demo out_atoms_2.csv"])
+                # 只保存一项：只写位点表 CSV
+                dlg.chk_image.setChecked(False)
+                dlg.chk_atoms.setChecked(False)
+                saved3 = editor._export_structure_files(dlg.options())
+                self.assertEqual([p.name for p in saved3],
+                                 ["demo out_sites_3.csv"])
+        finally:
+            dlg.close()
+            QApplication.processEvents()
+
     def test_config_panels_are_nonmodal_dialogs(self):
         """结构参数/额外相是配置弹窗，右标签只留结果（2026-11-18 问题 2）。"""
         self._enter()

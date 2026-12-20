@@ -5,6 +5,7 @@ mplot3d 组件（旋转/缩放/重置/显示开关/空场景）。
 """
 import os
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -199,6 +200,45 @@ class TestStructure3DView(unittest.TestCase):
                     if QColor(img1.pixel(x, y)).lightness() < 245:
                         nonwhite += 1
             self.assertGreater(nonwhite, 20)
+        finally:
+            view.close()
+            _APP.processEvents()
+
+    def test_save_image_png_svg_scale_transparent_and_toggles(self):
+        from PySide6.QtGui import QImage
+        view = s3d.Structure3DView()
+        view.resize(640, 360)
+        view.show()
+        _APP.processEvents()
+        try:
+            view.set_scene(self._scene())
+            with tempfile.TemporaryDirectory() as folder:
+                root = Path(folder)
+                png = view.save_image(root / "a.png", scale=1,
+                                      show_bonds=False, show_cell=False,
+                                      show_compare=False, legend=False)
+                self.assertTrue(png.is_file())
+                img = QImage(str(png))
+                self.assertFalse(img.isNull())
+                base_w, base_h = img.width(), img.height()
+                self.assertGreater(base_w, 120)
+                self.assertGreater(base_h, 80)
+                png2 = view.save_image(root / "b.png", scale=2,
+                                       transparent=True, legend=True)
+                img2 = QImage(str(png2))
+                self.assertAlmostEqual(img2.width(), base_w * 2, delta=2)
+                self.assertAlmostEqual(img2.height(), base_h * 2, delta=2)
+                # 透明背景角点 alpha 为 0
+                self.assertEqual(img2.pixelColor(0, 0).alpha(), 0)
+                svg = view.save_image(root / "c.svg", scale=1,
+                                      show_bonds=True, show_cell=True,
+                                      show_compare=True, legend=True)
+                text = svg.read_text(encoding="utf-8")
+                self.assertIn("<svg", text)
+                # 导出不改变当前界面显示开关
+                self.assertTrue(view.chk_bonds.isChecked())
+                self.assertTrue(view.chk_cell.isChecked())
+                self.assertTrue(view.chk_compare.isChecked())
         finally:
             view.close()
             _APP.processEvents()

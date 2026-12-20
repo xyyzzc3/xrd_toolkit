@@ -25,7 +25,9 @@
 精修本身走 `simulation.fit.fit_pattern`（与命令行脚本同一个引擎），
 放在后台线程跑，界面不卡。
 """
+import csv
 import os
+import re
 import threading
 import time
 from pathlib import Path
@@ -37,11 +39,11 @@ from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QBrush, QColor
 from PySide6.QtWidgets import (
     QAbstractItemView, QApplication, QCheckBox, QComboBox, QDialog,
-    QDialogButtonBox, QDoubleSpinBox, QFileDialog, QFrame, QHBoxLayout,
-    QHeaderView, QLabel, QInputDialog, QListWidget, QMdiSubWindow, QMenu,
-    QMessageBox, QPlainTextEdit, QProgressBar, QPushButton, QScrollArea,
-    QSizePolicy, QSplitter, QTabWidget, QTableWidget, QTableWidgetItem,
-    QVBoxLayout, QWidget)
+    QDialogButtonBox, QDoubleSpinBox, QFileDialog, QFrame, QGroupBox,
+    QHBoxLayout, QHeaderView, QLabel, QInputDialog, QLineEdit, QListWidget,
+    QMdiSubWindow, QMenu, QMessageBox, QPlainTextEdit, QProgressBar,
+    QPushButton, QScrollArea, QSizePolicy, QSplitter, QTabWidget,
+    QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
 from xrd_toolkit import config, paths
 from xrd_toolkit.gui import sources as gui_sources
@@ -288,6 +290,198 @@ def _format_site_occ_text(row) -> str:
     else:
         lines.append("精修  —（未精修）")
     return "\n".join(lines)
+
+
+def _safe_filename_part(text, fallback="structure") -> str:
+    raw = str(text or "").strip()
+    cleaned = re.sub(r'[\\/:*?"<>|\x00-\x1f]+', "_", raw).strip(" .")
+    return cleaned or fallback
+
+
+def _unique_output_path(path) -> Path:
+    """同名文件不覆盖：已存在时自动加 _2/_3…。"""
+    path = Path(path)
+    if not path.exists():
+        return path
+    for i in range(2, 10000):
+        candidate = path.with_name(f"{path.stem}_{i}{path.suffix}")
+        if not candidate.exists():
+            return candidate
+    return path
+
+
+class _StructureExportDialog(QDialog):
+    """3D 结构预览保存选项：勾选要保存的图/CSV 与显示项。"""
+
+    def __init__(self, parent=None, *, cif_name="", has_result=False,
+                 view=None, default_dir="", default_prefix=""):
+        super().__init__(parent)
+        self.setWindowTitle("保存 3D 结构 / 数据")
+        self.resize(580, 540)
+        self._view = view
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(10, 10, 10, 10)
+        lay.setSpacing(8)
+        hint = QLabel(
+            "选择要保存的内容（可多选）。3D 图按当前视角和下面勾选的"
+            "显示项渲染，不会改动界面上的显示开关。")
+        hint.setWordWrap(True)
+        theme.hint(hint)
+        lay.addWidget(hint)
+        if cif_name:
+            cif_label = QLabel(f"当前结构：{cif_name}")
+            theme.hint(cif_label)
+            lay.addWidget(cif_label)
+
+        image_box = QGroupBox("3D 结构图")
+        image_lay = QVBoxLayout(image_box)
+        image_lay.setSpacing(6)
+        row1 = QHBoxLayout()
+        self.chk_image = QCheckBox("导出 3D 结构图")
+        self.chk_image.setChecked(True)
+        row1.addWidget(self.chk_image)
+        row1.addWidget(QLabel("格式"))
+        self.fmt_combo = QComboBox()
+        self.fmt_combo.addItem("PNG 位图", "png")
+        self.fmt_combo.addItem("SVG 矢量", "svg")
+        row1.addWidget(self.fmt_combo)
+        row1.addWidget(QLabel("分辨率"))
+        self.scale_combo = QComboBox()
+        self.scale_combo.addItem("1×（当前视图）", 1)
+        self.scale_combo.addItem("2×", 2)
+        self.scale_combo.addItem("3×", 3)
+        row1.addWidget(self.scale_combo)
+        row1.addStretch(1)
+        image_lay.addLayout(row1)
+        row2 = QHBoxLayout()
+        self.chk_transparent = QCheckBox("透明背景")
+        self.chk_legend = QCheckBox("图内包含元素图例")
+        self.chk_legend.setChecked(True)
+        row2.addWidget(self.chk_transparent)
+        row2.addWidget(self.chk_legend)
+        row2.addStretch(1)
+        image_lay.addLayout(row2)
+        row3 = QHBoxLayout()
+        self.chk_compare = QCheckBox("包含初值虚影与位移箭头")
+        self.chk_bonds = QCheckBox("包含键")
+        self.chk_cell = QCheckBox("包含单胞与晶轴")
+        if view is not None:
+            self.chk_compare.setChecked(view.chk_compare.isChecked())
+            self.chk_bonds.setChecked(view.chk_bonds.isChecked())
+            self.chk_cell.setChecked(view.chk_cell.isChecked())
+        else:
+            for box in (self.chk_compare, self.chk_bonds, self.chk_cell):
+                box.setChecked(True)
+        row3.addWidget(self.chk_compare)
+        row3.addWidget(self.chk_bonds)
+        row3.addWidget(self.chk_cell)
+        row3.addStretch(1)
+        image_lay.addLayout(row3)
+        lay.addWidget(image_box)
+        self._image_widgets = (
+            self.fmt_combo, self.scale_combo, self.chk_transparent,
+            self.chk_legend, self.chk_compare, self.chk_bonds,
+            self.chk_cell)
+
+        data_box = QGroupBox("数据（CSV）")
+        data_lay = QVBoxLayout(data_box)
+        data_lay.setSpacing(6)
+        self.chk_sites = QCheckBox(
+            "位点表 CSV（初值 → 精修后、Δ、esd、占位）")
+        self.chk_atoms = QCheckBox(
+            "全部原子坐标 CSV（初值/精修后 x, y, z、占位）")
+        data_lay.addWidget(self.chk_sites)
+        data_lay.addWidget(self.chk_atoms)
+        if not has_result:
+            no_res = QLabel(
+                "当前没有可用于这张 CIF 的精修结果：图和 CSV 只包含"
+                " CIF 初值。")
+            no_res.setWordWrap(True)
+            theme.hint(no_res)
+            data_lay.addWidget(no_res)
+        lay.addWidget(data_box)
+
+        out_box = QGroupBox("保存位置")
+        out_lay = QVBoxLayout(out_box)
+        out_lay.setSpacing(6)
+        folder_row = QHBoxLayout()
+        folder_row.addWidget(QLabel("文件夹"))
+        self.folder_edit = QLineEdit(str(default_dir))
+        folder_row.addWidget(self.folder_edit, 1)
+        self.browse_btn = QPushButton("浏览…")
+        self.browse_btn.clicked.connect(self._browse_folder)
+        folder_row.addWidget(self.browse_btn)
+        out_lay.addLayout(folder_row)
+        prefix_row = QHBoxLayout()
+        prefix_row.addWidget(QLabel("文件名前缀"))
+        self.prefix_edit = QLineEdit(str(default_prefix or "structure"))
+        prefix_row.addWidget(self.prefix_edit, 1)
+        out_lay.addLayout(prefix_row)
+        out_hint = QLabel(
+            "将生成：<前缀>.png 或 .svg、<前缀>_sites.csv、"
+            "<前缀>_atoms.csv（只写勾选的文件；同名文件不覆盖）。")
+        out_hint.setWordWrap(True)
+        theme.hint(out_hint)
+        out_lay.addWidget(out_hint)
+        lay.addWidget(out_box)
+
+        self._note = QLabel("")
+        self._note.setWordWrap(True)
+        theme.tone(self._note, "warn")
+        lay.addWidget(self._note)
+        buttons = QDialogButtonBox(
+            QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        self.save_btn = buttons.button(QDialogButtonBox.Ok)
+        self.save_btn.setText("保存")
+        self.cancel_btn = buttons.button(QDialogButtonBox.Cancel)
+        self.cancel_btn.setText("取消")
+        buttons.accepted.connect(self._on_accept)
+        buttons.rejected.connect(self.reject)
+        lay.addWidget(buttons)
+
+        self.chk_image.toggled.connect(self._sync_enabled)
+        self._sync_enabled()
+
+    def _browse_folder(self):
+        folder = QFileDialog.getExistingDirectory(
+            self, "选择保存文件夹", self.folder_edit.text().strip())
+        if folder:
+            self.folder_edit.setText(folder)
+
+    def _sync_enabled(self, *_args):
+        enabled = bool(self.chk_image.isChecked())
+        for widget in self._image_widgets:
+            widget.setEnabled(enabled)
+
+    def options(self) -> dict:
+        return {
+            "image": bool(self.chk_image.isChecked()),
+            "image_format": str(self.fmt_combo.currentData() or "png"),
+            "scale": int(self.scale_combo.currentData() or 1),
+            "transparent": bool(self.chk_transparent.isChecked()),
+            "legend": bool(self.chk_legend.isChecked()),
+            "show_compare": bool(self.chk_compare.isChecked()),
+            "show_bonds": bool(self.chk_bonds.isChecked()),
+            "show_cell": bool(self.chk_cell.isChecked()),
+            "sites_csv": bool(self.chk_sites.isChecked()),
+            "atoms_csv": bool(self.chk_atoms.isChecked()),
+            "folder": str(self.folder_edit.text() or "").strip(),
+            "prefix": str(self.prefix_edit.text() or "").strip(),
+        }
+
+    def _on_accept(self):
+        opts = self.options()
+        if not (opts["image"] or opts["sites_csv"] or opts["atoms_csv"]):
+            self._note.setText("至少勾选一项要保存的内容")
+            return
+        if not opts["folder"]:
+            self._note.setText("请填写保存文件夹")
+            return
+        if not opts["prefix"]:
+            self._note.setText("请填写文件名前缀")
+            return
+        self._note.clear()
+        self.accept()
 
 
 def _stage_label(names) -> str:
@@ -1830,6 +2024,8 @@ class RefineWorkbench(QWidget):
         self.site_split.setChildrenCollapsible(False)
         self.site_split.addWidget(self.site_table)
         self.site_3d = Structure3DView(self.site_dialog)
+        self.site_3d.export_requested.connect(
+            self._show_structure_export_dialog)
         self.site_split.addWidget(self.site_3d)
         self.site_split.setStretchFactor(0, 1)
         self.site_split.setStretchFactor(1, 1)
@@ -2897,6 +3093,222 @@ class RefineWorkbench(QWidget):
             self.site_3d.set_scene(
                 build_structure_scene(self._site_model, params))
         self._apply_site_enabled()
+
+    # ── 3D 结构 / 位点数据保存 ───────────────────────────────
+    def _make_structure_export_dialog(self):
+        if self._site_model is None:
+            return None
+        cif_path = str(self.cif_combo.currentData() or self._site_cif or "")
+        cif_name = Path(cif_path).stem if cif_path else "structure"
+        stamp = time.strftime("%Y%m%d-%H%M%S")
+        prefix = f"structure_{_safe_filename_part(cif_name)}_{stamp}"
+        result, _msg = self._site_result_state()
+        return _StructureExportDialog(
+            self.site_dialog, cif_name=cif_name,
+            has_result=result is not None, view=self.site_3d,
+            default_dir=str(paths.default_outputs_dir()),
+            default_prefix=prefix)
+
+    def _show_structure_export_dialog(self):
+        if self._site_model is None:
+            self._set_status("先打开「结构参数」并选一张可分析的 CIF，再保存 3D")
+            return
+        dlg = self._make_structure_export_dialog()
+        if dlg.exec() != QDialog.Accepted:
+            return
+        opts = dlg.options()
+        try:
+            saved = self._export_structure_files(opts)
+        except Exception as err:                       # noqa: BLE001
+            msg = user_error_text(err)
+            QMessageBox.critical(self.site_dialog, "保存失败", msg)
+            self._set_status(f"3D 结构保存失败：{msg}")
+            _log(self.main, f"3D 结构保存失败：{msg}")
+            return
+        names = "、".join(path.name for path in saved)
+        folder = Path(str(opts.get("folder") or "")).expanduser()
+        self._set_status(
+            f"已保存 3D 结构导出（{len(saved)} 个文件）：{names}")
+        _log(self.main, f"3D 结构导出：{names} -> {folder}")
+
+    def _export_structure_files(self, opts):
+        """按勾选内容写出 3D 图 + 位点表 CSV + 原子坐标 CSV。"""
+        folder_text = str(opts.get("folder") or "").strip()
+        if not folder_text:
+            raise ValueError("保存文件夹不能为空")
+        folder = Path(folder_text).expanduser()
+        if not str(folder):
+            raise ValueError("保存文件夹不能为空")
+        prefix = _safe_filename_part(
+            str(opts.get("prefix") or ""), "structure")
+        folder.mkdir(parents=True, exist_ok=True)
+        saved = []
+        if opts.get("image"):
+            ext = ".svg" if str(opts.get("image_format")) == "svg" else ".png"
+            path = _unique_output_path(folder / f"{prefix}{ext}")
+            self.site_3d.save_image(
+                path, scale=opts.get("scale", 1),
+                show_compare=bool(opts.get("show_compare", True)),
+                show_bonds=bool(opts.get("show_bonds", True)),
+                show_cell=bool(opts.get("show_cell", True)),
+                transparent=bool(opts.get("transparent", False)),
+                legend=bool(opts.get("legend", True)))
+            saved.append(path)
+        if opts.get("sites_csv"):
+            path = _unique_output_path(folder / f"{prefix}_sites.csv")
+            self._write_site_table_csv(path)
+            saved.append(path)
+        if opts.get("atoms_csv"):
+            path = _unique_output_path(folder / f"{prefix}_atoms.csv")
+            self._write_atom_coords_csv(path)
+            saved.append(path)
+        return saved
+
+    def _write_site_table_csv(self, path):
+        """把当前位点表写成 CSV：每个位点一行，含初值/精修后/Δ/esd/占位。"""
+        if self._site_model is None:
+            raise ValueError("还没有可导出的结构位点")
+        result, msg = self._site_result_state()
+        rows = _site_refinement_rows(self._site_model, result)
+        path = Path(path).expanduser()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_name(path.name + ".tmp")
+
+        def num(value, digits=6):
+            number = _finite_float(value)
+            return "" if number is None else f"{number:.{digits}f}"
+
+        cif_path = str(self.cif_combo.currentData() or self._site_cif or "")
+        try:
+            with open(tmp, "w", encoding="utf-8-sig", newline="") as fh:
+                fh.write("# XRD Toolkit structure sites\n")
+                fh.write(f"# cif: {cif_path}\n")
+                fh.write(
+                    f"# space_group: {self._site_model.space_group}\n")
+                fh.write(
+                    f"# result_applied: "
+                    f"{'yes' if result is not None else 'no'}\n")
+                fh.write(f"# result_note: {msg}\n")
+                fh.write(
+                    f"# generated: "
+                    f"{time.strftime('%Y-%m-%d %H:%M:%S')}\n")
+                writer = csv.writer(fh)
+                writer.writerow([
+                    "site", "wyckoff", "equivalent_sites",
+                    "free_directions", "coord_refined",
+                    "x_initial", "y_initial", "z_initial",
+                    "x_refined", "y_refined", "z_refined",
+                    "dx", "dy", "dz",
+                    "esd_x", "esd_y", "esd_z", "esd_note",
+                    "delta_angstrom",
+                    "occ_refined", "occ_initial", "occ_refined_value",
+                    "delta_occ", "occ_esd",
+                ])
+                for row in rows:
+                    base = row.get("base_xyz") or (None, None, None)
+                    final = row.get("final_xyz")
+                    delta = row.get("delta_xyz")
+                    esd_xyz = row.get("coord_esd_xyz")
+                    coord_ref = bool(row.get("coord_refined"))
+                    occ_ref = bool(row.get("occ_refined"))
+                    esd_x = esd_y = esd_z = ""
+                    if coord_ref and esd_xyz is not None:
+                        esd_x = num(esd_xyz[0])
+                        esd_y = num(esd_xyz[1])
+                        esd_z = num(esd_xyz[2])
+                    writer.writerow([
+                        row.get("label", ""), row.get("wyckoff", ""),
+                        int(row.get("n_equiv") or 0),
+                        " ".join(row.get("params") or ()),
+                        "yes" if coord_ref else "no",
+                        num(base[0]), num(base[1]), num(base[2]),
+                        num(final[0]) if coord_ref and final else "",
+                        num(final[1]) if coord_ref and final else "",
+                        num(final[2]) if coord_ref and final else "",
+                        num(delta[0]) if coord_ref and delta else "",
+                        num(delta[1]) if coord_ref and delta else "",
+                        num(delta[2]) if coord_ref and delta else "",
+                        esd_x, esd_y, esd_z,
+                        str(row.get("coord_esd_note") or ""),
+                        num(row.get("delta_angstrom"), 5),
+                        "yes" if occ_ref else "no",
+                        num(row.get("base_occ")),
+                        num(row.get("final_occ")) if occ_ref else "",
+                        num(row.get("delta_occ")) if occ_ref else "",
+                        num(row.get("occ_esd")) if occ_ref else "",
+                    ])
+            os.replace(tmp, path)
+        finally:
+            if tmp.exists():
+                try:
+                    tmp.unlink()
+                except OSError:
+                    pass
+        return path
+
+    def _write_atom_coords_csv(self, path):
+        """把全部原子的初值/精修后分数坐标与占位写成 CSV。"""
+        if self._site_model is None:
+            raise ValueError("还没有可导出的原子坐标")
+        result, msg = self._site_result_state()
+        params = getattr(result, "params", None) \
+            if result is not None else None
+        scene = build_structure_scene(self._site_model, params)
+        if scene is None:
+            raise ValueError("没有可导出的结构")
+        path = Path(path).expanduser()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_name(path.name + ".tmp")
+
+        def num(value, digits=6):
+            number = _finite_float(value)
+            return "" if number is None else f"{number:.{digits}f}"
+
+        cif_path = str(self.cif_combo.currentData() or self._site_cif or "")
+        try:
+            with open(tmp, "w", encoding="utf-8-sig", newline="") as fh:
+                fh.write("# XRD Toolkit structure atom coordinates\n")
+                fh.write(f"# cif: {cif_path}\n")
+                fh.write(
+                    f"# space_group: {self._site_model.space_group}\n")
+                fh.write(
+                    f"# result_applied: "
+                    f"{'yes' if result is not None else 'no'}\n")
+                fh.write(f"# result_note: {msg}\n")
+                fh.write("# coordinates: fractional; refined wrapped to [0,1)\n")
+                fh.write(f"# generated: "
+                         f"{time.strftime('%Y-%m-%d %H:%M:%S')}\n")
+                writer = csv.writer(fh)
+                writer.writerow([
+                    "atom_index", "element",
+                    "initial_x", "initial_y", "initial_z",
+                    "refined_x", "refined_y", "refined_z",
+                    "delta_x", "delta_y", "delta_z",
+                    "initial_occupancy", "final_occupancy", "moved",
+                ])
+                for idx, atom in enumerate(scene.get("atoms") or []):
+                    ini = atom.get("initial_frac") or (0, 0, 0)
+                    out = atom.get("final_frac") or ini
+                    delta = [float(out[k]) - float(ini[k])
+                             for k in range(3)]
+                    wrapped = [float(out[k]) % 1.0 for k in range(3)]
+                    writer.writerow([
+                        idx, atom.get("element", ""),
+                        num(ini[0]), num(ini[1]), num(ini[2]),
+                        num(wrapped[0]), num(wrapped[1]), num(wrapped[2]),
+                        num(delta[0]), num(delta[1]), num(delta[2]),
+                        num(atom.get("initial_occ")),
+                        num(atom.get("final_occ")),
+                        "yes" if atom.get("moved") else "no",
+                    ])
+            os.replace(tmp, path)
+        finally:
+            if tmp.exists():
+                try:
+                    tmp.unlink()
+                except OSError:
+                    pass
+        return path
 
     def _ensure_sites(self):
         """按当前 CIF 的空间群列轨道（代表位点 + 允许方向）。
