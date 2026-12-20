@@ -402,24 +402,26 @@ def _row_cif_path(row) -> Path:
 class _MultiSendDialog(QDialog):
     """物相多选送入精修的确认框：主相下拉 + 其他相勾选列表。"""
 
-    def __init__(self, rows, current_row=None, parent=None):
+    def __init__(self, rows, current_row=None, parent=None,
+                 default_lebail=True):
         super().__init__(parent)
         self.setWindowTitle("多相送去精修")
         self.resize(660, 400)
         self._rows = list(rows or [])
         self._extra_indexes = []
         self._updating = False
+        self._default_mode = "Le Bail" if default_lebail else "结构因子"
         lay = QVBoxLayout(self)
         lay.setContentsMargins(10, 10, 10, 10)
         lay.setSpacing(6)
-        hint = QLabel(
+        self.hint_label = QLabel(
             "主相作为精修工作台的主结构；勾选的其他相会追加到「其他相"
-            "（多相）」列表（默认 Le Bail，进入后可在精修工作台 "
-            "[其他相（多相）…] 逐相改选项）。精修工作台已有的其他相会"
-            "保留，重复的会跳过。")
-        hint.setWordWrap(True)
-        theme.hint(hint)
-        lay.addWidget(hint)
+            f"（多相）」列表（默认强度来源：{self._default_mode}，进入后"
+            "可在精修工作台 [其他相（多相）…] 逐相改选项）。精修工作台"
+            "已有的其他相会保留，重复的会跳过。")
+        self.hint_label.setWordWrap(True)
+        theme.hint(self.hint_label)
+        lay.addWidget(self.hint_label)
         main_row = QHBoxLayout()
         main_row.addWidget(QLabel("主相"))
         self.main_combo = QComboBox()
@@ -560,7 +562,7 @@ class _MultiSendDialog(QDialog):
         else:
             names = "、".join(_row_cif_path(row).stem for row in extras)
             text = (f"将送入精修：主相 {main_name} + 其他相 {names}"
-                    "（默认 Le Bail）。")
+                    f"（默认 {self._default_mode}）。")
         self.note_label.setText(text)
 
 
@@ -2625,7 +2627,12 @@ class PhaseWorkbench(QWidget):
 
     def _make_multi_send_dialog(self, rows, current_row):
         """可替换的确认框工厂（测试直接替换 exec/返回值）。"""
-        return _MultiSendDialog(rows, current_row=current_row, parent=self)
+        editor = getattr(self.main, "refine_editor", None)
+        chk = getattr(editor, "chk_extra_lebail", None)
+        default_lebail = bool(chk.isChecked()) if chk is not None else True
+        return _MultiSendDialog(
+            rows, current_row=current_row, parent=self,
+            default_lebail=default_lebail)
 
     def _multi_send_to_refine(self):
         """多选候选：弹确认框选主相 + 勾选其他相，一起送进精修工作台。"""
@@ -2716,7 +2723,10 @@ class PhaseWorkbench(QWidget):
         if skipped:
             parts.append(f"跳过：{'、'.join(skipped)}")
         if added:
-            parts.append("默认 Le Bail，可在 [其他相（多相）…] 逐相改选项")
+            mode = ("Le Bail"
+                    if getattr(editor, "chk_extra_lebail", None) is not None
+                    and editor.chk_extra_lebail.isChecked() else "结构因子")
+            parts.append(f"默认{mode}，可在 [其他相（多相）…] 逐相改选项")
         detail = "；".join(parts)
         editor._set_status(f"已选好曲线与结构；已带入{detail}")
         _log(self.main,

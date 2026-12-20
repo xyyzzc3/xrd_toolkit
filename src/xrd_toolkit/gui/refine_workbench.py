@@ -1067,8 +1067,12 @@ def _fit_worker(cif_path, tth, y, wavelength, free, lebail, bg_window,
         if "refine_intensities" in opts:
             item["refine_intensities"] = bool(opts["refine_intensities"])
         item["refine_cell"] = bool(opts.get("refine_cell", False))
-        if opts.get("free"):
-            item["free"] = tuple(opts["free"])
+        free_opts = [str(key) for key in (opts.get("free") or ())]
+        if item["refine_intensities"]:
+            # Le Bail 逐反射强度自由：B 不改变强度，旧保存的 b_iso 直接忽略
+            free_opts = [key for key in free_opts if key != "b_iso"]
+        if free_opts:
+            item["free"] = tuple(free_opts)
         for key in ("size_um", "mustrain", "b_iso"):
             if key in opts:
                 item[key] = float(opts[key])
@@ -1482,7 +1486,7 @@ class RefineWorkbench(QWidget):
         left_lay.addWidget(self.save_instrument_btn)
         self.chk_fix_instrument.toggled.connect(
             lambda on: self.chk_instr.setEnabled(not on))
-        self.chk_lebail.toggled.connect(lambda _on: self._apply_site_enabled())
+        self.chk_lebail.toggled.connect(self._on_lebail_toggled)
 
         # 左侧只放高频控件（2026-11-18 用户 1+2+4；2026-11-19 用户：
         # "宽度是问题、长度可以"——"更多"折叠取消，按钮直接排出来）：
@@ -1990,6 +1994,10 @@ class RefineWorkbench(QWidget):
             "refine_intensities", self.chk_extra_lebail.isChecked()))
         kind.setCurrentIndex(1 if current_kind else 0)
         lay.addWidget(kind)
+        kind_hint = QLabel("")
+        kind_hint.setWordWrap(True)
+        theme.hint(kind_hint)
+        lay.addWidget(kind_hint)
         chk_cell = QCheckBox("精修晶胞（按晶系放开允许参数）")
         chk_cell.setChecked(bool(opts.get("refine_cell", False)))
         lay.addWidget(chk_cell)
@@ -2002,6 +2010,33 @@ class RefineWorkbench(QWidget):
         chk_b.setChecked("b_iso" in free)
         for widget in (chk_size, chk_mustrain, chk_b):
             lay.addWidget(widget)
+        b_remember = {"value": bool(chk_b.isChecked())}
+
+        def _sync_kind(*_args):
+            is_lebail = bool(kind.currentData())
+            if is_lebail:
+                if chk_b.isEnabled():
+                    b_remember["value"] = bool(chk_b.isChecked())
+                chk_b.setChecked(False)
+                kind_hint.setText(
+                    "Le Bail（逐反射强度）：每根峰的强度由数据解出，"
+                    "与主相/其他相的结构因子无关；可继续精修晶胞与"
+                    "峰形 Size/Mustrain，温度因子 B 与强度简并、不参与。")
+                chk_b.setToolTip(
+                    "Le Bail 强度逐反射自由，温度因子 B 不再改变强度；"
+                    "勾选会被忽略")
+            else:
+                chk_b.setChecked(bool(b_remember["value"]))
+                kind_hint.setText(
+                    "结构因子（Rietveld）：用 CIF 计算强度；可精修晶胞、"
+                    "峰形 Size/Mustrain 与温度因子 B。")
+                chk_b.setToolTip(
+                    "从 CIF 的 Uiso 起步；窄 2θ/峰少时容易与标度、背景"
+                    "或占位简并")
+            chk_b.setEnabled(not is_lebail)
+
+        kind.currentIndexChanged.connect(_sync_kind)
+        _sync_kind()
         hint = QLabel("原子坐标/占位：其他相暂不支持；主相在 [结构参数] 里改。"
                       "多相定量会自动出现在 wt% 表。")
         hint.setWordWrap(True)
@@ -2026,7 +2061,7 @@ class RefineWorkbench(QWidget):
             new_free.append("size_um")
         if chk_mustrain.isChecked():
             new_free.append("mustrain")
-        if chk_b.isChecked():
+        if chk_b.isChecked() and not values["refine_intensities"]:
             new_free.append("b_iso")
         values["free"] = new_free
         self._extra_options[str(path)] = values
@@ -2679,6 +2714,18 @@ class RefineWorkbench(QWidget):
             self.site_table.setItem(row, 3, occ)
             self._site_rows[orbit.label] = (orbit, coord, occ)
         self._apply_site_enabled()
+
+    def _on_lebail_toggled(self, checked):
+        """Le Bail 开关：同步置灰/恢复 B、强度多项式与结构参数，并给状态反馈。"""
+        self._apply_site_enabled()
+        if checked:
+            self._set_status(
+                "Le Bail 已勾选：温度因子 B 与强度多项式已暂时关闭并置灰，"
+                "取消 Le Bail 会恢复原勾选；其他相可在 [其他相（多相）…] "
+                "里逐相选结构因子/Le Bail")
+        else:
+            self._set_status(
+                "已取消 Le Bail：温度因子 B / 强度多项式的原勾选已恢复")
 
     def _apply_site_enabled(self):
         """Le Bail（强度自由）下坐标/占位/B/强度多项式没有意义：置灰。

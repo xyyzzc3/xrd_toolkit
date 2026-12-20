@@ -824,6 +824,13 @@ class TestPhaseWorkbench(unittest.TestCase):
             self.assertTrue(dlg2.ok_button.isEnabled())
         finally:
             dlg2.close()
+        dlg3 = _MultiSendDialog(rows, current_row=rows[0],
+                                default_lebail=False)
+        try:
+            self.assertIn("结构因子", dlg3.note_label.text())
+            self.assertIn("结构因子", dlg3.hint_label.text())
+        finally:
+            dlg3.close()
         QApplication.processEvents()
 
     def test_multi_send_accepts_arbitrary_paths_and_formats(self):
@@ -951,6 +958,13 @@ class TestPhaseWorkbench(unittest.TestCase):
         self.assertEqual(refine._extra_phase_paths,
                          [Path(extra_cif), Path(extra_cif2)])
         self.assertIn("与主相相同", refine.status.text())
+        # 确认框文案跟随精修工作台当前默认强度设置
+        refine.chk_extra_lebail.setChecked(False)
+        dlg = editor._make_multi_send_dialog(fake_rows, fake_rows[0])
+        try:
+            self.assertIn("结构因子", dlg.note_label.text())
+        finally:
+            dlg.close()
 
 
 class TestScreenNearMissReport(unittest.TestCase):

@@ -964,17 +964,58 @@ class TestRefineWorkbench(unittest.TestCase):
         alias = AL_CIF.parent / ".." / AL_CIF.parent.name / AL_CIF.name
         self.assertFalse(editor.add_extra_phase(alias),
                          "等价路径应视为重复")
-        # 其他相选“精修温度因子 B”：Al_fcc.cif 本身没有 B 初值也不能崩
+        # 其他相选“精修温度因子 B”（结构因子）：Al_fcc.cif 本身没有 B
+        # 初值也不能崩，B 要真正作为自由参数进入初始值表
         editor._extra_options[str(AL_CIF)] = {
-            "refine_intensities": True, "free": ["b_iso"],
+            "refine_intensities": False, "free": ["b_iso"],
             "refine_cell": False}
         editor.run_btn.click()
         ok = _wait_until(lambda: editor.result is not None
                          and editor._task is None, timeout_ms=30000)
         self.assertTrue(ok, "带额外相的精修没有完成")
         self.assertIn("Al:scale", editor.result.params)
-        self.assertIn("Al:b_iso", editor.result.params)
+        self.assertIn("Al:b_iso", editor.result.initial)
         self.assertIn("Al", editor.result.extra_peak_tth or {})
+
+    def test_extra_options_lebail_disables_b_and_saves_clean(self):
+        """其他相选项里切到 Le Bail：B 置灰并取消，保存的 free 里不残留 B。"""
+        from PySide6.QtWidgets import QCheckBox, QComboBox
+        self._enter()
+        editor = self.w.refine_editor
+        self.assertTrue(editor.add_extra_phase(AL_CIF))
+        editor.extra_list.setCurrentRow(0)
+        editor._extra_options[str(AL_CIF)] = {
+            "refine_intensities": False, "refine_cell": True,
+            "free": ["b_iso"]}
+        seen = {}
+
+        def fake_exec(dlg):
+            combo = dlg.findChild(QComboBox)
+            boxes = {box.text(): box
+                     for box in dlg.findChildren(QCheckBox)}
+            chk_b = boxes["精修温度因子 B"]
+            seen["init"] = (combo.currentIndex(), chk_b.isChecked(),
+                            chk_b.isEnabled())
+            combo.setCurrentIndex(1)
+            QApplication.processEvents()
+            seen["lebail"] = (chk_b.isChecked(), chk_b.isEnabled())
+            combo.setCurrentIndex(0)
+            QApplication.processEvents()
+            seen["back"] = (chk_b.isChecked(), chk_b.isEnabled())
+            combo.setCurrentIndex(1)
+            QApplication.processEvents()
+            return refine_mod.QDialog.Accepted
+
+        with mock.patch.object(refine_mod.QDialog, "exec", fake_exec):
+            editor._edit_extra_options()
+        self.assertEqual(seen["init"], (0, True, True))
+        self.assertEqual(seen["lebail"], (False, False))
+        self.assertEqual(seen["back"], (True, True))
+        opts = editor._extra_options[str(AL_CIF)]
+        self.assertTrue(opts["refine_intensities"])
+        self.assertTrue(opts["refine_cell"])
+        self.assertEqual(opts["free"], [])
+        self.assertIn("Le Bail", editor.status.text())
 
     def test_lebail_auto_disables_intensity_poly_and_b_with_extra_phase(self):
         """主相 Le Bail + 配方里的强度多项式/B/额外相不应被‘不能同时用’拦住。"""
@@ -1004,6 +1045,10 @@ class TestRefineWorkbench(unittest.TestCase):
         # 再勾 Le Bail 直接精修：不应出现“Le Bail 模式不能同时用…”报错
         editor.chk_lebail.setChecked(True)
         QApplication.processEvents()
+        # 旧设置里若残留 extra Le Bail + free B，精修时自动忽略 B
+        editor._extra_options[str(AL_CIF)] = {
+            "refine_intensities": True, "free": ["b_iso", "size_um"],
+            "refine_cell": False}
         editor.run_btn.click()
         ok = _wait_until(lambda: editor._task is None, timeout_ms=30000)
         self.assertTrue(ok, "Le Bail + 额外相精修超时")
@@ -1011,6 +1056,8 @@ class TestRefineWorkbench(unittest.TestCase):
         self.assertNotIn("不能同时用", editor.status.text())
         self.assertIsNotNone(editor.result)
         self.assertFalse(editor._fit_meta["intensity_poly"])
+        self.assertNotIn("Al:b_iso", editor.result.initial)
+        self.assertIn("Al:size_um", editor.result.initial)
 
     def test_fix_instrument_unchecks_on_wavelength_mismatch(self):
         """换到不匹配的几何时自动取消「固定仪器」，换回来再恢复。"""
