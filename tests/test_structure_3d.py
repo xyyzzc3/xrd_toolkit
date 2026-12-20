@@ -87,11 +87,11 @@ class TestStructure3DScene(unittest.TestCase):
         lattice = np.asarray(scene["lattice"], dtype=float)
         atom = scene["atoms"][0]
         atom_cart = np.asarray(atom["final_frac"], dtype=float) @ lattice
-        atom_r = float(atom["radius"]) * 0.45
+        atom_r = s3d._atom_world_radius(atom)
         sx, sy, depths, scales = proj.project(
             np.asarray([a["final_frac"] for a in scene["atoms"]],
                        dtype=float) @ lattice)
-        world_r = np.asarray([float(a["radius"]) * 0.45
+        world_r = np.asarray([s3d._atom_world_radius(a)
                               for a in scene["atoms"]])
         occ = (sx, sy, depths, world_r, float(proj.focal))
         behind_mid = atom_cart + proj.fwd * (atom_r + 1.2)

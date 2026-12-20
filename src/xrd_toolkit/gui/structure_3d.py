@@ -22,7 +22,8 @@ import zlib
 import numpy as np
 from PySide6.QtCore import QPointF, Qt
 from PySide6.QtGui import (
-    QBrush, QColor, QFont, QPainter, QPen, QPolygonF, QRadialGradient)
+    QBrush, QColor, QFont, QLinearGradient, QPainter, QPen, QPolygonF,
+    QRadialGradient)
 from PySide6.QtWidgets import (
     QCheckBox, QHBoxLayout, QLabel, QPushButton, QSizePolicy, QVBoxLayout,
     QWidget)
@@ -238,6 +239,43 @@ def _dash_pen(color: QColor, width: float, *, pattern=(4.0, 3.0)):
     pen.setDashPattern(list(pattern))
     pen.setCapStyle(Qt.FlatCap)
     return pen
+
+
+def _atom_world_radius(atom) -> float:
+    """VESTA 风格球棍模型的视觉球半径（比原子半径略收小）。"""
+    r = max(float(atom.get("radius", 0.8)), 0.2)
+    return 0.40 * (r ** 0.85)
+
+
+def _scene_palette() -> dict:
+    """3D 视口配色：背景跟随当前界面主题，原子仍用标准元素色。"""
+    tokens = theme.tokens()
+    dark = theme.effective_mode() == "dark"
+    if dark:
+        axis = (QColor("#DE8F87"), QColor("#82C7A0"), QColor("#91BBE8"))
+        cell = QColor("#A6ADB8")
+        hidden_cell = QColor("#C4CAD2")
+        halo = QColor("#1B1D20")
+        far_tint = QColor(tokens["BG"])
+    else:
+        axis = (QColor("#B03A2E"), QColor("#1E8449"), QColor("#1F618D"))
+        cell = QColor("#7F8A98")
+        hidden_cell = QColor("#64748B")
+        halo = QColor("#FFFFFF")
+        far_tint = QColor("#FFFFFF")
+    return {
+        "dark": dark,
+        "bg_top": QColor(tokens["SURFACE"]),
+        "bg_bottom": QColor(tokens["BG"]),
+        "cell": cell,
+        "hidden_cell": hidden_cell,
+        "axis": axis,
+        "text": QColor(tokens["TEXT"]),
+        "muted": QColor(tokens["MUTED"]),
+        "halo": halo,
+        "far_tint": far_tint,
+        "arrow": QColor(tokens["ACCENT_TEXT"]),
+    }
 
 
 class _Projector:
@@ -560,7 +598,11 @@ class _PainterCanvas(QWidget):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.Antialiasing, True)
         painter.setRenderHint(QPainter.TextAntialiasing, True)
-        painter.fillRect(self.rect(), QColor("white"))
+        palette = _scene_palette()
+        bg_grad = QLinearGradient(0.0, 0.0, 0.0, float(self.height()))
+        bg_grad.setColorAt(0.0, palette["bg_top"])
+        bg_grad.setColorAt(1.0, palette["bg_bottom"])
+        painter.fillRect(self.rect(), QBrush(bg_grad))
         view = self._view
         scene = view.scene
         width, height = self.width(), self.height()
@@ -568,7 +610,7 @@ class _PainterCanvas(QWidget):
                 or height < 20:
             view._draw_stats = {"atoms": 0, "bonds": 0, "ghosts": 0,
                                 "arrows": 0, "hidden": 0, "items": 0}
-            painter.setPen(QColor("#888888"))
+            painter.setPen(palette["muted"])
             painter.setFont(QFont("Sans Serif", 11))
             painter.drawText(self.rect(), Qt.AlignCenter, "No structure")
             painter.end()
@@ -584,8 +626,7 @@ class _PainterCanvas(QWidget):
         centers = [QPointF(float(sx[i]), float(sy[i]))
                    for i in range(len(atoms))]
         world_radii = np.asarray(
-            [float(atom.get("radius", 0.8)) * 0.45 for atom in atoms],
-            dtype=float)
+            [_atom_world_radius(atom) for atom in atoms], dtype=float)
         occluders = (sx.astype(float), sy.astype(float),
                      depths.astype(float), world_radii,
                      float(proj.focal))
@@ -616,21 +657,22 @@ class _PainterCanvas(QWidget):
         # 晶胞线框 + 晶轴
         axis_endpoints = []
         if view.chk_cell.isChecked():
-            edge_color = QColor("#64748B")
+            edge_color = palette["cell"]
             for a, b in scene.get("cell_edges") or []:
                 runs = _line_runs(a, b, proj, occluders)
-                add_runs(runs, "cell", edge_color, 1.25, 0.72,
-                         hidden_color=QColor("#475569"), hidden_alpha=0.50,
-                         hidden_width=1.15)
-            axis_colors = (QColor("#B03A2E"), QColor("#1E8449"),
-                           QColor("#1F618D"))
+                add_runs(runs, "cell", edge_color, 1.05,
+                         0.62 if not palette["dark"] else 0.58,
+                         hidden_color=palette["hidden_cell"],
+                         hidden_alpha=0.38,
+                         hidden_width=1.0)
+            axis_colors = palette["axis"]
             origin = np.zeros(3)
             for idx, label in enumerate(("a", "b", "c")):
                 vec = lattice[idx]
                 runs = _line_runs(origin, vec, proj, occluders)
-                add_runs(runs, "axis", axis_colors[idx], 2.0, 0.95,
-                         hidden_color=axis_colors[idx], hidden_alpha=0.68,
-                         hidden_width=1.7)
+                add_runs(runs, "axis", axis_colors[idx], 1.6, 0.88,
+                         hidden_color=axis_colors[idx], hidden_alpha=0.55,
+                         hidden_width=1.35)
                 q1, _d1, _s1 = proj.project_one(vec)
                 axis_endpoints.append((q1, axis_colors[idx], label))
         # 键：两端从球表面出发到中点，按端点元素分两半
@@ -652,24 +694,24 @@ class _PainterCanvas(QWidget):
                 cj = QColor(atoms[j].get("color", "#888888"))
                 near_i = proj.nearness(float(depths[i]))
                 near_j = proj.nearness(float(depths[j]))
-                col_i = _blend(ci, QColor("black"), 0.20)
-                col_i = _blend(col_i, QColor("white"),
-                               0.28 * (1.0 - near_i))
-                col_j = _blend(cj, QColor("black"), 0.20)
-                col_j = _blend(col_j, QColor("white"),
-                               0.28 * (1.0 - near_j))
+                col_i = _blend(ci, QColor("black"), 0.10)
+                col_i = _blend(col_i, palette["far_tint"],
+                               0.20 * (1.0 - near_i))
+                col_j = _blend(cj, QColor("black"), 0.10)
+                col_j = _blend(col_j, palette["far_tint"],
+                               0.20 * (1.0 - near_j))
                 runs_i = _line_runs(start_i, mid, proj, occluders,
                                     exclude=(i,))
                 runs_j = _line_runs(start_j, mid, proj, occluders,
                                     exclude=(j,))
-                add_runs(runs_i, "bond", col_i, 3.1,
-                         0.88 * (0.62 + 0.38 * near_i),
-                         hidden_color=col_i, hidden_alpha=0.72,
-                         hidden_width=1.8)
-                add_runs(runs_j, "bond", col_j, 3.1,
-                         0.88 * (0.62 + 0.38 * near_j),
-                         hidden_color=col_j, hidden_alpha=0.72,
-                         hidden_width=1.8)
+                add_runs(runs_i, "bond", col_i, 2.7,
+                         0.90 * (0.64 + 0.36 * near_i),
+                         hidden_color=col_i, hidden_alpha=0.58,
+                         hidden_width=1.55)
+                add_runs(runs_j, "bond", col_j, 2.7,
+                         0.90 * (0.64 + 0.36 * near_j),
+                         hidden_color=col_j, hidden_alpha=0.58,
+                         hidden_width=1.55)
         # 初值虚影环：按遮挡拆成可见实线 / 被挡虚线
         moved_indices = []
         ghost_rings = []
@@ -694,10 +736,10 @@ class _PainterCanvas(QWidget):
                     ring_pts.append(p3)
                 runs = _polyline_runs(ring_pts, proj, occluders)
                 color = QColor(atom.get("color", "#888888"))
-                color = _blend(color, QColor("white"), 0.18)
-                add_runs(runs, "ghost", color, 1.6, 0.72,
-                         hidden_color=color, hidden_alpha=0.55,
-                         hidden_width=1.35)
+                color = _blend(color, palette["far_tint"], 0.16)
+                add_runs(runs, "ghost", color, 1.3, 0.66,
+                         hidden_color=color, hidden_alpha=0.40,
+                         hidden_width=1.1)
                 ghost_rings.append(i)
 
         # 1) 原子球按深度从远到近绘制（近球遮住远球）
@@ -711,32 +753,35 @@ class _PainterCanvas(QWidget):
             alpha_occ = 0.18 + 0.82 * float(
                 np.clip(atom.get("final_occ", 1.0), 0.0, 1.0))
             self._draw_sphere(painter, centers[i], radius_px, color,
-                              alpha_occ, near)
+                              alpha_occ, near, palette)
         # 2) 可见线段（实线）：在球表面之外或位于球前方的线要盖在球上
         for kind, qpts, color, line_width in solid_runs:
             if kind == "bond":
-                under = QPen(_with_alpha(QColor("#1F2937"),
-                                         0.28 * color.alphaF()),
-                             5.2, Qt.SolidLine, Qt.RoundCap)
-                _draw_polyline(painter, qpts, under)
-                _draw_polyline(painter, qpts,
-                               QPen(color, line_width, Qt.SolidLine,
-                                    Qt.RoundCap))
+                _draw_polyline(
+                    painter, qpts,
+                    self._cylinder_pen(color, qpts,
+                                       max(2.2, line_width)))
             else:
                 _draw_polyline(painter, qpts,
                                QPen(color, line_width, Qt.SolidLine,
                                     Qt.RoundCap))
         # 3) 被原子遮挡的线段：虚线透出（弱化），不画实心
         for kind, qpts, color, line_width in hidden_runs:
-            halo = _dash_pen(QColor(255, 255, 255, 165),
-                             max(1.0, line_width + 1.7))
-            _draw_polyline(painter, qpts, halo)
+            if kind in ("bond", "axis", "ghost"):
+                halo_alpha = 128 if kind != "cell" else 80
+                halo = _dash_pen(
+                    QColor(255, 255, 255, halo_alpha),
+                    max(1.0, line_width + 1.25),
+                    pattern=(3.4, 2.8))
+                _draw_polyline(painter, qpts, halo)
             _draw_polyline(painter, qpts,
-                           _dash_pen(color, line_width))
+                           _dash_pen(color, line_width,
+                                     pattern=(3.4, 2.8)))
         # 4) 晶轴箭头（在球/线之上，保证方向清楚）
         for q1, color, _label in axis_endpoints:
             origin_q, _d0, _s0 = proj.project_one(np.zeros(3))
-            self._draw_arrow_head_only(painter, origin_q, q1, color)
+            self._draw_arrow_head_only(painter, origin_q, q1, color,
+                                       head_len=7.5, head_w=3.7)
         # 5) 位移箭头画在最上层（初值中心 → 精修中心）
         arrow_count = 0
         if view.chk_compare.isChecked() and moved_indices:
@@ -749,27 +794,30 @@ class _PainterCanvas(QWidget):
                 if (abs(q1.x() - q0.x()) < 1.0
                         and abs(q1.y() - q0.y()) < 1.0):
                     continue
-                self._draw_arrow(painter, q0, q1, QColor("#111827"),
-                                 width=1.7, head_len=7.0, head_w=3.2,
-                                 alpha=0.92, halo=True)
+                self._draw_arrow(painter, q0, q1, palette["arrow"],
+                                 width=1.45, head_len=6.0, head_w=2.7,
+                                 alpha=0.88, halo=True,
+                                 halo_color=palette["halo"])
                 arrow_count += 1
-        # 6) 晶轴标签置顶（白色柔光底 + 深色字）
+        # 6) 晶轴标签置顶（细描边，不用白底方块）
         if axis_endpoints:
             font = QFont("Sans Serif", 9)
-            font.setBold(True)
+            font.setWeight(QFont.DemiBold)
             painter.setFont(font)
+            halo_color = palette["halo"]
             for q1, color, label in axis_endpoints:
                 dx = q1.x() - proj.cx
                 dy = q1.y() - proj.cy
                 norm = max(float(np.hypot(dx, dy)), 1.0)
-                pos = QPointF(q1.x() + dx / norm * 11.0,
-                              q1.y() + dy / norm * 11.0)
+                pos = QPointF(q1.x() + dx / norm * 10.0,
+                              q1.y() + dy / norm * 10.0)
                 rect = painter.fontMetrics().boundingRect(label)
-                box = rect.adjusted(-4, -2, 4, 2)
+                box = rect.adjusted(-3, -2, 3, 2)
                 box.moveCenter(pos.toPoint())
-                painter.setPen(Qt.NoPen)
-                painter.setBrush(QColor(255, 255, 255, 205))
-                painter.drawRoundedRect(box, 4.0, 4.0)
+                painter.setPen(_with_alpha(halo_color, 0.80))
+                for ox, oy in ((-1, 0), (1, 0), (0, -1), (0, 1)):
+                    painter.drawText(box.translated(ox, oy),
+                                     Qt.AlignCenter, label)
                 painter.setPen(color)
                 painter.drawText(box, Qt.AlignCenter, label)
         view._draw_stats = {
@@ -784,41 +832,71 @@ class _PainterCanvas(QWidget):
         painter.end()
 
     @staticmethod
+    def _cylinder_pen(color: QColor, qpts, width):
+        """键的圆柱形明暗：沿线段垂直方向做「暗边-亮中-暗边」渐变。"""
+        if len(qpts) < 2:
+            return QPen(color, width, Qt.SolidLine, Qt.RoundCap)
+        q0, q1 = qpts[0], qpts[-1]
+        dx = q1.x() - q0.x()
+        dy = q1.y() - q0.y()
+        length = max(float(np.hypot(dx, dy)), 1e-6)
+        nx, ny = -dy / length, dx / length
+        mx = 0.5 * (q0.x() + q1.x())
+        my = 0.5 * (q0.y() + q1.y())
+        half = max(width * 0.62, 1.0)
+        grad = QLinearGradient(mx - nx * half, my - ny * half,
+                               mx + nx * half, my + ny * half)
+        alpha = color.alphaF()
+        edge = _with_alpha(_blend(color, QColor("black"), 0.28), alpha)
+        mid = _with_alpha(color, alpha)
+        hi = _with_alpha(_blend(color, QColor("white"), 0.26), alpha)
+        grad.setColorAt(0.00, edge)
+        grad.setColorAt(0.26, mid)
+        grad.setColorAt(0.55, hi)
+        grad.setColorAt(0.80, mid)
+        grad.setColorAt(1.00, edge)
+        return QPen(QBrush(grad), width, Qt.SolidLine, Qt.RoundCap)
+
+    @staticmethod
     def _draw_sphere(painter, center: QPointF, radius: float,
-                     color: QColor, alpha_occ: float, near: float):
-        """带高光/边缘暗部的球体（径向渐变），远处略提亮。"""
+                     color: QColor, alpha_occ: float, near: float,
+                     palette=None):
+        """VESTA 风格柔和球体：径向渐变高光 + 轻边缘，不用粗黑描边。"""
+        palette = palette or {}
+        far_tint = palette.get("far_tint", QColor("#FFFFFF"))
         r = max(float(radius), 1.0)
-        base = _blend(color, QColor("white"), 0.16 * (1.0 - near))
-        light = _blend(base, QColor("white"), 0.68)
-        bright = _blend(base, QColor("white"), 0.26)
-        dark = _blend(base, QColor("black"), 0.40)
-        deep = _blend(base, QColor("black"), 0.62)
-        fx = center.x() - r * 0.34
-        fy = center.y() - r * 0.36
-        grad = QRadialGradient(fx, fy, max(r * 1.65, 1.5))
+        base = _blend(color, far_tint, 0.14 * (1.0 - near))
+        light = _blend(base, QColor("white"), 0.58)
+        bright = _blend(base, QColor("white"), 0.20)
+        dark = _blend(base, QColor("black"), 0.30)
+        deep = _blend(base, QColor("black"), 0.46)
+        fx = center.x() - r * 0.32
+        fy = center.y() - r * 0.34
+        grad = QRadialGradient(fx, fy, max(r * 1.62, 1.5))
         grad.setColorAt(0.00, _with_alpha(light, alpha_occ))
-        grad.setColorAt(0.22, _with_alpha(bright, alpha_occ))
-        grad.setColorAt(0.50, _with_alpha(base, alpha_occ))
+        grad.setColorAt(0.20, _with_alpha(bright, alpha_occ))
+        grad.setColorAt(0.48, _with_alpha(base, alpha_occ))
         grad.setColorAt(0.80, _with_alpha(dark, alpha_occ))
         grad.setColorAt(1.00, _with_alpha(deep, alpha_occ))
         painter.setBrush(QBrush(grad))
-        outline = _blend(base, QColor("black"), 0.55)
-        pen_width = max(0.8, r * 0.055)
-        painter.setPen(QPen(_with_alpha(outline, 0.75 * alpha_occ),
+        # 只用同色系很淡的边，避免“贴纸/卡通黑边”
+        outline = _blend(base, QColor("black"), 0.34)
+        pen_width = max(0.6, r * 0.03)
+        painter.setPen(QPen(_with_alpha(outline, 0.28 * alpha_occ),
                             pen_width))
         painter.drawEllipse(center, r, r)
         if r >= 4.0:
-            glint = QRadialGradient(center.x() - r * 0.34,
-                                    center.y() - r * 0.36,
-                                    max(r * 0.30, 1.0))
+            glint = QRadialGradient(center.x() - r * 0.31,
+                                    center.y() - r * 0.33,
+                                    max(r * 0.26, 1.0))
             glint.setColorAt(0.0, QColor(255, 255, 255,
-                                         int(210 * alpha_occ)))
+                                         int(150 * alpha_occ)))
             glint.setColorAt(1.0, QColor(255, 255, 255, 0))
             painter.setPen(Qt.NoPen)
             painter.setBrush(QBrush(glint))
-            painter.drawEllipse(QPointF(center.x() - r * 0.34,
-                                        center.y() - r * 0.36),
-                                r * 0.34, r * 0.34)
+            painter.drawEllipse(QPointF(center.x() - r * 0.31,
+                                        center.y() - r * 0.33),
+                                r * 0.26, r * 0.26)
 
     @staticmethod
     def _arrow_geometry(p0: QPointF, p1: QPointF, *, head_len=8.0,
@@ -841,30 +919,33 @@ class _PainterCanvas(QWidget):
 
     @classmethod
     def _draw_arrow_head_only(cls, painter, p0: QPointF, p1: QPointF,
-                              color: QColor):
-        geom = cls._arrow_geometry(p0, p1, head_len=9.0, head_w=4.4)
+                              color: QColor, *, head_len=9.0,
+                              head_w=4.4):
+        geom = cls._arrow_geometry(p0, p1, head_len=head_len, head_w=head_w)
         if geom is None:
             return
         _base, poly = geom
         painter.setPen(Qt.NoPen)
-        painter.setBrush(_with_alpha(color, 0.95))
+        painter.setBrush(_with_alpha(color, 0.90))
         painter.drawPolygon(poly)
 
     @classmethod
     def _draw_arrow(cls, painter, p0: QPointF, p1: QPointF, color: QColor,
                     *, width=2.0, head_len=8.0, head_w=4.0,
-                    alpha=0.95, halo=False):
+                    alpha=0.95, halo=False, halo_color=None):
         geom = cls._arrow_geometry(p0, p1, head_len=head_len, head_w=head_w)
         if geom is None:
             return
         base, poly = geom
         if halo:
-            halo_pen = QPen(QColor(255, 255, 255, int(190 * alpha)),
-                            width + 2.4, Qt.SolidLine, Qt.RoundCap)
-            painter.setPen(halo_pen)
+            hc = QColor(halo_color) if halo_color is not None \
+                else QColor(255, 255, 255)
+            hc.setAlpha(int(150 * alpha))
+            painter.setPen(QPen(hc, width + 2.2, Qt.SolidLine,
+                                Qt.RoundCap))
             painter.drawLine(p0, base)
             painter.setPen(Qt.NoPen)
-            painter.setBrush(QColor(255, 255, 255, int(190 * alpha)))
+            painter.setBrush(hc)
             painter.drawPolygon(poly)
         painter.setPen(QPen(_with_alpha(color, alpha), width,
                             Qt.SolidLine, Qt.RoundCap))
