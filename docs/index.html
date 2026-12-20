@@ -272,7 +272,7 @@
         <a class="feature reveal" href="#phase-libraries">
           <div class="ico"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 3v12M7 8l5-5 5 5"/><path d="M4 14v5a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5"/></svg></div>
           <h3>相库可联网添加和更新</h3>
-          <p>物相工作台点 <code>[相库…]</code> → <code>[刷新列表]</code>，即可浏览并一键安装在线扩展相库；发布新库或新版本后刷新会提示「可下载 / 可更新」，无需重装软件；无网时仍可用 zip 离线安装。</p>
+          <p>物相工作台点 <code>[相库…]</code> → <code>[刷新列表]</code>，即可浏览并一键安装在线扩展相库；发布新库或新版本后刷新会提示「可下载 / 可更新」，无需重装软件；无网时仍可用 zip 离线安装。也可在相库对话框点 <code>[外部晶体库…]</code> 打开 COD、AMCSD、Materials Project 等开放数据库入口。</p>
         </a>
         <a class="feature reveal" href="使用说明.html#10">
           <div class="ico"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M3 18c3 0 4-10 7-10s3 7 5 7 3-4 6-4"/><path d="M3 21h18" opacity=".45"/></svg></div>
@@ -407,6 +407,7 @@
             <ol>
               <li>打开 <code>[相库…]</code>，点 <code>[刷新列表]</code>，选方向后 <code>[下载并安装]</code>。</li>
               <li>选中安装好的库，点 <code>[使用这个库]</code>。</li>
+              <li>已安装旧版时，选中显示「可更新」的库，按钮会变为 <code>[更新相库]</code>，确认后替换用户目录中的旧版本，不影响内置库和原始 CIF。</li>
             </ol>
           </div>
           <div class="phase-path">
@@ -419,8 +420,8 @@
           <div class="phase-path">
             <span class="phase-tag">自己的 CIF / 外部库</span>
             <ol>
-              <li>把 CIF 放进同一个文件夹（只读第一层，别套子文件夹），物相页点 <code>[选目录…]</code> 指向它；或打包成 zip 用 <code>[从文件安装…]</code>。</li>
-              <li>外部 CIF 可从开放晶体数据库获取：<a href="https://www.crystallography.net/cod/" rel="noopener">COD</a>、<a href="https://www.rruff.net/amcsd/" rel="noopener">AMCSD</a>、<a href="https://materialsproject.org/" rel="noopener">Materials Project</a>。</li>
+              <li>把 CIF 放进同一个文件夹（仅读取第一层，请勿嵌套子文件夹），物相页点 <code>[选目录…]</code> 指向它；或打包成 zip 用 <code>[从文件安装…]</code>。</li>
+              <li>外部 CIF 可从开放晶体数据库获取：<a href="https://www.crystallography.net/cod/" rel="noopener">COD</a>、<a href="https://www.rruff.net/amcsd/" rel="noopener">AMCSD</a>、<a href="https://materialsproject.org/" rel="noopener">Materials Project</a>；也可在相库对话框点 <code>[外部晶体库…]</code> 查看入口与说明。</li>
             </ol>
           </div>
         </div>
