@@ -278,7 +278,7 @@ def _build_calib_form(window: QMainWindow) -> QWidget:
     theme.style_save_button(btn_save_cfg)
     btn_save_cfg.setObjectName("save_calib_config")
     btn_save_cfg.setToolTip("把<b>当前配置</b>存成命名配置条目（本地文件，"
-                            "不进 git），保存后方案管理页的几何下拉自动选中")
+                            "不进 git），保存后管理几何页的几何下拉自动选中")
     btn_save_cfg.clicked.connect(lambda: _save_calib_config(window))
     window.calib_save_btn = btn_save_cfg
     btn_del_cfg = QPushButton("删除配置")

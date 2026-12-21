@@ -936,12 +936,12 @@ class TestPoniImport(unittest.TestCase):
         w = create_window()
         try:
             p = self._poni_file("mygeom.poni")
-            dlg = gui_preset_ops.PresetManagerDialog(w)
+            dlg = gui_preset_ops.GeometryManagerDialog(w)
             self._click_poni(dlg, p)
             idx = dlg.geom_combo.findData("mygeom")
             self.assertGreaterEqual(idx, 0)
             self.assertEqual(dlg.geom_combo.currentData(), "mygeom")
-            # 管理页导入只加条目，不偷偷改当前几何（[保存方案] 才生效）
+            # 管理几何页导入只加条目，不偷偷改当前几何（[设为当前] 才生效）
             self.assertEqual(w.config_name, config_mod.DEFAULT_CONFIG)
             cfg = config_mod.CONFIGS["mygeom"]
             self.assertAlmostEqual(cfg["geometry"]["dist_m"], 1.5958)
@@ -959,6 +959,8 @@ class TestPoniImport(unittest.TestCase):
             self.assertTrue(self._path.is_file())
             self.assertIn("已导入 .poni → 配置条目 mygeom",
                           w.log_text.toPlainText())
+            self.assertIn("已加入管理几何下拉，点 [设为当前] 生效",
+                          w.log_text.toPlainText())
             dlg.close()
         finally:
             w.close()
@@ -966,7 +968,7 @@ class TestPoniImport(unittest.TestCase):
     def test_key_sanitized_and_collision_suffixed(self):
         w = create_window()
         try:
-            dlg = gui_preset_ops.PresetManagerDialog(w)
+            dlg = gui_preset_ops.GeometryManagerDialog(w)
             self._click_poni(dlg, self._poni_file("123 weird name!.poni"))
             self.assertIn("poni_123_weird_name_", config_mod.USER_CONFIGS)
             # 与内置条目撞名：自动补 _poni1
@@ -988,7 +990,7 @@ class TestPoniImport(unittest.TestCase):
                 "Distance: 1.5958\nPoni1: 0.20904\nPoni2: 0.2044\n"
                 "Rot1: -8.7e-05\nRot2: -0.0028\nRot3: 0\n"
                 "Wavelength: 1.223e-11\n", encoding="utf-8")
-            dlg = gui_preset_ops.PresetManagerDialog(w)
+            dlg = gui_preset_ops.GeometryManagerDialog(w)
             self._click_poni(dlg, v1)
             log = w.log_text.toPlainText()
             dlg.close()
@@ -1065,7 +1067,7 @@ class TestDeleteConfig(unittest.TestCase):
         try:
             w.show()
             gui_panel_state.set_geometry(w, "tmp_del")
-            dlg = gui_preset_ops.PresetManagerDialog(w)
+            dlg = gui_preset_ops.GeometryManagerDialog(w)
             dlg.geom_combo.setCurrentIndex(dlg.geom_combo.findData("tmp_del"))
             self.assertTrue(dlg.geom_del_btn.isEnabled())
             with mock.patch.object(gui_app.QMessageBox, "question",
@@ -1090,7 +1092,7 @@ class TestDeleteConfig(unittest.TestCase):
         w = create_window()
         try:
             w.show()
-            dlg = gui_preset_ops.PresetManagerDialog(w)
+            dlg = gui_preset_ops.GeometryManagerDialog(w)
             dlg.geom_combo.setCurrentIndex(dlg.geom_combo.findData("tmp_del"))
             with mock.patch.object(gui_app.QMessageBox, "question",
                                    return_value=QMessageBox.Yes):
@@ -1106,7 +1108,7 @@ class TestDeleteConfig(unittest.TestCase):
         w = create_window()
         try:
             w.show()
-            dlg = gui_preset_ops.PresetManagerDialog(w)
+            dlg = gui_preset_ops.GeometryManagerDialog(w)
             self.assertIn(dlg.geom_combo.currentData(),
                           config_mod.BUILTIN_CONFIGS)
             self.assertFalse(dlg.geom_del_btn.isEnabled())
@@ -1124,7 +1126,7 @@ class TestDeleteConfig(unittest.TestCase):
         w = create_window()
         try:
             w.show()
-            dlg = gui_preset_ops.PresetManagerDialog(w)
+            dlg = gui_preset_ops.GeometryManagerDialog(w)
             dlg.geom_combo.setCurrentIndex(dlg.geom_combo.findData("tmp_del"))
             with mock.patch.object(gui_app.QMessageBox, "question",
                                    return_value=QMessageBox.No):
@@ -1144,12 +1146,12 @@ class TestSavePoni(unittest.TestCase):
     """
 
     def test_buttons_labelled_save_and_load(self):
-        """几何文件的加载/保存在方案管理页的几何区。"""
+        """几何文件的加载/保存在管理几何页的几何区。"""
         w = create_window()
         try:
-            dlg = gui_preset_ops.PresetManagerDialog(w)
-            self.assertEqual(dlg.geom_load_btn.text(), "加载几何…")
-            self.assertEqual(dlg.geom_save_btn.text(), "保存几何…")
+            dlg = gui_preset_ops.GeometryManagerDialog(w)
+            self.assertEqual(dlg.geom_load_btn.text(), "加载 .poni…")
+            self.assertEqual(dlg.geom_save_btn.text(), "保存 .poni…")
             dlg.close()
         finally:
             w.close()
@@ -1158,7 +1160,7 @@ class TestSavePoni(unittest.TestCase):
         w = create_window()
         try:
             out = Path(tempfile.mkdtemp()) / "sub" / "lmfp1_lab6.poni"
-            dlg = gui_preset_ops.PresetManagerDialog(w)
+            dlg = gui_preset_ops.GeometryManagerDialog(w)
             with mock.patch.object(
                     QFileDialog, "getSaveFileName",
                     return_value=(str(out), "pyFAI 几何 (*.poni)")):
@@ -1186,7 +1188,7 @@ class TestSavePoni(unittest.TestCase):
     def test_save_cancel_writes_nothing(self):
         w = create_window()
         try:
-            dlg = gui_preset_ops.PresetManagerDialog(w)
+            dlg = gui_preset_ops.GeometryManagerDialog(w)
             with mock.patch.object(QFileDialog, "getSaveFileName",
                                    return_value=("", "")):
                 dlg.geom_save_btn.click()
@@ -1204,7 +1206,7 @@ class TestSavePoni(unittest.TestCase):
             entry["geometry"] = dict(entry["geometry"], dist_m=1.7000)
             config_mod.save_user_config("tmp_export", entry)
             self.addCleanup(config_mod.remove_user_config, "tmp_export")
-            dlg = gui_preset_ops.PresetManagerDialog(w)
+            dlg = gui_preset_ops.GeometryManagerDialog(w)
             idx = dlg.geom_combo.findData("tmp_export")
             dlg.geom_combo.setCurrentIndex(idx)
             out = Path(tempfile.mkdtemp()) / "selected.poni"

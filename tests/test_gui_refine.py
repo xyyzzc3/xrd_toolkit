@@ -70,12 +70,10 @@ class TestRefineWorkbench(unittest.TestCase):
         self._baseline_env.start()
         self.addCleanup(self._baseline_env.stop)
         self.w = create_window()
-        # 本文件的合成曲线是 1–8°、LaB₆ 同步辐射口径：用内置同步辐射
-        # 方案（与旧测试意图一致，也避免 Cu 5–90° 全谱精修拖慢用例）。
-        from xrd_toolkit import presets
-        from xrd_toolkit.gui import preset_ops
-        preset_ops.apply_preset(self.w, presets.DEFAULT_PRESET_NAME,
-                                persist=False)
+        # 本文件的合成曲线是 1–8°、LaB₆ 同步辐射口径：切到同步辐射
+        # 几何（场景默认自动跟随，也避免 Cu 5–90° 全谱精修拖慢用例）。
+        from xrd_toolkit.gui.panel_state import set_geometry
+        set_geometry(self.w, "lmfp1_lab6", silent=True)
         self.w.show()
         QApplication.processEvents()
 
@@ -1309,14 +1307,24 @@ class TestRefineWorkbench(unittest.TestCase):
         self.assertIn("1.5406", editor.lambda_label.text())
 
     def test_production_recipe_sets_generic_options(self):
-        """方案配方：晶胞/微结构/B + 强度多项式，不假设任何额外相。"""
-        from xrd_toolkit import presets
-        from xrd_toolkit.gui import preset_ops
-        self.assertTrue(preset_ops.apply_preset(
-            self.w, presets.DEFAULT_PRESET_NAME))
+        """精修配方改为本页 JSON 文件：晶胞/微结构/B + 强度多项式。"""
+        import json
+        from PySide6.QtWidgets import QFileDialog
         self._enter()
         editor = self.w.refine_editor
-        editor.recipe_btn.click()
+        recipe = {
+            "free": {"cell": True, "micro": True, "b": True},
+            "intensity_poly": 2, "fixed_instrument": False,
+            "bg_mode": "auto", "b_iso": 0.5, "extra_cifs": [],
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "recipe.json"
+            path.write_text(json.dumps({"refine_recipe": recipe}),
+                            encoding="utf-8")
+            with mock.patch.object(
+                    QFileDialog, "getOpenFileName",
+                    return_value=(str(path), "精修配方 (*.json)")):
+                editor._load_recipe_dialog()
         self.assertTrue(editor.chk_cell.isChecked())
         self.assertTrue(editor.chk_micro.isChecked())
         self.assertTrue(editor.chk_b.isChecked())

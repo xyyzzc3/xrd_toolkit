@@ -45,15 +45,16 @@ class TestParamDockSplitLayout(unittest.TestCase):
             self.assertIs(lay.itemAt(0).widget(), w.focus_label,
                           "编辑对象名固定最上方")
             self.assertIs(lay.itemAt(1).widget(), w.geom_row,
-                          "几何 + 项目配置行固定在第二行")
+                          "几何 + 管理几何行固定在第二行")
             self.assertIs(lay.itemAt(2).widget(), w.data_row,
                           "数据参数行（2θ 范围/点数）固定在第三行")
             self.assertIs(lay.itemAt(3).widget(), w.auto_range_row,
                           "2D 自动范围行紧跟在数据行下面")
             self.assertIs(lay.itemAt(4).widget(), w.param_stack)
             self.assertFalse(hasattr(w, "preset_row"))
-            self.assertIs(w.preset_menu_btn.parentWidget(), w.geom_row,
-                          "项目配置菜单并进几何行右侧")
+            self.assertFalse(hasattr(w, "preset_menu_btn"))
+            self.assertIs(w.geom_manage_btn.parentWidget(), w.geom_row,
+                          "管理几何按钮在几何行右侧")
             self.assertEqual(w.param_stack.count(), 5)
             self.assertEqual(w.PARAM_PAGES,
                              {"校准": 0, "1D": 1, "处理": 2, "对比": 3,

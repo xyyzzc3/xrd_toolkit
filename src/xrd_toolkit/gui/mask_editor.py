@@ -152,9 +152,9 @@ class MaskWorkbench(QWidget):
         self.mask = None
         self._source = None          # uint8：每个掩膜像素的来源（只影响配色）
         self.mask_path = None
-        # 项目预设里的掩膜工程：只作兜底（该图自己的掩膜优先），不生成产物
-        self.preset_mask_recipe = None
-        self._preset_mask_geometry = ""
+        # 从旧项目方案迁移过来的掩膜工程：只作兜底（该图自己的掩膜优先）
+        self._fallback_mask_recipe = None
+        self._fallback_mask_geometry = ""
         self._undo = []
         self._tool = self.TOOL_BRUSH
         self._drawing = False
@@ -1043,42 +1043,42 @@ class MaskWorkbench(QWidget):
                      if meta.get("mask_path") else None)
         return mask, source, mask_path
 
-    # ── 项目预设的掩膜文件（2026-11-11）────────────────────────────
-    def apply_preset(self, preset):
-        """记住项目预设里的掩膜工程；当前图兼容时载入，不生成产物。
+    # ── 旧项目方案迁移来的掩膜工程（只作兜底）────────────────────
+    def apply_legacy_mask_recipe(self, preset):
+        """记住从旧项目方案导入的掩膜工程；当前图兼容时载入。
 
-        掩膜跟几何走（与原位 mask 同一条规矩）：几何不一致时不认。
-        该图自己的掩膜/本会话缓存优先，预设只作兜底。
+        掩膜工程本身是自己的工作台文件；导进来的旧值只作兜底，
+        该图自己的掩膜/本会话缓存优先。
         """
-        self._load_hot_params()      # 项目配置可能刚换了几何配置
+        self._load_hot_params()
         preset = preset or {}
         raw = str(preset.get("mask_recipe") or "").strip()
         geom = str(preset.get("geometry") or "")
         current = str(getattr(self.main, "config_name", "") or "")
-        self._preset_mask_geometry = geom
-        self.preset_mask_recipe = None
+        self._fallback_mask_geometry = geom
+        self._fallback_mask_recipe = None
         if not raw or not geom or current != geom:
             return
         from xrd_toolkit.presets import resolve_mask_ref
         path = resolve_mask_ref(raw)
         if not path.is_file():
-            self._say(f"项目配置的掩膜工程不存在：{path}")
+            self._say(f"旧方案的掩膜工程不存在：{path}")
             return
         if not is_recipe(path):
-            self._say(f"项目配置的掩膜工程不是 .mask.npz：{path}")
+            self._say(f"旧方案的掩膜工程不是 .mask.npz：{path}")
             return
-        self.preset_mask_recipe = path
+        self._fallback_mask_recipe = path
         if self.image is not None and self._apply_recipe_file(path):
-            self._say(f"已载入项目配置的掩膜工程：{path.name}")
+            self._say(f"已载入旧方案的掩膜工程：{path.name}")
 
-    def _preset_recipe_for_image(self, shape):
-        """该图没有自己的掩膜工程时，用项目配置掩膜工程兜底。"""
-        path = self.preset_mask_recipe
+    def _fallback_recipe_for_image(self, shape):
+        """该图没有自己的掩膜工程时，用旧方案导进来的掩膜工程兜底。"""
+        path = self._fallback_mask_recipe
         if path is None or not path.is_file():
             return None
-        if (self._preset_mask_geometry
+        if (self._fallback_mask_geometry
                 and str(getattr(self.main, "config_name", "") or "")
-                != self._preset_mask_geometry):
+                != self._fallback_mask_geometry):
             return None
         try:
             mask, source, _meta = load_recipe(path)
@@ -1149,9 +1149,9 @@ class MaskWorkbench(QWidget):
             if loaded is not None:
                 self.mask, self._source, self.mask_path = loaded
             else:
-                preset_hit = self._preset_recipe_for_image(img.shape)
-                if preset_hit is not None:
-                    self.mask, self._source, self.mask_path = preset_hit
+                fallback_hit = self._fallback_recipe_for_image(img.shape)
+                if fallback_hit is not None:
+                    self.mask, self._source, self.mask_path = fallback_hit
                 else:
                     self.mask = np.zeros(img.shape, dtype=bool)
                     self._source = np.zeros(img.shape, dtype=np.uint8)
@@ -1168,9 +1168,9 @@ class MaskWorkbench(QWidget):
         set_workbench_open(self.main, str(path))
         self._say(f"掩膜编辑器：载入 {self.image_path.name}"
                        f"（{img.shape[0]}×{img.shape[1]} px）")
-        if (self.preset_mask_recipe is not None
-                and self.mask_path == self.preset_mask_recipe):
-            self._say(f"掩膜：用项目配置掩膜工程兜底（{self.mask_path.name}）")
+        if (self._fallback_mask_recipe is not None
+                and self.mask_path == self._fallback_mask_recipe):
+            self._say(f"掩膜：用旧方案导入的掩膜工程兜底（{self.mask_path.name}）")
 
     def _display_ds(self):
         """显示降采样倍数：屏幕上 1 px 不必对应多于 ~1 个图像块。"""

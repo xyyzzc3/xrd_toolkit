@@ -40,10 +40,10 @@ class TestConfigSelector(unittest.TestCase):
     """下拉框内容与默认选中（不修改注册表，只读检查）。"""
 
     def test_entries_match_registry(self):
-        """几何选择器现在住在方案管理页：条目 = CONFIGS。"""
+        """管理几何页的条目下拉 = CONFIGS。"""
         w = create_window()
         try:
-            dlg = gui_preset_ops.PresetManagerDialog(w)
+            dlg = gui_preset_ops.GeometryManagerDialog(w)
             combo = dlg.geom_combo
             self.assertEqual(combo.count(), len(CONFIGS))
             keys = [combo.itemData(i) for i in range(combo.count())]
@@ -119,10 +119,7 @@ class TestConfigSwitch(unittest.TestCase):
     def test_switch_applies_new_geometry(self):
         w = create_window()
         try:
-            # 偏离提示要有"方案"作参照：先显式应用内置示例
-            from xrd_toolkit import presets
-            gui_preset_ops.apply_preset(w, presets.DEFAULT_PRESET_NAME, persist=False)
-            # 唯一入口 = set_geometry(key)：状态写 window.config，灰字跟着换。
+            # 唯一入口 = set_geometry(key)：状态写 window.config。
             set_geometry(w, self.FAKE_KEY)
             self.assertEqual(w.config_name, self.FAKE_KEY)
             self.assertEqual(w.config, CONFIGS[self.FAKE_KEY])
@@ -133,10 +130,10 @@ class TestConfigSwitch(unittest.TestCase):
             self.assertEqual(w.config["beam_center"], (100.0, 100.0))
             self.assertEqual(w.geom_combo.currentData(), self.FAKE_KEY,
                              "坞顶下拉应变成新几何")
-            self.assertIn("未写进项目配置", w.geom_label.text(),
-                          "它不在方案里，要带偏离提示")
-            # 方案管理页的几何下拉：文字 = key_备注，完整 label 在悬停提示
-            dlg = gui_preset_ops.PresetManagerDialog(w)
+            self.assertFalse(hasattr(w, "geom_label"),
+                             "项目配置已拆掉，不再有偏离提示灰字")
+            # 管理几何页的几何下拉：文字 = key_备注，完整 label 在悬停提示
+            dlg = gui_preset_ops.GeometryManagerDialog(w)
             combo = dlg.geom_combo
             idx = combo.findData(self.FAKE_KEY)
             self.assertGreaterEqual(idx, 0)
@@ -199,7 +196,7 @@ class TestResetButtons(unittest.TestCase):
             self.assertEqual(w.params["输出点数"].value(), 3000)
             self.assertIn(f"{cfg['dist_m'] * 1e3:.2f} mm",
                           w.geom_row.toolTip())
-            self.assertIn("数据参数已恢复当前场景默认",
+            self.assertIn("数据参数已恢复当前几何默认",
                           w.log_text.toPlainText())
         finally:
             w.close()

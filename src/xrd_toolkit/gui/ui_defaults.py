@@ -71,9 +71,8 @@ def scene_data_defaults(scene: str) -> dict:
 
 
 def scene_of_window(window) -> str:
-    return scene_of(getattr(window, "preset", None)
-                    or getattr(window, "preset_name", "")
-                    or "")
+    """当前场景按几何类型自动判断（界面上不显示「场景」）。"""
+    return scene_of(str(getattr(window, "config_name", "") or ""))
 
 
 def capture_scene_values(window) -> dict:

@@ -68,13 +68,11 @@ def _curve_close():
 
 
 def _open_1d(w, path="data/fake_peak.tif", curve=None):
-    # 本文件的合成曲线在 1–3°（同步辐射低角口径）；切到同步辐射内置
-    # 方案，避免被默认实验室 5–90° 的显示范围裁掉。
+    # 本文件的合成曲线在 1–3°（同步辐射低角口径）；切到同步辐射几何，
+    # 避免被默认实验室 5–90° 的显示范围裁掉。
     if getattr(w, "scene", "") != "synchrotron_2d":
-        from xrd_toolkit import presets
-        from xrd_toolkit.gui import preset_ops
-        preset_ops.apply_preset(w, presets.DEFAULT_PRESET_NAME,
-                                persist=False)
+        from xrd_toolkit.gui.panel_state import set_geometry
+        set_geometry(w, "lmfp1_lab6", silent=True)
         QApplication.processEvents()
     with mock.patch.object(gui_plot_spawn, "_compute_integration",
                            return_value=(curve or _curve)()):

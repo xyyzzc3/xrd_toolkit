@@ -26,6 +26,7 @@
 放在后台线程跑，界面不卡。
 """
 import csv
+import json
 import os
 import re
 import threading
@@ -65,7 +66,6 @@ from xrd_toolkit.gui.theme import section_header, set_role
 from xrd_toolkit.gui.tasks import BackgroundTask, user_error_text
 from xrd_toolkit.services.background import estimate_baseline_sliding
 from xrd_toolkit.services.curve_qc import find_isolated_spikes
-from xrd_toolkit.presets import PROJECT_PRESET, preset_phase_library
 from xrd_toolkit.services.instrument_baseline import (
     baseline_names, baseline_record, remove_named_baseline,
     save_named_baseline, set_active_baseline, suggested_name)
@@ -1549,9 +1549,8 @@ class RefineWorkbench(QWidget):
         # 拟合开始那一刻的参数快照：报告用（拟合完再改下拉框也不会写错）
         self._fit_meta = None
         self._fit_result_note = ""
-        # 结构下拉的默认相库（项目预设）
-        self.lib_dir = preset_phase_library(
-            getattr(main_window, "preset", None) or PROJECT_PRESET)
+        # 精修页自己的相库（默认内置精选库）
+        self.lib_dir = paths.phase_library_dir()
 
         self._build_ui()
         self._refresh_baseline_combo()
@@ -1578,6 +1577,13 @@ class RefineWorkbench(QWidget):
                 "强相关，放开容易得到非物理值")
         self.refresh_curves()
         self.refresh_cifs()
+        legacy = getattr(main_window, "_legacy_refine_defaults", None)
+        if isinstance(legacy, dict):
+            try:
+                delattr(main_window, "_legacy_refine_defaults")
+            except AttributeError:
+                pass
+            self.apply_legacy_defaults(legacy)
 
     # ── 侧栏收起/展开 ───────────────────────────────────────
     def _on_side_toggle(self, visible):
@@ -1834,12 +1840,22 @@ class RefineWorkbench(QWidget):
                        self.chk_b, self.chk_lebail, self.chk_intensity_poly,
                        self.chk_displacement):
             left_lay.addWidget(widget)
-        self.recipe_btn = QPushButton("套用项目配置配方")
-        self.recipe_btn.setToolTip(
-            "读取当前项目配置里的 refine_recipe：其他相、强度多项式、"
-            "固定仪器与自由参数；没有配方的项目配置不会改动任何选项")
-        self.recipe_btn.clicked.connect(self._apply_preset_recipe)
-        left_lay.addWidget(self.recipe_btn)
+        recipe_row = QHBoxLayout()
+        recipe_row.setSpacing(6)
+        self.recipe_load_btn = QPushButton("载入配方…")
+        self.recipe_load_btn.setToolTip(
+            "从 JSON 文件载入精修配方：其他相、强度多项式、固定仪器与"
+            "自由参数；只改本页选项，不动主相 CIF 和曲线")
+        self.recipe_load_btn.clicked.connect(self._load_recipe_dialog)
+        recipe_row.addWidget(self.recipe_load_btn, 1)
+        self.recipe_save_btn = QPushButton("保存配方…")
+        theme.style_save_button(self.recipe_save_btn)
+        self.recipe_save_btn.setToolTip(
+            "把当前精修选项（自由参数、强度多项式、固定仪器、其他相）"
+            "存成 JSON 配方文件，方便复用")
+        self.recipe_save_btn.clicked.connect(self._save_recipe_dialog)
+        recipe_row.addWidget(self.recipe_save_btn, 1)
+        left_lay.addLayout(recipe_row)
 
         left_lay.addWidget(section_header("仪器"))
         baseline_row = QHBoxLayout()
@@ -2223,12 +2239,20 @@ class RefineWorkbench(QWidget):
         if idx >= 0:
             self.cif_combo.setCurrentIndex(idx)
 
-    def apply_preset(self, preset):
-        """应用项目预设：换结构下拉的相库目录（不动已有拟合结果）。"""
-        self.lib_dir = preset_phase_library(preset)
+    def apply_legacy_defaults(self, defaults):
+        """把旧版项目方案里的精修设置导进本页（迁移用；不做一键切换）。"""
+        defaults = dict(defaults or {})
+        raw_lib = str(defaults.get("phase_library") or "").strip()
+        lib = Path(raw_lib).expanduser() if raw_lib else None
+        if lib is not None and lib.is_dir():
+            self.lib_dir = lib
+        else:
+            self.lib_dir = paths.phase_library_dir()
         self.refresh_cifs()
-        self._set_status(
-            f"已应用项目配置「{preset.get('name', '')}」：相库 {self.lib_dir.name}")
+        recipe = defaults.get("recipe")
+        if isinstance(recipe, dict):
+            self._apply_recipe_dict(recipe)
+        self._set_status(f"已导入旧方案：精修设置（相库 {self.lib_dir.name}）")
 
     def set_source(self, curve_key=None, cif_path=None):
         """外部入口（物相工作台的 [送去精修]）预选曲线与 CIF。
@@ -2322,17 +2346,52 @@ class RefineWorkbench(QWidget):
         self.extra_btn.setText(
             f"其他相（多相 {count}）…" if count else "其他相（多相）…")
 
-    def _apply_preset_recipe(self):
-        """套用当前项目配置里的精修配方（2026-12-02，通用，不绑定材料）。
+    def _current_recipe(self) -> dict:
+        """当前精修选项 → 可保存的配方字典（与旧 refine_recipe 同结构）。"""
+        free = {
+            "cell": bool(self.chk_cell.isChecked()),
+            "micro": bool(self.chk_micro.isChecked()),
+            "b": bool(self.chk_b.isChecked()),
+            "instr": bool(self.chk_instr.isChecked()),
+            "displacement": bool(self.chk_displacement.isChecked()),
+        }
+        extra_cifs = []
+        extra_options = {}
+        try:
+            structures = paths.structures_dir().resolve()
+        except OSError:
+            structures = None
+        for path in self._extra_phase_paths:
+            try:
+                rel = path.resolve().relative_to(structures) \
+                    if structures is not None else None
+            except (OSError, ValueError):
+                rel = None
+            extra_cifs.append(str(rel) if rel is not None else str(path))
+            opts = self._extra_options.get(str(path))
+            if isinstance(opts, dict) and opts:
+                extra_options[path.name] = dict(opts)
+        recipe = {
+            "free": free,
+            "intensity_poly": (
+                2 if (self.chk_intensity_poly.isChecked()
+                      and not self.chk_lebail.isChecked()) else 0),
+            "fixed_instrument": bool(
+                self.chk_fix_instrument.isChecked()
+                and self.chk_fix_instrument.isEnabled()),
+            "bg_mode": str(self.bg_combo.currentData() or "none"),
+            "extra_cifs": extra_cifs,
+        }
+        if extra_options:
+            recipe["extra_options"] = extra_options
+        if self._recipe_b_iso is not None:
+            recipe["b_iso"] = float(self._recipe_b_iso)
+        return recipe
 
-        配方只存在于项目配置数据中：可含额外相/自由参数/强度多项式等；
-        没有配方或换项目配置时不会改动任何选项。主相 CIF 和曲线不动。
-        """
-        preset = getattr(self.main, "preset", None) or {}
-        recipe = preset.get("refine_recipe")
+    def _apply_recipe_dict(self, recipe) -> bool:
+        """把一份配方字典套到本页控件（迁移 / 载入 JSON 共用）。"""
         if not isinstance(recipe, dict):
-            self._set_status("当前项目配置没有精修配方；可手动设置选项")
-            return
+            return False
         free = recipe.get("free") or {}
         if "cell" in free:
             self.chk_cell.setChecked(bool(free["cell"]))
@@ -2370,7 +2429,53 @@ class RefineWorkbench(QWidget):
         b_iso = recipe.get("b_iso")
         self._recipe_b_iso = float(b_iso) if isinstance(
             b_iso, (int, float)) and not isinstance(b_iso, bool) else None
-        _log(self.main, "精修：已套用当前项目配置的精修配方")
+        return True
+
+    def _save_recipe_dialog(self) -> None:
+        start = dialog_style.last_dir("refine_recipe",
+                                      paths.default_outputs_dir())
+        path_str, _ = QFileDialog.getSaveFileName(
+            self, "保存精修配方", str(Path(start) / "refine_recipe.json"),
+            "精修配方 (*.json);;所有文件 (*)")
+        if not path_str:
+            return
+        dialog_style.remember_dir("refine_recipe", path_str)
+        path = Path(path_str)
+        if path.suffix.lower() != ".json":
+            path = path.with_suffix(".json")
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(json.dumps(
+                {"version": 1, "refine_recipe": self._current_recipe()},
+                ensure_ascii=False, indent=2), encoding="utf-8")
+        except OSError as err:                     # noqa: BLE001
+            QMessageBox.warning(self, "保存配方失败", user_error_text(err))
+            return
+        _log(self.main, f"精修：配方已保存：{path}")
+        self._set_status(f"精修配方已保存：{path.name}")
+
+    def _load_recipe_dialog(self) -> None:
+        start = dialog_style.last_dir("refine_recipe",
+                                      paths.default_outputs_dir())
+        path_str, _ = QFileDialog.getOpenFileName(
+            self, "载入精修配方", str(start),
+            "精修配方 (*.json);;所有文件 (*)")
+        if not path_str:
+            return
+        dialog_style.remember_dir("refine_recipe", path_str)
+        try:
+            data = json.loads(Path(path_str).read_text(encoding="utf-8"))
+        except (OSError, ValueError) as err:       # noqa: BLE001
+            self._set_status(f"精修配方读取失败：{user_error_text(err)}")
+            return
+        recipe = (data.get("refine_recipe")
+                  if isinstance(data, dict)
+                  and isinstance(data.get("refine_recipe"), dict) else data)
+        if not self._apply_recipe_dict(recipe):
+            self._set_status("这个文件不是有效的精修配方")
+            return
+        _log(self.main, f"精修：已载入配方：{Path(path_str).name}")
+        self._set_status(f"已载入精修配方：{Path(path_str).name}")
 
     def _choose_extra_cif(self):
         start = dialog_style.last_dir("phase_cif", self.lib_dir)

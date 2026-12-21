@@ -233,7 +233,7 @@ def build_1d_page(window, form_1d, btns_1d):
         set_geometry(window, window.config_name)
         for name, value in _scene_defaults().items():
             window.params[name].setValue(value)
-        _log(window, "数据参数已恢复当前场景默认（未计算，点 [重算这张图] 生效）")
+        _log(window, "数据参数已恢复当前几何默认（未计算，点 [重算这张图] 生效）")
 
     btn_reset_data.clicked.connect(reset_data)
 

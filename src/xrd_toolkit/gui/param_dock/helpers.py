@@ -3,6 +3,7 @@
 2026-10-21 从 gui/app.py 原样搬出（只改结构，不动逻辑）。这些函数只被
 参数坞和 create_window 调用；app.py 再导出，外部照旧经 gui_app 取用。
 """
+import json
 from pathlib import Path
 
 from PySide6.QtCore import Qt
@@ -10,6 +11,7 @@ from PySide6.QtWidgets import (
     QCheckBox, QComboBox, QFileDialog, QHBoxLayout, QInputDialog,
     QLabel, QMainWindow, QMessageBox, QPushButton, QWidget)
 
+from xrd_toolkit import paths
 from xrd_toolkit.config import entry_display
 from xrd_toolkit.gui import dialog_style
 from xrd_toolkit.gui.files.model import IMAGE_FILTER
@@ -97,7 +99,7 @@ def _sync_bg_rows(window: QMainWindow) -> None:
     for name, row in rows.items():
         row.setVisible(name == mode
                        or (name == "anchor" and mode == "auto"))
-    _sync_preset_proc_rows(window)
+    _sync_proc_recipe_rows(window)
     # "显示原始曲线对比"只在真的在扣的时候才有意义
     window.params["背景显示原始"].setEnabled(mode != "off")
     window.params["负值截断为 0"].setEnabled(mode != "off")
@@ -110,10 +112,10 @@ def _sync_bg_rows(window: QMainWindow) -> None:
     _update_bg_count(window)
 
 
-def _sync_preset_proc_rows(window: QMainWindow) -> None:
-    """处理页底部两行：本图上次处理（只读）+ 当前项目配置的处理设置。
+def _sync_proc_recipe_rows(window: QMainWindow) -> None:
+    """处理页底部两行：本图上次处理（只读）+ 本页处理设置文件提示。
 
-    由 _refresh_proc 收尾时经 `window._preset_proc_rows_sync` 回调一次
+    由 _refresh_proc 收尾时经 `window._proc_recipe_rows_sync` 回调一次
     （与 _bg_rows_sync 同一套路，避免 plot_views 反向 import app）。
     """
     # 处理来处：这个文件上次是用哪套设置处理的（**只作展示**，不回填面板）
@@ -124,57 +126,49 @@ def _sync_preset_proc_rows(window: QMainWindow) -> None:
         recipe = (getattr(window, "proc_recipes", None)
                   or {}).get(str(path_))
         lbl.setText(recipe_text(recipe))
-    preset_lbl = getattr(window, "preset_proc_lbl", None)
-    if preset_lbl is None:
+    recipe_lbl = getattr(window, "proc_recipe_lbl", None)
+    if recipe_lbl is None:
         return
-    name = str(getattr(window, "preset_name", "") or "")
-    preset = getattr(window, "preset", None) or {}
-    proc = preset.get("processing")
-    if isinstance(proc, dict):
-        preset_lbl.setText(
-            f"当前项目配置「{name}」：{chain_label_of(proc)}\n"
-            "点 [套用当前项目配置] 把这套设置用到编辑对象；调好新设置后"
-            "点 [保存到项目配置…] 写回去。")
+    saved = getattr(window, "_processing_recipe_path", None)
+    if saved:
+        recipe_lbl.setText(
+            f"处理设置：{Path(saved).name}\n"
+            "点 [载入处理设置…] 可套用到编辑对象；调好新设置后"
+            "点 [保存处理设置…] 覆盖或另存。")
+        recipe_lbl.setToolTip(str(saved))
     else:
-        preset_lbl.setText(
-            f"当前项目配置「{name}」还没有处理设置；调好背景/平滑/裁剪后"
-            "点 [保存到项目配置…]。")
+        recipe_lbl.setText(
+            "处理设置：调好背景/平滑/裁剪后可点 [保存处理设置…] 存成 JSON，"
+            "供其他曲线点 [载入处理设置…] 套用。")
+        recipe_lbl.setToolTip("")
 
 
-def _apply_preset_processing(window: QMainWindow) -> None:
-    """[套用当前项目配置]：把当前项目配置的 `processing` 用到编辑对象。"""
-    preset = getattr(window, "preset", None) or {}
-    recipe = preset.get("processing")
+def apply_processing_recipe_to_focus(window: QMainWindow, recipe: dict) -> bool:
+    """把一份处理设置应用到当前编辑对象（载入/迁移共用）。"""
     if not isinstance(recipe, dict):
-        _log(window, "当前项目配置没有处理设置；先在「处理」页调好，"
-                     "再点 [保存到项目配置…]")
-        return
+        return False
     dock = window.plot_docks.get(window.focus_panel)
-    path = getattr(dock, "panel_file", None)
+    path = getattr(dock, "panel_file", None) if dock is not None else None
     if dock is None or path is None:
-        _log(window, "先把一张 1D 图设为编辑对象，再套用处理设置")
-        return
+        _log(window, "先把一张 1D 图设为编辑对象，再载入/套用处理设置")
+        return False
     if recipe.get("mode") == "blank":
-        # 空扫相减靠的是那张**空扫图**（window.bg_blank，在内存里、不进项目配置）
-        _log(window, "当前项目配置的处理设置是「空扫相减」：它靠的是那张"
-                     "空扫图，空扫图不在项目配置里，套不了")
-        return
+        _log(window, "「空扫相减」靠的是那张空扫图；空扫图不在处理设置文件里，"
+                     "套不了")
+        return False
     # 处理产物面板：**就地换成它底下的原始 1D 曲线**，设置照常往上套
     if not _retarget_product_panel_to_source(window, dock):
-        return
+        return False
     apply_recipe(window, dock, path, recipe)
+    return True
 
 
-def _save_processing_to_preset_dialog(window: QMainWindow) -> None:
-    """[保存到项目配置…]：把编辑对象当前处理设置写进一份项目配置。
-
-    项目配置的几何 / 相库 / 原位目录 / 掩膜工程保持原值；用户项目配置
-    已存在时先问一次，内置项目配置不能覆盖（要另存新名字）。
-    """
+def _save_processing_recipe_dialog(window: QMainWindow) -> None:
+    """[保存处理设置…]：把编辑对象当前处理设置存成 JSON 文件。"""
     dock = window.plot_docks.get(window.focus_panel)
-    path = getattr(dock, "panel_file", None)
+    path = getattr(dock, "panel_file", None) if dock is not None else None
     if dock is None or path is None:
-        _log(window, "先把一张 1D 图设为编辑对象，再把当前处理设置存进项目配置")
+        _log(window, "先把一张 1D 图设为编辑对象，再把当前处理设置存成文件")
         return
     settings = _proc_settings(window, dock, path)
     from xrd_toolkit.services import recipes
@@ -182,52 +176,67 @@ def _save_processing_to_preset_dialog(window: QMainWindow) -> None:
         _log(window, "「处理」页三项都关着（或是空扫相减），没有可存的设置")
         return
     snapshot = recipes.normalize(settings)
-    from xrd_toolkit.presets import (
-        DEFAULT_PRESET_NAME, get_preset, is_builtin, preset_names,
-        save_user_preset)
-    current = str(getattr(window, "preset_name", "") or "")
-    default = (current if not is_builtin(current) else f"{current} 副本")
-    default = default or "我的项目配置"
-    name, ok = QInputDialog.getText(
-        window, "保存到项目配置",
-        "项目配置名称（处理设置只写进这一份项目配置；几何/相库等保持原值）：",
-        text=default)
-    if not ok or not str(name).strip():
+    start = dialog_style.last_dir("processing_recipe",
+                                  paths.default_outputs_dir())
+    chosen, _ = QFileDialog.getSaveFileName(
+        window, "保存处理设置",
+        str(Path(start) / "processing_settings.json"),
+        "处理设置 (*.json);;所有文件 (*)")
+    if not chosen:
         return
-    name = str(name).strip()
-    if is_builtin(name):
-        _log(window, f"「{name}」是内置项目配置，不能覆盖；请更换名称")
-        return
-    existing = name in preset_names()
-    if existing:
-        answer = QMessageBox.question(
-            window, "保存到项目配置",
-            f"是否将当前处理设置写入用户项目配置「{name}」？\n"
-            "该项目配置的几何 / 相库 / 帧序列目录 / 掩膜工程保持原值。",
-            QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
-        if answer != QMessageBox.Yes:
-            return
-    # 只改 processing：其余字段照抄目标项目配置（已有）或当前项目配置
-    # （新建副本）。不能走"当前设置快照"——那会把没打开的工作台清空、
-    # 把几何漂移一并写进去，与按钮上"其他项保持原值"的承诺不符。
-    from xrd_toolkit.presets import raw_preset
-    template = name if existing else str(
-        getattr(window, "preset_name", "") or "")
-    values = dict(raw_preset(template) or {})
-    values["processing"] = snapshot
+    dialog_style.remember_dir("processing_recipe", chosen)
+    out = Path(chosen)
+    if out.suffix.lower() != ".json":
+        out = out.with_suffix(".json")
     try:
-        save_user_preset(name, values)
-    except (OSError, ValueError) as err:
-        QMessageBox.warning(window, "保存到项目配置失败",
-                            user_error_text(err))
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(json.dumps(
+            {"version": 1, "processing": snapshot},
+            ensure_ascii=False, indent=2), encoding="utf-8")
+    except OSError as err:                         # noqa: BLE001
+        QMessageBox.warning(window, "保存处理设置失败", user_error_text(err))
         return
-    _log(window, f"处理设置已存进项目配置：{name}"
+    window._processing_recipe_path = out
+    _sync_proc_recipe_rows(window)
+    _log(window, f"处理设置已保存：{out}"
                  f"（{chain_label_of(snapshot)}）")
-    from xrd_toolkit.gui.preset_ops import refresh_preset_combo
-    refresh_preset_combo(window)          # 新建的项目配置立刻出现在菜单里
-    if getattr(window, "preset_name", None) == name:
-        window.preset = get_preset(name)
-        _sync_preset_proc_rows(window)
+
+
+def _load_processing_recipe_dialog(window: QMainWindow) -> None:
+    """[载入处理设置…]：读 JSON 处理设置并套用到当前编辑对象。"""
+    start = dialog_style.last_dir("processing_recipe",
+                                  paths.default_outputs_dir())
+    chosen, _ = QFileDialog.getOpenFileName(
+        window, "载入处理设置", str(start),
+        "处理设置 (*.json);;所有文件 (*)")
+    if not chosen:
+        return
+    from xrd_toolkit.services import recipes
+    try:
+        data = json.loads(Path(chosen).read_text(encoding="utf-8"))
+    except (OSError, ValueError) as err:           # noqa: BLE001
+        QMessageBox.warning(window, "读取处理设置失败", user_error_text(err))
+        return
+    raw = (data.get("processing") if isinstance(data, dict)
+           and isinstance(data.get("processing"), dict) else data)
+    if not isinstance(raw, dict):
+        _log(window, "这个文件不是有效的处理设置")
+        return
+    try:
+        snapshot = recipes.normalize(raw)
+    except (TypeError, ValueError) as err:         # noqa: BLE001
+        _log(window, f"处理设置格式不对：{user_error_text(err)}")
+        return
+    if not recipes.is_meaningful(snapshot):
+        _log(window, "这份处理设置没有实际内容（三项全关或空扫相减）")
+        return
+    if not apply_processing_recipe_to_focus(window, snapshot):
+        return
+    dialog_style.remember_dir("processing_recipe", chosen)
+    window._processing_recipe_path = Path(chosen)
+    _sync_proc_recipe_rows(window)
+    _log(window, f"已载入处理设置：{Path(chosen).name}"
+                 f"（{chain_label_of(snapshot)}）")
 
 
 def _on_bg_mode(window: QMainWindow) -> None:

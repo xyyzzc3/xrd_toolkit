@@ -1980,7 +1980,7 @@ class TestLongNames(unittest.TestCase):
         w = create_window()
         try:
             w.show()
-            dlg = gui_preset_ops.PresetManagerDialog(w)
+            dlg = gui_preset_ops.GeometryManagerDialog(w)
             combo = dlg.geom_combo
             idx = combo.findData(gui_app.DEFAULT_CONFIG)
             self.assertGreaterEqual(idx, 0)

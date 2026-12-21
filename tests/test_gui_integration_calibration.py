@@ -1591,21 +1591,19 @@ class TestSaveCalibConfig(unittest.TestCase):
         w = create_window()
         try:
             w.show()
-            from xrd_toolkit import presets
-            gui_preset_ops.apply_preset(w, presets.DEFAULT_PRESET_NAME)
+            from xrd_toolkit.gui.panel_state import set_geometry
+            set_geometry(w, "lmfp1_lab6", silent=True)
             self._auto_calib(w)
             w.calib_name_edit.setText("lmfp2_lab6")
             w.calib_save_btn.click()
-            # 新条目进管理页几何下拉；当前几何 = 新条目（方案还没写回，
-            # 所以下拉默认仍指方案里那条 lmfp1_lab6）
-            dlg = gui_preset_ops.PresetManagerDialog(w)
+            # 新条目进管理几何下拉；管理几何页默认选中当前几何
+            dlg = gui_preset_ops.GeometryManagerDialog(w)
             idx = dlg.geom_combo.findData("lmfp2_lab6")
             self.assertGreaterEqual(idx, 0)
             self.assertEqual(dlg.geom_combo.itemText(idx), "lmfp2_lab6")
-            self.assertEqual(dlg.geom_combo.currentData(), "lmfp1_lab6")
+            self.assertEqual(dlg.geom_combo.currentData(), "lmfp2_lab6")
             dlg.close()
             self.assertEqual(w.config_name, "lmfp2_lab6")
-            self.assertIn("未写进项目配置", w.geom_label.text())
             # 几何跟到坞顶：悬停读数 = 校准结果（1595.80，不是初值 1600）
             self.assertIn("1595.80 mm", w.geom_row.toolTip())
             # 条目内容：结果几何 + 参数坞像素/波长 + 新拟合束心 B
@@ -1638,7 +1636,7 @@ class TestSaveCalibConfig(unittest.TestCase):
                           "非字母数字该换下划线、去掉首尾")
             entry = config_mod.USER_CONFIGS["LMFP_2"]
             self.assertEqual(entry["label"], "LMFP 第 2 批")
-            dlg = gui_preset_ops.PresetManagerDialog(w)
+            dlg = gui_preset_ops.GeometryManagerDialog(w)
             idx = dlg.geom_combo.findData("LMFP_2")
             self.assertEqual(dlg.geom_combo.itemText(idx),
                              "LMFP_2_LMFP 第 2 批",

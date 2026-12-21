@@ -298,7 +298,7 @@ def _insitu_snapshot(window):
                        else "未使用"))
 
     methods = [
-        ("批处理方案", str(meta.get("scheme")
+        ("批处理设置", str(meta.get("scheme")
                      or getattr(pset, "name", "") or "—")),
         ("数据目录", str(meta.get("data_dir")
                        or getattr(editor, "data_dir", "") or "—")),

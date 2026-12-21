@@ -2,7 +2,7 @@
 
 v1 存"能重建界面"的东西，不存像素/缓存：
 
-  * 当前项目配置名 + 当前几何配置；
+  * 当前几何配置；
   * 文件栏里的原始数据 / 外部 1D 曲线（路径、显示名、来源类型、键）+ 勾选；
   * 当前分析页、参数面板各控件值、裁剪清单、锚点、空扫曲线；
   * 已打开的图面板（视图 + 条目身份 + 位置），最多恢复 12 张。
@@ -342,7 +342,6 @@ def save_session(window, path=None) -> Path:
     data = {
         "schema": SESSION_VERSION,
         "saved_at": time.strftime("%Y-%m-%d %H:%M:%S"),
-        "preset_name": getattr(window, "preset_name", None),
         "config_name": getattr(window, "config_name", None),
         "page": getattr(window, "_last_entrance", None),
         "files": files,
@@ -649,21 +648,10 @@ def restore_session(window, data) -> dict:
 
     summary = {"files": 0, "checked": 0, "panels": 0, "missing": 0,
                "page": None, "workbench": ""}
-    preset_name = str(data.get("preset_name") or "")
-    if preset_name:
-        from xrd_toolkit.gui.preset_ops import apply_preset
-        from xrd_toolkit.presets import preset_names
-        if preset_name in preset_names():
-            apply_preset(window, preset_name, persist=False)
-        else:
-            _log(window, f"上次任务里的项目配置「{preset_name}」已不存在，"
-                         "按当前项目配置继续")
     config_name = str(data.get("config_name") or "")
     if config_name and config_name != getattr(window, "config_name", ""):
         try:
             set_geometry(window, config_name)
-            from xrd_toolkit.gui.preset_ops import refresh_preset_combo
-            refresh_preset_combo(window)
         except Exception:                        # noqa: BLE001
             _log(window, f"上次任务的几何 {config_name} 不可用，保持当前几何")
 
@@ -769,51 +757,23 @@ def _summary_text(data) -> str:
     workbench = _WORKBENCH_LABELS.get(str(data.get("open_workbench") or ""))
     tail = f"\n工作台：{workbench}（结果会一起恢复）" if workbench else ""
     return (f"上次保存：{data.get('saved_at') or '未知时间'}\n"
-            f"项目配置：{data.get('preset_name') or '—'}\n"
             f"文件：{files} 个；页面：{page}{tail}")
 
 
 def offer_resume(window) -> None:
-    """启动时问：继续上次任务 / 选择项目配置 / 新建空白。
-
-    有 session 时三项都给；没有 session 时也给「选择项目配置 / 新建空白」，
-    方便新用户直接从已存项目配置开始。只由 `main()` 调用。
-    """
+    """启动时问：继续上次任务 / 新建空白（没有 session 就不弹）。"""
     data = load_session()
-    has_session = data is not None
+    if data is None:
+        return
     box = QMessageBox(window)
-    if has_session:
-        box.setWindowTitle("继续上次任务")
-        box.setText(_summary_text(data))
-        box.setInformativeText("「继续上次任务」会恢复文件栏、勾选、页面、"
-                               "上次开着的图（最多 12 张），以及物相/精修/"
-                               "批处理工作台的结果（不重跑计算）。")
-    else:
-        box.setWindowTitle("开始工作")
-        box.setText("没有上次任务记录。")
-        box.setInformativeText("可从已保存项目配置开始（一并切换几何/相库/目录），"
-                               "或新建空白工作区。")
-    btn_resume = None
-    if has_session:
-        btn_resume = box.addButton("继续上次任务", QMessageBox.AcceptRole)
-    btn_scheme = box.addButton("选择项目配置…", QMessageBox.ActionRole)
+    box.setWindowTitle("继续上次任务")
+    box.setText(_summary_text(data))
+    box.setInformativeText("「继续上次任务」会恢复文件栏、勾选、页面、"
+                           "上次开着的图（最多 12 张），以及物相/精修/"
+                           "批处理工作台的结果（不重跑计算）。")
+    btn_resume = box.addButton("继续上次任务", QMessageBox.AcceptRole)
     btn_new = box.addButton("新建空白", QMessageBox.RejectRole)
-    box.setDefaultButton(btn_resume or btn_scheme)
+    box.setDefaultButton(btn_resume)
     box.exec()
-    clicked = box.clickedButton()
-    if btn_resume is not None and clicked is btn_resume:
+    if box.clickedButton() is btn_resume:
         restore_session(window, data)
-        return
-    if clicked is btn_scheme:
-        from xrd_toolkit.gui.preset_ops import apply_preset
-        from xrd_toolkit.presets import preset_names
-        names = preset_names()
-        if not names:
-            return
-        name, ok = QInputDialog.getItem(
-            window, "选择项目配置", "选择启动后使用的项目配置：", names, 0, False)
-        if ok and name:
-            apply_preset(window, name, persist=True)
-        return
-    if clicked is btn_new:
-        return

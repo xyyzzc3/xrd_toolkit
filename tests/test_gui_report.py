@@ -104,11 +104,9 @@ class TestReportWindow(unittest.TestCase):
         self._old_root = _support.stage_cache.CACHE_ROOT
         self.w = create_window()
         # 本文件的合成曲线是 1–8°、λ=0.1223 Å（同步辐射口径）：
-        # 用内置同步辐射方案，不改动新默认（实验室 Cu Kα 5–90°）。
-        from xrd_toolkit import presets
-        from xrd_toolkit.gui import preset_ops
-        preset_ops.apply_preset(self.w, presets.DEFAULT_PRESET_NAME,
-                                persist=False)
+        # 切到同步辐射几何，场景默认自动跟随。
+        from xrd_toolkit.gui.panel_state import set_geometry
+        set_geometry(self.w, "lmfp1_lab6", silent=True)
         self.w.show()
         QApplication.processEvents()
         self.path = "data/fake_report.tif"

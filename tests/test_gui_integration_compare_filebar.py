@@ -1071,13 +1071,22 @@ class TestRecipeReuse(unittest.TestCase):
         recipe_store.STORE = self._old_store
         presets_mod.USER_PRESETS_PATH = self._old_presets
 
-    def _save_proc_preset(self, name, settings):
-        """把一套处理设置存成用户预设（其他字段用默认值）。"""
+    def _write_proc_recipe(self, name, settings):
+        """把一套处理设置写成 JSON 文件（处理页自己的保存格式）。"""
+        import json
         from xrd_toolkit.services import recipes as recipes_mod
-        values = {key: presets_mod.DEFAULTS[key]
-                  for key in presets_mod.DEFAULTS}
-        values["processing"] = recipes_mod.normalize(settings)
-        presets_mod.save_user_preset(name, values)
+        path = self.dir / name
+        path.write_text(json.dumps(
+            {"version": 1, "processing": recipes_mod.normalize(settings)},
+            ensure_ascii=False, indent=2), encoding="utf-8")
+        return path
+
+    def _load_proc_recipe(self, window, path):
+        with mock.patch.object(
+                gui_param_helpers.QFileDialog, "getOpenFileName",
+                return_value=(str(path), "处理设置 (*.json)")):
+            gui_param_helpers._load_processing_recipe_dialog(window)
+        QApplication.processEvents()
 
     def test_anchors_outside_the_data_are_dropped(self):
         """锚点落在数据范围外要**丢掉**（`np.interp` 会静默钳到端点值）。
@@ -1119,13 +1128,11 @@ class TestRecipeReuse(unittest.TestCase):
                 combo.setCurrentIndex(combo.findData("auto"))
                 w.bg_anchors[str(files[0])] = [(2.0, 900.0), (6.0, 300.0)]
                 QApplication.processEvents()
-                self._save_proc_preset(
-                    "测试预设", gui_panel_state._proc_settings(
-                        w, dockA, files[0]))
-                self.assertIn("测试预设", presets_mod.preset_names())
-                self.assertTrue(gui_preset_ops.apply_preset(w, "测试预设"))
+                recipe_path = self._write_proc_recipe(
+                    "测试预设.json",
+                    gui_panel_state._proc_settings(w, dockA, files[0]))
 
-                # B：打开（曲线是原始的），再套用预设的处理设置
+                # B：打开（曲线是原始的），再套用处理设置文件
                 gui_file_dock._open_entry_view(w, w.file_list.raw_group.child(1),
                                                explicit=True)
                 keyB = f"1D|{files[1]}"
@@ -1135,7 +1142,7 @@ class TestRecipeReuse(unittest.TestCase):
                 dockB = w.plot_docks[keyB]
                 gui_panel_state._set_focus(w, keyB, dockB.windowTitle())
                 QApplication.processEvents()
-                gui_param_helpers._apply_preset_processing(w)
+                self._load_proc_recipe(w, recipe_path)
                 QApplication.processEvents()
                 anchors_b = w.bg_anchors.get(str(files[1])) or []
                 self.assertEqual([x for x, _ in anchors_b], [2.0, 6.0],
@@ -1151,19 +1158,11 @@ class TestRecipeReuse(unittest.TestCase):
         finally:
             w.close()
 
-    def test_save_processing_button_writes_the_preset(self):
-        """[存进预设…] 只改 processing；其余字段照抄目标/当前预设。"""
+    def test_save_processing_button_writes_settings_file(self):
+        """[保存处理设置…] 把本页当前处理设置写成 JSON 文件。"""
+        import json
         w = create_window()
         try:
-            # 先造一份带可辨认字段的用户预设并应用
-            presets_mod.save_user_preset("按钮预设", {
-                "geometry": presets_mod.DEFAULTS["geometry"],
-                "second_phase_cif": "Si_9008565.cif",
-                "insitu_dir": "~/keep_frames",
-                "insitu_mask_name": "keep_mask.npy",
-                "phase_library": "~/keep_phases",
-            })
-            self.assertTrue(gui_preset_ops.apply_preset(w, "按钮预设"))
             files = _tmp_files(1)
             w.add_files([str(p) for p in files], select=False)
             with mock.patch.object(gui_plot_spawn, "_compute_integration",
@@ -1177,38 +1176,17 @@ class TestRecipeReuse(unittest.TestCase):
             combo = w.params["背景扣除模式"]
             combo.setCurrentIndex(combo.findData("auto"))
             QApplication.processEvents()
-            dlg = mock.MagicMock()
-            dlg.getText.return_value = ("按钮预设", True)
-            with mock.patch.object(gui_param_helpers, "QInputDialog", dlg), \
-                    mock.patch.object(gui_param_helpers.QMessageBox, "question",
-                                      return_value=gui_param_helpers
-                                      .QMessageBox.Yes):
-                w.findChild(QPushButton, "preset_proc_save_btn").click()
+            out = self.dir / "proc_settings.json"
+            with mock.patch.object(
+                    gui_param_helpers.QFileDialog, "getSaveFileName",
+                    return_value=(str(out), "处理设置 (*.json)")):
+                w.findChild(QPushButton, "proc_recipe_save_btn").click()
             QApplication.processEvents()
-            saved = presets_mod.get_preset("按钮预设")
-            self.assertEqual(saved["processing"]["mode"], "auto",
-                             "点了按钮就该真的把处理设置存进预设")
-            self.assertEqual(saved["second_phase_cif"], "Si_9008565.cif",
-                             "第二相不是处理设置，不许被按钮动到")
-            self.assertEqual(saved["insitu_dir"], "~/keep_frames")
-            self.assertEqual(saved["insitu_mask_name"], "keep_mask.npy")
-            self.assertEqual(saved["phase_library"], "~/keep_phases")
-            self.assertIn("处理设置已存进项目配置：按钮预设",
-                          w.log_text.toPlainText())
-
-            # 存进一个新名字 = 以当前预设为模板，只换 processing
-            dlg.getText.return_value = ("副本设置", True)
-            with mock.patch.object(gui_param_helpers, "QInputDialog", dlg):
-                w.findChild(QPushButton, "preset_proc_save_btn").click()
-            QApplication.processEvents()
-            copy = presets_mod.get_preset("副本设置")
-            self.assertEqual(copy["processing"]["mode"], "auto")
-            self.assertEqual(copy["second_phase_cif"], "Si_9008565.cif",
-                             "新建副本要照抄当前预设的其他字段")
-            self.assertEqual(copy["insitu_dir"], "~/keep_frames")
-            self.assertIn("副本设置", presets_mod.preset_names())
-            self.assertIn("副本设置", w.preset_actions,
-                          "新建的项目配置要立刻出现在菜单里")
+            self.assertTrue(out.is_file())
+            data = json.loads(out.read_text(encoding="utf-8"))
+            self.assertEqual(data["processing"]["mode"], "auto")
+            self.assertIn("处理设置已保存", w.log_text.toPlainText())
+            self.assertIn("proc_settings.json", w.proc_recipe_lbl.text())
         finally:
             w.close()
 
@@ -1231,7 +1209,7 @@ class TestRecipeReuse(unittest.TestCase):
             QApplication.processEvents()      # 不再手动调 _sync_bg_rows
             self.assertIn("本图上次处理", w.bg_prov_lbl.text(),
                           "来处那行也该跟着新鲜")
-            self.assertIn("当前项目配置", w.preset_proc_lbl.text())
+            self.assertIn("处理设置", w.proc_recipe_lbl.text())
         finally:
             w.close()
 
@@ -1265,11 +1243,10 @@ class TestRecipeReuse(unittest.TestCase):
             gui_panel_state._set_focus(w, panel_key, dock.windowTitle())
             QApplication.processEvents()
             self.assertIsNotNone(dock.panel_source, "前提：这是产物面板")
-            self._save_proc_preset("R", {"mode": "auto", "window_deg": 0.3,
-                                         "anchors": [[2.0, 100.0]]})
-            self.assertTrue(gui_preset_ops.apply_preset(w, "R"))
-            gui_param_helpers._apply_preset_processing(w)
-            QApplication.processEvents()
+            recipe_path = self._write_proc_recipe(
+                "R.json", {"mode": "auto", "window_deg": 0.3,
+                           "anchors": [[2.0, 100.0]]})
+            self._load_proc_recipe(w, recipe_path)
             log = w.log_text.toPlainText()
             self.assertIn("已换成它底下的原始 1D 曲线", log)
             self.assertIn("已套用处理设置", log, "处理设置真的套上去了")
@@ -1294,11 +1271,10 @@ class TestRecipeReuse(unittest.TestCase):
             dock = w.plot_docks[panel_key]
             gui_panel_state._set_focus(w, panel_key, dock.windowTitle())
             QApplication.processEvents()
-            self._save_proc_preset("R", {"mode": "auto", "window_deg": 0.3,
-                                         "anchors": [[2.0, 100.0]]})
-            self.assertTrue(gui_preset_ops.apply_preset(w, "R"))
-            gui_param_helpers._apply_preset_processing(w)
-            QApplication.processEvents()
+            recipe_path = self._write_proc_recipe(
+                "R.json", {"mode": "auto", "window_deg": 0.3,
+                           "anchors": [[2.0, 100.0]]})
+            self._load_proc_recipe(w, recipe_path)
             log = w.log_text.toPlainText()
             self.assertIn("换处理设置重做不了", log)
             self.assertIn("打开原始条目重出图再处理", log)

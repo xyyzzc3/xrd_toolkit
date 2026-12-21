@@ -159,7 +159,7 @@ class _DetailsDialog(QDialog):
             grid.addWidget(hi, row, 2)
         form.addRow("晶胞范围", bounds)
 
-        self.use_default_jump = QCheckBox("用方案默认")
+        self.use_default_jump = QCheckBox("用批处理默认")
         self.jump_tol = QDoubleSpinBox()
         self.jump_tol.setRange(0.001, 2.0)
         self.jump_tol.setDecimals(3)

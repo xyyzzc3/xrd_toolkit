@@ -427,7 +427,7 @@ class TestInSituWorkbench(unittest.TestCase):
             self.assertFalse(editor.stop_btn.isEnabled())
             self.assertFalse(editor.frame_progress.isVisible())
             self.assertEqual(editor.phase_table.rowCount(), 0)
-            self.assertIn("批处理方案：通用", editor.status.text())
+            self.assertIn("批处理设置：通用", editor.status.text())
             # 等在途那一帧算完：回调已丢弃，不能把行塞进新相表
             for _ in range(20):
                 QApplication.processEvents()

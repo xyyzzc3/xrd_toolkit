@@ -91,9 +91,6 @@ from xrd_toolkit.gui import theme as gui_theme
 from xrd_toolkit.gui.polish import (
     ToolbarSeparator, install_card_rim, install_dock_titlebars, paint_card_rim)
 from xrd_toolkit.config import CONFIGS, DEFAULT_CONFIG, entry_display
-from xrd_toolkit.presets import (
-    active_preset_name, get_preset, migrate_legacy_recipes, scene_defaults,
-    scene_of)
 # ── 兼容再导出（见模块 docstring）：测试继续经本模块访问 ──
 from xrd_toolkit.gui.plot_export import (
     _ask_save_options, _build_export_dialog, _checked_1d_results,
@@ -156,13 +153,13 @@ from xrd_toolkit.services.instrument_baseline import (
 # 各写一个字面量、改一个漏一个（2026-09-28 之前控件就是写死的 1.0）
 from xrd_toolkit.services.background import AUTO_WINDOW_DEG
 
-# 参数坞背景/预设处理设置 helper（2026-10-21 从本文件原样搬出，只改结构）
+# 参数坞背景/处理设置 helper（2026-10-21 从本文件原样搬出，只改结构）
 from xrd_toolkit.gui.param_dock.helpers import (
-    _apply_preset_processing, _bg_anchor_count, _bg_anchor_file,
+    _bg_anchor_count, _bg_anchor_file,
     _bg_edit_dock, _connect_pending_hooks, _fit_max_width, _on_bg_mode,
     _on_choose_blank, _on_clear_anchors, _on_pick_anchor,
-    _save_processing_to_preset_dialog, _sync_bg_rows,
-    _sync_preset_proc_rows, _update_bg_count)
+    _load_processing_recipe_dialog, _save_processing_recipe_dialog,
+    _sync_bg_rows, _sync_proc_recipe_rows, _update_bg_count)
 from xrd_toolkit.gui.param_dock.pages import (
     _build_check_summary, _build_plot_type_row, _cut_text, _on_cut_add,
     _on_cut_clear, _on_cut_toggled, _select_plot_type, _sync_cut_label,
@@ -170,6 +167,8 @@ from xrd_toolkit.gui.param_dock.pages import (
 from xrd_toolkit.gui.param_dock.builder import _build_param_dock
 
 VIEW_NAMES = ("2D", "剖面", "1D", "瀑布")   # 四个图面板（作图按钮的顺序）
+# 启动默认几何（新窗口/没有会话时；测试夹具可改这个全局）
+STARTUP_GEOMETRY = "cu_lab_1d"
 
 class _GlassToolBar(QToolBar):
     """主工具栏：有背景照片时毛玻璃（模糊照片 + 半透明底色）。"""
@@ -759,9 +758,13 @@ def _open_mask_workbench(window: QMainWindow) -> None:
     from xrd_toolkit.gui.mask_editor import MaskWorkbench, _MaskSubWindow
     if getattr(window, "mask_editor", None) is None:
         window.mask_editor = MaskWorkbench(window)
-        apply_preset = getattr(window.mask_editor, "apply_preset", None)
-        if callable(apply_preset):
-            apply_preset(getattr(window, "preset", None) or {})
+        pending_mask = getattr(window, "_legacy_mask_preset", None)
+        if isinstance(pending_mask, dict):
+            window._legacy_mask_preset = None
+            apply_legacy = getattr(window.mask_editor,
+                                   "apply_legacy_mask_recipe", None)
+            if callable(apply_legacy):
+                apply_legacy(pending_mask)
     dock = getattr(window, "mask_dock", None)
     if dock is None:
         dock = _MaskSubWindow(window)
@@ -1117,7 +1120,7 @@ def _on_phase_mode(window: QMainWindow, on: bool) -> None:
         _exit_phase_mode(window)
 
 
-_INSITU_TIP = ("序列批处理工作台（通用多相·批处理方案）：任意相逐帧精修，"
+_INSITU_TIP = ("序列批处理工作台（通用多相·批处理设置）：任意相逐帧精修，"
                "原位、加热、合成等时间序列都能跑；逐帧继承种子，"
                "结果表 + 趋势图")
 
@@ -1788,9 +1791,8 @@ def create_window() -> QMainWindow:
     # 背景扣除专用行的显隐同步入口（panel_state 回放面板快照后回调，
     # 同样避免反向 import）
     window._bg_rows_sync = _sync_bg_rows
-    # 「预设处理设置」小节的显示刷新入口：_refresh_proc 记完"本图上次处理"之后回调
-    # （顺序见 _sync_preset_proc_rows 的说明——用户报"套用无效"的根因之一）
-    window._preset_proc_rows_sync = lambda: _sync_preset_proc_rows(window)
+    # 「处理设置」小节的显示刷新入口：_refresh_proc 记完"本图上次处理"之后回调
+    window._proc_recipe_rows_sync = lambda: _sync_proc_recipe_rows(window)
     # 文件栏"正在打开"记号的刷新入口（面板开/关时回调，用户 2026-09-28 第 5 条）
     window.mark_open_rows = lambda: refresh_open_marks(window)
     # 焦点切换入口：当前编辑对象那块面板的标题栏深一档（plot_panels
@@ -1822,13 +1824,9 @@ def create_window() -> QMainWindow:
         lambda source, name="1D": _open_source_view(window, name, source))
     window.open_view_group = (
         lambda sources, name="1D": _open_source_group(window, name, sources))
-    # 项目预设：先读出上次用的那份（几何/相库/原位目录都由它决定），
-    # 再建参数坞——预设下拉要用这个名字。
-    # 旧 recipes.json 的迁移不在这里做：create_window 被测试/脚本大量调用，
-    # 不该有"改用户文件"的副作用；迁移放在 main()，真启动时才跑一次。
-    window.preset_name = active_preset_name()
-    window.preset = get_preset(window.preset_name)
-    window.scene = scene_of(window.preset)
+    # 2026-12-21 C 方案：不再有项目配置中间层/场景界面；启动几何由
+    # STARTUP_GEOMETRY（默认实验室 1D Cu Kα）决定，隐藏的默认参数按
+    # 几何类型自动判断。
     window.open_entry_in_workbench = (
         lambda item: _open_entry_in_workbench(window, item))
     window.param_dock = _build_param_dock(window)
@@ -1946,23 +1944,18 @@ def create_window() -> QMainWindow:
     window.param_dock.visibilityChanged.connect(
         lambda _visible: ui_state.apply_pending_dock_widths(window))
 
-    # 启动即应用预设里的几何条目（默认实验室内置方案 = cu_lab_1d）：
-    # 参数坞初值来自注册表（如初始距离 1595.80 mm），而不是写死的
-    # 占位默认值；[删除] 按钮随选中条目同步置灰。
-    scene_geom = (scene_defaults(window.preset).get("geometry")
-                  or DEFAULT_CONFIG)
-    preset_key = window.preset.get("geometry") or scene_geom
-    if preset_key not in CONFIGS:
-        preset_key = scene_geom if scene_geom in CONFIGS else DEFAULT_CONFIG
-    set_geometry(window, preset_key)
-    for warning in window.preset.get("warnings") or []:
-        _log(window, f"项目配置提示：{warning}")
-    # 场景默认（实验室 1D：2θ 5–90°、Kα2 开；同步辐射：1–8°、关）
+    # 启动即应用默认几何条目（STARTUP_GEOMETRY，默认实验室 1D Cu Kα）：
+    # 参数坞初值来自注册表；set_geometry 会按几何类型套用默认参数。
+    startup_key = (STARTUP_GEOMETRY if STARTUP_GEOMETRY in CONFIGS
+                   else DEFAULT_CONFIG)
+    set_geometry(window, startup_key)
     try:
         from xrd_toolkit.gui import ui_defaults
-        ui_defaults.apply_scene_defaults(window, scene_of(window.preset))
+        from xrd_toolkit.presets import scene_of
+        if getattr(window, "_ui_scene", None) is None:
+            ui_defaults.apply_scene_defaults(window, scene_of(startup_key))
     except Exception as err:                     # noqa: BLE001
-        _log(window, f"场景默认值应用失败：{err}")
+        _log(window, f"默认参数应用失败：{err}")
     # 出图按钮上的"勾选 N 个"与原图页那句构成说明：开局填一次（此时一条
     # 都没勾），之后每次勾选变化由 _sync_select_label 刷新。放在最后：
     # 按钮与那句说明都归参数坞，要等它建好
@@ -1997,18 +1990,8 @@ def main() -> int:
     app = QApplication(sys.argv)
     apply_app_theme(app)
     _install_chinese_translations(app)
-    # 旧 recipes.json 一次性迁成用户预设（2026-11-11：UI 不再有"配方"）。
-    # 放在 create_window 之前：预设下拉一建好就包含迁进来的条目。
-    # 只在真入口做——测试/脚本调 create_window 不会改用户文件。
-    try:
-        imported = migrate_legacy_recipes()
-    except Exception:                              # noqa: BLE001
-        imported = 0
     window = create_window()
     window._session_enabled = True
-    if imported:
-        _log(window, f"旧的命名处理配方已迁成 {imported} 份用户预设"
-                     "（原 recipes.json 保留作备份）")
     window.show()
     try:
         from xrd_toolkit.gui.session import offer_resume

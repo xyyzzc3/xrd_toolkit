@@ -41,7 +41,7 @@ def set_geometry(window: QMainWindow, key, silent: bool = False) -> None:
     """切换当前几何（唯一入口，2026-11-12 方案重构）。
 
     状态只写 window.config / window.config_name，**不读下拉框**。启动、
-    预设应用、焦点快照回放、校准保存、.poni 导入全部走这里；未知 key
+    焦点快照回放、校准保存、.poni 导入、旧方案导入全部走这里；未知 key
     退回默认条目并记日志。
 
     B1 阶段坞顶的几何下拉还在，这里顺手把它同步到当前条目（屏蔽信号，
@@ -57,17 +57,24 @@ def set_geometry(window: QMainWindow, key, silent: bool = False) -> None:
         cfg = CONFIGS[key]
     window.config_name = key
     window.config = cfg   # 完整条目（label / geometry / beam_center）
-    # 坞顶灰字 / 方案管理页都从这里刷新（同一份状态，不读控件）
+    # 坞顶几何行 / 管理几何页都从这里刷新（同一份状态，不读控件）
     sync = getattr(window, "_geom_row_sync", None)
     if sync is not None:
         sync()
-    # 方案管理页等界面订阅几何变化（B2 用；没订阅就是空操作）
+    # 管理几何页等界面订阅几何变化（没订阅就是空操作）
     notify = getattr(window, "_geometry_changed", None)
     if callable(notify):
         notify(key)
-    # 几何换了 → 顶部方案下拉检查是否偏离（显示「（当前设置）」）
-    from xrd_toolkit.gui.preset_ops import refresh_preset_combo  # 破循环
-    refresh_preset_combo(window)
+    # 隐藏的「场景」按几何类型自动判断：实验室 1D ↔ 同步辐射/2D 切换时
+    # 套用对应的默认参数（2θ/点数/Kα2/容差等）；同类型内换几何不重置。
+    try:
+        from xrd_toolkit.presets import scene_of
+        from xrd_toolkit.gui import ui_defaults
+        new_scene = scene_of(key)
+        if getattr(window, "_ui_scene", None) != new_scene:
+            ui_defaults.apply_scene_defaults(window, new_scene)
+    except Exception:                              # noqa: BLE001
+        pass
     if not silent:
         _log(window, f"已加载几何配置 {entry_display(key, cfg)}")
 
@@ -78,8 +85,8 @@ def _reload_config_combo(window: QMainWindow,
     """几何注册表变化后刷新可见入口（GUI 保存/删除条目后调用）。
 
     `CONFIGS` 是数据，`set_geometry` 是唯一的切换入口。这里负责（可选）
-    切到新条目、重建坞顶几何下拉（2026-11-17 起它回到坞顶），并通知已
-    打开的方案管理页重建它自己的几何下拉。select_key 为 None 时保持
+    切到新条目、重建坞顶几何下拉（2026-11-17 起它回到坞顶），并通知
+    已打开的管理几何页重建它自己的几何下拉。select_key 为 None 时保持
     当前条目不变。
     """
     if select_key is None:
@@ -90,7 +97,7 @@ def _reload_config_combo(window: QMainWindow,
         sync = getattr(window, "_geom_row_sync", None)
         if sync is not None:
             sync()
-    manager = getattr(window, "_preset_manager", None)
+    manager = getattr(window, "_geom_manager", None)
     refresh = getattr(manager, "refresh_geometry_combo", None)
     if callable(refresh):
         refresh(select_key)

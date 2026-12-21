@@ -125,16 +125,14 @@ class TestSession(unittest.TestCase):
             _APP.processEvents()
         self.assertIsNotNone(session.load_session())
 
-    def test_startup_dialog_appears_without_session(self):
-        """没有 session 也要弹（选择方案 / 新建空白）；不阻断启动。"""
+    def test_startup_dialog_skipped_without_session(self):
+        """没有 session 不弹启动对话框（项目配置入口已删除）。"""
         Path(os.environ["XRD_SESSION"]).unlink(missing_ok=True)
         w = create_window()
         try:
-            with mock.patch.object(session.QMessageBox, "exec",
-                                   return_value=0), \
-                 mock.patch.object(session.QMessageBox, "clickedButton",
-                                   return_value=None):
-                session.offer_resume(w)      # 不崩、不提前 return
+            with mock.patch.object(session.QMessageBox, "exec") as box_exec:
+                session.offer_resume(w)
+            box_exec.assert_not_called()
         finally:
             w.close()
 

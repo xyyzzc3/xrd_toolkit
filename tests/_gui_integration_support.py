@@ -180,11 +180,10 @@ def setUpModule():
     # Mask 工作台会写检测参数；测试不许碰仓库里的真实文件。
     recipe_store.STORE = Path(_STATE_TMP) / "recipes.json"
     presets_mod.USER_PRESETS_PATH = Path(_STATE_TMP) / "presets_user.json"
-    # 2026-12-16：默认方案改为实验室 1D（Cu Kα，2θ 5–90°）；旧 GUI 集成
-    # 用例的合成曲线都是 1–8° 同步辐射口径。测试夹具统一切到内置同步辐射
-    # 方案，避免旧夹具被新默认误伤；新默认本身由 test_ui_state_defaults /
-    # test_gui_presets / test_gui_config 显式覆盖。
-    presets_mod.set_active_preset(presets_mod.DEFAULT_PRESET_NAME)
+    # 2026-12-21 C 方案：去掉项目配置后启动几何由 app.STARTUP_GEOMETRY
+    # 决定；旧 GUI 集成用例的合成曲线都是 1–8° 同步辐射口径，夹具统一
+    # 从 lmfp1_lab6 起步（test_gui_config 等单文件用例不受影响）。
+    gui_app.STARTUP_GEOMETRY = "lmfp1_lab6"
     mask_params.STORE = Path(_STATE_TMP) / "mask_params.json"
     # 窗口几何/场景默认记忆（2026-12-16）
     from xrd_toolkit.gui import ui_state as gui_ui_state

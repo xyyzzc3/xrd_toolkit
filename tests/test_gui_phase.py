@@ -68,46 +68,32 @@ class TestPhaseWorkbench(unittest.TestCase):
         _support.stage_cache.point_root(self._old_root)
 
     def test_new_workbench_elements_start_empty(self):
-        """新打开物相不预填方案元素，周期表默认不勾（2026-12-02）。"""
+        """新打开物相不预填元素；相库/元素/第二相都是本页自己的设置。"""
         self.w.phase_btn.click()
         QApplication.processEvents()
         editor = self.w.phase_editor
         self.assertEqual(editor.elements_edit.text(), "")
         self.assertEqual(editor.elements_possible_edit.text(), "")
-        # 主动切换方案时仍会用方案里的元素填（显式动作，允许）
-        from xrd_toolkit import presets
-        editor.apply_preset(
-            presets.get_preset(presets.DEFAULT_PRESET_NAME))
-        self.assertNotEqual(editor.elements_edit.text(), "")
+        from xrd_toolkit import paths
+        self.assertEqual(editor.lib_dir, paths.phase_library_dir())
+        self.assertEqual(editor.second_combo.currentData(), "")
+        self.assertEqual(editor._second_phase_cif(), "")
 
-    def test_preset_hint_only_shows_when_second_phase_configured(self):
-        """物相页不常显项目配置提示；只有真配了第二相才显示排除提示。"""
+    def test_second_phase_is_local_control(self):
+        """第二相 CIF 改为物相页本地下拉：选中才排除，取消即恢复。"""
         self.w.phase_btn.click()
         QApplication.processEvents()
         editor = self.w.phase_editor
-        # 默认内置配置没有第二相 → 提示完全隐藏
-        self.assertTrue(editor.preset_hint.isHidden(),
-                        "没配第二相时物相页不应显示项目配置文案")
-        self.assertNotIn("项目配置", editor.preset_hint.text())
-        old_preset = getattr(self.w, "preset", None)
-        try:
-            self.w.preset = {"name": "含第二相",
-                             "second_phase_cif": "Al_metal.cif"}
-            editor.apply_preset(self.w.preset)
-            QApplication.processEvents()
-            self.assertFalse(editor.preset_hint.isHidden())
-            text = editor.preset_hint.text()
-            self.assertIn("已排除第二相：Al_metal.cif", text)
-            self.assertIn("来自项目配置", text)
-            self.w.preset = {"name": "无第二相",
-                             "second_phase_cif": ""}
-            editor.apply_preset(self.w.preset)
-            QApplication.processEvents()
-            self.assertTrue(editor.preset_hint.isHidden())
-            self.assertNotIn("项目配置", editor.preset_hint.text())
-        finally:
-            self.w.preset = old_preset
-            editor._refresh_preset_hint()
+        idx = editor.second_combo.findData("Al_fcc.cif")
+        self.assertGreaterEqual(idx, 0)
+        editor.second_combo.setCurrentIndex(idx)
+        QApplication.processEvents()
+        self.assertEqual(editor._second_phase_cif(), "Al_fcc.cif")
+        self.assertIn("第二相 Al_fcc.cif 排除", editor.lib_label.text())
+        editor.second_combo.setCurrentIndex(0)
+        QApplication.processEvents()
+        self.assertEqual(editor._second_phase_cif(), "")
+        self.assertNotIn("第二相", editor.lib_label.text())
 
     def test_manual_peaks_clear_when_curve_changes(self):
         """换曲线后不能把上一条谱的手动峰位带过去。"""
@@ -494,11 +480,15 @@ class TestPhaseWorkbench(unittest.TestCase):
         self.assertAlmostEqual(editor.tolerance.value(), 0.10, places=3)
         self.assertTrue(editor.refine_k_chk.isEnabled())
         self.assertTrue(editor.refine_k_chk.isChecked())
-        # 用户手改后不再被几何切换覆盖
+        # 同类型几何切换不重置用户手改的容差
         editor.tolerance.setValue(0.07)
-        set_geometry(self.w, "lmfp1_lab6")
+        set_geometry(self.w, "co_lab_1d")
         editor._refresh_wavelength_note()
         self.assertAlmostEqual(editor.tolerance.value(), 0.07, places=3)
+        # 跨几何类型（场景变化）才清掉手改旗标、回到新默认
+        set_geometry(self.w, "lmfp1_lab6")
+        editor._refresh_wavelength_note()
+        self.assertAlmostEqual(editor.tolerance.value(), 0.04, places=3)
 
     def test_geometry_combo_in_workbench_switches_lambda(self):
         """物相工作台自带几何下拉：不用退出工作台就能切 Cu 靶 λ。"""

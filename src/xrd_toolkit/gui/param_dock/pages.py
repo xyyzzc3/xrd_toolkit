@@ -19,8 +19,8 @@ from xrd_toolkit.gui import theme
 def _refresh_dock_geom_combo(window: QMainWindow) -> None:
     """坞顶几何下拉的选项 = CONFIGS（注册表变化时重建）。
 
-    和方案管理页那个下拉读同一份 CONFIGS，但语义不同：这里选中 =
-    立即换当前会话几何；管理页那份是"方案里要写哪条"。
+    和管理几何页那个下拉读同一份 CONFIGS，但语义不同：这里选中 =
+    立即换当前会话几何；管理页那份是"要编辑/设为当前哪条"。
     """
     combo = getattr(window, "geom_combo", None)
     if combo is None:
@@ -54,11 +54,9 @@ def _on_dock_geometry(window: QMainWindow) -> None:
 
 
 def _sync_geom_row(window: QMainWindow) -> None:
-    """坞顶「几何」那一行（换几何 / 翻页 / 项目配置切换时刷新）。
+    """坞顶「几何」那一行（换几何 / 翻页时刷新）。
 
-    下部管理页里仍有一份下拉，那份改的是"项目配置里写哪条"；这里选中
-    立即换当前会话几何。工具提示给像素/波长/距离；当前几何和项目配置
-    里记的不一致时，下拉变橙、旁边小字标「未写进项目配置」。
+    这里选中立即换当前会话几何；工具提示给像素/波长/距离。
     """
     cfg = getattr(window, "config", None)
     if cfg is None:
@@ -76,14 +74,7 @@ def _sync_geom_row(window: QMainWindow) -> None:
                 "分析/积分用的条目）")
     elif window.param_stack.currentIndex() == window.PARAM_PAGES.get("掩膜"):
         tip += "\n（掩膜预览/后续 1D 积分用这条几何）"
-    # 当前几何与项目配置里记的对不上：下拉变橙并点名，提示去
-    # 「管理项目配置…」。只做提示，不偷偷写回（2026-11-12 用户选 A）。
-    preset = getattr(window, "preset", None) or {}
-    want = str(preset.get("geometry") or "")
     key = str(getattr(window, "config_name", "") or "")
-    drift = bool(want and key and want != key)
-    if drift:
-        tip += f"\n（当前几何 {key} 未写进项目配置，项目配置里是 {want}）"
     combo = getattr(window, "geom_combo", None)
     if combo is not None:
         idx = combo.findData(key) if key else -1
@@ -92,14 +83,7 @@ def _sync_geom_row(window: QMainWindow) -> None:
             combo.setCurrentIndex(idx)
             combo.blockSignals(False)
         combo.setToolTip(tip)
-        if drift:
-            theme.tone(combo, "danger")
-        else:
-            theme.clear_style(combo)
-    geom_label = getattr(window, "geom_label", None)
-    if geom_label is not None:
-        geom_label.setText("未写进项目配置" if drift else "")
-        geom_label.setVisible(drift)
+        theme.clear_style(combo)
     window.geom_row.setToolTip(tip)
 
 def _focus_is_external_curve(window: QMainWindow) -> bool:

@@ -33,7 +33,8 @@ except ModuleNotFoundError:
     from tests._gui_integration_support import *  # noqa: F401,F403
 
 from xrd_toolkit import presets  # noqa: E402
-from xrd_toolkit.gui import preset_ops, ui_defaults, ui_state  # noqa: E402
+from xrd_toolkit.gui import app as gui_app, ui_defaults, ui_state  # noqa: E402
+from xrd_toolkit.gui.panel_state import set_geometry  # noqa: E402
 
 
 def setUpModule():
@@ -89,8 +90,8 @@ class TestSceneDefaultsWindow(unittest.TestCase):
         self._old_presets_path = presets.USER_PRESETS_PATH
         self._tmp = tempfile.TemporaryDirectory()
         ui_state.STATE_PATH = Path(self._tmp.name) / "ui_state.json"
-        # 本模块专门测“新默认 = 实验室方案”；测试夹具的默认路径是
-        # 临时空文件（无 active 记录 → 回到默认实验室内置方案）。
+        self._old_startup_geom = gui_app.STARTUP_GEOMETRY
+        gui_app.STARTUP_GEOMETRY = "cu_lab_1d"
         presets.USER_PRESETS_PATH = Path(self._tmp.name) / "presets_user.json"
         self.w = create_window()
         self.w.show()
@@ -102,11 +103,11 @@ class TestSceneDefaultsWindow(unittest.TestCase):
         QApplication.processEvents()
         ui_state.STATE_PATH = self._old_path
         presets.USER_PRESETS_PATH = self._old_presets_path
+        gui_app.STARTUP_GEOMETRY = self._old_startup_geom
         self._tmp.cleanup()
 
     def test_default_lab_scheme_and_scene_defaults(self):
         w = self.w
-        self.assertEqual(w.preset_name, presets.LAB_PRESET_NAME)
         self.assertEqual(w.config_name, "cu_lab_1d")
         self.assertEqual(w.scene, presets.SCENE_LAB_1D)
         self.assertEqual(w.params["2θ 下限 (°)"].value(), 5.0)
@@ -123,18 +124,17 @@ class TestSceneDefaultsWindow(unittest.TestCase):
         self.assertTrue(editor.refine_k_chk.isEnabled())
         self.assertTrue(editor.refine_k_chk.isChecked())
 
-    def test_switching_scheme_switches_scene_defaults(self):
+    def test_switching_geometry_switches_scene_defaults(self):
+        """场景不显示在界面上，默认参数按几何类型自动判断。"""
         w = self.w
-        self.assertTrue(preset_ops.apply_preset(
-            w, presets.DEFAULT_PRESET_NAME, persist=False))
+        set_geometry(w, "lmfp1_lab6")
         QApplication.processEvents()
         self.assertEqual(w.scene, presets.SCENE_SYNCHROTRON_2D)
         self.assertEqual(w.config_name, "lmfp1_lab6")
         self.assertEqual(w.params["2θ 下限 (°)"].value(), 1.0)
         self.assertEqual(w.params["2θ 上限 (°)"].value(), 8.0)
         self.assertFalse(w.params["拟合Kα2"].isChecked())
-        self.assertTrue(preset_ops.apply_preset(
-            w, presets.LAB_PRESET_NAME, persist=False))
+        set_geometry(w, "cu_lab_1d")
         QApplication.processEvents()
         self.assertEqual(w.config_name, "cu_lab_1d")
         self.assertEqual(w.params["2θ 下限 (°)"].value(), 5.0)
@@ -212,25 +212,6 @@ class TestSceneDefaultsWindow(unittest.TestCase):
         ui_state.restore_workbench_layout(editor, "phase")
         self.assertFalse(editor.left_scroll.isVisible())
 
-    def test_preset_manager_has_scene_selector(self):
-        dlg = preset_ops.PresetManagerDialog(self.w)
-        try:
-            self.assertEqual(dlg.scene_combo.count(), 2)
-            self.assertEqual(dlg.scene_combo.currentData(),
-                             presets.SCENE_LAB_1D)
-            # 第二个内置方案（LMFP 三相）显示为同步辐射场景
-            for i in range(dlg.list.count()):
-                if dlg.list.item(i).data(
-                        __import__("PySide6.QtCore", fromlist=["Qt"]).Qt.UserRole
-                ) == presets.DEFAULT_PRESET_NAME:
-                    dlg.list.setCurrentRow(i)
-                    break
-            QApplication.processEvents()
-            self.assertEqual(dlg.scene_combo.currentData(),
-                             presets.SCENE_SYNCHROTRON_2D)
-        finally:
-            dlg.close()
-
     def test_dialog_clamp_fits_screen(self):
         from PySide6.QtWidgets import QDialog
         dlg = QDialog()
@@ -273,38 +254,6 @@ class TestSceneDefaultsWindow(unittest.TestCase):
         self.assertGreaterEqual(editor.width(), editor.minimumSizeHint().width())
         w.insitu_btn.click()
         app_events()
-
-    def test_delete_current_user_preset_applies_fallback_scheme(self):
-        """修 #2：删当前用户方案 → 真正应用默认实验室内置方案。"""
-        w = self.w
-        presets.save_user_preset("待删方案", {
-            "geometry": "lmfp1_lab6",
-            "scene": presets.SCENE_SYNCHROTRON_2D,
-        })
-        self.assertTrue(preset_ops.apply_preset(w, "待删方案"))
-        app_events()
-        self.assertEqual(w.config_name, "lmfp1_lab6")
-        self.assertEqual(w.scene, presets.SCENE_SYNCHROTRON_2D)
-        dlg = preset_ops.PresetManagerDialog(w)
-        try:
-            for i in range(dlg.list.count()):
-                if dlg.list.item(i).data(Qt.UserRole) == "待删方案":
-                    dlg.list.setCurrentRow(i)
-                    break
-            with mock.patch.object(QMessageBox, "question",
-                                   return_value=QMessageBox.Yes):
-                dlg._delete()
-            app_events()
-            self.assertEqual(w.preset_name, presets.LAB_PRESET_NAME)
-            self.assertEqual(w.config_name, "cu_lab_1d")
-            self.assertEqual(w.scene, presets.SCENE_LAB_1D)
-            self.assertEqual(w.preset_name, presets.LAB_PRESET_NAME)
-            self.assertIn(presets.LAB_PRESET_NAME,
-                          w.preset_menu_btn.toolTip())
-            self.assertEqual(w.params["2θ 下限 (°)"].value(), 5.0)
-            self.assertEqual(w.params["2θ 上限 (°)"].value(), 90.0)
-        finally:
-            dlg.close()
 
     def test_restore_collapsed_sidebar_and_width(self):
         """修 #3：重启后侧栏折叠状态生效，展开回原宽度。"""
@@ -353,14 +302,12 @@ class TestSceneDefaultsWindow(unittest.TestCase):
         editor.tolerance.setValue(0.07)
         editor.refine_k_chk.setChecked(False)
         app_events()
-        self.assertTrue(preset_ops.apply_preset(
-            w, presets.DEFAULT_PRESET_NAME, persist=False))
+        set_geometry(w, "lmfp1_lab6")
         app_events()
         self.assertAlmostEqual(editor.tolerance.value(), 0.04, places=3)
         self.assertFalse(editor.refine_k_chk.isEnabled())
         self.assertFalse(editor.refine_k_chk.isChecked())
-        self.assertTrue(preset_ops.apply_preset(
-            w, presets.LAB_PRESET_NAME, persist=False))
+        set_geometry(w, "cu_lab_1d")
         app_events()
         self.assertAlmostEqual(editor.tolerance.value(), 0.10, places=3)
         self.assertTrue(editor.refine_k_chk.isEnabled())

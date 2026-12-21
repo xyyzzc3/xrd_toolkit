@@ -53,7 +53,6 @@ from xrd_toolkit.gui.tasks import BackgroundTask, user_error_text
 from xrd_toolkit.gui import theme
 from xrd_toolkit.gui.polish import GlassSplitter
 from xrd_toolkit.gui.theme import section_header, set_role
-from xrd_toolkit.presets import PROJECT_PRESET, preset_phase_library
 from xrd_toolkit.services.curve_loader import (
     load_curve_file as _load_text_curve)
 from xrd_toolkit.services.phase_info import describe_cif, format_cif_info
@@ -575,8 +574,9 @@ class PhaseWorkbench(QWidget):
         self.main = main_window
         self.setObjectName("phase_workbench")
 
-        self.lib_dir = self._library_for_preset(
-            getattr(main_window, "preset", None) or PROJECT_PRESET)
+        # 物相页自己的相库默认内置精选库（不再从项目配置读取）
+        self.lib_dir = paths.phase_library_dir()
+        self._pending_second = ""
         self.rows = []
         self.near = []
         self.curve = None
@@ -603,28 +603,49 @@ class PhaseWorkbench(QWidget):
         self.refresh_curves()
         self._refresh_lib_label()
         self._refresh_wavelength_note()
+        legacy = getattr(main_window, "_legacy_phase_defaults", None)
+        if isinstance(legacy, dict):
+            try:
+                delattr(main_window, "_legacy_phase_defaults")
+            except AttributeError:
+                pass
+            self.apply_legacy_defaults(legacy)
 
-    # ── 项目预设 ─────────────────────────────────────────────
-    def _preset(self):
-        """当前窗口的项目预设（没设置时退回内置默认）。"""
-        return getattr(self.main, "preset", None) or PROJECT_PRESET
-
+    # ── 页面自己的筛选设置 ───────────────────────────────────
     def _second_phase_cif(self):
-        return str(self._preset().get("second_phase_cif") or "").strip()
+        combo = getattr(self, "second_combo", None)
+        return str(combo.currentData() or "").strip() if combo else ""
 
-    @staticmethod
-    def _preset_elements(preset):
-        """预设里的 (一定有, 可能有)；旧预设只有单表时全算"一定有"。"""
-        preset = preset or PROJECT_PRESET
-        required = preset.get("sample_elements_required")
-        possible = preset.get("sample_elements_possible")
-        if required is None and possible is None:
-            return str(preset.get("sample_elements") or ""), ""
-        return str(required or ""), str(possible or "")
+    def _refresh_second_combo(self, cifs=None):
+        combo = getattr(self, "second_combo", None)
+        if combo is None:
+            return
+        keep = str(self._pending_second
+                   or combo.currentData() or "").strip()
+        self._pending_second = ""
+        if cifs is None:
+            try:
+                cifs = sorted(p.name for p in self.lib_dir.glob("*.cif"))
+            except OSError:
+                cifs = []
+        combo.blockSignals(True)
+        combo.clear()
+        combo.addItem("（无）", "")
+        for name in cifs:
+            combo.addItem(name, name)
+        idx = combo.findData(keep) if keep else 0
+        if keep and idx < 0:
+            combo.addItem(keep, keep)
+            idx = combo.count() - 1
+        combo.setCurrentIndex(max(0, idx))
+        combo.blockSignals(False)
 
-    @staticmethod
-    def _library_for_preset(preset):
-        return preset_phase_library(preset or PROJECT_PRESET)
+    def _on_second_phase_changed(self, *_args):
+        second = self._second_phase_cif()
+        self._refresh_lib_label()
+        self._set_status(
+            f"第二相：{second}（不参与主相候选）" if second
+            else "未指定第二相（相库里全部 CIF 都参与主相候选）")
 
     def _element_texts(self) -> tuple:
         """界面上两组元素的文本（一定有, 可能有）。"""
@@ -713,39 +734,33 @@ class PhaseWorkbench(QWidget):
             return "不限"
         return (f"一定有 {required or '—'}；可能有 {possible or '—'}")
 
-    def apply_preset(self, preset):
-        """应用项目预设：换相库 + 样品元素 + 清掉旧候选。"""
-        requested = str(preset.get("phase_library") or "").strip()
-        self.lib_dir = self._library_for_preset(preset)
-        required, possible = self._preset_elements(preset)
-        self.elements_edit.setText(required)
-        self.elements_possible_edit.setText(possible)
-        self.rows = []
-        self.near = []
-        self.table.setRowCount(0)
-        self._set_send_enabled(False)
-        self.cell_btn.setEnabled(False)
-        self.residual_btn.setEnabled(False)
-        self._clear_residual_note()
-        self._clear_phase_info()
-        self.best_label.setText("还没有筛相")
-        self.best_label.setToolTip("")
-        theme.hint(self.best_label)
-        self.near_label.clear()
-        self.near_label.setVisible(False)
+    def apply_legacy_defaults(self, defaults):
+        """把旧版项目方案里的物相设置导进本页（迁移用；不做一键切换）。"""
+        defaults = dict(defaults or {})
+        raw_lib = str(defaults.get("phase_library") or "").strip()
+        lib = Path(raw_lib).expanduser() if raw_lib else None
+        if lib is not None and lib.is_dir():
+            self.lib_dir = lib
+        else:
+            self.lib_dir = paths.phase_library_dir()
+        self.elements_edit.setText(str(defaults.get("required") or ""))
+        self.elements_possible_edit.setText(
+            str(defaults.get("possible") or ""))
+        self._pending_second = str(defaults.get("second_phase_cif") or "")
+        self._clear_screen_results()
         self._refresh_lib_label()
         self._refresh_wavelength_note()
-        status = (f"已应用项目配置「{preset.get('name', '')}」："
-                  f"相库 {self.lib_dir.name}")
-        if (requested and not Path(requested).expanduser().is_dir()):
-            status += f"（配置的相库 {requested} 不存在，先用默认）"
+        status = f"已导入旧方案：物相设置（相库 {self.lib_dir.name}）"
+        if raw_lib and not (lib is not None and lib.is_dir()):
+            status += f"（原相库 {raw_lib} 不存在，先用默认）"
         self._set_status(status)
 
     def _refresh_lib_label(self):
         try:
-            cifs = list(self.lib_dir.glob("*.cif"))
+            cifs = sorted(self.lib_dir.glob("*.cif"))
         except OSError:
             cifs = []
+        self._refresh_second_combo([p.name for p in cifs])
         if cifs:
             second = self._second_phase_cif()
             tail = (f"，第二相 {second} 排除"
@@ -763,7 +778,6 @@ class PhaseWorkbench(QWidget):
         hint = getattr(self, "lib_hint", None)
         if hint is not None:
             hint.setVisible(bool(builtin))
-        self._refresh_preset_hint()
 
     def _refresh_geometry_combo(self):
         """物相页里的几何下拉跟随 window.config_name。"""
@@ -862,24 +876,6 @@ class PhaseWorkbench(QWidget):
             "物相/精修用的波长来自顶部「几何」当前条目。普通 Cu 靶选 "
             "cu_lab_1d（1.5406 Å）；同步辐射 1D 选对应几何。")
 
-    def _refresh_preset_hint(self):
-        label = getattr(self, "preset_hint", None)
-        if label is None:
-            return
-        second = self._second_phase_cif()
-        if second:
-            name = Path(second).name
-            label.setText(
-                f"已排除第二相：{name}（来自项目配置；不参与主相候选，"
-                "由精修工作台按其他相（多相）处理）。")
-            label.setToolTip(second)
-            label.setVisible(True)
-        else:
-            # 直接导入数据做物相时不需要关心项目配置：没配第二相就不显示
-            # 任何项目配置提示（2026-12-21 B+A）。
-            label.setText("")
-            label.setToolTip("")
-            label.setVisible(False)
 
     # ── 侧栏收起/展开 ───────────────────────────────────────
     def _on_side_toggle(self, visible):
@@ -1000,6 +996,25 @@ class PhaseWorkbench(QWidget):
         self.side_toggle.toggled.connect(self._on_side_toggle)
         geo_row.addWidget(self.side_toggle)
         root.addLayout(geo_row)
+
+        second_row = QHBoxLayout()
+        second_row.setSpacing(6)
+        second_row.addWidget(QLabel("第二相"))
+        self.second_combo = QComboBox()
+        self.second_combo.setObjectName("phase_second_combo")
+        self.second_combo.setMinimumWidth(160)
+        self.second_combo.setSizePolicy(QSizePolicy.Expanding,
+                                        QSizePolicy.Fixed)
+        self.second_combo.setToolTip(
+            "可选：不参与主相候选的第二相 CIF（例如集流体/衬底）；"
+            "默认（无）表示相库里所有 CIF 都参与主相候选")
+        self.second_combo.currentIndexChanged.connect(
+            self._on_second_phase_changed)
+        second_row.addWidget(self.second_combo, 1)
+        second_hint = QLabel("可选：不参与主相候选（如集流体/衬底）")
+        theme.hint(second_hint)
+        second_row.addWidget(second_hint)
+        root.addLayout(second_row)
 
         row2 = QHBoxLayout()
         row2.setSpacing(6)
@@ -1243,12 +1258,6 @@ class PhaseWorkbench(QWidget):
         self.appearance_btn.setEnabled(False)
         self.appearance_btn.clicked.connect(self._edit_appearance)
         left_lay.addWidget(self.appearance_btn)
-        self.preset_hint = QLabel("")
-        self.preset_hint.setSizePolicy(QSizePolicy.Ignored,
-                                             QSizePolicy.Preferred)
-        self.preset_hint.setWordWrap(True)
-        theme.hint(self.preset_hint)
-        left_lay.addWidget(self.preset_hint)
         left_lay.addStretch(1)
         left_scroll.setWidget(left)
 

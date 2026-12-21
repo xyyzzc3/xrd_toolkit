@@ -1,4 +1,4 @@
-"""参数坞「处理」页：裁剪 / 背景扣除 / 平滑 / 预设处理设置 + [存成产物]。
+"""参数坞「处理」页：裁剪 / 背景扣除 / 平滑 / 处理设置（存/读 JSON）+ [存成产物]。
 
 2026-10-22 从 builder.py 的 _build_param_dock 原样搬出（只改结构，不动逻辑）。
 """
@@ -9,8 +9,9 @@ from PySide6.QtWidgets import (
 from xrd_toolkit.gui.panels import _ElideLabel
 from xrd_toolkit.gui import theme
 from xrd_toolkit.gui.param_dock.helpers import (
-    _apply_preset_processing, _fit_max_width, _on_bg_mode, _on_choose_blank,
-    _on_clear_anchors, _on_pick_anchor, _save_processing_to_preset_dialog)
+    _fit_max_width, _load_processing_recipe_dialog, _on_bg_mode,
+    _on_choose_blank, _on_clear_anchors, _on_pick_anchor,
+    _save_processing_recipe_dialog)
 from xrd_toolkit.gui.param_dock.pages import (
     _on_cut_add, _on_cut_clear, _on_cut_toggled, _sync_smooth_rows)
 from xrd_toolkit.gui.param_dock.widgets import add_caption, bg_group, bg_row
@@ -267,38 +268,36 @@ def build_processing_page(window, form_bg, btns_bg):
         lambda _=0: _sync_smooth_rows(window))
     window._sync_smooth_rows = lambda: _sync_smooth_rows(window)
 
-    # ── 预设处理设置（小节，**放在整页最下方**）──────────────────
-    # 2026-11-11 起不再有独立的"配方"概念：处理设置只跟着项目预设走。
-    # 这里只留三样：本图上次处理（只读）、当前预设的处理设置、两个动作。
-    add_caption(form_bg, "项目配置处理设置")
+    # ── 处理设置（小节，**放在整页最下方**）─────────────────────
+    # 处理设置归本页自己管：存/读 JSON 文件，不再挂到项目配置。
+    add_caption(form_bg, "处理设置")
     bg_prov_lbl = QLabel("")
     theme.hint(bg_prov_lbl)
     bg_prov_lbl.setWordWrap(True)
     window.bg_prov_lbl = bg_prov_lbl
     form_bg.addRow(bg_prov_lbl)
-    preset_proc_lbl = QLabel("")
-    theme.hint(preset_proc_lbl)
-    preset_proc_lbl.setWordWrap(True)
-    window.preset_proc_lbl = preset_proc_lbl
-    form_bg.addRow(preset_proc_lbl)
-    preset_apply_btn = QPushButton("套用当前项目配置")
-    preset_apply_btn.setObjectName("preset_proc_apply_btn")
-    preset_apply_btn.setToolTip(
-        "把顶部当前项目配置里的处理设置用到<b>编辑对象</b>这张图上："
-        "锚点位置照搬、强度按本图曲线重取，其余设置填进本页控件并立刻重画。"
-        "切换项目配置时不会自动套用——这一下必须由你按。")
-    preset_apply_btn.clicked.connect(lambda: _apply_preset_processing(window))
-    preset_save_btn = QPushButton("保存到项目配置…")
-    theme.style_save_button(preset_save_btn)
-    preset_save_btn.setObjectName("preset_proc_save_btn")
-    preset_save_btn.setToolTip(
-        "把<b>本页当前这套设置</b>（背景 / 平滑 / 裁剪）写进一份项目配置；"
-        "该项目配置的几何 / 相库 / 帧序列目录 / 掩膜工程保持原值。"
-        "要把结果留下用下面的 [存成产物]")
-    preset_save_btn.clicked.connect(
-        lambda: _save_processing_to_preset_dialog(window))
-    window.preset_proc_btns = (preset_apply_btn, preset_save_btn)
-    form_bg.addRow(bg_row((preset_apply_btn, 1), (preset_save_btn, 1)))
+    proc_recipe_lbl = QLabel("")
+    theme.hint(proc_recipe_lbl)
+    proc_recipe_lbl.setWordWrap(True)
+    window.proc_recipe_lbl = proc_recipe_lbl
+    form_bg.addRow(proc_recipe_lbl)
+    proc_load_btn = QPushButton("载入处理设置…")
+    proc_load_btn.setObjectName("proc_recipe_load_btn")
+    proc_load_btn.setToolTip(
+        "从 JSON 文件载入一套处理设置并用到<b>编辑对象</b>这张图上："
+        "锚点位置照搬、强度按本图曲线重取，其余设置填进本页控件并立刻重画")
+    proc_load_btn.clicked.connect(
+        lambda: _load_processing_recipe_dialog(window))
+    proc_save_btn = QPushButton("保存处理设置…")
+    theme.style_save_button(proc_save_btn)
+    proc_save_btn.setObjectName("proc_recipe_save_btn")
+    proc_save_btn.setToolTip(
+        "把<b>本页当前这套设置</b>（背景 / 平滑 / 裁剪）存成 JSON 文件，"
+        "供其他曲线 [载入处理设置…] 套用；要把结果留下用下面的 [存成产物]")
+    proc_save_btn.clicked.connect(
+        lambda: _save_processing_recipe_dialog(window))
+    window.proc_recipe_btns = (proc_load_btn, proc_save_btn)
+    form_bg.addRow(bg_row((proc_load_btn, 1), (proc_save_btn, 1)))
 
     # 面板绑定这组控件（_sync_bg_rows 在小节外也要用）
     window.bg_rows = {"blank": blank_row, "auto": auto_row,
@@ -345,7 +344,7 @@ def build_processing_page(window, form_bg, btns_bg):
                              "用到勾选的每一份（锚点只传 2θ 位置、强度逐文件"
                              "重取）；一个都没勾 = 存编辑对象这一张。结果都进"
                              "文件栏「处理产物 …」，对比 / 热图 / 导出直接复用；"
-                             "存的是数据，要存「这套设置」用最下面的 [保存到项目配置…]")
+                             "存的是数据，要存「这套设置」用最下面的 [保存处理设置…]")
     btn_proc_save.clicked.connect(lambda: _proc_save(window))
     window.proc_save_btn = btn_proc_save
     # 兼容别名：旧名（测试与探针按它们找按钮）现在都指向这一颗，行为 = 合并语义

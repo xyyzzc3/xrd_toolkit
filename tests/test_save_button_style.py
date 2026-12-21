@@ -2,7 +2,7 @@
 
 所有保存/存盘类 QPushButton 必须：
   * 走 theme.style_save_button（role="save" + 统一保存图标 + 最小高度）；
-  * 文案以「保存」开头并带省略号「…」，只有原地写盘的「保存项目配置」「保存为配置」除外。
+  * 文案以「保存」开头并带省略号「…」，只有原地写盘的「保存为配置」除外。
 """
 import ast
 import os
@@ -20,7 +20,7 @@ from xrd_toolkit.gui import theme  # noqa: E402
 
 _APP = QApplication.instance() or QApplication([])
 
-IN_PLACE_LABELS = {"保存项目配置", "保存方案", "保存为配置"}
+IN_PLACE_LABELS = {"保存为配置"}
 
 
 def _save_button_factory_calls():
@@ -143,7 +143,7 @@ class TestSaveButtonStyle(unittest.TestCase):
             for button in (insitu.save_btn, insitu.save_scheme_btn):
                 self.assertEqual(button.property("role"), "save")
                 self.assertFalse(button.icon().isNull())
-            self.assertEqual(insitu.save_scheme_btn.text(), "保存批处理方案…")
+            self.assertEqual(insitu.save_scheme_btn.text(), "保存批处理设置…")
             self.assertEqual(insitu.save_btn.text(), "保存当前图…")
         finally:
             w.hide()

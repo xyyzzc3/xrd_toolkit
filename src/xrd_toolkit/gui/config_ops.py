@@ -101,24 +101,22 @@ def _import_poni(window: QMainWindow, apply_now: bool = True) -> None:
                      f"重启后仍在）；注意 .poni 不携带标样信息，校准时仍按"
                      f"当前「标样」选择（默认 LaB₆）")
         _calib_sync(window)
-        from xrd_toolkit.gui import preset_ops     # 破循环：见模块说明
-        preset_ops.hint_geometry_outside_preset(window)
     else:
-        # 项目管理页里导入：只加条目并选中，不偷偷换当前几何；
-        # 用户点 [保存项目配置] 才生效。
-        manager = getattr(window, "_preset_manager", None)
+        # 管理几何页里导入：只加条目并选中，不偷偷换当前几何；
+        # 用户点 [设为当前] 才切换。
+        manager = getattr(window, "_geom_manager", None)
         refresh = getattr(manager, "refresh_geometry_combo", None)
         if callable(refresh):
             refresh(key)
         _log(window, f"已导入 .poni → 配置条目 {key}"
                      f"（{'新增' if is_new else '覆盖同名条目'}，"
-                     f"已加入项目配置几何下拉，点 [保存项目配置] 生效）")
+                     f"已加入管理几何下拉，点 [设为当前] 生效）")
 
 
 def _save_poni(window: QMainWindow, key=None) -> None:
     """[保存参数]：把几何写成标准 .poni 文件。
 
-    key 给定 = 方案管理页里选中的那条几何条目（不动校准当前配置）；
+    key 给定 = 管理几何页里选中的那条几何条目（不动校准当前配置）；
     不给 = 老口径：优先校准页「当前配置」，否则当前几何条目。
 
     用户 2026-09-28 第 2 条（2甲①）查出来的：这个按钮原先存的是**坞顶
@@ -189,7 +187,7 @@ def _save_poni(window: QMainWindow, key=None) -> None:
 
 
 def _edit_entry(window: QMainWindow, key: str) -> bool:
-    """编辑一条用户几何条目（方案管理页的 [编辑…]）。
+    """编辑一条用户几何条目（管理几何页的 [编辑…]）。
 
     内置条目只读；用户条目改完按同一个 key 写回 config_user.json，
     并刷新灰字/管理页下拉。对话框字段与校准页 [编辑当前配置…] 同口径
@@ -251,7 +249,7 @@ def _edit_entry(window: QMainWindow, key: str) -> bool:
     if key == getattr(window, "config_name", None):
         _reload_config_combo(window, key)
     else:
-        manager = getattr(window, "_preset_manager", None)
+        manager = getattr(window, "_geom_manager", None)
         refresh = getattr(manager, "refresh_geometry_combo", None)
         if callable(refresh):
             refresh(key)
@@ -260,9 +258,9 @@ def _edit_entry(window: QMainWindow, key: str) -> bool:
 
 
 def _sync_del_config_btn(window: QMainWindow, key=None) -> None:
-    """[删除] 按钮置灰同步 + 提示写明删哪一条（方案管理页的几何区）。
+    """[删除] 按钮置灰同步 + 提示写明删哪一条（管理几何页的几何区）。
 
-    删除的对象是**方案管理页几何下拉当前选中的那条**（用户条目；
+    删除的对象是**管理几何页几何下拉当前选中的那条**（用户条目；
     内置条目是 config.py 人工登记的注册表，不可删）。key 不给时用
     当前几何 window.config_name。
     """
@@ -314,7 +312,7 @@ def _delete_config(window: QMainWindow, key=None) -> None:
     if active:
         _reload_config_combo(window, config.DEFAULT_CONFIG)
     else:
-        manager = getattr(window, "_preset_manager", None)
+        manager = getattr(window, "_geom_manager", None)
         refresh = getattr(manager, "refresh_geometry_combo", None)
         if callable(refresh):
             refresh()
@@ -446,5 +444,3 @@ def _save_calib_config(window: QMainWindow) -> None:
     else:
         _log(window, f"已覆盖配置条目 {config.entry_display(key, entry)} "
                      f"并自动选中")
-    from xrd_toolkit.gui import preset_ops         # 破循环：见模块说明
-    preset_ops.hint_geometry_outside_preset(window)
