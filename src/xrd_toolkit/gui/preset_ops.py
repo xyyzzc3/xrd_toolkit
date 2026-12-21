@@ -11,6 +11,7 @@
     `presets_user.json`（或内置示例）里的值一次性分发到各页自己的设置，
     供老用户迁移；不再保留常驻的项目配置入口或一键切换。
 """
+import hashlib
 import json
 import re
 from pathlib import Path
@@ -147,7 +148,14 @@ class GeometryManagerDialog(QDialog):
         key = self._geom_key()
         if key:
             _delete_config(self.window, key=key)
-            self.refresh_geometry_combo()
+            if key in CONFIGS:
+                # 用户取消确认 / 没删成：保持管理页当前选中的条目不变
+                self.refresh_geometry_combo(key)
+            else:
+                # 删除后回到当前实际几何（删的是当前条目时 _delete_config
+                # 已切回默认；删的是别的条目时保持当前几何）
+                self.refresh_geometry_combo(
+                    str(getattr(self.window, "config_name", "") or ""))
 
     def _use_selected(self) -> None:
         key = self._geom_key()
@@ -227,14 +235,25 @@ def _store_legacy_processing(window, recipe, name: str) -> str:
         except Exception:                         # noqa: BLE001
             pass
     safe = re.sub(r"[^0-9A-Za-z_]+", "_", name).strip("_") or "old"
-    out = paths.default_outputs_dir() / f"legacy_processing_{safe}.json"
+    # 旧方案名可能是中文/符号：只留 ASCII 会撞成同一个 safe（如都变 old），
+    # 拼上名字的稳定短哈希，保证不同旧方案的导出文件不互相覆盖。
+    digest = hashlib.sha1(name.encode("utf-8")).hexdigest()[:8]
+    out = paths.OUTPUTS_DIR / f"legacy_processing_{safe}_{digest}.json"
     try:
         out.parent.mkdir(parents=True, exist_ok=True)
         out.write_text(json.dumps({"processing": snap}, ensure_ascii=False,
                                   indent=2), encoding="utf-8")
-        return str(out)
     except OSError as err:                         # noqa: BLE001
         return f"保存失败（{user_error_text(err)}）"
+    # 让处理页底部那行直接显示刚导出的文件，用户不需要翻日志找路径
+    window._processing_recipe_path = out
+    sync = getattr(window, "_proc_recipe_rows_sync", None)
+    if callable(sync):
+        try:
+            sync()
+        except Exception:                         # noqa: BLE001
+            pass
+    return str(out)
 
 
 def apply_preset(window, name, *, persist=True) -> bool:
@@ -245,13 +264,20 @@ def apply_preset(window, name, *, persist=True) -> bool:
     帧目录/掩膜 → 序列批处理页；掩膜工程 → 掩膜工作台；处理设置 →
     当前编辑对象或存成 JSON 文件。
     """
-    from xrd_toolkit.presets import get_preset
+    from xrd_toolkit.presets import get_preset, raw_preset
+    name = str(name)
+    if not name or raw_preset(name) is None:
+        # get_preset 对未知名字会退回内置实验室方案；迁移入口必须拒绝，
+        # 否则一个写错/已删的旧方案名会被当成成功导入并悄悄换掉几何。
+        return False
     try:
-        preset = get_preset(str(name))
+        preset = get_preset(name)
     except Exception:                             # noqa: BLE001
         return False
     if not isinstance(preset, dict):
         return False
+    for warning in preset.get("warnings") or []:
+        _log(window, f"旧项目方案提示：{warning}")
     geom_key = str(preset.get("geometry") or "")
     if geom_key:
         if geom_key in CONFIGS:
@@ -318,6 +344,12 @@ def import_legacy_preset_dialog(window, parent=None) -> None:
         return
     name = names[labels.index(label)]
     if apply_preset(window, name, persist=False):
+        # 旧方案可能带了别的几何并已切换当前几何；管理窗口的下拉跟着
+        # 同步到当前几何，避免关闭前还显示旧选中、再点 [设为当前] 又切回去。
+        manager = getattr(window, "_geom_manager", None)
+        refresh = getattr(manager, "refresh_geometry_combo", None)
+        if callable(refresh):
+            refresh(str(getattr(window, "config_name", "") or ""))
         QMessageBox.information(
             parent or window, "导入旧项目方案",
             f"已把旧方案「{name}」的值导入到几何与各页设置。")

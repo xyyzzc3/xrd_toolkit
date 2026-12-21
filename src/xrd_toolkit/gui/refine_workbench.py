@@ -2406,8 +2406,13 @@ class RefineWorkbench(QWidget):
         self.chk_intensity_poly.setChecked(
             int(recipe.get("intensity_poly") or 0) > 0)
         self.chk_lebail.setChecked(False)
-        if recipe.get("fixed_instrument") and self.chk_fix_instrument.isEnabled():
-            self.chk_fix_instrument.setChecked(True)
+        if "fixed_instrument" in recipe:
+            # 配方显式写 false 时也要取消（否则会留着之前基线自动勾上的状态；
+            # 没有基线、复选框禁用时不可能真的固定仪器，统一按未勾处理）
+            want_fixed = bool(recipe.get("fixed_instrument"))
+            if want_fixed and not self.chk_fix_instrument.isEnabled():
+                want_fixed = False
+            self.chk_fix_instrument.setChecked(want_fixed)
         bg_mode = recipe.get("bg_mode")
         if bg_mode in ("auto", "auto_flat", "none"):
             idx = self.bg_combo.findData(bg_mode)
@@ -2432,8 +2437,7 @@ class RefineWorkbench(QWidget):
         return True
 
     def _save_recipe_dialog(self) -> None:
-        start = dialog_style.last_dir("refine_recipe",
-                                      paths.default_outputs_dir())
+        start = dialog_style.last_dir("refine_recipe", paths.OUTPUTS_DIR)
         path_str, _ = QFileDialog.getSaveFileName(
             self, "保存精修配方", str(Path(start) / "refine_recipe.json"),
             "精修配方 (*.json);;所有文件 (*)")
@@ -2455,8 +2459,7 @@ class RefineWorkbench(QWidget):
         self._set_status(f"精修配方已保存：{path.name}")
 
     def _load_recipe_dialog(self) -> None:
-        start = dialog_style.last_dir("refine_recipe",
-                                      paths.default_outputs_dir())
+        start = dialog_style.last_dir("refine_recipe", paths.OUTPUTS_DIR)
         path_str, _ = QFileDialog.getOpenFileName(
             self, "载入精修配方", str(start),
             "精修配方 (*.json);;所有文件 (*)")

@@ -173,6 +173,9 @@ class TestSession(unittest.TestCase):
             QApplication.processEvents()
             editor = w.phase_editor
             editor.manual_peaks_edit.setText("2.5, 3.5")
+            idx = editor.second_combo.findData("Al_fcc.cif")
+            self.assertGreaterEqual(idx, 0)
+            editor.second_combo.setCurrentIndex(idx)
             editor._last_wavelength = 0.1223
             row = PhaseRow(
                 path=ROOT / "data" / "phase_library" / "LaB6.cif",
@@ -187,6 +190,8 @@ class TestSession(unittest.TestCase):
             _APP.processEvents()
         data = session.load_session()
         self.assertEqual(data["open_workbench"], "phase")
+        self.assertEqual(data["phase_state"]["second_phase_cif"],
+                         "Al_fcc.cif")
         w2 = create_window()
         try:
             summary = session.restore_session(w2, data)
@@ -197,6 +202,8 @@ class TestSession(unittest.TestCase):
             self.assertEqual(w2.phase_editor.rows[0].path.name, "LaB6.cif")
             self.assertEqual(w2.phase_editor.manual_peaks_edit.text(),
                              "2.5, 3.5")
+            self.assertEqual(w2.phase_editor._second_phase_cif(),
+                             "Al_fcc.cif")
             self.assertAlmostEqual(w2.phase_editor._last_wavelength, 0.1223)
         finally:
             w2.hide()
@@ -221,6 +228,14 @@ class TestSession(unittest.TestCase):
                 y_calc=y * 0.99, residual=y - y * 0.99,
                 background=np.full_like(y, 10.0), scale=1.0,
                 initial={"a": 4.0}, phase_label="LaB6")
+            custom_lib = self.dir / "custom_lib"
+            custom_lib.mkdir()
+            import shutil
+            shutil.copy(ROOT / "data" / "phase_library" / "LaB6.cif",
+                        custom_lib / "LaB6.cif")
+            editor.lib_dir = custom_lib
+            editor.refresh_cifs()
+            editor._recipe_b_iso = 0.75
             editor.result = result
             editor._fit_meta = {"processed": False, "wavelength": 1.5406,
                                 "cif": "", "free": ["a"]}
@@ -243,10 +258,15 @@ class TestSession(unittest.TestCase):
             _APP.processEvents()
         data = session.load_session()
         self.assertEqual(data["open_workbench"], "refine")
+        self.assertEqual(data["refine_state"]["lib_dir"],
+                         str(custom_lib))
         w2 = create_window()
         try:
             summary = session.restore_session(w2, data)
             self.assertEqual(summary["workbench"], "refine")
+            self.assertEqual(w2.refine_editor.lib_dir, custom_lib)
+            self.assertEqual(w2.refine_editor.cif_combo.count(), 1)
+            self.assertAlmostEqual(w2.refine_editor._recipe_b_iso, 0.75)
             self.assertIsNotNone(w2.refine_editor.result)
             self.assertAlmostEqual(w2.refine_editor.result.rwp, 5.0)
             self.assertEqual(w2.refine_editor.param_table.rowCount(), 1)

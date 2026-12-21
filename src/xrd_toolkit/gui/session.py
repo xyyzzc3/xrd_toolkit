@@ -158,6 +158,7 @@ def _snapshot_phase(window):
         "lib_dir": str(getattr(editor, "lib_dir", "") or ""),
         "elements_required": editor.elements_edit.text(),
         "elements_possible": editor.elements_possible_edit.text(),
+        "second_phase_cif": editor._second_phase_cif(),
         "manual_peaks": editor.manual_peaks_edit.text(),
         "zero": editor._zero_used,
         "last_wavelength": editor._last_wavelength,
@@ -229,6 +230,7 @@ def _snapshot_refine(window):
             options[name] = bool(widget.isChecked())
     return {
         "curve_key": str(editor.curve_combo.currentData() or ""),
+        "lib_dir": str(getattr(editor, "lib_dir", "") or ""),
         "cif": str(editor.cif_combo.currentData() or ""),
         "extra_paths": [str(path) for path in editor._extra_phase_paths],
         "extra_options": _jsonable(
@@ -236,6 +238,7 @@ def _snapshot_refine(window):
         "options": options,
         "bg_mode": str(editor.bg_combo.currentData() or ""),
         "bg_window": float(editor.bg_window.value()),
+        "recipe_b_iso": getattr(editor, "_recipe_b_iso", None),
         "result": (_fit_result_to_dict(editor.result)
                    if editor.result is not None else None),
         "history": _jsonable(getattr(editor, "_history", []) or []),
@@ -440,7 +443,10 @@ def _restore_phase(window, state) -> bool:
     lib = str(state.get("lib_dir") or "")
     if lib and Path(lib).expanduser().is_dir():
         editor.lib_dir = Path(lib).expanduser()
-        editor._refresh_lib_label()
+    # 第二相现在是物相页本地的设置，必须随 session 一起恢复；
+    # _pending_second 让重建下拉时选中它（相库列表之后由 _refresh_lib_label 填）。
+    editor._pending_second = str(state.get("second_phase_cif") or "").strip()
+    editor._refresh_lib_label()
     # 先换曲线：下拉信号会清手动峰位/上一条谱的结果，再填回保存值
     key = str(state.get("curve_key") or "")
     if key:
@@ -472,6 +478,11 @@ def _restore_refine(window, state) -> bool:
     editor = getattr(window, "refine_editor", None)
     if editor is None:
         return False
+    # 精修页自己的相库（本地设置，不再来自项目配置）：先恢复再找 CIF
+    lib = str(state.get("lib_dir") or "")
+    if lib and Path(lib).expanduser().is_dir():
+        editor.lib_dir = Path(lib).expanduser()
+        editor.refresh_cifs()
     key = str(state.get("curve_key") or "")
     if key:
         idx = editor.curve_combo.findData(key)
@@ -505,6 +516,9 @@ def _restore_refine(window, state) -> bool:
         editor.bg_window.setValue(float(state.get("bg_window") or 0.0))
     except (TypeError, ValueError):
         pass
+    b_iso = state.get("recipe_b_iso")
+    if isinstance(b_iso, (int, float)) and not isinstance(b_iso, bool):
+        editor._recipe_b_iso = float(b_iso)
     if hasattr(editor, "_restore_history"):
         editor._restore_history(state.get("history") or [])
     result_data = state.get("result")

@@ -99,6 +99,32 @@ class TestGeometryManager(_Base):
         finally:
             dlg.close()
 
+    def test_delete_selected_noncurrent_keeps_current_selection(self):
+        """管理页删掉下拉里选中的非当前条目后，下拉回到当前几何。"""
+        from xrd_toolkit.gui.panel_state import set_geometry
+        set_geometry(self.w, "lmfp1_lab6")
+        config_mod.CONFIGS["_tmp_del"] = {
+            "label": "临时删除", "geometry": {
+                "pixel_size_m": 1e-4, "wavelength_m": 1.5e-10,
+                "dist_m": 1.0}, "beam_center": (10.0, 10.0)}
+        dlg = preset_ops.GeometryManagerDialog(self.w)
+        try:
+            idx = dlg.geom_combo.findData("_tmp_del")
+            self.assertGreaterEqual(idx, 0)
+            dlg.geom_combo.setCurrentIndex(idx)
+            self.assertTrue(dlg.geom_del_btn.isEnabled())
+            self.assertIn("用户条目", dlg.geom_del_btn.toolTip())
+            with mock.patch.object(
+                    preset_ops, "_delete_config",
+                    side_effect=lambda window, key=None:
+                    config_mod.CONFIGS.pop(key, None)):
+                dlg._delete_geometry()
+            self.assertEqual(self.w.config_name, "lmfp1_lab6")
+            self.assertEqual(dlg.geom_combo.currentData(), "lmfp1_lab6")
+        finally:
+            dlg.close()
+            config_mod.CONFIGS.pop("_tmp_del", None)
+
     def test_import_poni_in_manager_adds_without_switching(self):
         dlg = preset_ops.GeometryManagerDialog(self.w)
         try:
@@ -194,6 +220,64 @@ class TestLegacyImport(_Base):
         self.assertEqual(refine.lib_dir, lib)
         self.assertTrue(refine.chk_intensity_poly.isChecked())
         self.assertAlmostEqual(refine._recipe_b_iso, 0.5)
+
+    def test_apply_unknown_preset_is_rejected(self):
+        """未知旧方案名不能退回内置实验室方案并假装导入成功。"""
+        self.assertFalse(preset_ops.apply_preset(
+            self.w, "不存在的旧方案", persist=False))
+        self.assertEqual(self.w.config_name, "cu_lab_1d")
+        self.assertNotIn("旧项目方案", self.w.log_text.toPlainText())
+
+    def test_legacy_processing_fallback_files_are_unique(self):
+        """没有编辑对象时旧处理设置落成 JSON：不同中文名不能互相覆盖。"""
+        from xrd_toolkit import paths
+        outdir = self.tmp / "legacy_outputs"
+        old_out = paths.OUTPUTS_DIR
+        paths.OUTPUTS_DIR = outdir
+        try:
+            proc = {
+                "mode": "auto", "window_deg": 0.2,
+                "anchor_method": "pchip", "clip": False, "anchors": [],
+                "smooth_deg": 0.1, "smooth_method": "savgol",
+                "smooth_order": 3, "cut_ranges": [],
+            }
+            for name in ("旧方案甲", "旧方案乙"):
+                presets.save_user_preset(name, {
+                    "geometry": "cu_lab_1d", "processing": proc})
+            self.assertFalse(getattr(self.w, "plot_docks", {}))
+            self.assertTrue(preset_ops.apply_preset(
+                self.w, "旧方案甲", persist=False))
+            self.assertTrue(preset_ops.apply_preset(
+                self.w, "旧方案乙", persist=False))
+            files = sorted(outdir.glob("legacy_processing_*.json"))
+            self.assertEqual(len(files), 2,
+                             "不同旧方案的处理设置不应共用一个文件名")
+            self.assertNotEqual(files[0].name, files[1].name)
+            saved = getattr(self.w, "_processing_recipe_path", None)
+            self.assertIsNotNone(saved)
+            self.assertEqual(Path(saved).parent, outdir)
+            self.assertIn(Path(saved).name,
+                          self.w.proc_recipe_lbl.text())
+        finally:
+            paths.OUTPUTS_DIR = old_out
+
+    def test_manager_combo_follows_legacy_import_geometry(self):
+        """旧方案导入切换几何后，管理窗口下拉同步到当前几何。"""
+        self._make_old_preset()
+        dlg = preset_ops.GeometryManagerDialog(self.w)
+        try:
+            with mock.patch.object(
+                    preset_ops.QInputDialog, "getItem",
+                    return_value=("旧项目", True)), \
+                    mock.patch.object(preset_ops.QMessageBox,
+                                      "information"):
+                preset_ops.import_legacy_preset_dialog(
+                    self.w, parent=dlg)
+            self.assertEqual(self.w.config_name, "lmfp1_lab6")
+            self.assertEqual(dlg.geom_combo.currentData(),
+                             "lmfp1_lab6")
+        finally:
+            dlg.close()
 
     def test_import_dialog_dispatches_apply_preset(self):
         self._make_old_preset()

@@ -108,6 +108,10 @@ def _import_poni(window: QMainWindow, apply_now: bool = True) -> None:
         refresh = getattr(manager, "refresh_geometry_combo", None)
         if callable(refresh):
             refresh(key)
+        # 外层坞顶「几何」下拉也要立刻出现新条目（但不切换当前几何）
+        dock_sync = getattr(window, "_geom_row_sync", None)
+        if callable(dock_sync):
+            dock_sync()
         _log(window, f"已导入 .poni → 配置条目 {key}"
                      f"（{'新增' if is_new else '覆盖同名条目'}，"
                      f"已加入管理几何下拉，点 [设为当前] 生效）")
@@ -271,8 +275,7 @@ def _sync_del_config_btn(window: QMainWindow, key=None) -> None:
         key = getattr(window, "config_name", None)
     deletable = bool(key) and key not in config.BUILTIN_CONFIGS
     btn.setEnabled(deletable)
-    btn.setToolTip(f"删除几何条目「{key}」"
-                   f"（内置条目人工登记，不可删）"
+    btn.setToolTip(f"删除几何条目「{key}」（用户条目；内置条目不可删）"
                    if deletable else
                    f"「{key}」是内置条目（人工登记），不可删")
 
@@ -316,6 +319,10 @@ def _delete_config(window: QMainWindow, key=None) -> None:
         refresh = getattr(manager, "refresh_geometry_combo", None)
         if callable(refresh):
             refresh()
+        # 删非当前条目：外层坞顶「几何」下拉也要把这一项拿掉（选中保持当前）
+        dock_sync = getattr(window, "_geom_row_sync", None)
+        if callable(dock_sync):
+            dock_sync()
     _sync_del_config_btn(window, key=window.config_name)
     _log(window, f"已删除配置条目 {config.entry_display(key, entry)}"
                  + (f"，已切回默认条目 {config.DEFAULT_CONFIG}" if active else ""))

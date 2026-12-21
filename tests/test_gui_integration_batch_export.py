@@ -961,6 +961,10 @@ class TestPoniImport(unittest.TestCase):
                           w.log_text.toPlainText())
             self.assertIn("已加入管理几何下拉，点 [设为当前] 生效",
                           w.log_text.toPlainText())
+            # 外层坞顶几何下拉也立刻有新条目（虽然当前几何还没切过去）
+            self.assertGreaterEqual(w.geom_combo.findData("mygeom"), 0)
+            self.assertEqual(w.geom_combo.currentData(),
+                             config_mod.DEFAULT_CONFIG)
             dlg.close()
         finally:
             w.close()
@@ -1099,6 +1103,10 @@ class TestDeleteConfig(unittest.TestCase):
                 dlg.geom_del_btn.click()
             self.assertNotIn("tmp_del", config_mod.USER_CONFIGS)
             self.assertEqual(w.config_name, config_mod.DEFAULT_CONFIG)
+            # 外层几何下拉也不应再留着被删的条目，选中保持当前几何
+            self.assertEqual(w.geom_combo.findData("tmp_del"), -1)
+            self.assertEqual(w.geom_combo.currentData(),
+                             config_mod.DEFAULT_CONFIG)
             dlg.close()
         finally:
             self._close(w)

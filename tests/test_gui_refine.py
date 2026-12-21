@@ -1333,6 +1333,19 @@ class TestRefineWorkbench(unittest.TestCase):
         self.assertEqual(editor._extra_phase_paths, [])
         self.assertEqual(editor._recipe_b_iso, 0.5)
 
+    def test_recipe_can_uncheck_fixed_instrument(self):
+        """配方写 fixed_instrument=false 时要取消已勾上的固定仪器。"""
+        self._enter()
+        editor = self.w.refine_editor
+        editor.chk_fix_instrument.setEnabled(True)
+        editor.chk_fix_instrument.setChecked(True)
+        self.assertTrue(editor._apply_recipe_dict({
+            "free": {"cell": False},
+            "intensity_poly": 0, "fixed_instrument": False,
+            "bg_mode": "auto", "extra_cifs": [],
+        }))
+        self.assertFalse(editor.chk_fix_instrument.isChecked())
+
     def test_instrument_baseline_store_and_fix(self):
         self._open_panel()
         self._enter()

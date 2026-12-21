@@ -176,8 +176,7 @@ def _save_processing_recipe_dialog(window: QMainWindow) -> None:
         _log(window, "「处理」页三项都关着（或是空扫相减），没有可存的设置")
         return
     snapshot = recipes.normalize(settings)
-    start = dialog_style.last_dir("processing_recipe",
-                                  paths.default_outputs_dir())
+    start = dialog_style.last_dir("processing_recipe", paths.OUTPUTS_DIR)
     chosen, _ = QFileDialog.getSaveFileName(
         window, "保存处理设置",
         str(Path(start) / "processing_settings.json"),
@@ -204,8 +203,7 @@ def _save_processing_recipe_dialog(window: QMainWindow) -> None:
 
 def _load_processing_recipe_dialog(window: QMainWindow) -> None:
     """[载入处理设置…]：读 JSON 处理设置并套用到当前编辑对象。"""
-    start = dialog_style.last_dir("processing_recipe",
-                                  paths.default_outputs_dir())
+    start = dialog_style.last_dir("processing_recipe", paths.OUTPUTS_DIR)
     chosen, _ = QFileDialog.getOpenFileName(
         window, "载入处理设置", str(start),
         "处理设置 (*.json);;所有文件 (*)")
