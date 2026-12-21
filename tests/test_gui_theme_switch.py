@@ -247,6 +247,28 @@ class TestThemeSwitch(unittest.TestCase):
             win.close()
             win.deleteLater()
 
+    def test_appearance_dialog_content_is_not_squeezed(self):
+        """外观/换肤弹窗按完整内容定高，说明文字和按钮不被挤扁（2026-12-21）。"""
+        from xrd_toolkit.gui import app as gui_app
+        win = gui_app.create_window()
+        win.show()
+        self.app.processEvents()
+        dlg = AppearanceDialog(win)
+        try:
+            dlg.show()
+            self.app.processEvents()
+            for btn in (dlg.photo_choose_btn, dlg.photo_clear_btn,
+                        dlg.close_btn):
+                self.assertGreaterEqual(
+                    btn.height(), btn.sizeHint().height(),
+                    f"外观弹窗按钮被挤扁：{btn.text()}")
+            self.assertGreaterEqual(dlg.height(), dlg.sizeHint().height())
+        finally:
+            dlg.close()
+            win.hide()
+            win.close()
+            self.app.processEvents()
+
 
 
     # ── 图表显示层 / 导出白底 ─────────────────────────────────

@@ -111,6 +111,33 @@ class TestPeriodicTableDialog(unittest.TestCase):
         finally:
             dlg.deleteLater()
 
+    def test_grid_bottom_row_is_not_clipped(self):
+        """弹窗尺寸按完整布局计算：最下方锕系一行不能被裁掉（2026-12-21）。"""
+        w = create_window()
+        w.show()
+        QApplication.processEvents()
+        dlg = PeriodicTableDialog(["Fe"], parent=w, allow_screen=True)
+        try:
+            dlg.show()
+            QApplication.processEvents()
+            grid_host = dlg._buttons["H"].parentWidget()
+            self.assertGreaterEqual(
+                grid_host.height(), grid_host.minimumSizeHint().height(),
+                "周期表网格被压矮，最下一行会被裁切")
+            lr = dlg._buttons["Lr"]
+            bottom = lr.mapTo(grid_host,
+                              lr.rect().bottomLeft()).y()
+            self.assertLessEqual(bottom, grid_host.height() + 1)
+            screen_btn = dlg.findChild(QPushButton, "periodic_screen_btn")
+            self.assertLessEqual(
+                screen_btn.mapTo(dlg, screen_btn.rect().bottomLeft()).y(),
+                dlg.height() + 1)
+        finally:
+            dlg.close()
+            w.hide()
+            w.close()
+            QApplication.processEvents()
+
 
 class TestPhaseWorkbenchPeriodicWiring(unittest.TestCase):
     def setUp(self):

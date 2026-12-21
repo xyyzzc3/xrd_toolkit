@@ -99,8 +99,6 @@ class PeriodicTableDialog(QDialog):
     def __init__(self, selected=(), possible=(), parent=None, *,
                  allow_screen=False, strict_required=False):
         super().__init__(parent)
-        dialog_style.prepare_dialog(self, title="元素周期表", modal=True,
-                                    min_width=760)
         self.screen_requested = False
         theme.style(
             self,
@@ -201,6 +199,10 @@ class PeriodicTableDialog(QDialog):
         root.addLayout(buttons)
 
         self.set_selected(selected, possible)
+        # 布局建好后再设置尺寸/夹屏（2026-12-21）：提前调用时空弹窗的
+        # sizeHint 不含下方内容，会把弹窗压矮，最后一行被裁切。
+        dialog_style.prepare_dialog(self, title="元素周期表", modal=True,
+                                    min_width=760)
 
     # ── 选择状态 ─────────────────────────────────────────────
     def strict_required(self) -> bool:

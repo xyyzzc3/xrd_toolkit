@@ -32,8 +32,6 @@ class AppearanceDialog(QDialog):
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        dialog_style.prepare_dialog(self, title="外观", modal=True,
-                                    min_width=420)
         self.setObjectName("appearance_dialog")
 
         root = QVBoxLayout(self)
@@ -157,6 +155,10 @@ class AppearanceDialog(QDialog):
 
         self.close_btn = dialog_style.close_footer(self, root, text="关闭")
         self.close_btn.setObjectName("appearance_close_btn")
+        # 布局建好后再设置尺寸/夹屏（2026-12-21）：提前调用会把弹窗
+        # 锁在空布局的高度，说明文字和按钮会被挤扁。
+        dialog_style.prepare_dialog(self, title="外观", modal=True,
+                                    min_width=420)
 
     def _slider_row(self, lay, label: str, value: int, slot):
         row = QHBoxLayout()
