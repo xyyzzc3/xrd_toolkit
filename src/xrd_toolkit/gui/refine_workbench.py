@@ -884,6 +884,48 @@ def _data_check_advice(facts: dict, ctx: dict) -> list[str]:
     return [conclusion] + lines
 
 
+def _scan_cif_scale(obs, d0, inten, lam, *, tol=0.15):
+    """扫晶胞尺度 0.96–1.04，返回最优 (scale, zero, 理论 2θ 位置)。
+
+    与“每个尺度调用 estimate_zero + scaled_positions”同口径，但复用
+    已算好的 (d0, inten)：estimate_zero 内部会重算整套反射表；81 个
+    尺度就是 81 次 CIF 反射表（2026-12-21 用户反馈：数据评估开启后
+    非常卡——实测在后台线程占 GIL 22 s，界面跟着卡）。
+    """
+    from xrd_toolkit.simulation import phase_search as ps
+    obs = np.asarray(obs, dtype=float)
+    d0 = np.asarray(d0, dtype=float)
+    inten = np.asarray(inten, dtype=float)
+    if obs.size == 0 or d0.size == 0:
+        return 1.0, 0.0, np.asarray([], dtype=float)
+    strong = inten >= 0.02
+    d0_strong, inten_strong = d0[strong], inten[strong]
+    obs_col = obs[:, None]
+    best = None
+    for scale in np.linspace(0.96, 1.04, 81):
+        scale_f = float(scale)
+        zero = 0.0
+        if d0_strong.size:
+            th_strong, _ = ps.scaled_positions(
+                d0_strong, inten_strong, lam, scale_f, 0.0)
+            j = np.argmin(np.abs(obs_col - th_strong[None, :]), axis=1)
+            near = np.abs(th_strong[j] - obs) <= 0.5
+            if int(near.sum()) >= 3:
+                cand = float(np.median(obs[near] - th_strong[j[near]]))
+                if abs(cand) <= 0.5:
+                    zero = cand
+        th_scan, _ = ps.scaled_positions(d0, inten, lam, scale_f, zero)
+        j = np.argmin(np.abs(obs_col - th_scan[None, :]), axis=1)
+        dist = np.abs(th_scan[j] - obs)
+        hit = dist <= tol
+        n_hit = int(hit.sum())
+        mean = float(np.mean(dist[hit])) if n_hit else float("inf")
+        score = (n_hit, -mean)
+        if best is None or score > best[0]:
+            best = (score, scale_f, zero, th_scan)
+    return best[1], best[2], best[3]
+
+
 def _data_check_lines(tth, y, cif_path=None, wavelength=None, context=None):
     """只读数据评估：返回 (证据行, 逐项建议行)，不修改任何精修选项。
 
@@ -1001,33 +1043,13 @@ def _data_check_lines(tth, y, cif_path=None, wavelength=None, context=None):
                 obs = obs[keep]
                 if obs.size:
                     tol = 0.15
-                    best = None
-                    for scale in np.linspace(0.96, 1.04, 81):
-                        zero = ps.estimate_zero(
-                            obs, structure, lam,
-                            float(tth.min()), float(tth.max()),
-                            scale=float(scale))
-                        th_scan, _ = ps.scaled_positions(
-                            d0, inten, lam, float(scale), zero)
-                        residuals = []
-                        for t in obs:
-                            j = int(np.argmin(np.abs(th_scan - t)))
-                            d = abs(float(th_scan[j] - t))
-                            if d <= tol:
-                                residuals.append(d)
-                        mean = (float(np.mean(residuals))
-                                if residuals else float("inf"))
-                        score = (len(residuals), -mean)
-                        if best is None or score > best[0]:
-                            best = (score, float(scale), zero, th_scan)
-                    _, best_scale, zero, th_t = best
-                    matched_obs = []
-                    shifts = []
-                    for t in obs:
-                        j = int(np.argmin(np.abs(th_t - t)))
-                        if abs(th_t[j] - t) <= tol:
-                            matched_obs.append(float(t))
-                            shifts.append(float(t - th_t[j]))
+                    best_scale, zero, th_t = _scan_cif_scale(
+                        obs, d0, inten, lam, tol=tol)
+                    obs_col = obs[:, None]
+                    j = np.argmin(np.abs(obs_col - th_t[None, :]), axis=1)
+                    close = np.abs(th_t[j] - obs) <= tol
+                    matched_obs = obs[close].tolist()
+                    shifts = (obs[close] - th_t[j[close]]).tolist()
                     n_match = len(matched_obs)
                     n_un = int(obs.size - n_match)
                     frac = n_match / float(obs.size)

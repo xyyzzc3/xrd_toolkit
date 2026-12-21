@@ -1122,6 +1122,25 @@ class TestRefineWorkbench(unittest.TestCase):
         self.assertTrue(evidence)
         self.assertTrue(advice)
 
+    def test_data_check_reuses_reflection_table_across_scales(self):
+        """CIF 尺度扫描只算一次反射表（2026-12-21：开启评估后非常卡）。"""
+        import numpy as np
+        from xrd_toolkit.simulation import phase_search as ps
+        x = np.arange(5.0, 40.0, 0.01)
+        y = np.full_like(x, 10.0)
+        for pos in (10.0, 15.0, 20.0, 26.0, 32.0):
+            y += 200.0 * np.exp(
+                -4.0 * np.log(2.0) * ((x - pos) / 0.12) ** 2)
+        with mock.patch.object(ps, "reflection_data",
+                               wraps=ps.reflection_data) as spy:
+            evidence, advice = refine_mod._data_check_lines(
+                x, y, str(LAB6_CIF), 1.5406, {})
+        self.assertIn("CIF 对照", "\n".join(evidence))
+        self.assertTrue(advice)
+        self.assertEqual(
+            spy.call_count, 1,
+            "81 个晶胞尺度不能每次都重算整套反射表")
+
     def test_copy_parameter_table(self):
         self._open_panel()
         self._enter()
