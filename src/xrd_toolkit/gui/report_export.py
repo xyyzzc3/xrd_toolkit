@@ -420,6 +420,7 @@ def _insitu_snapshot(window):
     peak_windows = []
     shade_phase = None
     crossover_pair = None
+    presence_threshold = 0.05
     if pset is not None:
         phase_labels = [(phase.label, phase.display()) for phase in pset.phases]
         sample_labels = [phase.label for phase in pset.sample_phases()
@@ -433,7 +434,10 @@ def _insitu_snapshot(window):
             metric = "wt" if show_wt else "f"
             f_key = f"{metric}_{sample_labels[0]}"
         from xrd_toolkit.simulation.insitu_multi_plots import (
-            phase_formula_units)
+            phase_formula_units, safe_presence_threshold)
+        presence_threshold = safe_presence_threshold(
+            getattr(getattr(pset, "views", None),
+                    "presence_threshold", 0.05))
         phase_info = [{
             "label": phase.label,
             "display": phase.display(),
@@ -470,6 +474,7 @@ def _insitu_snapshot(window):
         show_shade=_flag("show_shade", True),
         show_cif_marks=_flag("show_cif_marks", True),
         show_presence=_flag("show_presence", True),
+        presence_threshold=presence_threshold,
         show_qc=_flag("show_qc", True),
         show_reference=_flag("show_reference", True),
         show_legend=_flag("show_legend", True),

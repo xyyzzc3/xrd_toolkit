@@ -240,7 +240,7 @@ class _DisplayDialog(QDialog):
 
     FLAGS = (
         ("show_presence", "相存在条带",
-         "趋势/汇总底部：相分数 ≥5% 的帧涂色"),
+         "趋势/汇总底部：相分数 ≥ 存在阈值（左栏「存在阈值」可调）的帧涂色"),
         ("show_qc", "QC 异常行", "存在条带里的红色帧体检行"),
         ("show_reference", "参考相 wt% 面板",
          "汇总图右下：参考相单独一条轴，不计入样品分数"),
@@ -796,6 +796,21 @@ class InSituWorkbench(QWidget):
         self.fraction_mode.currentIndexChanged.connect(
             self._on_fraction_mode_changed)
         left_lay.addLayout(_labeled_row("分数显示", self.fraction_mode))
+        self.presence_threshold = QDoubleSpinBox()
+        self.presence_threshold.setObjectName("insitu_presence_threshold")
+        self.presence_threshold.setRange(0.1, 100.0)
+        self.presence_threshold.setDecimals(1)
+        self.presence_threshold.setSingleStep(0.5)
+        self.presence_threshold.setSuffix(" %")
+        self.presence_threshold.setValue(5.0)
+        self.presence_threshold.setToolTip(
+            "相存在条带 / 报告瞬态相提示的阈值：相分数（f 或 wt%）"
+            "≥ 此值算存在。默认 5%；LMFP 两相一直高于 5% 时可调高。"
+            "随方案保存。")
+        self.presence_threshold.valueChanged.connect(
+            self._on_presence_threshold_changed)
+        left_lay.addLayout(_labeled_row(
+            "存在阈值", self.presence_threshold))
         self.display_btn = QPushButton("显示…")
         self.display_btn.setToolTip(
             "选择图上要显示的图层、参与绘图的相、结构页的四个面板；"
@@ -1855,7 +1870,7 @@ class InSituWorkbench(QWidget):
         self.summary_canvas.draw_idle()
 
     def _sync_fraction_mode_combo(self):
-        """方案里的 show_wt → 下拉框（换方案/载方案时同步）。"""
+        """方案里的 show_wt / 存在阈值 → 左栏控件（换方案/载方案/恢复时同步）。"""
         combo = getattr(self, "fraction_mode", None)
         if combo is None:
             return
@@ -1864,6 +1879,31 @@ class InSituWorkbench(QWidget):
         combo.blockSignals(True)
         combo.setCurrentIndex(max(0, index))
         combo.blockSignals(False)
+        spin = getattr(self, "presence_threshold", None)
+        if spin is not None:
+            from xrd_toolkit.simulation.insitu_multi_plots import (
+                safe_presence_threshold)
+            threshold = safe_presence_threshold(getattr(
+                self._scheme_views, "presence_threshold", 0.05))
+            pct = round(threshold * 100.0, 1)
+            spin.blockSignals(True)
+            spin.setValue(
+                max(spin.minimum(), min(spin.maximum(), pct)))
+            spin.blockSignals(False)
+
+    def _on_presence_threshold_changed(self, value):
+        """存在阈值（百分数）写回方案并立即重画；只改显示口径。"""
+        threshold = max(0.0, min(1.0, float(value) / 100.0))
+        self._scheme_views.presence_threshold = threshold
+        for pset in (self._preview_phase_set,
+                     getattr(self.batch, "phase_set", None)):
+            views = getattr(pset, "views", None)
+            if views is not None and hasattr(views, "presence_threshold"):
+                views.presence_threshold = threshold
+        self._draw_trends()
+        self._draw_summary()
+        self._set_status(
+            f"相存在阈值：{float(value):g}%（随方案保存）")
 
     def _on_fraction_mode_changed(self, _index):
         """切换 f / wt%：只改视图口径，不动任何拟合数值。"""

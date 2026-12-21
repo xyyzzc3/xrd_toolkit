@@ -81,6 +81,23 @@ class TestPhaseSet(unittest.TestCase):
                          pset.views.table_columns)
         self.assertIn("f_rich", got.views.table_columns)
 
+    def test_presence_threshold_roundtrip_and_legacy_default(self):
+        import tempfile
+        from xrd_toolkit.simulation.phase_set import (
+            load_phase_set, phase_set_from_dict, phase_set_to_dict,
+            save_phase_set)
+        pset = lmfp_phase_set()
+        self.assertAlmostEqual(pset.views.presence_threshold, 0.05)
+        pset.views.presence_threshold = 0.25
+        with tempfile.TemporaryDirectory() as tmp:
+            got = load_phase_set(save_phase_set(pset, Path(tmp) / "s.json"))
+        self.assertAlmostEqual(got.views.presence_threshold, 0.25)
+        # 旧方案文件没有 presence_threshold → 默认 5%
+        data = phase_set_to_dict(lmfp_phase_set())
+        data["views"].pop("presence_threshold")
+        old = phase_set_from_dict(data)
+        self.assertAlmostEqual(old.views.presence_threshold, 0.05)
+
     def test_scheme_roundtrip_keeps_every_phase_field(self):
         """对话框时代的损失回归：width_free / cell0 / 尺寸 / 边界不能丢。"""
         import tempfile
@@ -233,6 +250,25 @@ class TestFractionMode(unittest.TestCase):
                      if ax.get_label() == "phase-presence")
         # rich 全程 1 块 + poor 第 2–3 帧 1 块；broken_barh 进 collections
         self.assertEqual(len(strip.collections), 2)
+
+    def test_presence_threshold_is_configurable(self):
+        """存在阈值可调，条带标题/脚注跟着变（2026-12-21）。"""
+        from xrd_toolkit.simulation.insitu_multi_plots import (
+            draw_multi_summary, phase_presence_runs)
+        rows = _rows()
+        self.assertEqual(
+            phase_presence_runs(rows, "poor", use_wt=True,
+                                threshold=0.55), [(5, 5)])
+        pset = lmfp_phase_set()
+        pset.views.presence_threshold = 0.55
+        fig = self._fig(draw_multi_summary, rows, pset)
+        strip = next(ax for ax in fig.axes
+                     if ax.get_label() == "phase-presence")
+        self.assertIn("≥ 55%", strip.get_title(loc="left"))
+        # rich 帧 1–3 达到 55%（80/70/60），poor 只有第 5 帧（60%）
+        self.assertEqual(len(strip.collections), 2)
+        self.assertTrue(any("≥55%" in text.get_text()
+                            for text in fig.texts))
 
     def test_summary_reference_panel(self):
         """参考相 wt 单独一条小面板，不混进样品分数轴。"""

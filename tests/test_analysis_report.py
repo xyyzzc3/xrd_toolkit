@@ -245,6 +245,15 @@ class TestReportHtml(unittest.TestCase):
         self.assertIn("第 3–4 帧", html)
         self.assertIn("瞬态/亚稳", html)
         self.assertIn("in-situ batch summary", html)
+        # 阈值可调：20% 时 10% 的瞬态段不再算存在，提示消失/图注跟着变
+        from dataclasses import replace
+        insitu_hi = replace(insitu, presence_threshold=0.20)
+        html_hi = ar.build_report_html(_snapshot(insitu=insitu_hi))
+        self.assertNotIn("相存在提示", html_hi)
+        self.assertIn("≥20%", html_hi)
+        insitu_lo = replace(insitu, presence_threshold=0.08)
+        html_lo = ar.build_report_html(_snapshot(insitu=insitu_lo))
+        self.assertIn("≥8%", html_lo)
 
     def test_insitu_structure_figure_and_table(self):
         """结构演化：Δa/Δc/ΔV 图 + 首末 V/VZ 表（2026-12-12）。"""

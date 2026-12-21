@@ -542,6 +542,25 @@ class TestInSituWorkbench(unittest.TestCase):
                       for line in editor.summary_fig.axes[3].lines]
             self.assertIn("Rp", labels)
 
+    def test_presence_threshold_control_updates_views_and_plot(self):
+        """左栏「存在阈值」可调：写回方案/当前批次并重画条带（2026-12-21）。"""
+        self.w.insitu_btn.click()
+        QApplication.processEvents()
+        editor = self.w.insitu_editor
+        with tempfile.TemporaryDirectory() as folder:
+            self._run_fake_batch(editor, Path(folder))
+            self.assertAlmostEqual(editor.presence_threshold.value(), 5.0)
+            editor.presence_threshold.setValue(25.0)
+            QApplication.processEvents()
+            self.assertAlmostEqual(
+                editor._scheme_views.presence_threshold, 0.25)
+            self.assertAlmostEqual(
+                editor._phase_set().views.presence_threshold, 0.25)
+            strip = next(ax for ax in editor.summary_fig.axes
+                         if ax.get_label() == "phase-presence")
+            self.assertIn("≥ 25%", strip.get_title(loc="left"))
+            self.assertIn("25%", editor.status.text())
+
     def test_display_dialog_presets(self):
         from xrd_toolkit.gui.insitu_workbench import _DisplayDialog
         self.w.insitu_btn.click()

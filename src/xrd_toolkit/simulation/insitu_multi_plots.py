@@ -28,6 +28,29 @@ _PALETTE = ("#1f5fa8", "#e08a1e", "#2a9d8f", "#8e5aa8",
 PRESENCE_THRESHOLD = 0.05
 
 
+def safe_presence_threshold(value) -> float:
+    """方案/快照里的阈值安全化：分数 0–1 内的有限值，否则退回默认 5%。"""
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return PRESENCE_THRESHOLD
+    if not math.isfinite(number) or number < 0.0 or number > 1.0:
+        return PRESENCE_THRESHOLD
+    return number
+
+
+def presence_threshold_label(threshold=PRESENCE_THRESHOLD) -> str:
+    """阈值（分数）→ 图/报告上的百分数文字，如 5% / 12.5%。"""
+    pct = safe_presence_threshold(threshold) * 100.0
+    return f"{pct:g}%"
+
+
+def _presence_threshold(phase_set) -> float:
+    views = getattr(phase_set, "views", None)
+    return safe_presence_threshold(
+        getattr(views, "presence_threshold", PRESENCE_THRESHOLD))
+
+
 def _color(phase, index):
     return getattr(phase, "color", None) or _PALETTE[index % len(_PALETTE)]
 
@@ -324,8 +347,10 @@ def _crossing_frame(rows, pair, use_wt=False):
     return None
 
 
-def _draw_presence(ax, rows, samples, use_wt, lo, hi, show_qc=True):
+def _draw_presence(ax, rows, samples, use_wt, lo, hi, show_qc=True,
+                   threshold=PRESENCE_THRESHOLD):
     """相存在条带 + 帧体检：样品相各一行，qc 异常帧一行（有才画）。"""
+    threshold = safe_presence_threshold(threshold)
     ax.set_label("phase-presence")
     qc_frames = _qc_bad_frames(rows) if show_qc else []
     qc_rows = 1 if qc_frames else 0
@@ -344,7 +369,7 @@ def _draw_presence(ax, rows, samples, use_wt, lo, hi, show_qc=True):
         y = i + qc_rows
         color = _color(phase, i)
         for start, end in phase_presence_runs(
-                rows, phase.label, use_wt=use_wt):
+                rows, phase.label, use_wt=use_wt, threshold=threshold):
             ax.broken_barh([(start, end - start + 1)], (y - 0.3, 0.6),
                            facecolors=color, alpha=0.8, edgecolors="none")
     labels = (["qc"] if qc_rows else []) + [
@@ -357,8 +382,9 @@ def _draw_presence(ax, rows, samples, use_wt, lo, hi, show_qc=True):
     ax.grid(False)
     for spine in ("top", "right", "left"):
         ax.spines[spine].set_visible(False)
-    ax.set_title("Phase presence (fraction ≥ 5%)", fontsize=7,
-                 loc="left", color="0.4", pad=2)
+    ax.set_title(
+        f"Phase presence (fraction ≥ {presence_threshold_label(threshold)})",
+        fontsize=7, loc="left", color="0.4", pad=2)
     _frame_ticks(ax)
 
 
@@ -388,6 +414,7 @@ def draw_multi_trends(fig, rows, phase_set, *, title=None):
     show_presence = _view_flag(phase_set, "show_presence")
     show_qc = _view_flag(phase_set, "show_qc")
     show_legend = _view_flag(phase_set, "show_legend")
+    presence_threshold = _presence_threshold(phase_set)
     qc_frames = _qc_bad_frames(rows) if show_qc else []
     compact = _is_qt_canvas(fig)
     frames = np.array([int(r["frame"]) for r in rows])
@@ -496,7 +523,7 @@ def draw_multi_trends(fig, rows, phase_set, *, title=None):
                        fontsize=8)
     if strip_ax is not None:
         _draw_presence(strip_ax, rows, samples, use_wt, lo, hi,
-                       show_qc=show_qc)
+                       show_qc=show_qc, threshold=presence_threshold)
     marked = mark_cif_starts(axes.ravel(), rows) if show_cif else False
     tick_axes = list(axes.ravel()) + ([strip_ax] if strip_ax else [])
     for ax in tick_axes:
@@ -512,7 +539,8 @@ def draw_multi_trends(fig, rows, phase_set, *, title=None):
     ]
     notes = []
     if strip_on:
-        note = "bottom strip = phase present (≥5%)"
+        note = ("bottom strip = phase present "
+                f"(≥{presence_threshold_label(presence_threshold)})")
         if qc_frames:
             note += "; red = QC flag"
         notes.append(note)
@@ -573,6 +601,7 @@ def draw_multi_summary(fig, rows, phase_set, *, title=None):
     show_presence = _view_flag(phase_set, "show_presence")
     show_qc = _view_flag(phase_set, "show_qc")
     show_legend = _view_flag(phase_set, "show_legend")
+    presence_threshold = _presence_threshold(phase_set)
     has_qc = bool(_qc_bad_frames(rows)) if show_qc else False
     strip_on = bool(show_presence and (samples or has_qc))
     compact = _is_qt_canvas(fig)
@@ -678,7 +707,7 @@ def draw_multi_summary(fig, rows, phase_set, *, title=None):
                        fontsize=8)
     if strip_ax is not None:
         _draw_presence(strip_ax, rows, samples, use_wt, lo, hi,
-                       show_qc=show_qc)
+                       show_qc=show_qc, threshold=presence_threshold)
     if ref_ax is not None:
         # 参考相 wt 与样品分数不同分母，单独一条轴（不混量纲）。
         for j, phase in enumerate(references):
@@ -716,7 +745,8 @@ def draw_multi_summary(fig, rows, phase_set, *, title=None):
     ]
     strip_notes = []
     if strip_on:
-        note = "bottom strip = phase present (≥5%)"
+        note = ("bottom strip = phase present "
+                f"(≥{presence_threshold_label(presence_threshold)})")
         if has_qc:
             note += "; red = QC flag"
         strip_notes.append(note)

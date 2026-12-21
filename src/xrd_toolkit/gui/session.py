@@ -550,6 +550,7 @@ def _restore_insitu(window, state) -> bool:
     editor._scheme_views = phase_set.views
     editor._scheme_instrument = phase_set.instrument
     editor._preview_phase_set = phase_set
+    editor._sync_fraction_mode_combo()
     rows = list(state.get("rows") or [])
     batch = _RestoredBatch(phase_set, rows, state.get("instrument") or {})
     editor.batch = batch

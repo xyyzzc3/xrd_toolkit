@@ -213,6 +213,7 @@ class ReportInSitu:
     show_shade: bool = True
     show_cif_marks: bool = True
     show_presence: bool = True
+    presence_threshold: float = 0.05
     show_qc: bool = True
     show_reference: bool = True
     show_legend: bool = True
@@ -693,6 +694,8 @@ def _fig_profile(profile: Optional[ReportProfileFit]) -> str:
 def _insitu_phase_set(insitu: ReportInSitu):
     """报告图用的轻量 PhaseSet（不改动原始快照）。"""
     from types import SimpleNamespace
+    from xrd_toolkit.simulation.insitu_multi_plots import (
+        safe_presence_threshold)
 
     def _names(info):
         label = str(info.get("label") or "")
@@ -735,6 +738,8 @@ def _insitu_phase_set(insitu: ReportInSitu):
         show_shade=bool(getattr(insitu, "show_shade", True)),
         show_cif_marks=bool(getattr(insitu, "show_cif_marks", True)),
         show_presence=bool(getattr(insitu, "show_presence", True)),
+        presence_threshold=safe_presence_threshold(
+            getattr(insitu, "presence_threshold", 0.05)),
         show_qc=bool(getattr(insitu, "show_qc", True)),
         show_reference=bool(getattr(insitu, "show_reference", True)),
         show_legend=bool(getattr(insitu, "show_legend", True)),
@@ -1954,19 +1959,24 @@ def _insitu_structure_table(insitu, rows, samples):
 
 
 def _insitu_presence_note(insitu, rows, labels, samples):
-    """瞬态/亚稳相提示：某样品相只在部分帧达到 5% 时给一句。
+    """瞬态/亚稳相提示：某样品相只在部分帧达到存在阈值时给一句。
 
-    阈值与趋势/汇总图底部的存在条带同为 5%（f 与 wt 各按自己的
-    量纲）。只做提示，不硬分类（2026-12-12）。
+    阈值与趋势/汇总图底部的存在条带同为方案里的
+    `presence_threshold`（默认 5%；f 与 wt 各按自己的量纲）。只做提示，
+    不硬分类（2026-12-12；阈值可调 2026-12-21）。
     """
     if not rows or not samples:
         return ""
     try:
         from xrd_toolkit.simulation.insitu_multi_plots import (
-            phase_presence_runs)
+            phase_presence_runs, presence_threshold_label,
+            safe_presence_threshold)
     except ImportError:                        # pragma: no cover
         return ""
     show_wt = bool(getattr(insitu, "show_wt", False))
+    threshold = safe_presence_threshold(
+        getattr(insitu, "presence_threshold", 0.05))
+    limit_text = presence_threshold_label(threshold)
     display = {str(label): str(text or label) for label, text in labels}
     frames = []
     for row in rows:
@@ -1979,7 +1989,8 @@ def _insitu_presence_note(insitu, rows, labels, samples):
     first, last = min(frames), max(frames)
     hints = []
     for label in samples:
-        runs = phase_presence_runs(rows, label, use_wt=show_wt)
+        runs = phase_presence_runs(
+            rows, label, use_wt=show_wt, threshold=threshold)
         if not runs:
             continue
         if len(runs) == 1 and runs[0][0] == first and runs[0][1] == last:
@@ -1996,7 +2007,7 @@ def _insitu_presence_note(insitu, rows, labels, samples):
             value, unit = 100.0 * peak, "%"
         hints.append(
             f"相「{_esc(display.get(str(label), str(label)))}」只在第 "
-            f"{span} 帧达到 ≥5%（最高 {value:.1f}{unit}）")
+            f"{span} 帧达到 ≥{limit_text}（最高 {value:.1f}{unit}）")
     if not hints:
         return ""
     return ("<p class=\"muted\">相存在提示：" + "；".join(hints)
@@ -2066,7 +2077,12 @@ def _section_insitu(snapshot: ReportSnapshot, fig_no: int, number: int):
         if getattr(insitu, "show_status", False):
             extras.append("异常状态")
         extra_text = ("、" + " / ".join(extras)) if extras else ""
-        strip_text = ("；底部为相存在条带（≥5%，红 = 帧体检异常）"
+        from xrd_toolkit.simulation.insitu_multi_plots import (
+            presence_threshold_label, safe_presence_threshold)
+        threshold_text = presence_threshold_label(safe_presence_threshold(
+            getattr(insitu, "presence_threshold", 0.05)))
+        strip_text = ("；底部为相存在条带"
+                      f"（≥{threshold_text}，红 = 帧体检异常）"
                       if getattr(insitu, "show_presence", True) else "")
         ref_text = ("；方案含参考相时另附参考相 wt% 小面板"
                     "（不计入样品分数）"

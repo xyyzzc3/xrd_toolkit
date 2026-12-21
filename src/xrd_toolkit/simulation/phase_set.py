@@ -159,6 +159,9 @@ class ViewConfig:
     show_presence: bool = True
     show_qc: bool = True
     show_reference: bool = True
+    # 相存在阈值（分数量纲：0.05 = 5%）：条带与报告瞬态提示共用。
+    # 随方案保存；旧方案没有此键时默认 5%（2026-12-21）。
+    presence_threshold: float = 0.05
     # 默认不画顶部共享图例：相存在条带的相名就是图例，省一行字。
     show_legend: bool = False
     # 不参与绘图的相（空 = 全画）；用隐藏列表，新加的相默认可见。

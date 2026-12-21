@@ -194,7 +194,9 @@ class TestReportWindow(unittest.TestCase):
         self.w.refine_editor = editor
         from xrd_toolkit.simulation.phase_set import lmfp_phase_set
         batch = _fake_insitu_batch()
-        batch.phase_set = lmfp_phase_set()
+        pset = lmfp_phase_set()
+        pset.views.presence_threshold = 0.25
+        batch.phase_set = pset
         self.w.insitu_editor = SimpleNamespace(
             batch=batch,
             _batch_meta={"data_dir": "/data/insitu", "mask": "",
@@ -213,6 +215,7 @@ class TestReportWindow(unittest.TestCase):
         self.assertEqual(snapshot.refine.weights[0].label, "LMFP")
         self.assertEqual(snapshot.insitu.rows[0]["frame"], 1)
         self.assertEqual(snapshot.insitu.phase_info[0]["label"], "rich")
+        self.assertAlmostEqual(snapshot.insitu.presence_threshold, 0.25)
         # LMFP 预设 show_wt=True 且有 wt 列 → 正文主分数列走 wt_rich
         self.assertTrue(snapshot.insitu.show_wt)
         self.assertEqual(snapshot.insitu.f_key, "wt_rich")
