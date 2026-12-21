@@ -64,6 +64,31 @@ class TestWelcomeCard(unittest.TestCase):
                          "关掉全部子窗口后欢迎卡应回来")
         self.assertFalse(self.w.mdi.subWindowList())
 
+    def test_hidden_workbench_subwindow_does_not_block_welcome(self):
+        """退出工作台后子窗口只 hide、仍在 subWindowList，欢迎页要回来。"""
+        self.w.mask_btn.click()
+        self._settle()
+        self.assertTrue(self.w.mdi.subWindowList())
+        self.assertTrue(self.w.welcome_card.isHidden(),
+                        "进入掩膜工作台后欢迎页应隐藏")
+        self.w.mask_btn.click()
+        self._settle()
+        subs = self.w.mdi.subWindowList()
+        self.assertTrue(subs, "退出后掩膜子窗口应保留（只隐藏）")
+        self.assertTrue(all(sub.isHidden() for sub in subs))
+        self.assertFalse(self.w.welcome_card.isHidden(),
+                         "隐藏的工作台子窗口不应挡住欢迎页")
+        # 有真正显示着的图面板时，欢迎页仍要隐藏
+        sub = self.w.mdi.addSubWindow(QWidget())
+        sub.resize(200, 150)
+        sub.show()
+        self._settle()
+        self.assertTrue(self.w.welcome_card.isHidden())
+        sub.close()
+        sub.deleteLater()
+        self._settle()
+        self.assertFalse(self.w.welcome_card.isHidden())
+
     def test_close_button_hides_and_entries_reopen_welcome(self):
         card = self.w.welcome_card
         close_btn = card.findChild(QPushButton, "welcomeCloseBtn")

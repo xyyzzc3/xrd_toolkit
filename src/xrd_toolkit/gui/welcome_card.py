@@ -269,6 +269,18 @@ def dismiss_welcome(window) -> None:
     sync_welcome(window)
 
 
+def visible_subwindows(mdi) -> list:
+    """MDI 里真正显示着的子窗口（忽略只为保留状态而 hide 的工作台容器）。
+
+    物相 / 精修 / 掩膜 / 序列批处理的工作台子窗口退出时只 hide，仍留在
+    `subWindowList()` 里；欢迎页判断"空工作区"必须只看没被隐藏的
+    （2026-12-21 用户：退出掩膜后欢迎页不显示）。
+    """
+    if mdi is None:
+        return []
+    return [sub for sub in mdi.subWindowList() if not sub.isHidden()]
+
+
 def show_welcome(window) -> None:
     """重新显示欢迎页（帮助菜单 / 空工作区入口）。"""
     window._welcome_dismissed = False
@@ -283,7 +295,7 @@ def sync_welcome(window) -> None:
     mdi = getattr(window, "mdi", None)
     if card is None or mdi is None:
         return
-    has_windows = bool(mdi.subWindowList())
+    has_windows = bool(visible_subwindows(mdi))
     dismissed = bool(getattr(window, "_welcome_dismissed", False))
     if has_windows or dismissed:
         card.hide()
@@ -309,19 +321,34 @@ def sync_welcome(window) -> None:
 
 
 class WelcomeCardFilter(QObject):
-    """监听 viewport 的尺寸和子窗口增删，同步欢迎卡。"""
+    """监听 viewport 的尺寸、子窗口增删与显隐，同步欢迎卡。"""
 
     def __init__(self, window):
         super().__init__(window)
         self.window = window
 
     def eventFilter(self, obj, event):
-        if event.type() in (QEvent.Type.ChildAdded,
-                            QEvent.Type.ChildRemoved):
+        etype = event.type()
+        if etype in (QEvent.Type.ChildAdded, QEvent.Type.ChildRemoved):
             # 子窗口增删事件先于 subWindowList 更新送达；等事件循环
             # 走完再查列表，否则会按旧状态显示/隐藏（2026-11-28 实测）。
+            # 新子窗口也挂上过滤器：工作台退出只 hide 不 remove，
+            # 必须靠它的 Hide 事件把欢迎卡叫回来（2026-12-21）。
+            child = getattr(event, "child", lambda: None)()
+            if child is not None:
+                try:
+                    child.installEventFilter(self)
+                except (AttributeError, RuntimeError):
+                    pass
             QTimer.singleShot(0, self._sync_later)
-        elif event.type() in (QEvent.Type.Resize, QEvent.Type.Show):
+        elif etype in (QEvent.Type.Hide, QEvent.Type.Show):
+            # 子窗口隐藏/显示（非增删）也要重新判断；延迟到事件结束。
+            mdi = getattr(self.window, "mdi", None)
+            if mdi is not None and obj in mdi.subWindowList():
+                QTimer.singleShot(0, self._sync_later)
+            elif etype == QEvent.Type.Show:
+                sync_welcome(self.window)
+        elif etype == QEvent.Type.Resize:
             sync_welcome(self.window)
         return False
 

@@ -630,9 +630,9 @@ def _check_updates(window: QMainWindow) -> None:
 
 def _show_welcome(window: QMainWindow) -> None:
     """Help 菜单 / 空工作区入口：重新显示欢迎页。"""
-    from xrd_toolkit.gui.welcome_card import show_welcome
+    from xrd_toolkit.gui.welcome_card import show_welcome, visible_subwindows
     show_welcome(window)
-    if window.mdi.subWindowList():
+    if visible_subwindows(window.mdi):
         _log(window, "已恢复欢迎页；关掉当前图后会显示出来")
 
 
