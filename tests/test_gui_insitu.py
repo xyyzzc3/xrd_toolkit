@@ -127,6 +127,46 @@ class TestInSituWorkbench(unittest.TestCase):
         QApplication.processEvents()
         self.assertFalse(editor._use_checked)
 
+    def test_checked_frames_order_and_limit_match_folder_mode(self):
+        """两种帧来源的排序/帧数上限一致（2026-12-21）。
+
+        目录扫描按尾部帧号（frame_2 在 frame_10 前）并支持所有原始图像
+        格式；勾选帧以前按字典序且改上限不重算，顺序/帧数会和目录模式
+        不一样，种子链和结构图结果就跟着漂。
+        """
+        with tempfile.TemporaryDirectory(prefix="xrd_insitu_order_") as tmp:
+            folder = Path(tmp)
+            names = ["frame_10.tif", "frame_2.tif", "frame_1.tif",
+                     "frame_11.tiff"]
+            files = []
+            for name in names:
+                path = folder / name
+                path.write_bytes(b"x")
+                files.append(path)
+            add_checked(self.w, [str(p) for p in files])
+            self.w.insitu_btn.click()
+            QApplication.processEvents()
+            editor = self.w.insitu_editor
+            editor.checked_btn.click()
+            QApplication.processEvents()
+            expected = ["frame_1.tif", "frame_2.tif", "frame_10.tif",
+                        "frame_11.tiff"]
+            self.assertEqual([p.name for p in editor.frames], expected)
+            editor.limit.setValue(2)
+            QApplication.processEvents()
+            self.assertEqual([p.name for p in editor.frames],
+                             expected[:2])
+            self.assertEqual(editor.data_label.text(), "文件栏勾选（2 帧）")
+            # 同一批文件走「选文件夹」：顺序和帧数必须完全相同
+            editor.limit.setValue(0)
+            with mock.patch.object(
+                    insitu_gui.QFileDialog, "getExistingDirectory",
+                    return_value=str(folder)):
+                editor._choose_data()
+            QApplication.processEvents()
+            self.assertFalse(editor._use_checked)
+            self.assertEqual([p.name for p in editor.frames], expected)
+
     def test_enter_exit_and_mutual_exclusion(self):
         self.w.insitu_btn.click()
         QApplication.processEvents()

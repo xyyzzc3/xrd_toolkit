@@ -282,37 +282,55 @@ class TestSession(unittest.TestCase):
             name="测试批处理")
         rows = [{"frame": 1, "file": "f1.tif", "status": "ok",
                  "usable": True, "rwp": 2.0}]
-        w = create_window()
-        try:
-            w.insitu_btn.click()
-            QApplication.processEvents()
-            editor = w.insitu_editor
-            editor.batch = SimpleNamespace(
-                phase_set=pset, rows=list(rows), instrument={"w": 1.0})
-            editor._scheme_name = pset.name
-            editor._scheme_views = pset.views
-            editor._scheme_instrument = pset.instrument
-            editor._batch_meta = {"data_dir": "", "source": "folder"}
-            editor.frames = []
-            editor._use_checked = False
-            editor._data_dir_set = False
-            session.save_session(w)
-        finally:
-            w.hide()
-            w.close()
-            _APP.processEvents()
-        data = session.load_session()
-        self.assertEqual(data["open_workbench"], "insitu")
-        w2 = create_window()
-        try:
-            summary = session.restore_session(w2, data)
-            self.assertEqual(summary["workbench"], "insitu")
-            self.assertEqual(len(w2.insitu_editor.batch.rows), 1)
-            self.assertEqual(w2.insitu_editor.table.rowCount(), 1)
-        finally:
-            w2.hide()
-            w2.close()
-            _APP.processEvents()
+        with tempfile.TemporaryDirectory() as tmp:
+            frame = Path(tmp) / "frame_1.tif"
+            frame.write_bytes(b"x")
+            w = create_window()
+            try:
+                w.insitu_btn.click()
+                QApplication.processEvents()
+                editor = w.insitu_editor
+                editor.batch = SimpleNamespace(
+                    phase_set=pset, rows=list(rows), instrument={"w": 1.0})
+                editor._scheme_name = pset.name
+                editor._scheme_views = pset.views
+                editor._scheme_instrument = pset.instrument
+                editor._batch_meta = {"data_dir": "", "source": "checked"}
+                editor.frames = [frame]
+                editor._use_checked = True
+                editor._checked_frames = [frame]
+                editor._data_dir_set = False
+                session.save_session(w)
+            finally:
+                w.hide()
+                w.close()
+                _APP.processEvents()
+            data = session.load_session()
+            self.assertEqual(data["open_workbench"], "insitu")
+            # 模拟旧 session：只有 4 份视图外观
+            data["insitu_state"]["appearances"] = [{}, {}, {}, {}]
+            w2 = create_window()
+            try:
+                summary = session.restore_session(w2, data)
+                self.assertEqual(summary["workbench"], "insitu")
+                editor = w2.insitu_editor
+                self.assertEqual(len(editor.batch.rows), 1)
+                self.assertEqual(editor.table.rowCount(), 1)
+                # 勾选帧来源在恢复后仍保留帧，不被目录刷新清空
+                self.assertTrue(editor._use_checked)
+                self.assertEqual([p.name for p in editor.frames],
+                                 ["frame_1.tif"])
+                self.assertIn("文件栏勾选", editor.data_label.text())
+                # 旧 session 的 4 份外观补到 5 份
+                self.assertEqual(len(editor._appearances), 5)
+                # 结构页恢复后已经画过，切过去不再 IndexError
+                editor.view_tabs.setCurrentIndex(4)
+                QApplication.processEvents()
+                self.assertTrue(len(editor.structure_fig.axes) >= 1)
+            finally:
+                w2.hide()
+                w2.close()
+                _APP.processEvents()
 
 
 if __name__ == "__main__":

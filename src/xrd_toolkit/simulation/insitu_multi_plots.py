@@ -836,9 +836,17 @@ def draw_multi_structure(fig, rows, phase_set, *, title=None):
                         label=label)
                 good = np.isfinite(y) & np.isfinite(err) & (err > 0)
                 if np.any(good):
+                    # 置信带 + 误差棒：单帧时 fill_between 宽度为 0，
+                    # 小误差时色带也几乎看不见；误差棒保证两种入口
+                    # （目录/勾选帧）与任意帧数都能读出不确定度
+                    # （2026-12-21 用户反馈）。
                     ax.fill_between(frames[good], (y - err)[good],
                                     (y + err)[good], color=color,
-                                    alpha=0.18, lw=0)
+                                    alpha=0.22, lw=0)
+                    ax.errorbar(frames[good], y[good], yerr=err[good],
+                                fmt="none", ecolor=color, elinewidth=0.9,
+                                capsize=2.0, capthick=0.9, alpha=0.65,
+                                zorder=3)
             ax.set_ylabel("V/Z (Å³ per formula unit)" if use_z
                           else "V (Å³ per cell)", fontsize=8)
             ax.set_title(f"({letter}) " +
@@ -864,6 +872,7 @@ def draw_multi_structure(fig, rows, phase_set, *, title=None):
             lines.append("V/Z = V / Z; Z from the scheme override or CIF.")
         else:
             lines.append("Z unavailable for some phase: showing V per cell.")
+        lines.append("Error bars/bands: propagated cell esd.")
     refs = getattr(phase_set, "reference_phases", None)
     if callable(refs) and refs():
         lines.append("reference phases (fixed cell) are not shown.")

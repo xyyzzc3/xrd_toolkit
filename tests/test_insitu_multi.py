@@ -333,6 +333,27 @@ class TestStructureView(unittest.TestCase):
                                places=6)
         self.assertEqual(info["z"], 4.0)
 
+    def test_structure_vz_error_bars_even_for_single_frame(self):
+        """V/Z 面板画误差棒：单帧/小误差时不能退化成普通折线（2026-12-21）。"""
+        from matplotlib.container import ErrorbarContainer
+        from matplotlib.figure import Figure
+        from xrd_toolkit.simulation.insitu_multi_plots import (
+            draw_multi_structure)
+        pset = lmfp_phase_set()
+        rows = _rows(n=1)
+        for row in rows:
+            for phase in ("rich", "poor"):
+                for axis in "abc":
+                    row[f"{phase}_{axis}_esd"] = 0.01
+        fig = Figure(figsize=(8, 4))
+        draw_multi_structure(fig, rows, pset)
+        vz = next(ax for ax in fig.axes
+                  if ax.get_label() == "structure-vz")
+        errbars = [item for item in vz.containers
+                   if isinstance(item, ErrorbarContainer)]
+        self.assertEqual(len(errbars), 2)
+        self.assertTrue(any(len(item.lines[2]) for item in errbars))
+
 
 class TestDisplayOptions(unittest.TestCase):
     """默认简洁 + 显示开关（2026-12-12）。"""

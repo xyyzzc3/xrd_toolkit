@@ -561,6 +561,8 @@ def _restore_insitu(window, state) -> bool:
     editor.frames = [Path(str(p)) for p in (state.get("frames") or [])
                      if Path(str(p)).is_file()]
     editor._use_checked = bool(state.get("use_checked"))
+    editor._checked_frames = (list(editor.frames)
+                              if editor._use_checked else [])
     data_dir = str(state.get("data_dir") or "")
     editor._data_dir_set = bool(data_dir)
     if data_dir:
@@ -577,10 +579,14 @@ def _restore_insitu(window, state) -> bool:
     if outdir:
         editor.outdir = Path(outdir).expanduser()
     appearances = state.get("appearances")
-    if isinstance(appearances, list) and len(appearances) == 4:
-        editor._appearances = appearances
+    if isinstance(appearances, list) and appearances:
+        # 旧 session 只有 4 份外观：补到 5 份（结构页 2026-12-12 起独立）
+        restored = list(appearances[:5])
+        while len(restored) < 5:
+            restored.append({})
+        editor._appearances = restored
     else:
-        editor._appearances = [{}, {}, {}, {}]
+        editor._appearances = [{}, {}, {}, {}, {}]
     editor._refresh_data_label()
     all_keys = list(batch.columns())
     wanted = list(getattr(phase_set.views, "table_columns", ()) or ())
@@ -602,6 +608,7 @@ def _restore_insitu(window, state) -> bool:
     editor._draw_trends()
     editor._draw_summary()
     editor._draw_model_independent()
+    editor._draw_structure()
     editor.save_btn.setEnabled(bool(rows))
     editor.copy_report_btn.setEnabled(bool(rows))
     editor.view_tabs.setCurrentIndex(0)

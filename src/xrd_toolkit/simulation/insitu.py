@@ -125,9 +125,29 @@ def _tag(path):
     return int(m.group(1)) if m else 0
 
 
+def frame_order_key(path):
+    """帧排序键：尾部数字帧号优先，同号按文件名（稳定、可复现）。
+
+    「选文件夹」与「用勾选的帧」共用这一把键（2026-12-21）：
+    以前勾选帧按文件名字典序排，frame_10 会跑到 frame_2 前面，
+    两种入口的帧顺序/拟合种子链就会不一致。
+    """
+    p = Path(path)
+    return (_tag(p), p.name)
+
+
 def frames_in_dir(data_dir, limit=0, stride=1):
-    """目录里的 .tif，按帧号排序；limit=0 表示全部。"""
-    files = sorted(Path(data_dir).glob("*.tif"), key=_tag)
+    """目录里的原始图像，按帧号排序；limit=0 表示全部。
+
+    扩展名与文件栏一致（SUPPORTED_EXTS，含 .tiff/.edf 等），
+    避免「选文件夹」漏掉「用勾选的帧」能跑的帧（2026-12-21）。
+    """
+    from xrd_toolkit.cli import SUPPORTED_EXTS
+    root = Path(data_dir)
+    files = sorted(
+        (p for p in root.glob("*")
+         if p.is_file() and p.suffix.lower() in SUPPORTED_EXTS),
+        key=frame_order_key)
     files = files[::max(1, int(stride))]
     if limit:
         files = files[:int(limit)]

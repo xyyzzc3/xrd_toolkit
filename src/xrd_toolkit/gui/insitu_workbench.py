@@ -370,11 +370,14 @@ class InSituWorkbench(QWidget):
         self.setObjectName("insitu_workbench")
 
         try:
-            from xrd_toolkit.simulation.insitu import LAB6_TIF, frames_in_dir
+            from xrd_toolkit.simulation.insitu import (
+                LAB6_TIF, frame_order_key, frames_in_dir)
             self._frames_in_dir = frames_in_dir
+            self._frame_order_key = frame_order_key
         except ImportError:
             LAB6_TIF = None
             self._frames_in_dir = lambda *a, **k: []
+            self._frame_order_key = lambda p: Path(p).name
 
         preset = getattr(main_window, "preset", None) or PROJECT_PRESET
         # 预设没写帧目录 = 真的"未设置"（用户预设不再偷偷落回 LMFP 默认）；
@@ -416,6 +419,7 @@ class InSituWorkbench(QWidget):
         self._show_all_columns = False
         self.outdir = paths.default_outputs_dir() / "insitu"
         self.frames = []
+        self._checked_frames = []       # 文件栏勾选的全部原始帧（未截断）
         self._use_checked = False       # 帧来源 = 文件栏勾选
         self.batch = None
         # 批次开始那一刻的输入快照：报告用（跑完再改下拉框也不会写错）
@@ -563,7 +567,7 @@ class InSituWorkbench(QWidget):
         self.checked_btn = QPushButton("用勾选的帧")
         self.checked_btn.setObjectName("insitu_use_checked_btn")
         self.checked_btn.setToolTip(
-            "把文件栏中勾选的原始图像按文件名排序作为帧序列"
+            "把文件栏中勾选的原始图像按帧号排序作为帧序列"
             "（无需先选择文件夹；仅支持原始图像，要求同几何/同形状）")
         self.checked_btn.clicked.connect(self._use_checked_frames)
         top.addWidget(self.checked_btn)
@@ -954,6 +958,10 @@ class InSituWorkbench(QWidget):
     # ── 目录与文件 ──────────────────────────────────────────
     def _refresh_data_label(self):
         if self._use_checked:
+            # 和目录模式一样，帧数上限改了要当场重算（2026-12-21）。
+            limit = int(self.limit.value()) if hasattr(self, "limit") else 0
+            picked = list(getattr(self, "_checked_frames", ()) or ())
+            self.frames = picked[:limit] if limit > 0 else picked
             if self.frames:
                 self.data_label.setText(f"文件栏勾选（{len(self.frames)} 帧）")
                 self.data_label.setToolTip(
@@ -1429,26 +1437,27 @@ class InSituWorkbench(QWidget):
         self._set_status(f"已选目录：{len(self.frames)} 帧")
 
     def _use_checked_frames(self):
-        """帧来源改成文件栏里勾选的原始数据（按文件名排序）。
+        """帧来源改成文件栏里勾选的原始数据（按帧号排序）。
 
         2026-11-11 用户："原位用的文件夹，是不是也可以用文件栏的数据"——
-        可以：只认原始图（.tif），同几何/同形状由引擎逐帧积分时自己把关；
+        可以：只认原始图，同几何/同形状由引擎逐帧积分时自己把关；
         1D/处理产物不进这条批量（三相引擎要的是原始帧）。
+
+        排序键与目录模式共用 frame_order_key（2026-12-21）：帧顺序
+        决定种子链，两种入口必须得到同一份帧列表。
         """
         from xrd_toolkit.gui import sources as gui_sources
         picked = sorted(
             (Path(src.path) for src in gui_sources.checked_sources(self.main)
              if src.kind == gui_sources.RAW),
-            key=lambda p: p.name)
-        limit = int(self.limit.value()) if hasattr(self, "limit") else 0
-        if limit > 0:
-            picked = picked[:limit]
+            key=self._frame_order_key)
+        self._checked_frames = picked
         self._use_checked = True
-        self.frames = picked
         self._refresh_data_label()
+        count = len(self.frames)
         if picked:
-            self._set_status(f"用文件栏勾选的原始数据：{len(picked)} 帧")
-            _log(self.main, f"序列批处理数据源：文件栏勾选 {len(picked)} 帧")
+            self._set_status(f"用文件栏勾选的原始数据：{count} 帧")
+            _log(self.main, f"序列批处理数据源：文件栏勾选 {count} 帧")
         else:
             self._set_status("文件栏里没有勾选原始数据（.tif）")
 
@@ -1495,7 +1504,7 @@ class InSituWorkbench(QWidget):
             return
         self._refresh_data_label()
         if not self.frames:
-            self._set_status("先选一个包含 .tif 的文件夹，或点 [用勾选的帧]")
+            self._set_status("先选一个包含原始图像的文件夹，或点 [用勾选的帧]")
             return
         phases = self.phase_table.phases()
         if not phases:
