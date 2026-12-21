@@ -802,11 +802,11 @@ class InSituWorkbench(QWidget):
         self.presence_threshold.setDecimals(1)
         self.presence_threshold.setSingleStep(0.5)
         self.presence_threshold.setSuffix(" %")
-        self.presence_threshold.setValue(5.0)
+        self.presence_threshold.setValue(20.0)
         self.presence_threshold.setToolTip(
             "相存在条带 / 报告瞬态相提示的阈值：相分数（f 或 wt%）"
-            "≥ 此值算存在。默认 5%；LMFP 两相一直高于 5% 时可调高。"
-            "随方案保存。")
+            "≥ 此值算存在。默认 20%（LMFP 数据 5% 时两相全程都在）；"
+            "可随时调高/调低，随方案保存。")
         self.presence_threshold.valueChanged.connect(
             self._on_presence_threshold_changed)
         left_lay.addLayout(_labeled_row(
@@ -1884,7 +1884,7 @@ class InSituWorkbench(QWidget):
             from xrd_toolkit.simulation.insitu_multi_plots import (
                 safe_presence_threshold)
             threshold = safe_presence_threshold(getattr(
-                self._scheme_views, "presence_threshold", 0.05))
+                self._scheme_views, "presence_threshold", 0.20))
             pct = round(threshold * 100.0, 1)
             spin.blockSignals(True)
             spin.setValue(

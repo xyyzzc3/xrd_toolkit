@@ -213,7 +213,7 @@ class ReportInSitu:
     show_shade: bool = True
     show_cif_marks: bool = True
     show_presence: bool = True
-    presence_threshold: float = 0.05
+    presence_threshold: float = 0.20
     show_qc: bool = True
     show_reference: bool = True
     show_legend: bool = True
@@ -739,7 +739,7 @@ def _insitu_phase_set(insitu: ReportInSitu):
         show_cif_marks=bool(getattr(insitu, "show_cif_marks", True)),
         show_presence=bool(getattr(insitu, "show_presence", True)),
         presence_threshold=safe_presence_threshold(
-            getattr(insitu, "presence_threshold", 0.05)),
+            getattr(insitu, "presence_threshold", 0.20)),
         show_qc=bool(getattr(insitu, "show_qc", True)),
         show_reference=bool(getattr(insitu, "show_reference", True)),
         show_legend=bool(getattr(insitu, "show_legend", True)),
@@ -1962,7 +1962,7 @@ def _insitu_presence_note(insitu, rows, labels, samples):
     """瞬态/亚稳相提示：某样品相只在部分帧达到存在阈值时给一句。
 
     阈值与趋势/汇总图底部的存在条带同为方案里的
-    `presence_threshold`（默认 5%；f 与 wt 各按自己的量纲）。只做提示，
+    `presence_threshold`（默认 20%；f 与 wt 各按自己的量纲）。只做提示，
     不硬分类（2026-12-12；阈值可调 2026-12-21）。
     """
     if not rows or not samples:
@@ -1975,7 +1975,7 @@ def _insitu_presence_note(insitu, rows, labels, samples):
         return ""
     show_wt = bool(getattr(insitu, "show_wt", False))
     threshold = safe_presence_threshold(
-        getattr(insitu, "presence_threshold", 0.05))
+        getattr(insitu, "presence_threshold", 0.20))
     limit_text = presence_threshold_label(threshold)
     display = {str(label): str(text or label) for label, text in labels}
     frames = []
@@ -2080,7 +2080,7 @@ def _section_insitu(snapshot: ReportSnapshot, fig_no: int, number: int):
         from xrd_toolkit.simulation.insitu_multi_plots import (
             presence_threshold_label, safe_presence_threshold)
         threshold_text = presence_threshold_label(safe_presence_threshold(
-            getattr(insitu, "presence_threshold", 0.05)))
+            getattr(insitu, "presence_threshold", 0.20)))
         strip_text = ("；底部为相存在条带"
                       f"（≥{threshold_text}，红 = 帧体检异常）"
                       if getattr(insitu, "show_presence", True) else "")

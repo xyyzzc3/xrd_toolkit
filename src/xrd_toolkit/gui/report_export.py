@@ -420,7 +420,7 @@ def _insitu_snapshot(window):
     peak_windows = []
     shade_phase = None
     crossover_pair = None
-    presence_threshold = 0.05
+    presence_threshold = 0.20
     if pset is not None:
         phase_labels = [(phase.label, phase.display()) for phase in pset.phases]
         sample_labels = [phase.label for phase in pset.sample_phases()
@@ -437,7 +437,7 @@ def _insitu_snapshot(window):
             phase_formula_units, safe_presence_threshold)
         presence_threshold = safe_presence_threshold(
             getattr(getattr(pset, "views", None),
-                    "presence_threshold", 0.05))
+                    "presence_threshold", 0.20))
         phase_info = [{
             "label": phase.label,
             "display": phase.display(),

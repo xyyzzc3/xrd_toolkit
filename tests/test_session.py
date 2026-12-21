@@ -280,7 +280,7 @@ class TestSession(unittest.TestCase):
         pset = generic_phase_set(
             [str(ROOT / "data" / "phase_library" / "LaB6.cif")],
             name="测试批处理")
-        pset.views.presence_threshold = 0.2
+        pset.views.presence_threshold = 0.3
         rows = [{"frame": 1, "file": "f1.tif", "status": "ok",
                  "usable": True, "rwp": 2.0}]
         with tempfile.TemporaryDirectory() as tmp:
@@ -326,7 +326,7 @@ class TestSession(unittest.TestCase):
                 self.assertEqual(len(editor._appearances), 5)
                 # 方案里的存在阈值恢复后同步到左栏控件
                 self.assertAlmostEqual(
-                    editor.presence_threshold.value(), 20.0)
+                    editor.presence_threshold.value(), 30.0)
                 # 结构页恢复后已经画过，切过去不再 IndexError
                 editor.view_tabs.setCurrentIndex(4)
                 QApplication.processEvents()

@@ -549,7 +549,7 @@ class TestInSituWorkbench(unittest.TestCase):
         editor = self.w.insitu_editor
         with tempfile.TemporaryDirectory() as folder:
             self._run_fake_batch(editor, Path(folder))
-            self.assertAlmostEqual(editor.presence_threshold.value(), 5.0)
+            self.assertAlmostEqual(editor.presence_threshold.value(), 20.0)
             editor.presence_threshold.setValue(25.0)
             QApplication.processEvents()
             self.assertAlmostEqual(

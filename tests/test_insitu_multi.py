@@ -87,16 +87,16 @@ class TestPhaseSet(unittest.TestCase):
             load_phase_set, phase_set_from_dict, phase_set_to_dict,
             save_phase_set)
         pset = lmfp_phase_set()
-        self.assertAlmostEqual(pset.views.presence_threshold, 0.05)
+        self.assertAlmostEqual(pset.views.presence_threshold, 0.20)
         pset.views.presence_threshold = 0.25
         with tempfile.TemporaryDirectory() as tmp:
             got = load_phase_set(save_phase_set(pset, Path(tmp) / "s.json"))
         self.assertAlmostEqual(got.views.presence_threshold, 0.25)
-        # 旧方案文件没有 presence_threshold → 默认 5%
+        # 旧方案文件没有 presence_threshold → 默认 20%
         data = phase_set_to_dict(lmfp_phase_set())
         data["views"].pop("presence_threshold")
         old = phase_set_from_dict(data)
-        self.assertAlmostEqual(old.views.presence_threshold, 0.05)
+        self.assertAlmostEqual(old.views.presence_threshold, 0.20)
 
     def test_scheme_roundtrip_keeps_every_phase_field(self):
         """对话框时代的损失回归：width_free / cell0 / 尺寸 / 边界不能丢。"""
@@ -241,8 +241,8 @@ class TestFractionMode(unittest.TestCase):
         rows = _rows()
         for row in rows:
             row["wt_poor"] = 2.0
-        rows[1]["wt_poor"] = 10.0
-        rows[2]["wt_poor"] = 12.0
+        rows[1]["wt_poor"] = 25.0
+        rows[2]["wt_poor"] = 28.0
         self.assertEqual(phase_presence_runs(rows, "poor", use_wt=True),
                          [(2, 3)])
         fig = self._fig(draw_multi_summary, rows, lmfp_phase_set())

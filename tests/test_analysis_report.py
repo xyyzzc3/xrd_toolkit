@@ -208,7 +208,7 @@ class TestReportHtml(unittest.TestCase):
         """wt% 口径：正文主分数列换 wt、参考相单列、瞬态相提示。"""
         rows = []
         for i in range(1, 7):
-            transient = 0.10 if i in (3, 4) else 0.0
+            transient = 0.25 if i in (3, 4) else 0.0
             rows.append({
                 "frame": i, "status": "ok", "usable": True,
                 "rwp": 2.0 + 0.1 * i,
@@ -245,12 +245,13 @@ class TestReportHtml(unittest.TestCase):
         self.assertIn("第 3–4 帧", html)
         self.assertIn("瞬态/亚稳", html)
         self.assertIn("in-situ batch summary", html)
-        # 阈值可调：20% 时 10% 的瞬态段不再算存在，提示消失/图注跟着变
+        # 阈值可调：40% 时 25% 的瞬态段不再算存在，提示消失/图注跟着变
+        self.assertIn("≥20%", html)
         from dataclasses import replace
-        insitu_hi = replace(insitu, presence_threshold=0.20)
+        insitu_hi = replace(insitu, presence_threshold=0.40)
         html_hi = ar.build_report_html(_snapshot(insitu=insitu_hi))
         self.assertNotIn("相存在提示", html_hi)
-        self.assertIn("≥20%", html_hi)
+        self.assertIn("≥40%", html_hi)
         insitu_lo = replace(insitu, presence_threshold=0.08)
         html_lo = ar.build_report_html(_snapshot(insitu=insitu_lo))
         self.assertIn("≥8%", html_lo)

@@ -24,12 +24,14 @@ from xrd_toolkit.simulation.insitu_plots import (
 _PALETTE = ("#1f5fa8", "#e08a1e", "#2a9d8f", "#8e5aa8",
             "#c0392b", "#16a085", "#7f8c8d", "#d35400")
 
-# 相存在条带阈值（分数量纲：0.05 = 5%；wt 模式自动换算成 5）
-PRESENCE_THRESHOLD = 0.05
+# 相存在条带阈值（分数量纲：0.20 = 20%；wt 模式自动换算成 20）。
+# 2026-12-21 按真实 LMFP 81 帧定：5% 时两相全程都 ≥5%（条带一直满），
+# 20% 时能看出贫锂相在起始几帧、富锂相在相变区低于显著占比的区间。
+PRESENCE_THRESHOLD = 0.20
 
 
 def safe_presence_threshold(value) -> float:
-    """方案/快照里的阈值安全化：分数 0–1 内的有限值，否则退回默认 5%。"""
+    """方案/快照里的阈值安全化：分数 0–1 内的有限值，否则退回默认 20%。"""
     try:
         number = float(value)
     except (TypeError, ValueError):
@@ -40,7 +42,7 @@ def safe_presence_threshold(value) -> float:
 
 
 def presence_threshold_label(threshold=PRESENCE_THRESHOLD) -> str:
-    """阈值（分数）→ 图/报告上的百分数文字，如 5% / 12.5%。"""
+    """阈值（分数）→ 图/报告上的百分数文字，如 20% / 12.5%。"""
     pct = safe_presence_threshold(threshold) * 100.0
     return f"{pct:g}%"
 
@@ -134,7 +136,7 @@ def phase_presence_runs(rows, label, *, use_wt,
                         threshold=PRESENCE_THRESHOLD):
     """某相分数 ≥ threshold 的连续帧段 [(首帧, 末帧), …]（含首末）。
 
-    threshold 是分数量纲（0.05 = 5%），wt 模式自动 ×100。趋势/汇总图
+    threshold 是分数量纲（默认 0.20 = 20%），wt 模式自动 ×100。趋势/汇总图
     底部的存在条带与报告里的「瞬态相提示」共用这一份口径。
     """
     limit = float(threshold) * _fraction_scale(use_wt)
