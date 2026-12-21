@@ -465,6 +465,10 @@ class TestInSituWorkbench(unittest.TestCase):
             vz = next(ax for ax in editor.structure_fig.axes
                       if ax.get_label() == "structure-vz")
             self.assertIn("V/Z", vz.get_ylabel())
+            from matplotlib.container import ErrorbarContainer
+            self.assertTrue(any(isinstance(item, ErrorbarContainer)
+                                for item in vz.containers),
+                            "V/Z 面板应画误差棒（2026-12-21）")
 
             editor.table.cellDoubleClicked.emit(0, 0)
             QApplication.processEvents()
