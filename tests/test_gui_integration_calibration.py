@@ -1605,7 +1605,7 @@ class TestSaveCalibConfig(unittest.TestCase):
             self.assertEqual(dlg.geom_combo.currentData(), "lmfp1_lab6")
             dlg.close()
             self.assertEqual(w.config_name, "lmfp2_lab6")
-            self.assertIn("未写进方案", w.geom_label.text())
+            self.assertIn("未写进项目配置", w.geom_label.text())
             # 几何跟到坞顶：悬停读数 = 校准结果（1595.80，不是初值 1600）
             self.assertIn("1595.80 mm", w.geom_row.toolTip())
             # 条目内容：结果几何 + 参数坞像素/波长 + 新拟合束心 B

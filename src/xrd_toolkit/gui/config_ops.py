@@ -104,15 +104,15 @@ def _import_poni(window: QMainWindow, apply_now: bool = True) -> None:
         from xrd_toolkit.gui import preset_ops     # 破循环：见模块说明
         preset_ops.hint_geometry_outside_preset(window)
     else:
-        # 方案管理页里导入：只加条目并选中，不偷偷换当前几何；
-        # 用户点 [保存方案] 才生效。
+        # 项目管理页里导入：只加条目并选中，不偷偷换当前几何；
+        # 用户点 [保存项目配置] 才生效。
         manager = getattr(window, "_preset_manager", None)
         refresh = getattr(manager, "refresh_geometry_combo", None)
         if callable(refresh):
             refresh(key)
         _log(window, f"已导入 .poni → 配置条目 {key}"
                      f"（{'新增' if is_new else '覆盖同名条目'}，"
-                     f"已加入方案几何下拉，点 [保存方案] 生效）")
+                     f"已加入项目配置几何下拉，点 [保存项目配置] 生效）")
 
 
 def _save_poni(window: QMainWindow, key=None) -> None:

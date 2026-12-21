@@ -735,7 +735,7 @@ class PhaseWorkbench(QWidget):
         self.near_label.setVisible(False)
         self._refresh_lib_label()
         self._refresh_wavelength_note()
-        status = (f"已应用预设「{preset.get('name', '')}」："
+        status = (f"已应用项目配置「{preset.get('name', '')}」："
                   f"相库 {self.lib_dir.name}")
         if (requested and not Path(requested).expanduser().is_dir()):
             status += f"（配置的相库 {requested} 不存在，先用默认）"
@@ -863,18 +863,23 @@ class PhaseWorkbench(QWidget):
             "cu_lab_1d（1.5406 Å）；同步辐射 1D 选对应几何。")
 
     def _refresh_preset_hint(self):
-        preset = self._preset()
+        label = getattr(self, "preset_hint", None)
+        if label is None:
+            return
         second = self._second_phase_cif()
         if second:
             name = Path(second).name
-            text = (f"当前预设「{preset.get('name', '')}」：{name} 视为"
-                    "第二相，不参与主相候选，由精修工作台按其他相（多相）处理。")
-            self.preset_hint.setToolTip(second)
+            label.setText(
+                f"已排除第二相：{name}（来自项目配置；不参与主相候选，"
+                "由精修工作台按其他相（多相）处理）。")
+            label.setToolTip(second)
+            label.setVisible(True)
         else:
-            text = (f"当前预设「{preset.get('name', '')}」：没有指定第二相，"
-                    "相库里所有 CIF 都参与主相候选。")
-            self.preset_hint.setToolTip("")
-        self.preset_hint.setText(text)
+            # 直接导入数据做物相时不需要关心项目配置：没配第二相就不显示
+            # 任何项目配置提示（2026-12-21 B+A）。
+            label.setText("")
+            label.setToolTip("")
+            label.setVisible(False)
 
     # ── 侧栏收起/展开 ───────────────────────────────────────
     def _on_side_toggle(self, visible):

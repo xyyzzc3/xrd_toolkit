@@ -1193,7 +1193,7 @@ class TestRecipeReuse(unittest.TestCase):
             self.assertEqual(saved["insitu_dir"], "~/keep_frames")
             self.assertEqual(saved["insitu_mask_name"], "keep_mask.npy")
             self.assertEqual(saved["phase_library"], "~/keep_phases")
-            self.assertIn("处理设置已存进方案：按钮预设",
+            self.assertIn("处理设置已存进项目配置：按钮预设",
                           w.log_text.toPlainText())
 
             # 存进一个新名字 = 以当前预设为模板，只换 processing
@@ -1207,9 +1207,8 @@ class TestRecipeReuse(unittest.TestCase):
                              "新建副本要照抄当前预设的其他字段")
             self.assertEqual(copy["insitu_dir"], "~/keep_frames")
             self.assertIn("副本设置", presets_mod.preset_names())
-            self.assertGreaterEqual(
-                w.preset_combo.findData("副本设置"), 0,
-                "新建的预设要立刻出现在下拉里")
+            self.assertIn("副本设置", w.preset_actions,
+                          "新建的项目配置要立刻出现在菜单里")
         finally:
             w.close()
 
@@ -1232,7 +1231,7 @@ class TestRecipeReuse(unittest.TestCase):
             QApplication.processEvents()      # 不再手动调 _sync_bg_rows
             self.assertIn("本图上次处理", w.bg_prov_lbl.text(),
                           "来处那行也该跟着新鲜")
-            self.assertIn("当前方案", w.preset_proc_lbl.text())
+            self.assertIn("当前项目配置", w.preset_proc_lbl.text())
         finally:
             w.close()
 

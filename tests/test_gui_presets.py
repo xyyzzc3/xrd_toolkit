@@ -41,6 +41,13 @@ def setUpModule():
 
 
 class TestPresetWindow(unittest.TestCase):
+    def _choose_preset(self, name):
+        action = self.w.preset_actions.get(name)
+        self.assertIsNotNone(action, f"项目配置菜单缺少 {name}")
+        action.trigger()
+        for _ in range(3):
+            QApplication.processEvents()
+
     def setUp(self):
         self._old_presets_path = presets.USER_PRESETS_PATH
         self._tmp = tempfile.TemporaryDirectory()
@@ -62,13 +69,14 @@ class TestPresetWindow(unittest.TestCase):
         self.assertEqual(self.w.preset_name, presets.LAB_PRESET_NAME)
         self.assertEqual(self.w.config_name, "cu_lab_1d")
         self.assertEqual(self.w.scene, presets.SCENE_LAB_1D)
-        self.assertGreaterEqual(self.w.preset_combo.count(), 1)
-        self.assertEqual(self.w.preset_combo.currentText(),
-                         presets.LAB_PRESET_NAME)
-        self.assertGreaterEqual(
-            self.w.preset_combo.findData(presets.DEFAULT_PRESET_NAME), 0)
-        self.assertGreaterEqual(
-            self.w.preset_combo.findData(presets.LAB_PRESET_NAME), 0)
+        self.assertGreaterEqual(len(self.w.preset_actions), 1)
+        self.assertIn(presets.LAB_PRESET_NAME, self.w.preset_actions)
+        self.assertTrue(
+            self.w.preset_actions[presets.LAB_PRESET_NAME].isChecked())
+        self.assertIn(presets.DEFAULT_PRESET_NAME, self.w.preset_actions)
+        self.assertEqual(self.w.preset_menu_btn.text(), "项目配置 ▾")
+        self.assertIn(presets.LAB_PRESET_NAME,
+                      self.w.preset_menu_btn.toolTip())
 
     def test_create_window_does_not_migrate_legacy_recipes(self):
         """迁移只在 main() 跑：测试/脚本调 create_window 不许改用户文件。"""
@@ -108,9 +116,7 @@ class TestPresetWindow(unittest.TestCase):
         self.assertEqual(self.w.preset_name, "测试项目")
         self.assertEqual(insitu.data_dir, frames)
         self.assertEqual(phase.lib_dir, library)
-        self.assertIn("测试项目",
-                      [self.w.preset_combo.itemText(i)
-                       for i in range(self.w.preset_combo.count())])
+        self.assertIn("测试项目", self.w.preset_actions)
 
         # 切回内置：几何/相库/原位目录都回默认
         self.assertTrue(preset_ops.apply_preset(
@@ -158,21 +164,17 @@ class TestPresetWindow(unittest.TestCase):
         finally:
             editor._task = None
 
-    def test_combo_switch_applies_preset(self):
+    def test_menu_switch_applies_preset(self):
         presets.save_user_preset("下拉项目", {
             "geometry": "lmfp1_lab6", "second_phase_cif": "",
             "insitu_dir": str(self.tmp / "frames"),
             "insitu_mask_name": "", "phase_library": "",
         })
         preset_ops.refresh_preset_combo(self.w)   # 仍选中内置默认
-        idx = self.w.preset_combo.findData("下拉项目")
-        self.assertGreaterEqual(idx, 0)
-        self.w.preset_combo.setCurrentIndex(idx)   # 下拉换用户预设
-        QApplication.processEvents()
+        self.assertIn("下拉项目", self.w.preset_actions)
+        self._choose_preset("下拉项目")            # 菜单换用户项目配置
         self.assertEqual(self.w.preset_name, "下拉项目")
-        idx = self.w.preset_combo.findData(presets.DEFAULT_PRESET_NAME)
-        self.w.preset_combo.setCurrentIndex(idx)   # 再切回内置
-        QApplication.processEvents()
+        self._choose_preset(presets.DEFAULT_PRESET_NAME)  # 再切回内置
         self.assertEqual(self.w.preset_name, presets.DEFAULT_PRESET_NAME)
 
     def test_save_current_with_second_phase_override(self):
@@ -193,7 +195,7 @@ class TestPresetWindow(unittest.TestCase):
             "Si_9008565.cif")
 
     def test_save_current_carries_processing_settings_only_on_apply(self):
-        """预设保存当前处理设置；切换只显示，点 [套用当前方案] 才改控件。"""
+        """项目配置保存处理设置；切换只显示，点 [套用当前项目配置] 才改控件。"""
         _prime_1d(self.w, ["data/fake_a.tif"])
         settings = {
             "mode": "anchor", "window_deg": 2.0,
@@ -211,10 +213,10 @@ class TestPresetWindow(unittest.TestCase):
         self.assertEqual(saved["processing"]["smooth_deg"], 0.15)
         self.assertNotIn("created", saved["processing"])
         # 只显示：处理页标签写明当前预设的设置，但控件没被改
-        self.assertIn("当前方案「带处理」", self.w.preset_proc_lbl.text())
+        self.assertIn("当前项目配置「带处理」", self.w.preset_proc_lbl.text())
         self.assertNotEqual(
             self.w.params["背景扣除模式"].currentData(), "anchor")
-        # 显式点 [套用当前方案] 才生效
+        # 显式点 [套用当前项目配置] 才生效
         dock_helpers._apply_preset_processing(self.w)
         self.assertEqual(
             self.w.params["背景扣除模式"].currentData(), "anchor")
@@ -283,7 +285,7 @@ class TestPresetWindow(unittest.TestCase):
             dialog.close()
 
     def test_geometry_drift_shows_current_item_and_recovers(self):
-        """手动换了几何 → 灰字标「未写进方案」→ 点回方案可恢复。"""
+        """手动换了几何 → 灰字标「未写进项目配置」→ 点回项目配置可恢复。"""
         self.assertTrue(preset_ops.apply_preset(
             self.w, presets.DEFAULT_PRESET_NAME))
         CONFIGS["_test_drift_config"] = {
@@ -298,9 +300,9 @@ class TestPresetWindow(unittest.TestCase):
 
         self.assertEqual(self.w.config_name, "_test_drift_config")
         self.assertEqual(self.w.preset_name, presets.DEFAULT_PRESET_NAME)
-        self.assertIn("未写进方案", self.w.geom_label.text())
-        self.assertEqual(self.w.preset_combo.currentText(),
-                         preset_ops.CURRENT_PRESET_TEXT)
+        self.assertIn("未写进项目配置", self.w.geom_label.text())
+        self.assertIn(preset_ops.CURRENT_PRESET_TEXT,
+                      self.w.preset_menu_btn.toolTip())
 
         # 管理弹窗：列表里直接是真实方案（虚拟行已删）；几何下拉显示
         # 方案里存的那条（不是当前偏离的），内置方案只读。
@@ -318,13 +320,13 @@ class TestPresetWindow(unittest.TestCase):
         finally:
             dialog.close()
 
-        idx = self.w.preset_combo.findData(presets.DEFAULT_PRESET_NAME)
-        self.w.preset_combo.setCurrentIndex(idx)   # 点回真实方案
-        QApplication.processEvents()
+        self._choose_preset(presets.DEFAULT_PRESET_NAME)   # 点回真实配置
         self.assertEqual(self.w.config_name, "lmfp1_lab6")
-        self.assertEqual(self.w.preset_combo.currentText(),
-                         presets.DEFAULT_PRESET_NAME)
-        self.assertNotIn("未写进方案", self.w.geom_label.text())
+        self.assertIn(presets.DEFAULT_PRESET_NAME,
+                      self.w.preset_menu_btn.toolTip())
+        self.assertNotIn(preset_ops.CURRENT_PRESET_TEXT,
+                         self.w.preset_menu_btn.toolTip())
+        self.assertNotIn("未写进项目配置", self.w.geom_label.text())
 
     def test_hint_geometry_outside_preset(self):
         self.assertTrue(preset_ops.apply_preset(
@@ -332,7 +334,7 @@ class TestPresetWindow(unittest.TestCase):
         self.w.config_name = "_not_in_preset"
         with mock.patch.object(preset_ops, "_log") as log:
             self.assertTrue(preset_ops.hint_geometry_outside_preset(self.w))
-        self.assertIn("内置预设不可改", log.call_args.args[1])
+        self.assertIn("内置项目配置不可改", log.call_args.args[1])
 
         presets.save_user_preset("用户项目", {
             "geometry": "lmfp1_lab6", "second_phase_cif": "",

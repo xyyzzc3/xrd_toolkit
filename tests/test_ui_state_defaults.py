@@ -298,8 +298,9 @@ class TestSceneDefaultsWindow(unittest.TestCase):
             self.assertEqual(w.preset_name, presets.LAB_PRESET_NAME)
             self.assertEqual(w.config_name, "cu_lab_1d")
             self.assertEqual(w.scene, presets.SCENE_LAB_1D)
-            self.assertEqual(w.preset_combo.currentText(),
-                             presets.LAB_PRESET_NAME)
+            self.assertEqual(w.preset_name, presets.LAB_PRESET_NAME)
+            self.assertIn(presets.LAB_PRESET_NAME,
+                          w.preset_menu_btn.toolTip())
             self.assertEqual(w.params["2θ 下限 (°)"].value(), 5.0)
             self.assertEqual(w.params["2θ 上限 (°)"].value(), 90.0)
         finally:

@@ -116,7 +116,7 @@ class WelcomeCard(QWidget):
         grid.setVerticalSpacing(6)
         steps = (
             "拖入数据：1D 曲线 / 2D 图像，或点上方 [打开数据…]",
-            "选几何：顶部「方案」选 Cu Kα 或同步辐射",
+            "选几何：顶部「几何」选 Cu Kα 或同步辐射",
             "开始分析：1D 点 [物相]/[精修]；2D 先"
             " [校准]→[掩膜]→[1D]",
         )

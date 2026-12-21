@@ -6,13 +6,13 @@
 
 一个页面、一份通用流程（引擎：`simulation.insitu_generic`）：
 
-    选帧目录与掩膜 → 相表（默认空；[加 CIF…] 或顶部「方案」下拉）
+    选帧目录与掩膜 → 相表（默认空；[加 CIF…] 或顶部「批处理方案」下拉）
     → [开始]：后台准备（读相表 + 定仪器，数秒）
     → 逐帧精修：读图 → 积分 → 全谱拟合 → 结果进表
     → 右侧五个视图：趋势 / 汇总 / 单帧拟合 / 峰窗跟踪 / 结构
     → 结束写 CSV 与 fit_summary.txt
 
-「方案」下拉只替换相表/策略/视图/仪器来源（通用（默认）/ LMFP 三相 /
+「批处理方案」下拉只替换相表/策略/视图/仪器来源（通用（默认）/ LMFP 三相 /
 载入的方案 .json），不再另开界面。方案文件格式见
 `simulation.phase_set`（v2 多记 instrument 与 table_columns）。
 
@@ -479,7 +479,7 @@ class InSituWorkbench(QWidget):
         self._refresh_data_label()
         self._refresh_mask_label()
         self._set_status(
-            f"已应用预设「{preset.get('name', '')}」："
+            f"已应用项目配置「{preset.get('name', '')}」："
             f"{len(self.frames)} 帧")
 
     def _suggested_mask_path(self):
@@ -586,26 +586,26 @@ class InSituWorkbench(QWidget):
         scheme_lay = QHBoxLayout(scheme_group)
         scheme_lay.setContentsMargins(0, 0, 0, 0)
         scheme_lay.setSpacing(6)
-        scheme_lay.addWidget(QLabel("方案"))
+        scheme_lay.addWidget(QLabel("批处理方案"))
         self.preset_combo = QComboBox()
         self.preset_combo.setObjectName("insitu_preset_combo")
         self.preset_combo.addItem("通用（默认）", "generic")
         self.preset_combo.addItem("示例：三相", "lmfp")
         self.preset_combo.setToolTip(
             "通用 = 自己加相；示例三相 = 用内置三相当场替换相表、策略和"
-            "视图（页面不变）。方案只管相与拟合策略，数据目录与掩膜仍按"
-            "项目方案/本页选择。")
+            "视图（页面不变）。批处理方案只管相与拟合策略，数据目录与掩膜"
+            "仍按项目配置/本页选择。")
         self.preset_combo.activated.connect(self._on_preset_changed)
         scheme_lay.addWidget(self.preset_combo)
-        self.save_scheme_btn = QPushButton("保存方案…")
+        self.save_scheme_btn = QPushButton("保存批处理方案…")
         theme.style_save_button(self.save_scheme_btn)
         self.save_scheme_btn.setToolTip(
-            "把当前相表 + 策略 + 视图 + 仪器来源存成 .json 方案文件")
+            "把当前相表 + 策略 + 视图 + 仪器来源存成 .json 批处理方案文件")
         self.save_scheme_btn.clicked.connect(self._save_scheme)
         scheme_lay.addWidget(self.save_scheme_btn)
-        self.load_scheme_btn = QPushButton("载方案…")
+        self.load_scheme_btn = QPushButton("载入批处理方案…")
         self.load_scheme_btn.setToolTip(
-            "载入方案文件并当场替换相表；载入过的方案会留在下拉里")
+            "载入批处理方案文件并当场替换相表；载入过的批处理方案会留在下拉里")
         self.load_scheme_btn.clicked.connect(self._load_scheme)
         scheme_lay.addWidget(self.load_scheme_btn)
         top_lay.addWidget(scheme_group)
@@ -824,7 +824,7 @@ class InSituWorkbench(QWidget):
         self.presence_threshold.setToolTip(
             "相存在条带 / 报告瞬态相提示的阈值：相分数（f 或 wt%）"
             "≥ 此值算存在。默认 20%（LMFP 数据 5% 时两相全程都在）；"
-            "可随时调高/调低，随方案保存。")
+            "可随时调高/调低，随批处理方案保存。")
         self.presence_threshold.valueChanged.connect(
             self._on_presence_threshold_changed)
         left_lay.addLayout(_labeled_row(
@@ -832,7 +832,7 @@ class InSituWorkbench(QWidget):
         self.display_btn = QPushButton("显示…")
         self.display_btn.setToolTip(
             "选择图上要显示的图层、参与绘图的相、结构页的四个面板；"
-            "设置随方案保存")
+            "设置随批处理方案保存")
         self.display_btn.clicked.connect(self._open_display_dialog)
         left_lay.addWidget(self.display_btn)
         self.maximize_btn = QPushButton("放大图（收起结果表）")
@@ -1025,7 +1025,7 @@ class InSituWorkbench(QWidget):
         if self.phase_table.dirty and not self.phase_table.is_empty():
             from PySide6.QtWidgets import QMessageBox
             answer = QMessageBox.question(
-                self, "替换方案",
+                self, "替换批处理方案",
                 "当前相表有未保存的修改，替换将丢失这些改动。是否继续？",
                 QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
             if answer != QMessageBox.Yes:
@@ -1064,7 +1064,7 @@ class InSituWorkbench(QWidget):
         self._apply_policy_to_controls()
         self._sync_fraction_mode_combo()
         self._refresh_instrument_label()
-        self._set_status("方案：通用（相表为空，先 [加 CIF…]）")
+        self._set_status("批处理方案：通用（相表为空，先 [加 CIF…]）")
 
     def _apply_phase_set(self, pset):
         from xrd_toolkit.simulation.phase_set import spec_to_dict
@@ -1083,7 +1083,7 @@ class InSituWorkbench(QWidget):
         self._set_table_columns(list(pset.views.table_columns))
         self._apply_policy_to_controls()
         self._refresh_instrument_label()
-        self._set_status(f"方案：{pset.name}（{len(pset.phases)} 相）")
+        self._set_status(f"批处理方案：{pset.name}（{len(pset.phases)} 相）")
 
     def _sync_bg_controls(self, *_args):
         """背景模型切换：窗口只对自动基线有意义，阶数只对 Chebyshev 有意义。"""
@@ -1383,13 +1383,13 @@ class InSituWorkbench(QWidget):
     def _save_scheme(self):
         phases = self.phase_table.phases()
         if not phases:
-            self._set_status("相表为空，没有可保存的方案")
+            self._set_status("相表为空，没有可保存的批处理方案")
             return
         start = str(dialog_style.last_dir(
             "insitu_scheme", Path.home() / "Data" / "XRD")
             / "insitu_scheme.json")
         name, _ = QFileDialog.getSaveFileName(
-            self, "保存批处理方案", start, "方案 (*.json);;所有文件 (*)")
+            self, "保存批处理方案", start, "批处理方案 (*.json);;所有文件 (*)")
         if not name:
             return
         dialog_style.remember_dir("insitu_scheme", name)
@@ -1411,18 +1411,18 @@ class InSituWorkbench(QWidget):
             save_phase_set(pset, path)
         except Exception as err:                    # noqa: BLE001
             from PySide6.QtWidgets import QMessageBox
-            QMessageBox.warning(self, "保存方案失败", user_error_text(err))
+            QMessageBox.warning(self, "保存批处理方案失败", user_error_text(err))
             return
         self.phase_table.dirty = False
         self._add_scheme_item(path, name=path.stem, select=True)
-        self._set_status(f"方案已保存：{path}")
+        self._set_status(f"批处理方案已保存：{path}")
         _log(self.main, f"批处理方案已保存：{path}")
 
     def _load_scheme(self):
         start = str(dialog_style.last_dir(
             "insitu_scheme", Path.home() / "Data" / "XRD"))
         name, _ = QFileDialog.getOpenFileName(
-            self, "载入批处理方案", start, "方案 (*.json);;所有文件 (*)")
+            self, "载入批处理方案", start, "批处理方案 (*.json);;所有文件 (*)")
         if not name:
             return
         dialog_style.remember_dir("insitu_scheme", name)
@@ -1435,13 +1435,13 @@ class InSituWorkbench(QWidget):
             pset = load_phase_set(path)
         except Exception as err:                    # noqa: BLE001
             from PySide6.QtWidgets import QMessageBox
-            QMessageBox.warning(self, "载入方案失败", user_error_text(err))
+            QMessageBox.warning(self, "载入批处理方案失败", user_error_text(err))
             return
         self._apply_phase_set(pset)
         self._add_scheme_item(Path(path), name=Path(path).stem, select=True)
         self.phase_table.dirty = False
         self._set_status(
-            f"已载入方案：{Path(path).name}（{len(pset.phases)} 相）")
+            f"已载入批处理方案：{Path(path).name}（{len(pset.phases)} 相）")
         _log(self.main, f"批处理方案已载入：{path}")
 
     def _add_scheme_item(self, path, name=None, select=False):
@@ -1584,7 +1584,7 @@ class InSituWorkbench(QWidget):
             self._set_status("准备中（读结构 + 仪器基线）…")
         where = ("文件栏勾选" if self._use_checked else str(self.data_dir))
         _log(self.main, f"序列批处理：{where}（{len(self.frames)} 帧，"
-                        f"方案「{self._scheme_name}」）")
+                        f"批处理方案「{self._scheme_name}」）")
         if self.mask_path is None:
             hint = self._suggested_mask_path()
             if hint is not None:
@@ -1742,7 +1742,7 @@ class InSituWorkbench(QWidget):
         self._hide_progress()
         detail = "已完成的帧先写入 CSV" if wrote else "在途计算的结果丢弃"
         self._set_status(f"{reason}：{detail}")
-        _log(self.main, f"序列批处理{reason}（换方案）：{detail}")
+        _log(self.main, f"序列批处理{reason}（换批处理方案）：{detail}")
         return True
 
     def _finish(self, reason):
@@ -1922,7 +1922,7 @@ class InSituWorkbench(QWidget):
         self._draw_trends()
         self._draw_summary()
         self._set_status(
-            f"相存在阈值：{float(value):g}%（随方案保存）")
+            f"相存在阈值：{float(value):g}%（随批处理方案保存）")
 
     def _on_fraction_mode_changed(self, _index):
         """切换 f / wt%：只改视图口径，不动任何拟合数值。"""
@@ -1956,7 +1956,7 @@ class InSituWorkbench(QWidget):
         if dialog.exec() != QDialog.Accepted:
             return
         self._apply_display_values(dialog.values())
-        self._set_status("显示设置已应用（随方案保存）")
+        self._set_status("显示设置已应用（随批处理方案保存）")
 
     def _apply_display_values(self, values):
         flags = values.get("flags") or {}

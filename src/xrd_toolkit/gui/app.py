@@ -1117,7 +1117,7 @@ def _on_phase_mode(window: QMainWindow, on: bool) -> None:
         _exit_phase_mode(window)
 
 
-_INSITU_TIP = ("序列批处理工作台（通用多相·方案）：任意相逐帧精修，"
+_INSITU_TIP = ("序列批处理工作台（通用多相·批处理方案）：任意相逐帧精修，"
                "原位、加热、合成等时间序列都能跑；逐帧继承种子，"
                "结果表 + 趋势图")
 
@@ -1956,7 +1956,7 @@ def create_window() -> QMainWindow:
         preset_key = scene_geom if scene_geom in CONFIGS else DEFAULT_CONFIG
     set_geometry(window, preset_key)
     for warning in window.preset.get("warnings") or []:
-        _log(window, f"方案提示：{warning}")
+        _log(window, f"项目配置提示：{warning}")
     # 场景默认（实验室 1D：2θ 5–90°、Kα2 开；同步辐射：1–8°、关）
     try:
         from xrd_toolkit.gui import ui_defaults

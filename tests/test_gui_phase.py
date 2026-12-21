@@ -80,6 +80,35 @@ class TestPhaseWorkbench(unittest.TestCase):
             presets.get_preset(presets.DEFAULT_PRESET_NAME))
         self.assertNotEqual(editor.elements_edit.text(), "")
 
+    def test_preset_hint_only_shows_when_second_phase_configured(self):
+        """物相页不常显项目配置提示；只有真配了第二相才显示排除提示。"""
+        self.w.phase_btn.click()
+        QApplication.processEvents()
+        editor = self.w.phase_editor
+        # 默认内置配置没有第二相 → 提示完全隐藏
+        self.assertTrue(editor.preset_hint.isHidden(),
+                        "没配第二相时物相页不应显示项目配置文案")
+        self.assertNotIn("项目配置", editor.preset_hint.text())
+        old_preset = getattr(self.w, "preset", None)
+        try:
+            self.w.preset = {"name": "含第二相",
+                             "second_phase_cif": "Al_metal.cif"}
+            editor.apply_preset(self.w.preset)
+            QApplication.processEvents()
+            self.assertFalse(editor.preset_hint.isHidden())
+            text = editor.preset_hint.text()
+            self.assertIn("已排除第二相：Al_metal.cif", text)
+            self.assertIn("来自项目配置", text)
+            self.w.preset = {"name": "无第二相",
+                             "second_phase_cif": ""}
+            editor.apply_preset(self.w.preset)
+            QApplication.processEvents()
+            self.assertTrue(editor.preset_hint.isHidden())
+            self.assertNotIn("项目配置", editor.preset_hint.text())
+        finally:
+            self.w.preset = old_preset
+            editor._refresh_preset_hint()
+
     def test_manual_peaks_clear_when_curve_changes(self):
         """换曲线后不能把上一条谱的手动峰位带过去。"""
         self.w.phase_btn.click()

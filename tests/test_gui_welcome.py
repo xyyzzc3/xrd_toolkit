@@ -177,7 +177,7 @@ class TestWelcomeCard(unittest.TestCase):
         card = self.w.welcome_card
         text = "\n".join(lb.text() for lb in card.findChildren(QLabel))
         self.assertIn("拖入数据", text)
-        self.assertIn("方案", text)
+        self.assertIn("几何", text)
         self.assertIn("Cu Kα", text)
         self.assertIn("物相", text)
         self.assertIn("校准", text)

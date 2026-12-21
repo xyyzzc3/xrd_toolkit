@@ -1,38 +1,40 @@
-"""方案（内部仍叫 preset）的 GUI 操作（v0.2.1 B1，2026-11-10）。
+"""项目配置（内部仍叫 preset）的 GUI 操作（v0.2.1 B1，2026-11-10）。
 
-2026-11-12 起界面叫「方案」；2026-11-17 起管理页的**八项都能手动选**
+2026-12-21 起界面叫「项目配置」，入口收进参数面板「几何」行右侧的
+「项目配置」菜单（点开列项目配置 + 保存/管理；不再占独立一行）；
+2026-11-17 起管理页的**八项都能手动选**
 （几何 / 第二相 / 相库 / 原位帧目录 / 原位掩膜 / 掩膜工程 / 两态样品
-元素 / 处理设置），点 [保存方案] 一次写入；坞顶同时恢复了几何下拉
-（选中 = 立即换当前会话几何），与管理页那份"写进哪个方案"分工不同。
+元素 / 处理设置），点 [保存项目配置] 一次写入；管理页那份几何下拉管
+"写进哪个项目配置"，与外层几何行（立即换当前会话几何）分工不同。
 
 
 分工：
   * `presets.py` 管数据（内置/用户预设、读写 `presets_user.json`）；
-  * 本模块管界面：参数坞的预设下拉、[保存…]/[管理…] 弹窗，以及把预设
-    应用到当前窗口（几何 + 物相/精修相库 + 原位目录/掩膜）。
+  * 本模块管界面：参数面板的项目配置菜单、保存/管理弹窗，以及把项目
+    配置应用到当前窗口（几何 + 物相/精修相库 + 原位目录/掩膜）。
 
 应用规则：
-  * 切预设会先检查物相/精修/原位三个工作台有没有后台任务在跑——有就
-    拒绝切换，避免"报告写到一半输入被换掉"。
+  * 切项目配置会先检查物相/精修/原位三个工作台有没有后台任务在跑——
+    有就拒绝切换，避免"报告写到一半输入被换掉"。
   * 几何配置不存在（例如用户删了那条 config）时，`presets.resolve_preset`
     已经退回默认；这里只按退回后的值应用。
-  * 预设只改默认输入，不重跑任何计算；已有结果留着，物相旧候选会被
-    清掉（相库/第二相变了，旧候选不再对应）。
-  * 预设内嵌的处理设置只显示在「处理」页，点 [套用当前方案] 才生效；
-    掩膜工程只在掩膜工作台按图兜底，不生成掩膜 2D；原位掩膜接受
-    `.mask.npz` 掩膜工程与 `.npy/.edf` 通用掩膜（名字或完整路径）。
-  * 当前几何偏离预设时，下拉顶部显示「（当前设置）」虚拟项（只提示、
-    不可应用）；校准/导入新几何后用日志提示怎么把它接回预设。
+  * 项目配置只改默认输入，不重跑任何计算；已有结果留着，物相旧候选
+    会被清掉（相库/第二相变了，旧候选不再对应）。
+  * 项目配置内嵌的处理设置只显示在「处理」页，点 [套用当前项目配置]
+    才生效；掩膜工程只在掩膜工作台按图兜底，不生成掩膜 2D；原位掩膜
+    接受 `.mask.npz` 掩膜工程与 `.npy/.edf` 通用掩膜（名字或完整路径）。
+  * 当前几何偏离项目配置时，菜单顶部显示「（当前设置）」（只提示、
+    不可应用）；校准/导入新几何后用日志提示怎么把它接回项目配置。
 """
 import re
 from pathlib import Path
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QTimer
 from PySide6.QtWidgets import (
     QComboBox, QDialog, QFileDialog, QFrame, QGroupBox, QHBoxLayout,
     QInputDialog, QLabel, QLineEdit, QListWidget, QListWidgetItem,
-    QMessageBox, QPushButton, QScrollArea, QSizePolicy, QVBoxLayout,
-    QWidget)
+    QMessageBox, QPushButton, QScrollArea, QSizePolicy,
+    QVBoxLayout, QWidget)
 
 from xrd_toolkit import paths
 from xrd_toolkit.config import CONFIGS, entry_display
@@ -53,10 +55,11 @@ from xrd_toolkit.services import process, recipes
 from xrd_toolkit.services.mask import RECIPE_SUFFIX, is_recipe
 
 
-# 预设下拉里的虚拟项：当前几何已经偏离预设时显示，只作状态提示，不可"应用"。
+# 项目配置菜单里的状态项：当前几何已经偏离项目配置时显示，只作提示，
+# 不可"应用"。
 CURRENT_PRESET_TEXT = "（当前设置）"
-# 没有任何方案被选中/上次使用的方案被删掉时的占位项。
-NO_PRESET_TEXT = "（未选择方案）"
+# 没有任何项目配置被选中/上次使用的项目配置被删掉时的占位项。
+NO_PRESET_TEXT = "（未选择项目配置）"
 
 
 def preset_geometry_matches(window) -> bool:
@@ -198,73 +201,122 @@ def current_preset_values(window, base_name=None) -> dict:
     return values
 
 
-def refresh_preset_combo(window, select=None) -> None:
-    """重建预设下拉（内置在前、用户预设排序），并选中 select。
+def _defer_menu_action(window, callback) -> None:
+    """菜单动作延后到下一轮事件：应用/弹窗会重建菜单，不能在正在
+    发射 triggered 的 QAction 回调里清空菜单。"""
+    def run():
+        try:
+            callback(window)
+        except RuntimeError:
+            pass
+    QTimer.singleShot(0, run)
 
-    当前几何已经偏离预设时，在顶部插一个「（当前设置）」虚拟项并选中
-    它——让"预设名"不再假装等于实际输入；点回真实预设名即重新应用
-    （索引变化会走 _on_preset_combo，顺带修掉"重选同名项没反应"）。
-    `select` 给定时（应用/保存之后）总是选真实预设，不插虚拟项。
+
+def _on_preset_menu_choice(window, name) -> None:
+    """菜单选中一个项目配置：应用失败就保持真实的"已偏离"状态。"""
+    if not name:
+        return
+    # 同一个项目配置：只有在几何没偏离时才当作"没换"；偏离了要允许点回来
+    if (name == getattr(window, "preset_name", None)
+            and preset_geometry_matches(window)):
+        refresh_preset_combo(window)
+        return
+    if not apply_preset(window, name):
+        # 应用失败（工作台忙等）时不能退回选中项目配置名——实际几何并没有
+        # 变回去，菜单要继续如实显示「（当前设置）」
+        refresh_preset_combo(window)
+
+
+def refresh_preset_combo(window, select=None) -> None:
+    """重建「项目配置」菜单（内置在前、用户配置排序），并选中 select。
+
+    当前几何已经偏离项目配置时，在顶部放一个不可点的「（当前设置）」
+    状态项——让配置名不再假装等于实际输入；点回真实项目配置名即重新
+    应用（顺带修掉"重选同名项没反应"）。
+    `select` 给定时（应用/保存之后）总是记真实项目配置，不插状态项。
     """
-    combo = getattr(window, "preset_combo", None)
-    if combo is None:
+    button = getattr(window, "preset_menu_btn", None)
+    menu = getattr(window, "preset_menu", None)
+    if button is None or menu is None:
         return
     select = str(select) if select else ""
     current = select or str(getattr(window, "preset_name", "") or "")
     dirty = not select and bool(current) and not preset_geometry_matches(window)
-    combo.blockSignals(True)
-    combo.clear()
+    menu.clear()
+    actions = {}
     if dirty:
         preset = getattr(window, "preset", None) or {}
-        combo.addItem(CURRENT_PRESET_TEXT)
-        combo.setItemData(
-            0,
-            f"当前几何 {getattr(window, 'config_name', '')} 不在预设"
+        state = menu.addAction(CURRENT_PRESET_TEXT)
+        state.setEnabled(False)
+        state.setToolTip(
+            f"当前几何 {getattr(window, 'config_name', '')} 不在项目配置"
             f"「{getattr(window, 'preset_name', '')}」里"
-            f"（预设是 {preset.get('geometry', '')}）；"
-            "选中一个预设可切回",
-            Qt.ToolTipRole)
+            f"（项目配置是 {preset.get('geometry', '')}）；"
+            "选中一个项目配置可切回")
     elif not current:
-        combo.addItem(NO_PRESET_TEXT)
-        combo.setItemData(
-            0, "没有选中方案：所有字段保持未设置；从下面选一份，"
-               "或点 [保存…] 把当前设置存成新方案",
-            Qt.ToolTipRole)
+        state = menu.addAction(NO_PRESET_TEXT)
+        state.setEnabled(False)
+        state.setToolTip(
+            "没有选中项目配置：所有字段保持未设置；从下面选一份，"
+            "或点 [保存当前为项目配置…] 把当前设置存成新项目配置")
     for name in preset_names():
-        combo.addItem(name, name)
+        action = menu.addAction(name)
+        action.setCheckable(True)
+        action.setChecked(bool(name == current and not dirty))
         if is_builtin(name):
             scene = scene_of(get_preset(name))
-            tip = (f"内置方案 · {SCENES[scene]['label']}（不可删除；"
-                   f"默认方案：{LAB_PRESET_NAME}）")
+            tip = (f"内置项目配置 · {SCENES[scene]['label']}（不可删除；"
+                   f"默认项目配置：{LAB_PRESET_NAME}）")
         else:
-            tip = "用户方案"
-        combo.setItemData(combo.count() - 1, tip, Qt.ToolTipRole)
-    if dirty or not current:
-        combo.setCurrentIndex(0)
-    else:
-        idx = combo.findData(current)
-        combo.setCurrentIndex(idx if idx >= 0 else 0)
-    combo.blockSignals(False)
+            tip = "用户项目配置"
+        action.setToolTip(tip)
+        action.triggered.connect(
+            lambda _checked=False, n=name: _defer_menu_action(
+                window, lambda w, _n=n: _on_preset_menu_choice(w, _n)))
+        actions[name] = action
+    menu.addSeparator()
+    save_action = menu.addAction("保存当前为项目配置…")
+    save_action.setToolTip(
+        "把当前几何 / 相库 / 样品元素 / 帧序列目录 / 掩膜 / 处理设置 / "
+        "掩膜工程存成一份项目配置")
+    save_action.triggered.connect(
+        lambda _checked=False: _defer_menu_action(window, save_preset_dialog))
+    manage_action = menu.addAction("管理项目配置…")
+    manage_action.setToolTip("查看、编辑、应用或删除项目配置")
+    manage_action.triggered.connect(
+        lambda _checked=False: _defer_menu_action(
+            window, open_preset_manager))
+    window.preset_actions = actions
+    window.preset_menu_save_action = save_action
+    window.preset_menu_manage_action = manage_action
+    current_label = (CURRENT_PRESET_TEXT if dirty
+                     else (current or NO_PRESET_TEXT))
+    button.setText("项目配置 ▾")
+    button.setToolTip(
+        f"项目配置：{current_label}\n"
+        "项目配置 = 场景 + 几何 + 相库 + 样品元素 + 处理设置 + 某段帧目录与"
+        "掩膜 + 掩膜工程的一组快照；切换会一起换这些设置。\n"
+        "点开可切换、保存当前设置或管理。")
 
 
 def apply_preset(window, name, *, persist=True) -> bool:
-    """应用一份预设到当前窗口；成功 True。
+    """应用一份项目配置到当前窗口；成功 True。
 
-    失败只做提示、不改状态：有工作台任务在跑，或预设里的几何配置
+    失败只做提示、不改状态：有工作台任务在跑，或项目配置里的几何配置
     不存在。
     """
     preset = get_preset(name)
     busy = _busy_workbenches(window)
     if busy:
         QMessageBox.information(
-            window, "方案",
+            window, "项目配置",
             "、".join(busy) + " 工作台还有任务在跑。\n"
-            "等它结束（或先停止）再切换预设。")
+            "等它结束（或先停止）再切换项目配置。")
         return False
     if preset["geometry"] and preset["geometry"] not in CONFIGS:
         QMessageBox.warning(
-            window, "方案",
-            f"预设「{preset['name']}」里的几何配置 "
+            window, "项目配置",
+            f"项目配置「{preset['name']}」里的几何配置 "
             f"{preset['geometry']!r} 不在当前注册表里。")
         return False
 
@@ -275,7 +327,7 @@ def apply_preset(window, name, *, persist=True) -> bool:
         set_geometry(window, preset["geometry"])
         geometry_text = preset["geometry"]
     else:
-        # 空就是空：方案没指定几何时保持当前几何，不借用默认条目
+        # 空就是空：项目配置没指定几何时保持当前几何，不借用默认条目
         geometry_text = f"保持当前 {getattr(window, 'config_name', '') or '—'}"
     for attr, method in (("phase_editor", "apply_preset"),
                          ("refine_editor", "apply_preset"),
@@ -284,7 +336,7 @@ def apply_preset(window, name, *, persist=True) -> bool:
         editor = getattr(window, attr, None)
         if editor is not None and hasattr(editor, method):
             getattr(editor, method)(preset)
-    # 场景默认值（实验室 1D vs 同步辐射）随方案切换
+    # 场景默认值（实验室 1D vs 同步辐射）随项目配置切换
     try:
         from xrd_toolkit.gui import ui_defaults
         ui_defaults.apply_scene_defaults(window, scene_of(preset))
@@ -294,30 +346,30 @@ def apply_preset(window, name, *, persist=True) -> bool:
         try:
             set_active_preset(preset["name"])
         except (OSError, ValueError) as err:
-            _log(window, f"预设状态写入失败：{user_error_text(err)}")
+            _log(window, f"项目配置状态写入失败：{user_error_text(err)}")
     refresh_preset_combo(window, preset["name"])
     refresh_proc = getattr(window, "_preset_proc_rows_sync", None)
     if callable(refresh_proc):
         refresh_proc()
     for warning in preset.get("warnings") or []:
-        _log(window, f"预设提示：{warning}")
+        _log(window, f"项目配置提示：{warning}")
     extras = []
     if preset.get("processing"):
         extras.append("处理设置：" + process.chain_label(preset["processing"])
-                      + "（点 [套用当前方案] 才生效）")
+                      + "（点 [套用当前项目配置] 才生效）")
     raw_mask = str(preset.get("mask_recipe") or "").strip()
     if raw_mask:
         mask_path = resolve_mask_ref(raw_mask)
         extras.append("掩膜工程：" + mask_path.name
                       + ("" if mask_path.is_file() else "（未找到）"))
     tail = f"；{'；'.join(extras)}" if extras else ""
-    _log(window, f"已应用方案：{preset['name']}"
+    _log(window, f"已应用项目配置：{preset['name']}"
                  f"（几何 {geometry_text}{tail}）")
     return True
 
 
 def hint_geometry_outside_preset(window) -> bool:
-    """校准/导入几何后提示：这条几何是否已经属于当前预设。
+    """校准/导入几何后提示：这条几何是否已经属于当前项目配置。
 
     只写日志、不弹窗（校准保存本来就有自己的确认流程）。返回是否偏离，
     便于调用方/测试判断。
@@ -329,37 +381,18 @@ def hint_geometry_outside_preset(window) -> bool:
     geometry = str(preset.get("geometry") or "")
     key = str(getattr(window, "config_name", "") or "")
     if is_builtin(name):
-        tail = ("内置预设不可改；要让下次启动自动接上，点预设行 [保存…] "
-                "另存为用户预设")
+        tail = ("内置项目配置不可改；要让下次启动自动接上，点「项目配置」"
+                "菜单的 [保存当前为项目配置…] 另存为用户项目配置")
     else:
-        tail = ("可在 [管理…] 里选中它点 [用当前设置更新]，"
-                "或 [保存…] 另存新预设")
-    _log(window, f"提示：几何配置 {key} 不在当前预设「{name}」里"
-                 f"（预设是 {geometry}）。{tail}。")
+        tail = ("可在「项目配置」菜单的 [管理项目配置…] 里选中它点"
+                " [用当前设置更新]，或另存新项目配置")
+    _log(window, f"提示：几何配置 {key} 不在当前项目配置「{name}」里"
+                 f"（项目配置是 {geometry}）。{tail}。")
     return True
 
 
-def _on_preset_combo(window, index) -> None:
-    """下拉换预设：应用失败就保持真实的"已偏离"状态。"""
-    combo = getattr(window, "preset_combo", None)
-    if combo is None:
-        return
-    # 虚拟项「（当前设置）」的 itemData 是 None——只显示，不应用
-    name = combo.itemData(index)
-    if not name:
-        return
-    # 同一个预设：只有在几何没偏离时才当作"没换"；偏离了要允许点回来
-    if (name == getattr(window, "preset_name", None)
-            and preset_geometry_matches(window)):
-        return
-    if not apply_preset(window, name):
-        # 应用失败（工作台忙等）时不能退回选中预设名——实际几何并没有
-        # 变回去，下拉要继续如实显示「（当前设置）」
-        refresh_preset_combo(window)
-
-
 def save_current_preset(window, name, values=None) -> bool:
-    """把当前设置存成用户预设并应用；返回是否保存成功。
+    """把当前设置存成用户项目配置并应用；返回是否保存成功。
 
     values 给定时用它（保存对话框里改过第二相），否则现场读窗口。
     """
@@ -371,21 +404,22 @@ def save_current_preset(window, name, values=None) -> bool:
             name, values if values is not None
             else current_preset_values(window))
     except (OSError, ValueError) as err:
-        QMessageBox.warning(window, "保存方案失败", user_error_text(err))
+        QMessageBox.warning(window, "保存项目配置失败",
+                            user_error_text(err))
         return False
-    _log(window, f"方案已{'新建' if is_new else '更新'}：{name}")
-    # apply_preset 成功时会刷新下拉；失败（工作台忙）时保持"已偏离"
-    # 的真实状态，不把下拉伪造成选中的预设名
+    _log(window, f"项目配置已{'新建' if is_new else '更新'}：{name}")
+    # apply_preset 成功时会刷新菜单；失败（工作台忙）时保持"已偏离"
+    # 的真实状态，不把菜单伪造成选中的项目配置名
     if not apply_preset(window, name):
         refresh_preset_combo(window)
     return True
 
 
 def save_preset_dialog(window) -> None:
-    """[保存…]：问名字 → 保存当前设置 → 应用。"""
+    """[保存当前为项目配置…]：问名字 → 保存当前设置 → 应用。"""
     default = f"{getattr(window, 'preset_name', '')} 副本"
     name, ok = QInputDialog.getText(
-        window, "保存为预设", "预设名称：", text=default)
+        window, "保存为项目配置", "项目配置名称：", text=default)
     if not ok:
         return
     name = name.strip()
@@ -393,13 +427,13 @@ def save_preset_dialog(window) -> None:
         return
     if is_builtin(name):
         QMessageBox.warning(
-            window, "保存方案失败",
-            f"「{name}」是内置预设，不能覆盖；请更换名称。")
+            window, "保存项目配置失败",
+            f"「{name}」是内置项目配置，不能覆盖；请更换名称。")
         return
     if name in preset_names():
         answer = QMessageBox.question(
-            window, "方案",
-            f"用户预设「{name}」已存在，是否覆盖？",
+            window, "项目配置",
+            f"用户项目配置「{name}」已存在，是否覆盖？",
             QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
         if answer != QMessageBox.Yes:
             return
@@ -472,11 +506,11 @@ def _summary_text(preset) -> str:
 
 
 class PresetManagerDialog(QDialog):
-    """[管理…]：查看 / 手动选八项 / 应用 / 删除方案；内置方案只读。"""
+    """[管理项目配置…]：查看 / 手动选八项 / 应用 / 删除项目配置；内置只读。"""
 
     def __init__(self, window):
         super().__init__(window)
-        dialog_style.prepare_dialog(self, title="管理方案", modal=True)
+        dialog_style.prepare_dialog(self, title="管理项目配置", modal=True)
         self.setMinimumSize(820, 680)
         self.window = window
         window._preset_manager = self      # _reload_config_combo 的刷新入口
@@ -485,13 +519,13 @@ class PresetManagerDialog(QDialog):
 
         root = QVBoxLayout(self)
         hint = QLabel(
-            "方案 = 场景 + 八项输入的一组快照：场景（实验室普通 XRD / "
+            "项目配置 = 场景 + 八项输入的一组快照：场景（实验室普通 XRD / "
             "同步辐射 2D）、几何、第二相 CIF、相库目录、"
             "样品元素（一定有 / 可能有）、处理设置、帧序列目录、批处理掩膜、"
-            "掩膜工程。切换方案将一并切换这些设置，无需逐项修改。\n"
-            "各项均可在下方手动选择：完成选择后点击 [保存方案] 写入该用户方案"
-            "（若为当前方案则立即生效）。内置方案只读——请先用 "
-            "[保存当前…] 另存一份后再修改。")
+            "掩膜工程。切换项目配置将一并切换这些设置，无需逐项修改。\n"
+            "各项均可在下方手动选择：完成选择后点击 [保存项目配置] 写入该用户"
+            "项目配置（若为当前项目配置则立即生效）。内置项目配置只读——"
+            "请先用 [保存当前…] 另存一份后再修改。")
         hint.setWordWrap(True)
         theme.hint(hint)
         root.addWidget(hint)
@@ -687,25 +721,25 @@ class PresetManagerDialog(QDialog):
         body.addLayout(right, 3)
         root.addLayout(body, 1)
 
-        self.save_scheme_btn = QPushButton("保存方案")
+        self.save_scheme_btn = QPushButton("保存项目配置")
         theme.style_save_button(self.save_scheme_btn)
         self.save_scheme_btn.setToolTip(
-            "把这里手动选的八项写进选中的用户方案；"
-            "如果它正是当前方案，立即生效")
+            "把这里手动选的八项写进选中的用户项目配置；"
+            "如果它正是当前项目配置，立即生效")
         self.save_scheme_btn.clicked.connect(self._save_scheme)
         self.update_btn = QPushButton("用当前设置更新")
         self.update_btn.setToolTip(
             "用当前窗口的几何 / 相库 / 帧序列目录 / 掩膜 / 处理设置 / "
-            "掩膜工程覆盖选中的用户方案；"
-            "没打开的工作台与第二相保留该方案原值")
+            "掩膜工程覆盖选中的用户项目配置；"
+            "没打开的工作台与第二相保留该项目配置原值")
         self.update_btn.clicked.connect(self._update)
-        self.delete_btn = QPushButton("删除方案")
+        self.delete_btn = QPushButton("删除项目配置")
         set_role(self.delete_btn, "danger")
         self.delete_btn.clicked.connect(self._delete)
         self.reset_defaults_btn = QPushButton("恢复默认设置")
         self.reset_defaults_btn.setToolTip(
             "清空当前场景记住的默认参数（2θ/背景/平滑/寻峰/拟合等），"
-            "恢复该场景出厂默认；方案、文件和已有结果不动")
+            "恢复该场景出厂默认；项目配置、文件和已有结果不动")
         self.reset_defaults_btn.clicked.connect(self._reset_defaults)
         save_btn = QPushButton("保存当前…")
         theme.style_save_button(save_btn)
@@ -764,8 +798,8 @@ class PresetManagerDialog(QDialog):
         preset = get_preset(name)
         builtin = is_builtin(name)
         self.summary.setText(
-            f"方案「{name}」" + ("（内置，只读）" if builtin else
-                                "（用户方案，可直接改）"))
+            f"项目配置「{name}」" + ("（内置，只读）" if builtin else
+                                    "（用户项目配置，可直接改）"))
         self.apply_btn.setEnabled(True)
         self._load_editors(preset)
         self._set_editable(not builtin)
@@ -1041,7 +1075,7 @@ class PresetManagerDialog(QDialog):
             self.refresh_geometry_combo()
 
     def _save_scheme(self) -> None:
-        """把编辑器里手动选的八项写进选中的用户方案；活动方案保存即生效。"""
+        """把编辑器里手动选的八项写进选中的用户项目配置；当前项保存即生效。"""
         name = self._selected_name()
         if not name or is_builtin(name):
             return
@@ -1050,28 +1084,29 @@ class PresetManagerDialog(QDialog):
         try:
             save_user_preset(name, values)
         except (OSError, ValueError) as err:
-            QMessageBox.warning(self, "保存方案失败", user_error_text(err))
+            QMessageBox.warning(self, "保存项目配置失败",
+                                user_error_text(err))
             return
         geom_text = values["geometry"] or "未设置（保持当前）"
-        _log(self.window, f"方案已更新：{name}（几何 {geom_text}）")
+        _log(self.window, f"项目配置已更新：{name}（几何 {geom_text}）")
         if getattr(self.window, "preset_name", None) == name:
             apply_preset(self.window, name)
         self._refresh(select=name)
 
     def _update(self):
-        """用当前窗口的七项输入覆盖选中的用户预设。
+        """用当前窗口的七项输入覆盖选中的用户项目配置。
 
-        第二相没有独立控件，保留预设里原来的值；内置预设只读。若更新的
-        正是当前预设，顺手重新应用一遍（相库/原位目录等跟着刷新）。
+        第二相没有独立控件，保留原值；内置项目配置只读。若更新的正是
+        当前项目配置，顺手重新应用一遍（相库/原位目录等跟着刷新）。
         """
         name = self._selected_name()
         if not name or is_builtin(name):
             return
         answer = QMessageBox.question(
-            self, "更新预设",
+            self, "更新项目配置",
             f"用当前窗口的几何 / 相库 / 帧序列目录 / 掩膜 / 处理设置 / "
-            f"掩膜工程覆盖用户预设"
-            f"「{name}」？\n未打开的工作台与第二相 CIF 保留该预设原值。",
+            f"掩膜工程覆盖用户项目配置"
+            f"「{name}」？\n未打开的工作台与第二相 CIF 保留原值。",
             QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
         if answer != QMessageBox.Yes:
             return
@@ -1079,9 +1114,10 @@ class PresetManagerDialog(QDialog):
         try:
             save_user_preset(name, values)
         except (OSError, ValueError) as err:
-            QMessageBox.warning(self, "更新方案失败", user_error_text(err))
+            QMessageBox.warning(self, "更新项目配置失败",
+                                user_error_text(err))
             return
-        _log(self.window, f"方案已更新：{name}")
+        _log(self.window, f"项目配置已更新：{name}")
         if getattr(self.window, "preset_name", None) == name:
             apply_preset(self.window, name)
         self._refresh(select=name)
@@ -1097,24 +1133,25 @@ class PresetManagerDialog(QDialog):
         if not name or is_builtin(name):
             return
         answer = QMessageBox.question(
-            self, "删除预设", f"删除用户预设「{name}」？",
+            self, "删除项目配置", f"删除用户项目配置「{name}」？",
             QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
         if answer != QMessageBox.Yes:
             return
         try:
             remove_user_preset(name)
         except (OSError, ValueError) as err:
-            QMessageBox.warning(self, "删除方案失败", user_error_text(err))
+            QMessageBox.warning(self, "删除项目配置失败",
+                                user_error_text(err))
             return
-        _log(self.window, f"方案已删除：{name}")
+        _log(self.window, f"项目配置已删除：{name}")
         if getattr(self.window, "preset_name", None) == name:
-            # 删的是当前方案：回到默认实验室内置方案，并且**真正应用**
-            # 它的几何/场景默认（否则界面写着实验室方案、实际还停在
-            # 被删方案的几何和 2θ 上）。
+            # 删的是当前项目配置：回到默认实验室内置项目配置，并且**真正
+            # 应用**它的几何/场景默认（否则界面写着实验室项目配置、实际
+            # 还停在被删项目配置的几何和 2θ 上）。
             fallback = get_preset(DEFAULT_ACTIVE_PRESET)
             if not apply_preset(self.window, fallback["name"]):
                 # 工作台正忙等导致 apply_preset 拒绝时，至少把窗口状态
-                # 切回默认方案，不留"方案名与输入不一致"的半状态
+                # 切回默认项目配置，不留"配置名与输入不一致"的半状态
                 self.window.preset_name = fallback["name"]
                 self.window.preset = fallback
                 self.window.scene = scene_of(fallback)
@@ -1133,7 +1170,7 @@ class PresetManagerDialog(QDialog):
         answer = QMessageBox.question(
             self, "恢复默认设置",
             "是否清空当前场景记住的默认参数，并恢复该场景的出厂默认设置？\n"
-            "（方案、已打开的文件和已有结果不受影响）",
+            "（项目配置、已打开的文件和已有结果不受影响）",
             QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
         if answer != QMessageBox.Yes:
             return

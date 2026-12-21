@@ -133,7 +133,7 @@ class TestConfigSwitch(unittest.TestCase):
             self.assertEqual(w.config["beam_center"], (100.0, 100.0))
             self.assertEqual(w.geom_combo.currentData(), self.FAKE_KEY,
                              "坞顶下拉应变成新几何")
-            self.assertIn("未写进方案", w.geom_label.text(),
+            self.assertIn("未写进项目配置", w.geom_label.text(),
                           "它不在方案里，要带偏离提示")
             # 方案管理页的几何下拉：文字 = key_备注，完整 label 在悬停提示
             dlg = gui_preset_ops.PresetManagerDialog(w)

@@ -6,13 +6,11 @@
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QComboBox, QDockWidget, QDoubleSpinBox, QHBoxLayout, QLabel,
-    QMainWindow, QPushButton, QScrollArea, QSizePolicy, QSpinBox,
+    QMainWindow, QMenu, QPushButton, QScrollArea, QSizePolicy, QSpinBox,
     QStackedWidget, QVBoxLayout, QWidget)
 
 from xrd_toolkit.gui.calib import _build_calib_form
-from xrd_toolkit.gui.preset_ops import (
-    _on_preset_combo, open_preset_manager, refresh_preset_combo,
-    save_preset_dialog)
+from xrd_toolkit.gui.preset_ops import refresh_preset_combo
 from xrd_toolkit.gui.panel_state import (
     DATA_PARAM_DEFAULTS, FOCUS_EMPTY_TEXT)
 from xrd_toolkit.gui.panels import _FocusElideLabel
@@ -35,16 +33,18 @@ from xrd_toolkit.gui.param_dock.widgets import make_page
 # ══ 右侧：参数面板 ═════════════════════════════════════════
 
 def _build_param_dock(window: QMainWindow) -> QDockWidget:
-    """参数坞：顶部三行固定件（"编辑对象"名 / "方案" / 灰字当前几何）
+    """参数坞：顶部两行固定件（"编辑对象"名 / 几何 + 项目配置）
     + 五个入口页（校准 │ 原图 / 1D / 处理 / 对比），翻页由工具栏那五个
     入口按钮负责。
 
     固定件不随页面滚动：
       - 编辑对象：视图 [应用] 作用在它身上；
-      - 几何配置：分析/积分/出图一律用这条条目（_collect_geometry 取
-        window.config）。一行只放下拉框，像素/波长/距离的读数走悬停
-        提示（_sync_geom_row 填）；校准模式下同一行还多一个
+      - 几何配置 + 项目配置：分析/积分/出图一律用这条几何条目
+        （_collect_geometry 取 window.config），像素/波长/距离的读数走
+        悬停提示（_sync_geom_row 填）；校准模式下同一行还多一个
         [返回分析模式] —— 本模式的显式出口，钉在这里永远可见。
+        「项目配置」菜单放几何行右侧：不常改的项目级快照退到二级入口
+        （2026-12-21），不再单独占一行。
     各页自己套滚动区，页底按钮（产出按钮 / [恢复默认][应用]）固定
     不随滚动走。
     排版约定（为窄排版）：单位放输入框后缀里（标签不带括号单位）；
@@ -95,46 +95,15 @@ def _build_param_dock(window: QMainWindow) -> QDockWidget:
     theme.hint(window.focus_label)
     lay.addWidget(window.focus_label)     # 固定最上方，不随页面滚动
 
-    # 项目预设（v0.2.1 B1，2026-11-10）：几何 + 第二相 + 原位目录/掩膜 +
-    # 相库的一键切换。放在几何配置上方——它比单条几何更高一层。
-    window.preset_row = QWidget()
-    preset_lay = QHBoxLayout(window.preset_row)
-    preset_lay.setContentsMargins(0, 0, 0, 0)
-    preset_lay.setSpacing(4)
-    preset_lay.addWidget(QLabel("方案"))
-    window.preset_combo = QComboBox()
-    window.preset_combo.setObjectName("preset_combo")
-    window.preset_combo.setToolTip(
-        "方案 = 八项输入的一组快照：几何、第二相 CIF、相库目录、样品元素"
-        "（一定有/可能有）、处理设置（点 [套用当前方案] 才生效）、"
-        "帧序列目录、批处理掩膜、掩膜工程（按图兜底）。换方案 = 一起换")
-    preset_lay.addWidget(window.preset_combo, 1)
-    btn_preset_save = QPushButton("保存…")
-    theme.style_save_button(btn_preset_save)
-    btn_preset_save.setObjectName("preset_save_btn")
-    btn_preset_save.setToolTip(
-        "把当前几何 / 相库 / 样品元素 / 帧序列目录 / 掩膜 / 处理设置 / "
-        "掩膜工程存成一份方案")
-    btn_preset_save.clicked.connect(lambda: save_preset_dialog(window))
-    preset_lay.addWidget(btn_preset_save)
-    btn_preset_manage = QPushButton("管理…")
-    btn_preset_manage.setObjectName("preset_manage_btn")
-    btn_preset_manage.setToolTip("查看、编辑、应用或删除方案")
-    btn_preset_manage.clicked.connect(lambda: open_preset_manager(window))
-    preset_lay.addWidget(btn_preset_manage)
-    refresh_preset_combo(window)
-    window.preset_combo.currentIndexChanged.connect(
-        lambda i: _on_preset_combo(window, i))
-    lay.addWidget(window.preset_row)
-
-    # 几何配置：五个入口共用的第三行，同样固定在坞顶（不随页面滚动）。
+    # 项目配置入口（2026-12-21 起）：删掉独立「方案」行，收进几何行
+    # 右侧的「项目配置」菜单（下拉列项目配置 + 保存/管理）。
+    # 几何配置：五个入口共用的固定行，同样固定在坞顶（不随页面滚动）。
     # 分析/积分/出图一律用这条条目（_collect_geometry 取 window.config），
     # 所以它得在做分析的每一页都看得见——2026-09-26 之前它住在校准页
     # 顶部，还被挤进一个 88 px 高的内嵌滚动区（视口 88 / 内容 130），
     # 波长和距离都看不全（用户："位置看不清"）。
-    # 一行：几何下拉 + 偏离小字 + [返回分析模式（校准模式才显示）]。
-    # 2026-11-12 下拉搬进 [管理…] 的方案页；2026-11-17 用户要求"外面也放
-    # 一份"，于是坞顶恢复下拉（立即生效），管理页那份继续管"方案里写哪条"。
+    # 一行：几何下拉 + 偏离小字 +「项目配置」菜单 + [退出校准/退出掩膜]。
+    # 管理页里的几何下拉继续管"项目配置里写哪条"。
     # 控件登记表：坞顶这几行（几何 / 数据参数）里的控件也要登记进来，
     # 所以先建表再建行（下面页面那段不再重复建）
     window.params = {}
@@ -161,6 +130,14 @@ def _build_param_dock(window: QMainWindow) -> QDockWidget:
                                     QSizePolicy.Preferred)
     window.geom_label.setVisible(False)
     geom_lay.addWidget(window.geom_label)
+    window.preset_menu_btn = QPushButton("项目配置")
+    window.preset_menu_btn.setObjectName("preset_menu_btn")
+    window.preset_menu = QMenu(window.preset_menu_btn)
+    window.preset_menu.setToolTipsVisible(True)
+    window.preset_menu_btn.setMenu(window.preset_menu)
+    window.preset_menu_btn.setToolTip("项目配置：切换、保存或管理")
+    geom_lay.addWidget(window.preset_menu_btn)
+    refresh_preset_combo(window)
     # 校准页的显式出口：固定在坞顶、永远可见。以前它在校准表单的最
     # 底部（窗口 1000 高时按钮落在内容 y=1236，要往下滚 434 px），
     # 用户 2026-09-26 报"没有退出校准的按钮了"。按下的效果与工具栏
@@ -182,7 +159,7 @@ def _build_param_dock(window: QMainWindow) -> QDockWidget:
     btn_mask_exit.setVisible(False)   # 只在掩膜模式显示（_enter/_exit_mask_mode）
     geom_lay.addWidget(btn_mask_exit)
     window.mask_exit_btn = btn_mask_exit
-    lay.addWidget(window.geom_row)        # 固定第二行，不随页面滚动
+    lay.addWidget(window.geom_row)        # 固定第二行（几何 + 项目配置），不随页面滚动
 
     # 数据参数（2θ 积分范围 + 输出点数）：**所有分析页共用**，固定在坞顶
     # 第三行。用户 2026-09-27："1d 画图时能选范围，后面处理时没法选范围，
@@ -309,7 +286,6 @@ def _build_param_dock(window: QMainWindow) -> QDockWidget:
     # 的 [返回分析模式] 平时是隐藏的，而隐藏件不计入 minimumSize ——
     # 量出来会偏小，一到校准模式按钮现身就被裁，所以显式补上它的宽
     head_min = (max(window.focus_label.minimumSizeHint().width(),
-                    window.preset_row.minimumSize().width() + 8,
                     window.geom_row.minimumSize().width()
                     + max(window.calib_exit_btn.sizeHint().width(),
                           window.mask_exit_btn.sizeHint().width()) + 8,

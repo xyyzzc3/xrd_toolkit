@@ -298,7 +298,7 @@ def _insitu_snapshot(window):
                        else "未使用"))
 
     methods = [
-        ("方案", str(meta.get("scheme")
+        ("批处理方案", str(meta.get("scheme")
                      or getattr(pset, "name", "") or "—")),
         ("数据目录", str(meta.get("data_dir")
                        or getattr(editor, "data_dir", "") or "—")),
@@ -322,7 +322,7 @@ def _insitu_snapshot(window):
     if dual == "auto" and guard is not None:
         dual_text = f"自动（不收敛或种子 Rwp ≥ {float(guard):g}% 时补 CIF 端元）"
     else:
-        dual_text = {"off": "关闭（通用方案）",
+        dual_text = {"off": "关闭（通用）",
                      "auto": "自动（不收敛才补 CIF 端元）",
                      "always": "每帧（上一帧种子 + CIF 端元）"}.get(dual,
                                                                   dual)

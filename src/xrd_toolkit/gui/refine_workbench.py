@@ -1834,10 +1834,10 @@ class RefineWorkbench(QWidget):
                        self.chk_b, self.chk_lebail, self.chk_intensity_poly,
                        self.chk_displacement):
             left_lay.addWidget(widget)
-        self.recipe_btn = QPushButton("套用方案配方")
+        self.recipe_btn = QPushButton("套用项目配置配方")
         self.recipe_btn.setToolTip(
-            "读取当前方案里的 refine_recipe：其他相、强度多项式、"
-            "固定仪器与自由参数；没有配方的方案不会改动任何选项")
+            "读取当前项目配置里的 refine_recipe：其他相、强度多项式、"
+            "固定仪器与自由参数；没有配方的项目配置不会改动任何选项")
         self.recipe_btn.clicked.connect(self._apply_preset_recipe)
         left_lay.addWidget(self.recipe_btn)
 
@@ -2228,7 +2228,7 @@ class RefineWorkbench(QWidget):
         self.lib_dir = preset_phase_library(preset)
         self.refresh_cifs()
         self._set_status(
-            f"已应用预设「{preset.get('name', '')}」：相库 {self.lib_dir.name}")
+            f"已应用项目配置「{preset.get('name', '')}」：相库 {self.lib_dir.name}")
 
     def set_source(self, curve_key=None, cif_path=None):
         """外部入口（物相工作台的 [送去精修]）预选曲线与 CIF。
@@ -2323,15 +2323,15 @@ class RefineWorkbench(QWidget):
             f"其他相（多相 {count}）…" if count else "其他相（多相）…")
 
     def _apply_preset_recipe(self):
-        """套用当前方案里的精修配方（2026-12-02，通用，不绑定材料）。
+        """套用当前项目配置里的精修配方（2026-12-02，通用，不绑定材料）。
 
-        配方只存在于方案数据中：可含额外相/自由参数/强度多项式等；
-        没有配方或换方案时不会改动任何选项。主相 CIF 和曲线不动。
+        配方只存在于项目配置数据中：可含额外相/自由参数/强度多项式等；
+        没有配方或换项目配置时不会改动任何选项。主相 CIF 和曲线不动。
         """
         preset = getattr(self.main, "preset", None) or {}
         recipe = preset.get("refine_recipe")
         if not isinstance(recipe, dict):
-            self._set_status("当前方案没有精修配方；可手动设置选项")
+            self._set_status("当前项目配置没有精修配方；可手动设置选项")
             return
         free = recipe.get("free") or {}
         if "cell" in free:
@@ -2370,7 +2370,7 @@ class RefineWorkbench(QWidget):
         b_iso = recipe.get("b_iso")
         self._recipe_b_iso = float(b_iso) if isinstance(
             b_iso, (int, float)) and not isinstance(b_iso, bool) else None
-        _log(self.main, "精修：已套用当前方案的精修配方")
+        _log(self.main, "精修：已套用当前项目配置的精修配方")
 
     def _choose_extra_cif(self):
         start = dialog_style.last_dir("phase_cif", self.lib_dir)

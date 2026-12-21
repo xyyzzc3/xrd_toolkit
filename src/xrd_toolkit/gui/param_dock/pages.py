@@ -54,12 +54,11 @@ def _on_dock_geometry(window: QMainWindow) -> None:
 
 
 def _sync_geom_row(window: QMainWindow) -> None:
-    """坞顶「几何」那一行（换几何 / 翻页 / 方案切换时刷新）。
+    """坞顶「几何」那一行（换几何 / 翻页 / 项目配置切换时刷新）。
 
-    2026-11-17：下拉回到坞顶（选中 = 立即换当前几何）；[管理…] 的方案页
-    里仍有一份下拉，那份改的是"选中方案里写哪条"，保存方案前不动会话。
-    工具提示给像素/波长/距离；当前几何和方案里记的不一致时，下拉变橙、
-    旁边小字标「未写进方案」。
+    下部管理页里仍有一份下拉，那份改的是"项目配置里写哪条"；这里选中
+    立即换当前会话几何。工具提示给像素/波长/距离；当前几何和项目配置
+    里记的不一致时，下拉变橙、旁边小字标「未写进项目配置」。
     """
     cfg = getattr(window, "config", None)
     if cfg is None:
@@ -77,14 +76,14 @@ def _sync_geom_row(window: QMainWindow) -> None:
                 "分析/积分用的条目）")
     elif window.param_stack.currentIndex() == window.PARAM_PAGES.get("掩膜"):
         tip += "\n（掩膜预览/后续 1D 积分用这条几何）"
-    # 当前几何与方案里记的对不上：下拉变橙并点名，提示去方案管理页
-    # [保存方案]。只做提示，不偷偷写回（2026-11-12 用户选 A）。
+    # 当前几何与项目配置里记的对不上：下拉变橙并点名，提示去
+    # 「管理项目配置…」。只做提示，不偷偷写回（2026-11-12 用户选 A）。
     preset = getattr(window, "preset", None) or {}
     want = str(preset.get("geometry") or "")
     key = str(getattr(window, "config_name", "") or "")
     drift = bool(want and key and want != key)
     if drift:
-        tip += f"\n（当前几何 {key} 未写进方案，方案里是 {want}）"
+        tip += f"\n（当前几何 {key} 未写进项目配置，项目配置里是 {want}）"
     combo = getattr(window, "geom_combo", None)
     if combo is not None:
         idx = combo.findData(key) if key else -1
@@ -99,7 +98,7 @@ def _sync_geom_row(window: QMainWindow) -> None:
             theme.clear_style(combo)
     geom_label = getattr(window, "geom_label", None)
     if geom_label is not None:
-        geom_label.setText("未写进方案" if drift else "")
+        geom_label.setText("未写进项目配置" if drift else "")
         geom_label.setVisible(drift)
     window.geom_row.setToolTip(tip)
 
