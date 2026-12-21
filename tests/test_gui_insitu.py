@@ -472,8 +472,11 @@ class TestInSituWorkbench(unittest.TestCase):
 
             editor.table.cellDoubleClicked.emit(0, 0)
             QApplication.processEvents()
+            self.assertEqual(editor.view_tabs.currentIndex(), 2)
             self.assertIs(editor.view_tabs.currentWidget(),
-                          editor.fit_canvas)
+                          editor.view_scrolls[2])
+            self.assertIs(editor.fit_canvas.parentWidget(),
+                          editor.view_scrolls[2].viewport())
             self.assertEqual(len(editor.fit_fig.axes), 3)
             self.assertTrue(editor.copy_report_btn.isEnabled())
             editor._copy_fit_report()
@@ -560,6 +563,53 @@ class TestInSituWorkbench(unittest.TestCase):
                          if ax.get_label() == "phase-presence")
             self.assertIn("≥ 25%", strip.get_title(loc="left"))
             self.assertIn("25%", editor.status.text())
+
+    def test_top_bar_wraps_instead_of_squeezing(self):
+        """窄窗口顶部按组换行，不压扁按钮、不相互遮挡（2026-12-21）。"""
+        from PySide6.QtWidgets import QPushButton, QWidget
+        self.w.insitu_btn.click()
+        QApplication.processEvents()
+        editor = self.w.insitu_editor
+        self.w.resize(960, 760)
+        for _ in range(5):
+            QApplication.processEvents()
+        top = editor.findChild(QWidget, "insitu_top_bar")
+        self.assertIsNotNone(top)
+        lay = top.layout()
+        rects = []
+        for i in range(lay.count()):
+            group = lay.itemAt(i).widget()
+            rects.append(group.geometry())
+            for btn in group.findChildren(QPushButton):
+                self.assertGreaterEqual(
+                    btn.width(), btn.sizeHint().width(),
+                    f"{btn.text()} 被压扁")
+                right = (btn.mapTo(group, btn.rect().topLeft()).x()
+                         + btn.width())
+                self.assertLessEqual(right, group.width() + 1)
+        self.assertGreaterEqual(len({r.y() for r in rects}), 2,
+                                "窄窗口顶部控件应换行")
+        for i, a in enumerate(rects):
+            self.assertLessEqual(a.right(), top.width() + 1)
+            self.assertLessEqual(a.bottom(), top.height() + 1)
+            for b in rects[i + 1:]:
+                self.assertFalse(a.intersects(b))
+
+    def test_view_canvases_are_scrollable_with_minimum_size(self):
+        """画布有可读最小尺寸，窗口不够大时滚动而不叠字（2026-12-21）。"""
+        self.w.insitu_btn.click()
+        QApplication.processEvents()
+        editor = self.w.insitu_editor
+        self.assertEqual(len(editor.view_scrolls), 5)
+        for area, canvas in zip(
+                editor.view_scrolls,
+                (editor.canvas, editor.summary_canvas, editor.fit_canvas,
+                 editor.mi_canvas, editor.structure_canvas)):
+            self.assertIs(area.widget(), canvas)
+            self.assertGreaterEqual(canvas.minimumWidth(), 620)
+            self.assertGreaterEqual(canvas.minimumHeight(), 320)
+        self.assertIs(editor.view_tabs.currentWidget(),
+                      editor.view_scrolls[0])
 
     def test_display_dialog_presets(self):
         from xrd_toolkit.gui.insitu_workbench import _DisplayDialog

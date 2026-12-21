@@ -3,9 +3,87 @@
 2026-10-21 从 panels.py 原样搬出（只改结构，不动逻辑）。
 panels 再导出，plot_panels 与 app 照旧经 gui_panels 取用。
 """
-from PySide6.QtCore import QPoint, QSize, Qt
+from PySide6.QtCore import QPoint, QRect, QSize, Qt
 from PySide6.QtWidgets import (
-    QApplication, QComboBox, QLabel, QSizePolicy)
+    QApplication, QComboBox, QLabel, QLayout, QSizePolicy)
+
+
+class FlowLayout(QLayout):
+    """从左到右排列、放不下自动换行的布局（2026-12-21）。
+
+    用于序列批处理顶部工具行：窗口缩窄或系统字体变大时，控件按组
+    换到下一行，而不是被压扁、裁字或互相遮挡。
+    """
+
+    def __init__(self, parent=None, *, hspacing: int = 6,
+                 vspacing: int = 6):
+        super().__init__(parent)
+        self._items = []
+        self._h = int(hspacing)
+        self._v = int(vspacing)
+        self.setContentsMargins(0, 0, 0, 0)
+
+    def addItem(self, item):                      # noqa: N802
+        self._items.append(item)
+
+    def count(self):
+        return len(self._items)
+
+    def itemAt(self, index):                      # noqa: N802
+        if 0 <= index < len(self._items):
+            return self._items[index]
+        return None
+
+    def takeAt(self, index):                      # noqa: N802
+        if 0 <= index < len(self._items):
+            return self._items.pop(index)
+        return None
+
+    def expandingDirections(self):                # noqa: N802
+        return Qt.Orientation(0)
+
+    def hasHeightForWidth(self):                  # noqa: N802
+        return True
+
+    def heightForWidth(self, width):              # noqa: N802
+        return self._do_layout(QRect(0, 0, int(width), 0), True)
+
+    def setGeometry(self, rect):                  # noqa: N802
+        super().setGeometry(rect)
+        self._do_layout(rect, False)
+
+    def sizeHint(self):                           # noqa: N802
+        return self.minimumSize()
+
+    def minimumSize(self):                        # noqa: N802
+        size = QSize()
+        for item in self._items:
+            size = size.expandedTo(item.minimumSize())
+        margins = self.contentsMargins()
+        size += QSize(margins.left() + margins.right(),
+                      margins.top() + margins.bottom())
+        return size
+
+    def _do_layout(self, rect, test_only):
+        margins = self.contentsMargins()
+        area = rect.adjusted(margins.left(), margins.top(),
+                             -margins.right(), -margins.bottom())
+        x = area.x()
+        y = area.y()
+        line_height = 0
+        for item in self._items:
+            hint = item.sizeHint()
+            w = max(hint.width(), 1)
+            h = max(hint.height(), 1)
+            if x + w > area.right() + 1 and line_height > 0:
+                x = area.x()
+                y += line_height + self._v
+                line_height = 0
+            if not test_only:
+                item.setGeometry(QRect(QPoint(x, y), hint))
+            x += w + self._h
+            line_height = max(line_height, h)
+        return (y + line_height - rect.y() + margins.bottom())
 
 
 class _BelowCombo(QComboBox):

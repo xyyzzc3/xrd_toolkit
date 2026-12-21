@@ -251,6 +251,16 @@ class TestFractionMode(unittest.TestCase):
         # rich 全程 1 块 + poor 第 2–3 帧 1 块；broken_barh 进 collections
         self.assertEqual(len(strip.collections), 2)
 
+    def test_compact_canvas_margins_and_row_gap_adapt_to_small_size(self):
+        """小画布加大左留白和行间距，避免条带相名被裁/上下标题叠字。"""
+        from matplotlib.figure import Figure
+        from xrd_toolkit.simulation.insitu_multi_plots import (
+            _left_margin, _row_hspace)
+        fig = Figure(figsize=(6.2, 3.6))
+        self.assertGreater(_left_margin(fig), 0.10)
+        self.assertGreaterEqual(_row_hspace(fig, compact=True), 0.85)
+        self.assertAlmostEqual(_row_hspace(fig, compact=False), 0.42)
+
     def test_presence_threshold_is_configurable(self):
         """存在阈值可调，条带标题/脚注跟着变（2026-12-21）。"""
         from xrd_toolkit.simulation.insitu_multi_plots import (

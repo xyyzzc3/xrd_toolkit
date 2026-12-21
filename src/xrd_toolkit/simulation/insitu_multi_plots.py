@@ -125,6 +125,28 @@ def _is_qt_canvas(fig):
     return type(getattr(fig, "canvas", None)).__name__ == "FigureCanvasQTAgg"
 
 
+def _left_margin(fig, base=0.09, needed_in=0.72):
+    """左页边距：窄画布也留够固定英寸，条带相名/纵轴刻度不被裁。"""
+    try:
+        width_in = max(1.0, float(fig.get_figwidth()))
+    except (TypeError, ValueError):
+        width_in = 10.0
+    return max(base, min(0.18, needed_in / width_in))
+
+
+def _row_hspace(fig, base=0.42, compact=False):
+    """矮画布加大行间距：避免上排刻度与下排面板标题叠字。"""
+    if not compact:
+        return base
+    try:
+        height_in = float(fig.get_figheight())
+    except (TypeError, ValueError):
+        return base
+    if height_in >= 4.5:
+        return base
+    return min(0.95, base + (4.5 - height_in) * 0.53)
+
+
 def _visible_phases(phase_set, phases):
     """按 ViewConfig.hidden_phases 过滤；空隐藏列表 = 全画。"""
     hidden = set(getattr(getattr(phase_set, "views", None),
@@ -562,11 +584,12 @@ def draw_multi_trends(fig, rows, phase_set, *, title=None):
         top = 0.86 if show_legend else 0.88
     else:
         top = 0.88 if show_legend else 0.91
-    fig.subplots_adjust(left=0.08, right=0.985, top=top,
+    fig.subplots_adjust(left=_left_margin(fig), right=0.985, top=top,
                         bottom=(0.10 if compact else
                                 (0.16 if (marked or len(lines) >= 3)
                                  else 0.14)),
-                        hspace=0.42, wspace=0.24)
+                        hspace=_row_hspace(fig, compact=compact),
+                        wspace=0.24)
     return fig
 
 
@@ -769,13 +792,14 @@ def draw_multi_summary(fig, rows, phase_set, *, title=None):
     # 报告图只有 8.6×5.8 in：底部要同时放条带 x 轴标签和注，
     # 三行注时留 17%，两行 14%。屏幕版省略脚注，只留条带 x 标签。
     # 左侧要放下条带的相名（报告图只有 8.6 in 宽，7% 会裁字）。
-    fig.subplots_adjust(left=0.09, right=0.985,
+    fig.subplots_adjust(left=_left_margin(fig), right=0.985,
                         top=(0.86 if (compact and show_legend) else
                              (0.88 if compact else
                               (0.87 if show_legend else 0.90))),
                         bottom=(0.10 if compact else
                                 (0.17 if len(lines) >= 3 else 0.14)),
-                        hspace=0.42, wspace=0.24)
+                        hspace=_row_hspace(fig, compact=compact),
+                        wspace=0.24)
     return fig
 
 
@@ -911,7 +935,8 @@ def draw_multi_structure(fig, rows, phase_set, *, title=None):
     if not compact:
         fig.text(0.5, 0.008, "\n".join(lines), ha="center", va="bottom",
                  fontsize=8, color="0.4", linespacing=1.25)
-    fig.subplots_adjust(left=0.075, right=0.985,
+    fig.subplots_adjust(left=_left_margin(fig, base=0.075, needed_in=0.62),
+                        right=0.985,
                         top=0.89 if compact else 0.93,
                         bottom=(0.10 if compact else
                                 (0.16 if len(lines) >= 3 else 0.14)),

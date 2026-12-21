@@ -47,7 +47,7 @@ from xrd_toolkit.gui.figure_appearance import (
 from xrd_toolkit.gui.insitu_phase_table import (
     InsituPhaseTable, ROLE_REFERENCE, ROLE_SAMPLE)
 from xrd_toolkit.gui.panel_state import _log
-from xrd_toolkit.gui.panel_widgets import _ElideLabel
+from xrd_toolkit.gui.panel_widgets import FlowLayout, _ElideLabel
 from xrd_toolkit.gui.plot_export import save_figure_with_options
 from xrd_toolkit.gui import theme
 from xrd_toolkit.gui.polish import GlassSplitter
@@ -551,28 +551,42 @@ class InSituWorkbench(QWidget):
         root.setContentsMargins(10, 8, 10, 8)
         root.setSpacing(6)
 
-        top = QHBoxLayout()
-        top.setSpacing(6)
-        top.addWidget(QLabel("帧序列"))
-        # 长路径用省略号标签，并给数据/掩膜各留上限；否则长路径会把
-        # 右上角的 mask 灰字压到按钮底下（2026-11-03 用户报“遮盖灰字”）。
+        # 顶部工具区按组放进 FlowLayout：窗口缩窄或字体变大时整组换行，
+        # 不再把按钮/文字压扁或互相遮挡（2026-12-21 用户反馈）。
+        top = QWidget()
+        top.setObjectName("insitu_top_bar")
+        top_lay = FlowLayout(top, hspacing=6, vspacing=6)
+
+        data_group = QWidget()
+        data_lay = QHBoxLayout(data_group)
+        data_lay.setContentsMargins(0, 0, 0, 0)
+        data_lay.setSpacing(6)
+        data_lay.addWidget(QLabel("帧序列"))
+        # 长路径用省略号标签，固定显示宽度；完整路径在悬停提示里。
         self.data_label = _ElideLabel("", Qt.ElideMiddle)
         theme.hint(self.data_label)
-        self.data_label.setMinimumWidth(0)
-        self.data_label.setMaximumWidth(420)
-        top.addWidget(self.data_label, 1)
+        self.data_label.setFixedWidth(170)
+        self.data_label.setSizePolicy(QSizePolicy.Preferred,
+                                      QSizePolicy.Preferred)
+        data_lay.addWidget(self.data_label)
         self.data_btn = QPushButton("选文件夹…")
         self.data_btn.clicked.connect(self._choose_data)
-        top.addWidget(self.data_btn)
+        data_lay.addWidget(self.data_btn)
         self.checked_btn = QPushButton("用勾选的帧")
         self.checked_btn.setObjectName("insitu_use_checked_btn")
         self.checked_btn.setToolTip(
             "把文件栏中勾选的原始图像按帧号排序作为帧序列"
             "（无需先选择文件夹；仅支持原始图像，要求同几何/同形状）")
         self.checked_btn.clicked.connect(self._use_checked_frames)
-        top.addWidget(self.checked_btn)
+        data_lay.addWidget(self.checked_btn)
+        top_lay.addWidget(data_group)
+
         # 一个入口、一份通用页面：方案只替换相表/策略/视图，不另开界面。
-        top.addWidget(QLabel("方案"))
+        scheme_group = QWidget()
+        scheme_lay = QHBoxLayout(scheme_group)
+        scheme_lay.setContentsMargins(0, 0, 0, 0)
+        scheme_lay.setSpacing(6)
+        scheme_lay.addWidget(QLabel("方案"))
         self.preset_combo = QComboBox()
         self.preset_combo.setObjectName("insitu_preset_combo")
         self.preset_combo.addItem("通用（默认）", "generic")
@@ -582,40 +596,44 @@ class InSituWorkbench(QWidget):
             "视图（页面不变）。方案只管相与拟合策略，数据目录与掩膜仍按"
             "项目方案/本页选择。")
         self.preset_combo.activated.connect(self._on_preset_changed)
-        top.addWidget(self.preset_combo)
+        scheme_lay.addWidget(self.preset_combo)
         self.save_scheme_btn = QPushButton("保存方案…")
         theme.style_save_button(self.save_scheme_btn)
         self.save_scheme_btn.setToolTip(
             "把当前相表 + 策略 + 视图 + 仪器来源存成 .json 方案文件")
         self.save_scheme_btn.clicked.connect(self._save_scheme)
-        top.addWidget(self.save_scheme_btn)
+        scheme_lay.addWidget(self.save_scheme_btn)
         self.load_scheme_btn = QPushButton("载方案…")
         self.load_scheme_btn.setToolTip(
             "载入方案文件并当场替换相表；载入过的方案会留在下拉里")
         self.load_scheme_btn.clicked.connect(self._load_scheme)
-        top.addWidget(self.load_scheme_btn)
-        top.addStretch(1)
+        scheme_lay.addWidget(self.load_scheme_btn)
+        top_lay.addWidget(scheme_group)
+
+        view_group = QWidget()
+        view_lay = QHBoxLayout(view_group)
+        view_lay.setContentsMargins(0, 0, 0, 0)
+        view_lay.setSpacing(6)
         self.side_toggle = QPushButton("侧栏")
         self.side_toggle.setCheckable(True)
         self.side_toggle.setChecked(True)
         self.side_toggle.setToolTip("显示/收起右侧参数栏（窄窗口给图让地方）")
         self.side_toggle.toggled.connect(self._on_side_toggle)
-        top.addWidget(self.side_toggle)
+        view_lay.addWidget(self.side_toggle)
         self.mask_label = _ElideLabel("掩膜：不遮", Qt.ElideMiddle)
         theme.hint(self.mask_label)
-        self.mask_label.setMinimumWidth(170)
-        self.mask_label.setMaximumWidth(260)
-        # 必须用 Preferred：_ElideLabel 默认 Ignored，布局会把它的宽度
-        # 算成 0，再被 minimumWidth 撑回 170，压到后面的按钮底下。
+        self.mask_label.setFixedWidth(170)
         self.mask_label.setSizePolicy(QSizePolicy.Preferred,
                                       QSizePolicy.Preferred)
-        top.addWidget(self.mask_label)
+        view_lay.addWidget(self.mask_label)
         self.mask_btn = QPushButton("选掩膜…")
         self.mask_btn.clicked.connect(self._choose_mask)
-        top.addWidget(self.mask_btn)
+        view_lay.addWidget(self.mask_btn)
         self.mask_clear_btn = QPushButton("清除")
         self.mask_clear_btn.clicked.connect(self._clear_mask)
-        top.addWidget(self.mask_clear_btn)
+        view_lay.addWidget(self.mask_clear_btn)
+        top_lay.addWidget(view_group)
+
         # 2026-12-16 窗口化：顶部按钮默认 min 80 会让批处理最小内容宽到
         # 976，1024 屏默认 960 宽窗口比它窄；压紧按钮 padding/min-width。
         for _btn in (self.data_btn, self.checked_btn, self.preset_combo,
@@ -623,7 +641,7 @@ class InSituWorkbench(QWidget):
                      self.side_toggle, self.mask_btn, self.mask_clear_btn):
             if hasattr(_btn, "setStyleSheet"):
                 _btn.setStyleSheet("padding: 2px 6px; min-width: 0px;")
-        root.addLayout(top)
+        root.addWidget(top)
 
         # 相表（全宽）：通用页面默认空表，LMFP 预设一键填三行。
         phase_row = QHBoxLayout()
@@ -891,15 +909,16 @@ class InSituWorkbench(QWidget):
         self.mi_canvas = FigureCanvasQTAgg(self.mi_fig)
         self.structure_fig = Figure(figsize=(12.5, 5.6))
         self.structure_canvas = FigureCanvasQTAgg(self.structure_fig)
-        for canvas in (self.canvas, self.summary_canvas, self.fit_canvas,
-                       self.mi_canvas, self.structure_canvas):
-            canvas.setSizePolicy(QSizePolicy.Expanding,
-                                 QSizePolicy.Expanding)
-        self.view_tabs.addTab(self.canvas, "趋势")
-        self.view_tabs.addTab(self.summary_canvas, "汇总")
-        self.view_tabs.addTab(self.fit_canvas, "单帧拟合")
-        self.view_tabs.addTab(self.mi_canvas, "峰窗跟踪")
-        self.view_tabs.addTab(self.structure_canvas, "结构")
+        self.view_scrolls = []
+        for name, canvas, min_w, min_h in (
+                ("趋势", self.canvas, 620, 360),
+                ("汇总", self.summary_canvas, 620, 360),
+                ("单帧拟合", self.fit_canvas, 700, 450),
+                ("峰窗跟踪", self.mi_canvas, 700, 330),
+                ("结构", self.structure_canvas, 620, 360)):
+            area = _scrollable_canvas(canvas, min_w, min_h)
+            self.view_scrolls.append(area)
+            self.view_tabs.addTab(area, name)
         self.view_tabs.setCurrentIndex(0)
         self.view_tabs.currentChanged.connect(self._on_view_changed)
         right.addWidget(self.view_tabs)
@@ -2040,7 +2059,7 @@ class InSituWorkbench(QWidget):
         self._fit_frich = float(fraction)
         self._fit_main_label = self._main_label()
         self.copy_report_btn.setEnabled(True)
-        self.view_tabs.setCurrentWidget(self.fit_canvas)
+        self.view_tabs.setCurrentIndex(2)
         self._draw_fit()
         record = next((r for r in (self.batch.rows if self.batch else [])
                        if int(r.get("frame", -1)) == int(i)), {})
@@ -2229,6 +2248,20 @@ class InSituWorkbench(QWidget):
         bar = getattr(self, "frame_progress", None)
         if bar is not None:
             bar.setVisible(False)
+
+
+def _scrollable_canvas(canvas, min_w, min_h):
+    """画布放进滚动区并给最小尺寸：窗口小/分栏窄时滚动，不挤压文字。"""
+    canvas.setMinimumSize(int(min_w), int(min_h))
+    canvas.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
+    area = QScrollArea()
+    area.setObjectName("insitu_canvas_scroll")
+    area.setFrameShape(QFrame.NoFrame)
+    area.setWidgetResizable(True)
+    area.setWidget(canvas)
+    area.setHorizontalScrollBarPolicy(Qt.ScrollBarAsNeeded)
+    area.setVerticalScrollBarPolicy(Qt.ScrollBarAsNeeded)
+    return area
 
 
 def _labeled_row(text, widget):
