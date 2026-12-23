@@ -44,7 +44,7 @@ from xrd_toolkit.gui import sources as gui_sources
 from xrd_toolkit.gui.figure_appearance import (
     apply_figure_appearance, edit_figure_appearance)
 from xrd_toolkit.gui.figure_zoom import (
-    FigureZoomController, make_reset_button, make_zoom_button)
+    FigureZoomController, make_icon_nav_button)
 from xrd_toolkit.gui.files.model import CURVE_FILTER
 from xrd_toolkit.gui.files.open_figures import set_workbench_open
 from xrd_toolkit.gui.panel_state import (
@@ -991,6 +991,14 @@ class PhaseWorkbench(QWidget):
         self.wavelength_label.setWordWrap(True)
         theme.hint(self.wavelength_label)
         geo_row.addWidget(self.wavelength_label, 2)
+        # 图表导航放在已有几何行（不另起一行，避免压扁主图）；这一行较窄，
+        # 用紧凑 icon-only（与面板标题栏/原位标签栏同一套图标和悬停提示）。
+        self.zoom_btn = make_icon_nav_button("zoom", parent=self)
+        self.zoom_btn.setObjectName("phase_zoom_btn")
+        self.home_btn = make_icon_nav_button("reset", parent=self)
+        self.home_btn.setObjectName("phase_home_btn")
+        geo_row.addWidget(self.zoom_btn)
+        geo_row.addWidget(self.home_btn)
         self.side_toggle = QPushButton("侧栏")
         self.side_toggle.setCheckable(True)
         self.side_toggle.setChecked(True)
@@ -1267,24 +1275,7 @@ class PhaseWorkbench(QWidget):
         self.fig = Figure(figsize=(6.8, 4.2))
         self.canvas = FigureCanvasQTAgg(self.fig)
         self.canvas.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
-        # 图表导航：放大镜 + 复原（与普通面板/校准/掩膜同一套图标和手势）
-        fig_box = QWidget()
-        fig_lay = QVBoxLayout(fig_box)
-        fig_lay.setContentsMargins(0, 0, 0, 0)
-        fig_lay.setSpacing(2)
-        nav_row = QHBoxLayout()
-        nav_row.setContentsMargins(2, 0, 2, 0)
-        nav_row.setSpacing(4)
-        self.zoom_btn = make_zoom_button("放大镜", parent=self)
-        self.zoom_btn.setObjectName("phase_zoom_btn")
-        self.home_btn = make_reset_button("复原", parent=self)
-        self.home_btn.setObjectName("phase_home_btn")
-        nav_row.addWidget(self.zoom_btn)
-        nav_row.addWidget(self.home_btn)
-        nav_row.addStretch(1)
-        fig_lay.addLayout(nav_row)
-        fig_lay.addWidget(self.canvas, 1)
-        right.addWidget(fig_box)
+        right.addWidget(self.canvas)
         self._zoom = FigureZoomController(self.canvas, pan_when_off=True)
         self.zoom_btn.toggled.connect(self._zoom.set_enabled)
         self.home_btn.clicked.connect(self._reset_zoom)

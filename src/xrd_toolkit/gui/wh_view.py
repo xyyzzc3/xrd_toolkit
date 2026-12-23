@@ -405,17 +405,10 @@ def show_wh_dialog(window, dock):
     dlg.resize(660, 520)
     dialog_style.prepare_dialog(dlg, title="Williamson–Hall", modal=False)
     lay = QVBoxLayout(dlg)
-    nav = QHBoxLayout()
-    nav.setContentsMargins(0, 0, 0, 0)
-    nav.setSpacing(4)
     zoom_btn = make_zoom_button("放大镜", parent=dlg)
     zoom_btn.setObjectName("wh_zoom_btn")
     home_btn = make_reset_button("复原", parent=dlg)
     home_btn.setObjectName("wh_home_btn")
-    nav.addWidget(zoom_btn)
-    nav.addWidget(home_btn)
-    nav.addStretch(1)
-    lay.addLayout(nav)
     fig = Figure(figsize=(5.8, 4.2))
     canvas = FigureCanvasQTAgg(fig)
     lay.addWidget(canvas, 1)
@@ -452,8 +445,6 @@ def show_wh_dialog(window, dock):
     fig.tight_layout()
     zoom.after_redraw()
 
-    row = QHBoxLayout()
-    row.addStretch(1)
     save = QPushButton("保存图片…")
     theme.style_save_button(save)
     save.setToolTip("把这个 W-H 图存成 PNG/TIF/PDF/SVG")
@@ -464,7 +455,9 @@ def show_wh_dialog(window, dock):
             window, fig, f"williamson_hall_{stamp}", title="保存 W-H 图")
 
     save.clicked.connect(_save)
-    dialog_style.close_footer(dlg, lay, extra_buttons=(save,))
+    # 放大镜/复原放到底部既有按钮行：不另占一行，画布尺寸与之前一致
+    dialog_style.close_footer(
+        dlg, lay, extra_buttons=(zoom_btn, home_btn, save))
     window._wh_dialog = dlg
     dlg.show()
     return dlg

@@ -45,7 +45,7 @@ from xrd_toolkit.gui.files.model import IMAGE_FILTER
 from xrd_toolkit.gui.figure_appearance import (
     apply_figure_appearance, edit_figure_appearance)
 from xrd_toolkit.gui.figure_zoom import (
-    FigureZoomController, make_reset_button, make_zoom_button)
+    FigureZoomController, make_icon_nav_button)
 from xrd_toolkit.gui.insitu_phase_table import (
     InsituPhaseTable, ROLE_REFERENCE, ROLE_SAMPLE)
 from xrd_toolkit.gui.panel_state import _log
@@ -881,17 +881,18 @@ class InSituWorkbench(QWidget):
         left_scroll.setWidget(left)
 
         right = GlassSplitter(Qt.Vertical)
+        # 共用一条 [放大镜][复原]（按当前标签页生效；五个视图各自记视野）。
+        # 放在 QTabWidget 的角落控件里，不额外占一行高度、不挤占图区。
         nav_box = QWidget()
         nav_lay = QHBoxLayout(nav_box)
-        nav_lay.setContentsMargins(2, 0, 2, 0)
-        nav_lay.setSpacing(4)
-        self.zoom_btn = make_zoom_button("放大镜", parent=self)
+        nav_lay.setContentsMargins(0, 0, 2, 0)
+        nav_lay.setSpacing(2)
+        self.zoom_btn = make_icon_nav_button("zoom", parent=nav_box)
         self.zoom_btn.setObjectName("insitu_zoom_btn")
-        self.home_btn = make_reset_button("复原", parent=self)
+        self.home_btn = make_icon_nav_button("reset", parent=nav_box)
         self.home_btn.setObjectName("insitu_home_btn")
         nav_lay.addWidget(self.zoom_btn)
         nav_lay.addWidget(self.home_btn)
-        nav_lay.addStretch(1)
         self.view_tabs = QTabWidget()
         self.view_tabs.setObjectName("insitu_view_tabs")
         # figsize 与脚本产物一致：画布缩小显示，[保存当前图…] 仍按
@@ -918,14 +919,8 @@ class InSituWorkbench(QWidget):
             self.view_tabs.addTab(area, name)
         self.view_tabs.setCurrentIndex(0)
         self.view_tabs.currentChanged.connect(self._on_view_changed)
-        # 共用一条 [放大镜][复原]（按当前标签页生效；五个视图各自记视野）
-        plot_box = QWidget()
-        plot_lay = QVBoxLayout(plot_box)
-        plot_lay.setContentsMargins(0, 0, 0, 0)
-        plot_lay.setSpacing(2)
-        plot_lay.addWidget(nav_box)
-        plot_lay.addWidget(self.view_tabs, 1)
-        right.addWidget(plot_box)
+        self.view_tabs.setCornerWidget(nav_box, Qt.Corner.TopRightCorner)
+        right.addWidget(self.view_tabs)
         self._zooms = [
             FigureZoomController(canvas, pan_when_off=True)
             for canvas in (self.canvas, self.summary_canvas, self.fit_canvas,

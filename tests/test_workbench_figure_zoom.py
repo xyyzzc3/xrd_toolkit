@@ -10,7 +10,8 @@ sys.path[:0] = [str(ROOT / "src"), str(ROOT), str(ROOT / "tests")]
 
 import numpy as np  # noqa: E402
 from matplotlib.backend_bases import MouseEvent  # noqa: E402
-from PySide6.QtWidgets import QApplication  # noqa: E402
+from PySide6.QtCore import Qt  # noqa: E402
+from PySide6.QtWidgets import QApplication, QToolButton  # noqa: E402
 
 from tests import _gui_integration_support as _support  # noqa: E402
 from tests._gui_integration_support import create_window  # noqa: E402
@@ -37,6 +38,10 @@ class TestWorkbenchFigureZoom(unittest.TestCase):
         self.w.phase_btn.click()
         QApplication.processEvents()
         editor = self.w.phase_editor
+        # 控件放在已有几何行里，画布仍直接占满上方 splitter（不另起一行压扁图）
+        right = editor.main_split.widget(0)
+        self.assertIs(right.widget(0), editor.canvas)
+        self.assertIsInstance(editor.zoom_btn, QToolButton)
         self.assertIsNotNone(editor.zoom_btn)
         self.assertIsNotNone(editor.home_btn)
         self.assertFalse(editor.zoom_btn.icon().isNull())
@@ -84,6 +89,11 @@ class TestWorkbenchFigureZoom(unittest.TestCase):
         self.w.insitu_btn.click()
         QApplication.processEvents()
         editor = self.w.insitu_editor
+        corner = editor.view_tabs.cornerWidget(Qt.Corner.TopRightCorner)
+        self.assertIsNotNone(corner, "原位放大镜/复原应放在标签栏角落控件里")
+        self.assertIs(editor.zoom_btn.parentWidget(), corner)
+        self.assertIs(editor.home_btn.parentWidget(), corner)
+        self.assertIsInstance(editor.zoom_btn, QToolButton)
         self.assertIsNotNone(editor.zoom_btn)
         self.assertIsNotNone(editor.home_btn)
         self.assertEqual(len(editor._zooms), 5)

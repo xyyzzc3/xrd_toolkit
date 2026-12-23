@@ -17,8 +17,8 @@
 from __future__ import annotations
 
 from matplotlib.patches import Rectangle
-from PySide6.QtCore import QObject, Qt
-from PySide6.QtWidgets import QPushButton
+from PySide6.QtCore import QObject, QSize, Qt
+from PySide6.QtWidgets import QPushButton, QToolButton
 
 from xrd_toolkit.gui import theme
 
@@ -45,6 +45,36 @@ def make_reset_button(text: str = "复原", *, parent=None,
     btn = QPushButton(text, parent)
     btn.setToolTip(tooltip or RESET_TOOLTIP)
     theme.style_nav_button(btn, "reset")
+    return btn
+
+
+def make_icon_nav_button(kind: str, *, parent=None,
+                         tooltip: str | None = None,
+                         checkable: bool | None = None) -> QToolButton:
+    """紧凑 icon-only 导航按钮（窄标签栏角落等放不下文字的地方）。"""
+    if kind not in ("zoom", "reset"):
+        raise ValueError(f"未知导航按钮类型：{kind!r}")
+    btn = QToolButton(parent)
+    btn.setCheckable(bool(kind == "zoom") if checkable is None else checkable)
+    btn.setAutoRaise(True)
+    btn.setFixedSize(28, 28)
+    btn.setIconSize(QSize(16, 16))
+    btn.setToolTip(tooltip or (ZOOM_TOOLTIP if kind == "zoom"
+                               else RESET_TOOLTIP))
+    btn.setAccessibleName("放大镜" if kind == "zoom" else "复原")
+    theme.style_nav_button(btn, kind)
+    theme.style(
+        btn,
+        lambda t: (
+            "QToolButton { border: none; border-radius: 5px;"
+            " background: transparent; padding: 2px; }"
+            "QToolButton:hover {"
+            f" background: {theme.css_rgba(t['ACCENT'], 0.13)}; }}"
+            "QToolButton:pressed {"
+            f" background: {theme.css_rgba(t['ACCENT'], 0.22)}; }}"
+            "QToolButton:checked {"
+            f" background: {t['ACCENT_SOFT']};"
+            f" border: 1px solid {theme.css_rgba(t['ACCENT'], 0.35)}; }}"))
     return btn
 
 
