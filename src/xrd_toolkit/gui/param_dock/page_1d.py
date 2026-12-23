@@ -413,7 +413,7 @@ def build_1d_page(window, form_1d, btns_1d):
                       ("分裂 Pearson VII", "split_pearson7")):
         shape_combo.addItem(text, key)
     half_spin = QDoubleSpinBox()
-    half_spin.setRange(0.02, 1.5)
+    half_spin.setRange(0.02, 0.5)
     half_spin.setDecimals(3)
     half_spin.setSingleStep(0.01)
     half_spin.setValue(0.12)

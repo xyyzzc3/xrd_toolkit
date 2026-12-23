@@ -86,29 +86,6 @@ class TestJointPeaks(unittest.TestCase):
             peakfit.fit_joint_peaks(
                 np.arange(1.0, 2.0, 0.01), np.ones(100), [1.5])
 
-    def test_weighted_joint_fit_recovers_weak_broad_film_peak(self):
-        """强衬底窄峰上叠弱而宽的薄膜峰：sqrt 加权能找回薄膜峰。"""
-        x = np.arange(46.0, 48.5, 0.005)
-        y = (100.0
-             + 1.0e6 * peakfit.gaussian(x, 46.94, 0.04)
-             + 3000.0 * peakfit.pseudo_voigt(x, 47.8, 0.7, 0.2))
-        fits = peakfit.fit_joint_peaks(
-            x, y, [46.94, 47.8], shape="pseudovoigt",
-            half_window=0.7, background="quadratic", weights="sqrt")
-        self.assertAlmostEqual(fits[0].center, 46.94, delta=0.005)
-        self.assertAlmostEqual(fits[1].center, 47.8, delta=0.02)
-        self.assertAlmostEqual(fits[1].fwhm, 0.7, delta=0.03)
-        self.assertIn("weighted_rwp", fits[1].params)
-
-    def test_invalid_weights_rejected(self):
-        x = np.arange(1.0, 2.0, 0.01)
-        with self.assertRaises(ValueError):
-            peakfit.fit_joint_peaks(x, np.ones_like(x), [1.3, 1.6],
-                                    weights="bogus")
-        with self.assertRaises(ValueError):
-            peakfit.fit_joint_peaks(x, np.ones_like(x), [1.3, 1.6],
-                                    weights=[1.0, 2.0])
-
 
 class TestSinglePeakFit(unittest.TestCase):
     def _synth(self, shape, **kw):
@@ -153,17 +130,6 @@ class TestSinglePeakFit(unittest.TestCase):
         fit = peakfit.fit_single_peak(x, y, 1.5, shape="gaussian")
         expected = fit.height * fit.fwhm * np.sqrt(np.pi / (4 * np.log(2)))
         self.assertAlmostEqual(fit.area, expected, delta=0.01 * expected)
-
-    def test_broad_peak_beyond_old_fwhm_cap(self):
-        """薄膜宽峰 FWHM 可超过旧的 0.6° 上限（现在到 2°）。"""
-        x = np.arange(18.0, 23.0, 0.005)
-        y = 100.0 + 500.0 * peakfit.pseudo_voigt(x, 20.0, 0.8, 0.3)
-        fit = peakfit.fit_single_peak(
-            x, y, 20.0, shape="pseudovoigt", half_window=1.5,
-            background="linear")
-        self.assertAlmostEqual(fit.center, 20.0, delta=0.005)
-        self.assertAlmostEqual(fit.fwhm, 0.8, delta=0.01)
-        self.assertAlmostEqual(fit.eta, 0.3, delta=0.02)
 
 
 if __name__ == "__main__":

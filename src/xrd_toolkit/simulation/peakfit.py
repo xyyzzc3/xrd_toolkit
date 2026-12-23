@@ -24,9 +24,6 @@ from scipy.optimize import least_squares
 SHAPES = ("gaussian", "lorentzian", "pseudovoigt", "split_pearson7")
 LAM_K1 = 1.5406
 LAM_K2 = 1.54439
-# FWHM 拟合上限（度）：薄膜/纳米晶的宽峰常见 0.6–1.5°，旧的固定 0.6°
-# 会把宽峰截在边界上。
-_MAX_FWHM = 2.0
 
 
 def kalpha2_sep_deg(tth, lam1=LAM_K1, lam2=LAM_K2):
@@ -66,16 +63,12 @@ def split_pearson7(x, center, fwhm_left, fwhm_right, m):
 def fit_joint_peaks(tth, intensity, centers, *, shape="pseudovoigt",
                     half_window=0.12, background="linear",
                     kalpha2_ratio=0.0,
-                    kalpha2_lam=(LAM_K1, LAM_K2), weights=None):
+                    kalpha2_lam=(LAM_K1, LAM_K2)):
     """在同一窗口内**联合**拟合多根重叠峰（共享背景、共享 η）。
 
     与 `fit_single_peak` 的分工：单峰拟合适合孤立峰；这里适合峰距小于
     峰宽、单峰拟合会把邻居峰当背景的情况。返回与 centers 一一对应的
     `SinglePeakFit` 列表（峰心/峰宽/面积都是联合解）。
-
-    weights=None 保持旧口径（绝对强度残差）；"sqrt" 按 1/√强度 加权
-    （弱峰/强峰更均衡，适合衬底强峰上叠一层弱薄膜峰）；"relative" 按
-    1/强度 加权；也可以传入与 tth 等长或窗口内等长的权重数组。
     """
     if shape not in ("gaussian", "lorentzian", "pseudovoigt"):
         raise ValueError("联合拟合暂支持 gaussian/lorentzian/pseudovoigt")
@@ -97,34 +90,10 @@ def fit_joint_peaks(tth, intensity, centers, *, shape="pseudovoigt",
     x, y = x_all[m], y_all[m]
     if len(x) < 8 * len(centers):
         raise ValueError("联合拟合窗口内数据点太少")
-    w = np.ones_like(y)
-    if weights is None or (isinstance(weights, str)
-                           and weights.lower() in ("", "none")):
-        pass
-    elif isinstance(weights, str):
-        key = weights.lower()
-        if key == "sqrt":
-            w = 1.0 / np.sqrt(np.maximum(y, 1.0))
-        elif key == "relative":
-            w = 1.0 / np.maximum(y, 1.0)
-        else:
-            raise ValueError("weights 取 none / sqrt / relative 或权重数组")
-    else:
-        arr = np.asarray(weights, dtype=float)
-        if arr.shape == x_all.shape:
-            w = arr[m]
-        elif arr.shape == y.shape:
-            w = arr
-        else:
-            raise ValueError("权重数组长度要与 tth 或拟合窗口一致")
-        if not np.all(np.isfinite(w)) or np.any(w < 0):
-            raise ValueError("权重必须是非负有限数")
-    w = w / max(float(np.sqrt(np.mean(w ** 2))), 1e-12)
     ymin = float(np.min(y))
     fw0, amp0 = [], []
     for c in centers:
-        fw0.append(min(max(1e-4, float(_initial_fwhm(x, y, c))),
-                       _MAX_FWHM * 0.99))
+        fw0.append(max(1e-4, float(_initial_fwhm(x, y, c))))
         i = int(np.argmin(np.abs(x - c)))
         amp0.append(max(1e-9, float(y[i]) - ymin))
     n = len(centers)
@@ -137,7 +106,7 @@ def fit_joint_peaks(tth, intensity, centers, *, shape="pseudovoigt",
              + ([0.0] if shape == "pseudovoigt" else [])
              + [-np.inf] * (1 + nb))
     upper = ([c + 0.15 for c in centers]
-             + [_MAX_FWHM] * n + [np.inf] * n
+             + [0.6] * n + [np.inf] * n
              + ([1.0] if shape == "pseudovoigt" else [])
              + [np.inf] * (1 + nb))
 
@@ -164,15 +133,13 @@ def fit_joint_peaks(tth, intensity, centers, *, shape="pseudovoigt",
                 ratio, kalpha2_lam)
         return out
 
-    fit = least_squares(lambda q: (model(q) - y) * w, p0,
+    fit = least_squares(lambda q: model(q) - y, p0,
                         bounds=(lower, upper), x_scale="jac",
                         max_nfev=2000, xtol=1e-12, ftol=1e-12, gtol=1e-12)
     cs, fws, amps, eta, bg = unpack(fit.x)
     pred = model(fit.x)
     rwp = float(np.sqrt(np.sum((pred - y) ** 2)
                         / max(np.sum(y ** 2), 1e-12)) * 100.0)
-    rwp_w = float(np.sqrt(np.sum(((pred - y) * w) ** 2)
-                         / max(np.sum((y * w) ** 2), 1e-12)) * 100.0)
     out = []
     for i, (c, fw, amp) in enumerate(zip(cs, fws, amps)):
         comp = _peak_with_kalpha2(
@@ -183,8 +150,7 @@ def fit_joint_peaks(tth, intensity, centers, *, shape="pseudovoigt",
             eta=float(eta), height=float(amp),
             area=float(np.trapezoid(comp, x)), background=bg,
             rwp=rwp, kalpha2_ratio=ratio,
-            params={"joint": True, "kalpha2_ratio": ratio,
-                    "weighted_rwp": rwp_w}))
+            params={"joint": True, "kalpha2_ratio": ratio}))
     return out
 
 
@@ -286,8 +252,7 @@ def fit_single_peak(tth, intensity, center, *, shape="pseudovoigt",
     x, y = x_all[m], y_all[m]
     if len(x) < 8:
         raise ValueError("窗口内数据点太少")
-    fw0 = min(max(1e-4, float(_initial_fwhm(x, y, center))),
-              _MAX_FWHM * 0.99)
+    fw0 = _initial_fwhm(x, y, center)
     amp0 = max(float(y.max() - np.min(y)), 1.0e-9)
     nb = {"none": 0, "linear": 1, "quadratic": 2}.get(background)
     if nb is None:
@@ -297,15 +262,15 @@ def fit_single_peak(tth, intensity, center, *, shape="pseudovoigt",
     if shape in ("gaussian", "lorentzian"):
         p0 = [center, fw0, amp0] + [b0] + [0.0] * nb
         lo = [center - 0.05, 1e-4, 0.0] + [-np.inf] * (1 + nb)
-        hi = [center + 0.05, _MAX_FWHM, np.inf] + [np.inf] * (1 + nb)
+        hi = [center + 0.05, 0.6, np.inf] + [np.inf] * (1 + nb)
     elif shape == "pseudovoigt":
         p0 = [center, fw0, 0.5, amp0] + [b0] + [0.0] * nb
         lo = [center - 0.05, 1e-4, 0.0, 0.0] + [-np.inf] * (1 + nb)
-        hi = [center + 0.05, _MAX_FWHM, 1.0, np.inf] + [np.inf] * (1 + nb)
+        hi = [center + 0.05, 0.6, 1.0, np.inf] + [np.inf] * (1 + nb)
     else:                                   # split_pearson7
         p0 = [center, fw0, fw0, 2.0, amp0] + [b0] + [0.0] * nb
         lo = [center - 0.05, 1e-4, 1e-4, 0.3, 0.0] + [-np.inf] * (1 + nb)
-        hi = [center + 0.05, _MAX_FWHM, _MAX_FWHM, 30.0, np.inf] + [np.inf] * (1 + nb)
+        hi = [center + 0.05, 0.6, 0.6, 30.0, np.inf] + [np.inf] * (1 + nb)
 
     def unpack(q):
         if shape in ("gaussian", "lorentzian"):
