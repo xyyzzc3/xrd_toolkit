@@ -41,6 +41,8 @@ class TestWorkbenchFigureZoom(unittest.TestCase):
         # 控件放在已有几何行里，画布仍直接占满上方 splitter（不另起一行压扁图）
         right = editor.main_split.widget(0)
         self.assertIs(right.widget(0), editor.canvas)
+        self.assertIs(editor._nav.parentWidget(), editor.canvas)
+        self.assertIs(editor.canvas._nav_overlay, editor._nav)
         self.assertIsInstance(editor.zoom_btn, QToolButton)
         self.assertIsNotNone(editor.zoom_btn)
         self.assertIsNotNone(editor.home_btn)
@@ -89,27 +91,29 @@ class TestWorkbenchFigureZoom(unittest.TestCase):
         self.w.insitu_btn.click()
         QApplication.processEvents()
         editor = self.w.insitu_editor
-        corner = editor.view_tabs.cornerWidget(Qt.Corner.TopRightCorner)
-        self.assertIsNotNone(corner, "原位放大镜/复原应放在标签栏角落控件里")
-        self.assertIs(editor.zoom_btn.parentWidget(), corner)
-        self.assertIs(editor.home_btn.parentWidget(), corner)
-        self.assertIsInstance(editor.zoom_btn, QToolButton)
-        self.assertIsNotNone(editor.zoom_btn)
-        self.assertIsNotNone(editor.home_btn)
         self.assertEqual(len(editor._zooms), 5)
-        editor.zoom_btn.click()
+        self.assertEqual(len(editor._navs), 5)
+        # 每张图画布右上角贴着悬浮条，不放到标签栏角落等远处
+        self.assertIsNone(editor.view_tabs.cornerWidget(
+            Qt.Corner.TopRightCorner))
+        self.assertIs(editor._navs[0].parentWidget(), editor.canvas)
+        self.assertIs(editor.canvas._nav_overlay, editor._navs[0])
+        self.assertIsInstance(editor.zoom_btns[0], QToolButton)
+        self.assertEqual(editor.zoom_btns[0].objectName(),
+                         "insitu_zoom_btn_0")
+        editor.zoom_btns[0].click()
         self.assertTrue(editor._zooms[0].enabled)
         editor.view_tabs.setCurrentIndex(1)
         QApplication.processEvents()
-        self.assertFalse(editor.zoom_btn.isChecked(),
-                         "切到未点亮放大镜的标签页，按钮应跟随熄灭")
-        editor.zoom_btn.click()
+        self.assertFalse(editor.zoom_btns[1].isChecked(),
+                         "第二个标签页自己的按钮应保持熄灭")
+        editor.zoom_btns[1].click()
         self.assertTrue(editor._zooms[1].enabled)
         editor.view_tabs.setCurrentIndex(0)
         QApplication.processEvents()
-        self.assertTrue(editor.zoom_btn.isChecked(),
-                        "切回已点亮的标签页，按钮应重新亮起")
-        editor.home_btn.click()
+        self.assertTrue(editor.zoom_btns[0].isChecked(),
+                        "切回已点亮的标签页，该页按钮应仍亮起")
+        editor.home_btns[0].click()
 
 
 if __name__ == "__main__":

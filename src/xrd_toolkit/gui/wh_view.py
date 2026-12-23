@@ -30,7 +30,7 @@ from xrd_toolkit.gui import dialog_style, theme
 from xrd_toolkit.gui.panel_state import _log, _panel_param
 from xrd_toolkit.gui.peak_view import _wavelength_for
 from xrd_toolkit.gui.figure_zoom import (
-    FigureZoomController, make_reset_button, make_zoom_button)
+    FigureZoomController, attach_canvas_nav)
 from xrd_toolkit.gui.plot_export import (
     _ask_save_options, _resolution_note, save_figure_with_options)
 from xrd_toolkit.gui.tasks import user_error_text
@@ -405,16 +405,15 @@ def show_wh_dialog(window, dock):
     dlg.resize(660, 520)
     dialog_style.prepare_dialog(dlg, title="Williamson–Hall", modal=False)
     lay = QVBoxLayout(dlg)
-    zoom_btn = make_zoom_button("放大镜", parent=dlg)
-    zoom_btn.setObjectName("wh_zoom_btn")
-    home_btn = make_reset_button("复原", parent=dlg)
-    home_btn.setObjectName("wh_home_btn")
     fig = Figure(figsize=(5.8, 4.2))
     canvas = FigureCanvasQTAgg(fig)
     lay.addWidget(canvas, 1)
     zoom = FigureZoomController(canvas, pan_when_off=True)
-    zoom_btn.toggled.connect(zoom.set_enabled)
-    home_btn.clicked.connect(zoom.reset_view)
+    nav = attach_canvas_nav(canvas, zoom)
+    zoom_btn = nav.zoom_btn
+    home_btn = nav.home_btn
+    zoom_btn.setObjectName("wh_zoom_btn")
+    home_btn.setObjectName("wh_home_btn")
     dlg._zoom = zoom
     ax = fig.add_subplot(111)
     x = np.asarray(result.x, dtype=float)
@@ -455,9 +454,7 @@ def show_wh_dialog(window, dock):
             window, fig, f"williamson_hall_{stamp}", title="保存 W-H 图")
 
     save.clicked.connect(_save)
-    # 放大镜/复原放到底部既有按钮行：不另占一行，画布尺寸与之前一致
-    dialog_style.close_footer(
-        dlg, lay, extra_buttons=(zoom_btn, home_btn, save))
+    dialog_style.close_footer(dlg, lay, extra_buttons=(save,))
     window._wh_dialog = dlg
     dlg.show()
     return dlg

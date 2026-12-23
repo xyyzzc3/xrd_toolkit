@@ -340,9 +340,9 @@ class TestFitView(unittest.TestCase):
         dlg = getattr(self.w, "_wh_dialog", None)
         self.assertIsNotNone(dlg)
         self.assertTrue(dlg.isVisible())
-        from PySide6.QtWidgets import QPushButton
-        zbtn = dlg.findChild(QPushButton, "wh_zoom_btn")
-        hbtn = dlg.findChild(QPushButton, "wh_home_btn")
+        from PySide6.QtWidgets import QToolButton
+        zbtn = dlg.findChild(QToolButton, "wh_zoom_btn")
+        hbtn = dlg.findChild(QToolButton, "wh_home_btn")
         self.assertIsNotNone(zbtn, "W-H 图应有统一放大镜按钮")
         self.assertIsNotNone(hbtn, "W-H 图应有统一复原按钮")
         zbtn.click()

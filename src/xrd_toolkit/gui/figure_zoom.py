@@ -17,8 +17,9 @@
 from __future__ import annotations
 
 from matplotlib.patches import Rectangle
-from PySide6.QtCore import QObject, QSize, Qt
-from PySide6.QtWidgets import QPushButton, QToolButton
+from PySide6.QtCore import QEvent, QObject, QSize, Qt
+from PySide6.QtWidgets import (
+    QHBoxLayout, QPushButton, QToolButton, QWidget)
 
 from xrd_toolkit.gui import theme
 
@@ -50,15 +51,17 @@ def make_reset_button(text: str = "复原", *, parent=None,
 
 def make_icon_nav_button(kind: str, *, parent=None,
                          tooltip: str | None = None,
-                         checkable: bool | None = None) -> QToolButton:
-    """紧凑 icon-only 导航按钮（窄标签栏角落等放不下文字的地方）。"""
+                         checkable: bool | None = None,
+                         size: int = 28) -> QToolButton:
+    """紧凑 icon-only 导航按钮（贴着图的悬浮角标/窄角落用）。"""
     if kind not in ("zoom", "reset"):
         raise ValueError(f"未知导航按钮类型：{kind!r}")
     btn = QToolButton(parent)
     btn.setCheckable(bool(kind == "zoom") if checkable is None else checkable)
     btn.setAutoRaise(True)
-    btn.setFixedSize(28, 28)
-    btn.setIconSize(QSize(16, 16))
+    btn.setFixedSize(int(size), int(size))
+    icon_px = max(12, int(size) - 6)
+    btn.setIconSize(QSize(icon_px, icon_px))
     btn.setToolTip(tooltip or (ZOOM_TOOLTIP if kind == "zoom"
                                else RESET_TOOLTIP))
     btn.setAccessibleName("放大镜" if kind == "zoom" else "复原")
@@ -76,6 +79,85 @@ def make_icon_nav_button(kind: str, *, parent=None,
             f" background: {t['ACCENT_SOFT']};"
             f" border: 1px solid {theme.css_rgba(t['ACCENT'], 0.35)}; }}"))
     return btn
+
+
+class CanvasNavOverlay(QWidget):
+    """贴着画布右上角悬浮的小工具条：放大镜 + 复原。
+
+    不参与父布局、不占行高，也不改变画布大小/图区；按钮图标与普通面板
+    一致，背景用主题令牌半透明小胶囊保证日/夜间都看得清。画布 resize
+    时自动重新贴到右上角。
+    """
+
+    def __init__(self, canvas, *, align: str = "top-right",
+                 margin: int = 2, button_size: int = 22, parent=None):
+        super().__init__(canvas if parent is None else parent)
+        self.canvas = canvas
+        self._align = str(align)
+        self._margin = int(margin)
+        self.setObjectName("canvasNavOverlay")
+        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+        lay = QHBoxLayout(self)
+        lay.setContentsMargins(2, 2, 2, 2)
+        lay.setSpacing(2)
+        self.zoom_btn = make_icon_nav_button(
+            "zoom", parent=self, size=button_size)
+        self.home_btn = make_icon_nav_button(
+            "reset", parent=self, size=button_size)
+        self.zoom_btn.setObjectName("canvas_zoom_btn")
+        self.home_btn.setObjectName("canvas_reset_btn")
+        lay.addWidget(self.zoom_btn)
+        lay.addWidget(self.home_btn)
+        theme.style(
+            self,
+            lambda t: (
+                "QWidget#canvasNavOverlay {"
+                f" background: {theme.css_rgba(t['SURFACE'], 0.88)};"
+                f" border: 1px solid {theme.css_rgba(t['BORDER_STRONG'], 0.55)};"
+                " border-radius: 6px; }"))
+        canvas.installEventFilter(self)
+        self.adjustSize()
+        self._reposition()
+        self.show()
+
+    def _reposition(self) -> None:
+        try:
+            self.adjustSize()
+            w = max(0, int(self.canvas.width()))
+            h = max(0, int(self.canvas.height()))
+            x = (w - self.width() - self._margin
+                 if self._align.endswith("right") else self._margin)
+            y = (self._margin if self._align.startswith("top")
+                 else h - self.height() - self._margin)
+            self.move(max(0, x), max(0, y))
+            self.raise_()
+        except RuntimeError:
+            return
+
+    def eventFilter(self, obj, event):
+        if obj is self.canvas and event.type() in (
+                QEvent.Type.Resize, QEvent.Type.Show):
+            self._reposition()
+        return super().eventFilter(obj, event)
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        self._reposition()
+
+
+def attach_canvas_nav(canvas, controller, *, align: str = "top-right",
+                      margin: int = 2, button_size: int = 22,
+                      on_reset=None):
+    """在画布右上角贴一个悬浮放大镜/复原条，并接上控制器。"""
+    overlay = CanvasNavOverlay(
+        canvas, align=align, margin=margin, button_size=button_size)
+    overlay.zoom_btn.toggled.connect(controller.set_enabled)
+    if on_reset is None:
+        overlay.home_btn.clicked.connect(controller.reset_view)
+    else:
+        overlay.home_btn.clicked.connect(lambda *_a: on_reset())
+    canvas._nav_overlay = overlay
+    return overlay
 
 
 def _close(a, b, tol: float = 1e-9) -> bool:

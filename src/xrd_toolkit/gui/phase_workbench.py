@@ -44,7 +44,7 @@ from xrd_toolkit.gui import sources as gui_sources
 from xrd_toolkit.gui.figure_appearance import (
     apply_figure_appearance, edit_figure_appearance)
 from xrd_toolkit.gui.figure_zoom import (
-    FigureZoomController, make_icon_nav_button)
+    FigureZoomController, attach_canvas_nav)
 from xrd_toolkit.gui.files.model import CURVE_FILTER
 from xrd_toolkit.gui.files.open_figures import set_workbench_open
 from xrd_toolkit.gui.panel_state import (
@@ -991,14 +991,6 @@ class PhaseWorkbench(QWidget):
         self.wavelength_label.setWordWrap(True)
         theme.hint(self.wavelength_label)
         geo_row.addWidget(self.wavelength_label, 2)
-        # 图表导航放在已有几何行（不另起一行，避免压扁主图）；这一行较窄，
-        # 用紧凑 icon-only（与面板标题栏/原位标签栏同一套图标和悬停提示）。
-        self.zoom_btn = make_icon_nav_button("zoom", parent=self)
-        self.zoom_btn.setObjectName("phase_zoom_btn")
-        self.home_btn = make_icon_nav_button("reset", parent=self)
-        self.home_btn.setObjectName("phase_home_btn")
-        geo_row.addWidget(self.zoom_btn)
-        geo_row.addWidget(self.home_btn)
         self.side_toggle = QPushButton("侧栏")
         self.side_toggle.setCheckable(True)
         self.side_toggle.setChecked(True)
@@ -1277,8 +1269,13 @@ class PhaseWorkbench(QWidget):
         self.canvas.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
         right.addWidget(self.canvas)
         self._zoom = FigureZoomController(self.canvas, pan_when_off=True)
-        self.zoom_btn.toggled.connect(self._zoom.set_enabled)
-        self.home_btn.clicked.connect(self._reset_zoom)
+        # 贴着图右上角悬浮（不另占一行，也不放到远处表头/标签栏）
+        self._nav = attach_canvas_nav(
+            self.canvas, self._zoom, on_reset=self._reset_zoom)
+        self.zoom_btn = self._nav.zoom_btn
+        self.home_btn = self._nav.home_btn
+        self.zoom_btn.setObjectName("phase_zoom_btn")
+        self.home_btn.setObjectName("phase_home_btn")
 
         self.table = QTableWidget(0, 8)
         self.table.setHorizontalHeaderLabels(

@@ -45,7 +45,7 @@ from xrd_toolkit.gui.files.model import IMAGE_FILTER
 from xrd_toolkit.gui.figure_appearance import (
     apply_figure_appearance, edit_figure_appearance)
 from xrd_toolkit.gui.figure_zoom import (
-    FigureZoomController, make_icon_nav_button)
+    FigureZoomController, attach_canvas_nav)
 from xrd_toolkit.gui.insitu_phase_table import (
     InsituPhaseTable, ROLE_REFERENCE, ROLE_SAMPLE)
 from xrd_toolkit.gui.panel_state import _log
@@ -881,18 +881,6 @@ class InSituWorkbench(QWidget):
         left_scroll.setWidget(left)
 
         right = GlassSplitter(Qt.Vertical)
-        # 共用一条 [放大镜][复原]（按当前标签页生效；五个视图各自记视野）。
-        # 放在 QTabWidget 的角落控件里，不额外占一行高度、不挤占图区。
-        nav_box = QWidget()
-        nav_lay = QHBoxLayout(nav_box)
-        nav_lay.setContentsMargins(0, 0, 2, 0)
-        nav_lay.setSpacing(2)
-        self.zoom_btn = make_icon_nav_button("zoom", parent=nav_box)
-        self.zoom_btn.setObjectName("insitu_zoom_btn")
-        self.home_btn = make_icon_nav_button("reset", parent=nav_box)
-        self.home_btn.setObjectName("insitu_home_btn")
-        nav_lay.addWidget(self.zoom_btn)
-        nav_lay.addWidget(self.home_btn)
         self.view_tabs = QTabWidget()
         self.view_tabs.setObjectName("insitu_view_tabs")
         # figsize 与脚本产物一致：画布缩小显示，[保存当前图…] 仍按
@@ -919,14 +907,23 @@ class InSituWorkbench(QWidget):
             self.view_tabs.addTab(area, name)
         self.view_tabs.setCurrentIndex(0)
         self.view_tabs.currentChanged.connect(self._on_view_changed)
-        self.view_tabs.setCornerWidget(nav_box, Qt.Corner.TopRightCorner)
         right.addWidget(self.view_tabs)
-        self._zooms = [
-            FigureZoomController(canvas, pan_when_off=True)
-            for canvas in (self.canvas, self.summary_canvas, self.fit_canvas,
-                           self.mi_canvas, self.structure_canvas)]
-        self.zoom_btn.toggled.connect(self._on_zoom_toggled)
-        self.home_btn.clicked.connect(self._reset_zoom)
+        canvases = (self.canvas, self.summary_canvas, self.fit_canvas,
+                    self.mi_canvas, self.structure_canvas)
+        self._zooms = [FigureZoomController(canvas, pan_when_off=True)
+                       for canvas in canvases]
+        # 每张图右上角各贴一个悬浮 [放大镜][复原]（跟着图走、不占行高；
+        # 状态按标签页分别保留）
+        self._navs = [
+            attach_canvas_nav(
+                canvas, ctrl,
+                on_reset=lambda c=ctrl: self._reset_zoom_for(c))
+            for canvas, ctrl in zip(canvases, self._zooms)]
+        self.zoom_btns = [nav.zoom_btn for nav in self._navs]
+        self.home_btns = [nav.home_btn for nav in self._navs]
+        for i, nav in enumerate(self._navs):
+            nav.zoom_btn.setObjectName(f"insitu_zoom_btn_{i}")
+            nav.home_btn.setObjectName(f"insitu_home_btn_{i}")
 
         self.table = QTableWidget(0, len(self._table_keys))
         self.table.setHorizontalHeaderLabels(
@@ -1820,27 +1817,11 @@ class InSituWorkbench(QWidget):
         table.scrollToBottom()
 
     # ── 五个视图：趋势 / 汇总 / 单帧拟合 / 峰窗 / 结构 ───────
-    def _active_zoom(self):
-        index = max(0, min(4, self.view_tabs.currentIndex()))
-        return self._zooms[index]
-
-    def _on_zoom_toggled(self, on):
-        self._active_zoom().set_enabled(bool(on))
-
-    def _sync_zoom_controls(self):
-        """切换标签页时：按钮亮灭跟随该页自己的放大镜状态。"""
-        if not hasattr(self, "zoom_btn"):
-            return
-        self.zoom_btn.blockSignals(True)
-        self.zoom_btn.setChecked(self._active_zoom().enabled)
-        self.zoom_btn.blockSignals(False)
-
-    def _reset_zoom(self):
-        if self._active_zoom().reset_view():
+    def _reset_zoom_for(self, ctrl):
+        if ctrl.reset_view():
             self._set_status("已复原默认视野")
 
     def _on_view_changed(self, _index):
-        self._sync_zoom_controls()
         self._refresh_active_view()
 
     def _active_fig(self):
