@@ -1073,6 +1073,45 @@ class TestCalibration(unittest.TestCase):
                                    return_value="discard"):
                 w.close()
 
+    def test_calib_pan_middle_button_and_reset_button(self):
+        """校准图统一平移：中键拖动平移、[复原] 回最初视野。"""
+        w = create_window()
+        try:
+            w.show()
+            with mock.patch.object(gui_calib_panel, "load_diffraction_image",
+                                   return_value=np.ones((256, 256)) * 10):
+                self._enter_with_fake_a(w)
+                ax = w.calib_ax
+                canvas = w.calib_canvas
+                before = (tuple(ax.get_xlim()), tuple(ax.get_ylim()))
+                px, py = ax.transData.transform((128.0, 128.0))
+                canvas.callbacks.process(
+                    "button_press_event", MouseEvent(
+                        "button_press_event", canvas, px, py, button=2))
+                canvas.callbacks.process(
+                    "motion_notify_event", MouseEvent(
+                        "motion_notify_event", canvas, px + 25.0, py + 15.0))
+                canvas.callbacks.process(
+                    "button_release_event", MouseEvent(
+                        "button_release_event", canvas, px + 25.0, py + 15.0,
+                        button=2))
+                QApplication.processEvents()
+                self.assertNotEqual(tuple(ax.get_xlim()), before[0])
+                self.assertNotEqual(tuple(ax.get_ylim()), before[1])
+                self.assertIsNotNone(w.calib_view)
+                home_btn = w.findChild(QPushButton, "calib_home_btn")
+                self.assertIsNotNone(home_btn)
+                self.assertEqual(home_btn.text(), "复原")
+                home_btn.click()
+                QApplication.processEvents()
+                self.assertIsNone(w.calib_view)
+                self.assertAlmostEqual(ax.get_xlim()[0], before[0][0],
+                                       delta=1e-6)
+        finally:
+            with mock.patch.object(gui_app, "_confirm_close",
+                                   return_value="discard"):
+                w.close()
+
     def test_calib_home_key_resets_gesture_view(self):
         """校准图复位视野：Home 键与 [复位视图] 按钮同一条路；[看环全貌] 开关不动。
 

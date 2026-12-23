@@ -52,6 +52,8 @@ from xrd_toolkit.gui import sources as gui_sources
 from xrd_toolkit.gui.files.open_figures import set_workbench_open
 from xrd_toolkit.gui.figure_appearance import (
     apply_figure_appearance, edit_figure_appearance)
+from xrd_toolkit.gui.figure_zoom import (
+    FigureZoomController, make_reset_button, make_zoom_button)
 from xrd_toolkit.gui.panel_state import _collect_geometry, _log, set_geometry
 from xrd_toolkit.gui.panel_widgets import _BelowCombo
 from xrd_toolkit.gui.plot_export import save_figure_with_options
@@ -1975,11 +1977,15 @@ class RefineWorkbench(QWidget):
 
         # 拟合图显示控制（2026-12-12）：局部放大 / 差值倍数 / 强度坐标。
         # 只改显示，不改任何拟合参数。
+        self.zoom_btn = make_zoom_button("放大镜", parent=self)
+        self.zoom_btn.setObjectName("refine_zoom_btn")
+        self.home_btn = make_reset_button("复原", parent=self)
+        self.home_btn.setObjectName("refine_home_btn")
         self.zoom_combo = QComboBox()
-        self.zoom_combo.addItem("放大：关", "off")
-        self.zoom_combo.addItem("放大：低角", "low")
-        self.zoom_combo.addItem("放大：最强峰", "peak")
-        self.zoom_combo.addItem("放大：自定义…", "custom")
+        self.zoom_combo.addItem("局部放大窗：关", "off")
+        self.zoom_combo.addItem("局部放大窗：低角", "low")
+        self.zoom_combo.addItem("局部放大窗：最强峰", "peak")
+        self.zoom_combo.addItem("局部放大窗：自定义…", "custom")
         self.zoom_combo.setToolTip("在拟合图里嵌一个局部放大窗（只影响显示）")
         self.zoom_combo.currentIndexChanged.connect(self._on_zoom_changed)
         self.resid_combo = QComboBox()
@@ -1997,6 +2003,9 @@ class RefineWorkbench(QWidget):
         self.yscale_combo.currentIndexChanged.connect(self._on_scale_changed)
         controls = QHBoxLayout()
         controls.setSpacing(4)
+        controls.addWidget(self.zoom_btn)
+        controls.addWidget(self.home_btn)
+        controls.addSpacing(4)
         for widget in (self.zoom_combo, self.resid_combo,
                        self.yscale_combo):
             controls.addWidget(widget)
@@ -2008,6 +2017,9 @@ class RefineWorkbench(QWidget):
         fig_lay.addLayout(controls)
         fig_lay.addWidget(self.canvas, 1)
         right.addWidget(fig_box)
+        self._zoom = FigureZoomController(self.canvas, pan_when_off=True)
+        self.zoom_btn.toggled.connect(self._zoom.set_enabled)
+        self.home_btn.clicked.connect(self._reset_zoom)
 
         self.tabs = QTabWidget()
         self.param_table = QTableWidget(0, 4)
@@ -3124,6 +3136,7 @@ class RefineWorkbench(QWidget):
         if old_key and old_key != key:
             self._remember_bg_window()
         if key != old_key:
+            self._zoom.clear_view()
             # 换曲线：旧拟合结果作废，别让图和表对不上
             self._curve_key = key
             self._restore_bg_window(key)
@@ -3846,6 +3859,7 @@ class RefineWorkbench(QWidget):
         task.start()
 
     def _on_fit_done(self, result, note=None, meta=None, record=True):
+        self._zoom.clear_view()
         self.result = result
         if meta is not None:
             self._fit_meta = dict(meta)
@@ -3943,6 +3957,7 @@ class RefineWorkbench(QWidget):
         ax.grid(alpha=0.25, linestyle=":")
         apply_figure_appearance(self.fig, self._appearance)
         self.fig.subplots_adjust(left=0.16, right=0.98, top=0.93, bottom=0.14)
+        self._zoom.after_redraw()
         self.canvas.draw_idle()
 
     def render_now(self):
@@ -3981,6 +3996,7 @@ class RefineWorkbench(QWidget):
 
     def _clear_fit_result_for_geometry(self):
         """换几何后旧结果按旧 λ 算，清掉结果区，避免拿旧数字继续看。"""
+        self._zoom.clear_view()
         self.result = None
         self._fit_meta = {}
         self._fit_result_note = ""
@@ -4102,6 +4118,7 @@ class RefineWorkbench(QWidget):
                 "curve list, then press [Run fit]",
                 ha="center", va="center", fontsize=9, color="#888888",
                 transform=ax.transAxes)
+        self._zoom.after_redraw()
         self.canvas.draw_idle()
 
     def _fill_summary(self, result):
@@ -4156,6 +4173,10 @@ class RefineWorkbench(QWidget):
         self.summary_detail.setText(detail)
         draw_weight_bar(self.weight_fig, bar_weights)
         self.weight_canvas.draw_idle()
+
+    def _reset_zoom(self):
+        if self._zoom.reset_view():
+            self._set_status("已复原默认视野")
 
     def _on_plot_control_changed(self, _index=None):
         if self.result is not None:
@@ -4288,6 +4309,7 @@ class RefineWorkbench(QWidget):
                 ax.set_yscale("linear")
         self.fig.subplots_adjust(left=0.16, right=0.98, top=0.87,
                                  bottom=0.14, hspace=0.22)
+        self._zoom.after_redraw()
         self.canvas.draw_idle()
 
     def _edit_appearance(self):

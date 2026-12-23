@@ -263,8 +263,9 @@ class MaskWorkbench(QWidget):
 
         # ── 顶部：视野操作 + 保存图片（与校准面板顶栏同款）──────────
         top = QHBoxLayout()
-        self.btn_home = QPushButton("复位视图")
-        self.btn_home.setToolTip("复位 2D 视图（Home 键同效）")
+        self.btn_home = QPushButton("复原")
+        self.btn_home.setToolTip("复原 2D 视图（Home 键同效）")
+        theme.style_nav_button(self.btn_home, "reset")
         self.btn_home.clicked.connect(self._reset_view)
         top.addWidget(self.btn_home)
         self.btn_zoom = QPushButton("放大镜")
@@ -272,6 +273,7 @@ class MaskWorkbench(QWidget):
         self.btn_zoom.setToolTip(
             "点亮 = 滚轮以光标为中心缩放、左键拖 = 框选放大；"
             "熄灭 = 左键画掩膜；中键或 ⌥/Shift + 左键平移")
+        theme.style_nav_button(self.btn_zoom, "zoom")
         self.btn_zoom.toggled.connect(self._on_zoom_toggled)
         top.addWidget(self.btn_zoom)
         top.addStretch(1)

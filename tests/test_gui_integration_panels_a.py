@@ -2008,7 +2008,7 @@ class TestHomeView(unittest.TestCase):
             QApplication.processEvents()
             self.assertEqual(tuple(ax.get_xlim()), tuple(x0),
                              "清栈之后 Home 仍应回到最初的样子")
-            self.assertIn("[复位视图] 已回到最初的样子", w.log_text.toPlainText())
+            self.assertIn("[复原] 已回到最初的样子", w.log_text.toPlainText())
         finally:
             w.close()
 
@@ -2032,7 +2032,7 @@ class TestHomeView(unittest.TestCase):
             QApplication.processEvents()
             self.assertEqual(tuple(ax.get_xlim()), x0, "Home 键该复位这张图")
             self.assertEqual(tuple(ax.get_ylim()), y0, "纵轴也一起回")
-            self.assertIn("[复位视图] 已回到最初的样子", w.log_text.toPlainText())
+            self.assertIn("[复原] 已回到最初的样子", w.log_text.toPlainText())
         finally:
             w.close()
 

@@ -108,21 +108,31 @@ class _SlimToolbar(QWidget):
     `save_figure()`——**不能把这个类删成局部变量**。
     """
 
-    # (键, 文本, 悬停提示, 图标名)；图标取 mpl 自带的 PNG（mpl-data/
-    # images），外观与换掉之前一致——栏上按钮 setDefaultAction 后显示的
-    # 就是这些图。键名沿用 mpl 工具清单里的回调名（edit_parameters /
-    # save_figure），既有调用点与测试不用改。
+    # (键, 文本, 悬停提示, 图标名)；放大镜/复原用 theme.nav_icon 统一细线
+    # 矢量图标（2026-12-23 用户要求所有图一套图标），外观/保存仍用原图标。
+    # 键名沿用 mpl 工具清单里的回调名（edit_parameters / save_figure），
+    # 既有调用点与测试不用改。
     ACTION_SPECS = (
-        ("home", "复位视图",
-         "回到这张图最初的视野（只动视野，不动设置）", "home"),
+        ("home", "复原",
+         "复原默认视野（回到这张图最初的视野；只动视野，不动设置）", "home"),
         ("zoom", "放大镜",
          "<b>点亮</b> = 滚轮以光标为中心缩放、左键拖 = 框选放大；"
          "<b>未点亮</b> = 滚轮滚动绘图区、左键拖 = 平移；"
+         "中键或 ⌥/Shift + 左键拖也可平移；"
          "调好后用 [保存图片…] 存下的就是当前画面", "zoom_to_rect"),
         ("edit_parameters", "外观…", "编辑标题、坐标轴与曲线属性",
          "qt4_editor_options"),
         ("save_figure", "保存图片…", "把这张图另存为图片", "filesave"),
     )
+
+    def _icon_for(self, name: str, path: str):
+        if name == "home":
+            return theme.nav_icon("reset")
+        if name == "zoom":
+            return theme.nav_icon("zoom")
+        if name == "save_figure":
+            return theme.save_icon()
+        return theme.tinted_icon(path)
 
     def __init__(self, canvas, parent=None, window=None, key=None):
         super().__init__(parent)
@@ -134,10 +144,9 @@ class _SlimToolbar(QWidget):
         self._icon_paths = {}
         for name, text, tip, icon in self.ACTION_SPECS:
             path = str(icon_dir / f"{icon}.png")
-            self._icon_paths[name] = path
-            icon_obj = (theme.save_icon() if name == "save_figure"
-                        else theme.tinted_icon(path))
-            action = QAction(icon_obj, text, self)
+            if name in ("edit_parameters",):
+                self._icon_paths[name] = path
+            action = QAction(self._icon_for(name, path), text, self)
             action.setToolTip(tip)
             self._actions[name] = action
         # 放大镜只当纯开关：点击只翻亮灭 + 写日志（旧版还要断开 mpl 的
@@ -163,12 +172,9 @@ class _SlimToolbar(QWidget):
 
     def _on_theme_changed(self):
         """换主题时重染自绘标题栏上的四个图标。"""
-        for name, path in getattr(self, "_icon_paths", {}).items():
-            action = self._actions.get(name)
-            if action is not None:
-                action.setIcon(theme.save_icon()
-                               if name == "save_figure"
-                               else theme.tinted_icon(path))
+        for name, action in self._actions.items():
+            path = getattr(self, "_icon_paths", {}).get(name, "")
+            action.setIcon(self._icon_for(name, path))
 
     @contextmanager
     def _wait_cursor_for_draw_cm(self):
@@ -231,9 +237,9 @@ class _SlimToolbar(QWidget):
             from xrd_toolkit.gui.plot_views import _redraw_panel   # 破循环
             reason = _redraw_panel(window, self._panel_key)
             if reason:
-                _log(window, f"[复位视图] 暂时回不去：{reason}")
+                _log(window, f"[复原] 暂时回不去：{reason}")
             else:
-                _log(window, f"[复位视图] 已回到参数定义的视图：{title}")
+                _log(window, f"[复原] 已回到参数定义的视图：{title}")
             return
         (xlo, xhi), (ylo, yhi), yscale = home
         # 旗标 save/restore（同 plot_views._draw_1d）：万一有重入，
@@ -262,7 +268,7 @@ class _SlimToolbar(QWidget):
         # 行距"时一并修出）。
         if stacked:
             # 堆叠的"家" = 自然量程：驻留的缩放窗口与家重合，直接丢弃
-            # （同瀑布"缩放后按 [复位视图] → 窗口丢弃"的先例），免得
+            # （同瀑布"缩放后按 [复原] → 窗口丢弃"的先例），免得
             # 下一次重画又把旧窗口套回来
             snap = getattr(dock, "params_snapshot", None)
             if snap is not None:
@@ -271,7 +277,7 @@ class _SlimToolbar(QWidget):
                 or not _panel_param(window, dock, "纵轴自动", True)):
             _on_ylim_changed(window, self._panel_key, ax)
         ax.figure.canvas.draw_idle()
-        _log(window, f"[复位视图] 已回到最初的样子：{title}")
+        _log(window, f"[复原] 已回到最初的样子：{title}")
 
     def _log_zoom_toggle(self, on: bool) -> None:
         """开关翻面时把"现在这套手势是什么"写进日志（与按钮 tooltip 同一句话）。

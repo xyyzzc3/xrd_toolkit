@@ -43,6 +43,8 @@ from xrd_toolkit.gui import dialog_style
 from xrd_toolkit.gui import sources as gui_sources
 from xrd_toolkit.gui.figure_appearance import (
     apply_figure_appearance, edit_figure_appearance)
+from xrd_toolkit.gui.figure_zoom import (
+    FigureZoomController, make_reset_button, make_zoom_button)
 from xrd_toolkit.gui.files.model import CURVE_FILTER
 from xrd_toolkit.gui.files.open_figures import set_workbench_open
 from xrd_toolkit.gui.panel_state import (
@@ -1265,7 +1267,27 @@ class PhaseWorkbench(QWidget):
         self.fig = Figure(figsize=(6.8, 4.2))
         self.canvas = FigureCanvasQTAgg(self.fig)
         self.canvas.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
-        right.addWidget(self.canvas)
+        # 图表导航：放大镜 + 复原（与普通面板/校准/掩膜同一套图标和手势）
+        fig_box = QWidget()
+        fig_lay = QVBoxLayout(fig_box)
+        fig_lay.setContentsMargins(0, 0, 0, 0)
+        fig_lay.setSpacing(2)
+        nav_row = QHBoxLayout()
+        nav_row.setContentsMargins(2, 0, 2, 0)
+        nav_row.setSpacing(4)
+        self.zoom_btn = make_zoom_button("放大镜", parent=self)
+        self.zoom_btn.setObjectName("phase_zoom_btn")
+        self.home_btn = make_reset_button("复原", parent=self)
+        self.home_btn.setObjectName("phase_home_btn")
+        nav_row.addWidget(self.zoom_btn)
+        nav_row.addWidget(self.home_btn)
+        nav_row.addStretch(1)
+        fig_lay.addLayout(nav_row)
+        fig_lay.addWidget(self.canvas, 1)
+        right.addWidget(fig_box)
+        self._zoom = FigureZoomController(self.canvas, pan_when_off=True)
+        self.zoom_btn.toggled.connect(self._zoom.set_enabled)
+        self.home_btn.clicked.connect(self._reset_zoom)
 
         self.table = QTableWidget(0, 8)
         self.table.setHorizontalHeaderLabels(
@@ -1399,6 +1421,7 @@ class PhaseWorkbench(QWidget):
         elif str(self.curve_combo.currentData() or "").startswith("product:"):
             self.status.setText("无法读取该曲线（产物可能已删除，或文本文件已移动）")
         if clear:
+            self._zoom.clear_view()
             # 换曲线后旧候选不再对应这条曲线（[送去精修] 会送错配对），
             # 清空结果等用户重新筛；进入工作台时的 refresh 不清（状态保留）
             self.rows = []
@@ -1830,6 +1853,8 @@ class PhaseWorkbench(QWidget):
 
     def _on_screen_done(self, obs_t, rows, zero=0.0, near=(),
                         restored=False):
+        if not restored:
+            self._zoom.clear_view()
         self.rows = rows
         self.near = list(near)
         self.obs_t = np.asarray(obs_t, dtype=float)
@@ -2027,6 +2052,10 @@ class PhaseWorkbench(QWidget):
     # ── 画图 ────────────────────────────────────────────────
     # 图内文字一律英文（2026-11-17 用户："三大工作台的图默认全用英文，
     # 论文标准"）；界面文字仍是中文。
+    def _reset_zoom(self):
+        if self._zoom.reset_view():
+            self._set_status("已复原默认视野")
+
     def _draw_placeholder(self):
         self.fig.clear()
         ax = self.fig.add_subplot(111)
@@ -2036,6 +2065,7 @@ class PhaseWorkbench(QWidget):
         ax.text(0.5, 0.44, "Select a 1D curve, then press [Start screening]",
                 ha="center", va="center", fontsize=10, color="#888888",
                 transform=ax.transAxes)
+        self._zoom.after_redraw()
         self.canvas.draw_idle()
 
     def _set_send_enabled(self, enabled):
@@ -2170,6 +2200,7 @@ class PhaseWorkbench(QWidget):
         ax.legend(fontsize=8, loc="best")
         apply_figure_appearance(self.fig, self._appearance)
         self.fig.subplots_adjust(left=0.10, right=0.98, top=0.93, bottom=0.12)
+        self._zoom.after_redraw()
         self.canvas.draw_idle()
 
     def _edit_appearance(self):

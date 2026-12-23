@@ -16,10 +16,11 @@
 """
 from __future__ import annotations
 
+import math
 import tempfile
 from pathlib import Path
 
-from PySide6.QtCore import QPointF, QSize, Qt
+from PySide6.QtCore import QPointF, QRectF, QSize, Qt
 from PySide6.QtGui import (
     QColor, QFont, QIcon, QLinearGradient, QPainter, QPalette, QPen,
     QPixmap, QPolygonF)
@@ -1222,6 +1223,87 @@ def style_save_button(button: QPushButton) -> None:
     if style_obj is not None:
         style_obj.unpolish(button)
         style_obj.polish(button)
+
+
+_NAV_ICON_CACHE: dict = {}
+
+
+def nav_icon(kind: str) -> QIcon:
+    """主题感知的细线导航图标：kind = "zoom"（放大镜）/ "reset"（环形箭头复原）。
+
+    与 save_icon() 同一套笔触（32 px 画布、2.4 线宽、圆头、随主题取色），
+    所有图面板/工作台/校准/掩膜共用，避免 mpl 自带 PNG 与文字按钮混搭。
+    """
+    if kind not in ("zoom", "reset"):
+        raise ValueError(f"未知导航图标：{kind!r}")
+    t = tokens()
+    key = (kind, t["TEXT"], t["MUTED"])
+    cached = _NAV_ICON_CACHE.get(key)
+    if cached is not None:
+        return QIcon(cached)
+
+    def _make(color: str) -> QPixmap:
+        px = 32
+        pm = QPixmap(px, px)
+        pm.fill(Qt.GlobalColor.transparent)
+        p = QPainter(pm)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        pen = QPen(QColor(color), 2.4, Qt.PenStyle.SolidLine,
+                   Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin)
+        p.setPen(pen)
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        if kind == "zoom":
+            p.drawEllipse(QPointF(13.3, 13.3), 7.0, 7.0)
+            p.drawLine(QPointF(18.5, 18.5), QPointF(26.2, 26.2))
+            p.drawLine(QPointF(10.1, 13.3), QPointF(16.5, 13.3))
+            p.drawLine(QPointF(13.3, 10.1), QPointF(13.3, 16.5))
+        else:
+            # 环形箭头：左侧缺口 + 顶部箭头，语义等于“复原默认视野/视角”
+            p.drawArc(QRectF(5.5, 5.5, 21.0, 21.0), 110 * 16, 290 * 16)
+            ang = math.radians(105)
+            cx = cy = 16.0
+            r = 10.5
+            ax = cx + r * math.cos(ang)
+            ay = cy - r * math.sin(ang)
+            p.drawPolyline(QPolygonF([
+                QPointF(ax - 4.2, ay - 0.5), QPointF(ax, ay),
+                QPointF(ax + 0.5, ay + 4.2)]))
+        p.end()
+        return pm
+
+    icon = QIcon()
+    active = _make(t["TEXT"])
+    disabled = _make(t["MUTED"])
+    icon.addPixmap(active, QIcon.Mode.Normal, QIcon.State.Off)
+    icon.addPixmap(active, QIcon.Mode.Active, QIcon.State.Off)
+    icon.addPixmap(active, QIcon.Mode.Normal, QIcon.State.On)
+    icon.addPixmap(active, QIcon.Mode.Active, QIcon.State.On)
+    icon.addPixmap(disabled, QIcon.Mode.Disabled, QIcon.State.Off)
+    icon.addPixmap(disabled, QIcon.Mode.Disabled, QIcon.State.On)
+    _NAV_ICON_CACHE[key] = icon
+    return icon
+
+
+def style_nav_button(button, kind: str) -> None:
+    """给放大镜/复原按钮套统一图标与主题刷新钩子（保留原按钮样式/文字）。"""
+    button.setIcon(nav_icon(kind))
+    button.setIconSize(QSize(14, 14))
+    if button.minimumHeight() <= 0:
+        button.setMinimumHeight(28)
+    previous = getattr(button, "_on_theme_changed", None)
+
+    def _sync_icon():
+        try:
+            button.setIcon(nav_icon(kind))
+        except RuntimeError:
+            return
+        if callable(previous) and previous is not _sync_icon:
+            try:
+                previous()
+            except Exception:                          # noqa: BLE001
+                pass
+
+    button._on_theme_changed = _sync_icon
 
 
 def section_header(text: str, *, first: bool = False) -> QWidget:

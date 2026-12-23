@@ -29,6 +29,8 @@ from xrd_toolkit import paths
 from xrd_toolkit.gui import dialog_style, theme
 from xrd_toolkit.gui.panel_state import _log, _panel_param
 from xrd_toolkit.gui.peak_view import _wavelength_for
+from xrd_toolkit.gui.figure_zoom import (
+    FigureZoomController, make_reset_button, make_zoom_button)
 from xrd_toolkit.gui.plot_export import (
     _ask_save_options, _resolution_note, save_figure_with_options)
 from xrd_toolkit.gui.tasks import user_error_text
@@ -403,9 +405,24 @@ def show_wh_dialog(window, dock):
     dlg.resize(660, 520)
     dialog_style.prepare_dialog(dlg, title="Williamson–Hall", modal=False)
     lay = QVBoxLayout(dlg)
+    nav = QHBoxLayout()
+    nav.setContentsMargins(0, 0, 0, 0)
+    nav.setSpacing(4)
+    zoom_btn = make_zoom_button("放大镜", parent=dlg)
+    zoom_btn.setObjectName("wh_zoom_btn")
+    home_btn = make_reset_button("复原", parent=dlg)
+    home_btn.setObjectName("wh_home_btn")
+    nav.addWidget(zoom_btn)
+    nav.addWidget(home_btn)
+    nav.addStretch(1)
+    lay.addLayout(nav)
     fig = Figure(figsize=(5.8, 4.2))
     canvas = FigureCanvasQTAgg(fig)
     lay.addWidget(canvas, 1)
+    zoom = FigureZoomController(canvas, pan_when_off=True)
+    zoom_btn.toggled.connect(zoom.set_enabled)
+    home_btn.clicked.connect(zoom.reset_view)
+    dlg._zoom = zoom
     ax = fig.add_subplot(111)
     x = np.asarray(result.x, dtype=float)
     y = np.asarray(result.y, dtype=float)
@@ -433,6 +450,7 @@ def show_wh_dialog(window, dock):
         title += f", R² = {r2:.3f}"
     ax.set_title(title, fontsize=10)
     fig.tight_layout()
+    zoom.after_redraw()
 
     row = QHBoxLayout()
     row.addStretch(1)

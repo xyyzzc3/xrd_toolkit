@@ -71,6 +71,31 @@ def _blit_calib_box(window: QMainWindow, ax, box) -> None:
     canvas.blit(ax.figure.bbox)
 
 
+def _is_calib_pan_gesture(event) -> bool:
+    """平移：中键拖，或 Alt/Shift + 左键拖（与普通面板/掩膜/工作台统一）。"""
+    button = getattr(event, "button", None)
+    if button == 2:
+        return True
+    if button != 1:
+        return False
+    if getattr(event, "key", None) in ("alt", "shift"):
+        return True
+    gui = getattr(event, "guiEvent", None)
+    mods = getattr(gui, "modifiers", None)
+    if callable(mods):
+        try:
+            mods = mods()
+        except Exception:                              # noqa: BLE001
+            mods = None
+    if mods is not None:
+        try:
+            if mods & (Qt.AltModifier | Qt.ShiftModifier):
+                return True
+        except Exception:                              # noqa: BLE001
+            pass
+    return False
+
+
 def _on_calib_press(window: QMainWindow, key: str, event) -> None:
     """左键按下。放大镜**点亮**：起框选（松开且位移小于阈值 = 一次点击，
     按按下处选点）；熄灭：立即走选点（一点即记，老行为原样）。
@@ -85,6 +110,12 @@ def _on_calib_press(window: QMainWindow, key: str, event) -> None:
         return   # 面板已关/换过：迟到点击忽略
     if getattr(event, "button", None) == MouseButton.RIGHT:
         _on_calib_click(window, key, event)   # 右键选中（原路径，不动）
+        return
+    if _is_calib_pan_gesture(event):
+        window.calib_pan_start = (float(event.x), float(event.y))
+        window.calib_pan_axes = event.inaxes
+        window.calib_pan_limits = (event.inaxes.get_xlim(),
+                                   event.inaxes.get_ylim())
         return
     if event.button != 1:
         return
@@ -119,11 +150,31 @@ def _on_calib_motion(window: QMainWindow, key: str, event) -> None:
     # 哪张图上，Home 复位哪张图（这里标哨兵值，_home_key_reset 见到它就
     # 转给 reset_calib_view）
     window._hover_panel_key = CALIB_HOVER_KEY
+    pan_start = getattr(window, "calib_pan_start", None)
+    if pan_start is not None:
+        ax = getattr(window, "calib_pan_axes", None)
+        limits = getattr(window, "calib_pan_limits", None)
+        if (ax is None or limits is None or event.x is None
+                or event.y is None):
+            return
+        (x0, x1), (y0, y1) = limits
+        dx = float(event.x) - pan_start[0]
+        dy = float(event.y) - pan_start[1]
+        inv = ax.transData.inverted()
+        p0 = ax.transData.transform((x0, y0))
+        p1 = ax.transData.transform((x1, y1))
+        nx0, ny0 = inv.transform((p0[0] - dx, p0[1] - dy))
+        nx1, ny1 = inv.transform((p1[0] - dx, p1[1] - dy))
+        ax.set_xlim(nx0, nx1)
+        ax.set_ylim(ny0, ny1)
+        window.calib_view = (tuple(ax.get_xlim()), tuple(ax.get_ylim()))
+        ax.figure.canvas.draw_idle()
+        return
     start = getattr(window, "calib_box_start", None)
-    if start is None or getattr(event, "button", None) != 1:
+    if start is None:
         return
     ax = getattr(window, "calib_box_axes", None)
-    if ax is None:
+    if ax is None or event.x is None or event.y is None:
         return
     _draw_calib_box(window, ax, start[0], start[1], event.x, event.y)
 
@@ -131,7 +182,18 @@ def _on_calib_motion(window: QMainWindow, key: str, event) -> None:
 def _on_calib_release(window: QMainWindow, key: str, event) -> None:
     """松开左键：位移够大 = 放大到框内（只改坐标范围，不碰数据点）；
     位移小于阈值 = 其实是一次点击 → 按**按下处**选点（走老入口）。
+    平移手势松开只清状态并保留视野。
     """
+    pan_start = getattr(window, "calib_pan_start", None)
+    if pan_start is not None:
+        ax = getattr(window, "calib_pan_axes", None)
+        window.calib_pan_start = None
+        window.calib_pan_axes = None
+        window.calib_pan_limits = None
+        if ax is not None:
+            window.calib_view = (tuple(ax.get_xlim()), tuple(ax.get_ylim()))
+            ax.figure.canvas.draw_idle()
+        return
     start = getattr(window, "calib_box_start", None)
     if start is None:
         return

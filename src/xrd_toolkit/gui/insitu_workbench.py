@@ -44,6 +44,8 @@ from xrd_toolkit.gui import dialog_style
 from xrd_toolkit.gui.files.model import IMAGE_FILTER
 from xrd_toolkit.gui.figure_appearance import (
     apply_figure_appearance, edit_figure_appearance)
+from xrd_toolkit.gui.figure_zoom import (
+    FigureZoomController, make_reset_button, make_zoom_button)
 from xrd_toolkit.gui.insitu_phase_table import (
     InsituPhaseTable, ROLE_REFERENCE, ROLE_SAMPLE)
 from xrd_toolkit.gui.panel_state import _log
@@ -879,6 +881,17 @@ class InSituWorkbench(QWidget):
         left_scroll.setWidget(left)
 
         right = GlassSplitter(Qt.Vertical)
+        nav_box = QWidget()
+        nav_lay = QHBoxLayout(nav_box)
+        nav_lay.setContentsMargins(2, 0, 2, 0)
+        nav_lay.setSpacing(4)
+        self.zoom_btn = make_zoom_button("放大镜", parent=self)
+        self.zoom_btn.setObjectName("insitu_zoom_btn")
+        self.home_btn = make_reset_button("复原", parent=self)
+        self.home_btn.setObjectName("insitu_home_btn")
+        nav_lay.addWidget(self.zoom_btn)
+        nav_lay.addWidget(self.home_btn)
+        nav_lay.addStretch(1)
         self.view_tabs = QTabWidget()
         self.view_tabs.setObjectName("insitu_view_tabs")
         # figsize 与脚本产物一致：画布缩小显示，[保存当前图…] 仍按
@@ -905,7 +918,20 @@ class InSituWorkbench(QWidget):
             self.view_tabs.addTab(area, name)
         self.view_tabs.setCurrentIndex(0)
         self.view_tabs.currentChanged.connect(self._on_view_changed)
-        right.addWidget(self.view_tabs)
+        # 共用一条 [放大镜][复原]（按当前标签页生效；五个视图各自记视野）
+        plot_box = QWidget()
+        plot_lay = QVBoxLayout(plot_box)
+        plot_lay.setContentsMargins(0, 0, 0, 0)
+        plot_lay.setSpacing(2)
+        plot_lay.addWidget(nav_box)
+        plot_lay.addWidget(self.view_tabs, 1)
+        right.addWidget(plot_box)
+        self._zooms = [
+            FigureZoomController(canvas, pan_when_off=True)
+            for canvas in (self.canvas, self.summary_canvas, self.fit_canvas,
+                           self.mi_canvas, self.structure_canvas)]
+        self.zoom_btn.toggled.connect(self._on_zoom_toggled)
+        self.home_btn.clicked.connect(self._reset_zoom)
 
         self.table = QTableWidget(0, len(self._table_keys))
         self.table.setHorizontalHeaderLabels(
@@ -1280,6 +1306,9 @@ class InSituWorkbench(QWidget):
         self._mi_rows = None
         self._mi_len = -1
         self._appearances = [{}, {}, {}, {}, {}]
+        if hasattr(self, "_zooms"):
+            for ctrl in self._zooms:
+                ctrl.clear_view()
         self._draw_trends()
         self._draw_summary()
         self._draw_model_independent()
@@ -1555,6 +1584,9 @@ class InSituWorkbench(QWidget):
         self._mi_rows = None
         self._mi_len = -1
         self._appearances = [{}, {}, {}, {}, {}]   # 五视图各自的图外观
+        if hasattr(self, "_zooms"):
+            for ctrl in self._zooms:
+                ctrl.clear_view()
         self.copy_report_btn.setEnabled(False)
         self.view_tabs.setCurrentIndex(0)
         self._draw_trends()
@@ -1793,7 +1825,27 @@ class InSituWorkbench(QWidget):
         table.scrollToBottom()
 
     # ── 五个视图：趋势 / 汇总 / 单帧拟合 / 峰窗 / 结构 ───────
+    def _active_zoom(self):
+        index = max(0, min(4, self.view_tabs.currentIndex()))
+        return self._zooms[index]
+
+    def _on_zoom_toggled(self, on):
+        self._active_zoom().set_enabled(bool(on))
+
+    def _sync_zoom_controls(self):
+        """切换标签页时：按钮亮灭跟随该页自己的放大镜状态。"""
+        if not hasattr(self, "zoom_btn"):
+            return
+        self.zoom_btn.blockSignals(True)
+        self.zoom_btn.setChecked(self._active_zoom().enabled)
+        self.zoom_btn.blockSignals(False)
+
+    def _reset_zoom(self):
+        if self._active_zoom().reset_view():
+            self._set_status("已复原默认视野")
+
     def _on_view_changed(self, _index):
+        self._sync_zoom_controls()
         self._refresh_active_view()
 
     def _active_fig(self):
@@ -1862,6 +1914,7 @@ class InSituWorkbench(QWidget):
         rows = (self.batch.rows if self.batch is not None else [])
         draw_multi_trends(self.fig, rows, self._phase_set())
         apply_figure_appearance(self.fig, self._appearances[0])
+        self._zooms[0].after_redraw()
         self.canvas.draw_idle()
 
     def _draw_summary(self):
@@ -1870,6 +1923,7 @@ class InSituWorkbench(QWidget):
         rows = (self.batch.rows if self.batch is not None else [])
         draw_multi_summary(self.summary_fig, rows, self._phase_set())
         apply_figure_appearance(self.summary_fig, self._appearances[1])
+        self._zooms[1].after_redraw()
         self.summary_canvas.draw_idle()
 
     def _sync_fraction_mode_combo(self):
@@ -1992,6 +2046,7 @@ class InSituWorkbench(QWidget):
             draw_fit(self.fit_fig, self._fit_res, self._fit_title(),
                      bragg="auto", bragg_labels=self._bragg_labels())
         apply_figure_appearance(self.fit_fig, self._appearances[2])
+        self._zooms[2].after_redraw()
         self.fit_canvas.draw_idle()
 
     def _draw_model_independent(self):
@@ -2001,6 +2056,7 @@ class InSituWorkbench(QWidget):
         rows = (self.batch.rows if self.batch is not None else [])
         draw_window_tracker(self.mi_fig, rows, self._phase_set())
         apply_figure_appearance(self.mi_fig, self._appearances[3])
+        self._zooms[3].after_redraw()
         self.mi_canvas.draw_idle()
 
     def _draw_structure(self):
@@ -2010,9 +2066,12 @@ class InSituWorkbench(QWidget):
         rows = (self.batch.rows if self.batch is not None else [])
         draw_multi_structure(self.structure_fig, rows, self._phase_set())
         apply_figure_appearance(self.structure_fig, self._appearances[4])
+        self._zooms[4].after_redraw()
         self.structure_canvas.draw_idle()
 
     def _clear_fit_view(self):
+        if hasattr(self, "_zooms"):
+            self._zooms[2].clear_view()
         self._fit_frame = None
         self._fit_res = None
         self._fit_status = ""
@@ -2042,6 +2101,8 @@ class InSituWorkbench(QWidget):
         self._fit_file = Path(path).name
         self._fit_frich = float(fraction)
         self._fit_main_label = self._main_label()
+        if hasattr(self, "_zooms"):
+            self._zooms[2].clear_view()
         self.copy_report_btn.setEnabled(True)
         self.view_tabs.setCurrentIndex(2)
         self._draw_fit()
@@ -2100,6 +2161,7 @@ class InSituWorkbench(QWidget):
             fig = Figure(figsize=(11.0, 7.0))
             draw_multi_trends(fig, self.batch.rows, self._phase_set())
             apply_figure_appearance(fig, self._appearances[0])
+            self._zooms[0].apply_to_figure(fig)
             name = "insitu_trends"
         elif index == 1:
             if self.batch is None or not self.batch.rows:
@@ -2108,6 +2170,7 @@ class InSituWorkbench(QWidget):
             fig = Figure(figsize=(12.5, 8.0))
             draw_multi_summary(fig, self.batch.rows, self._phase_set())
             apply_figure_appearance(fig, self._appearances[1])
+            self._zooms[1].apply_to_figure(fig)
             name = "insitu_summary"
         elif index == 2:
             if self._fit_res is None:
@@ -2117,6 +2180,7 @@ class InSituWorkbench(QWidget):
             draw_fit(fig, self._fit_res, self._fit_title(), bragg="auto",
                      bragg_labels=self._bragg_labels())
             apply_figure_appearance(fig, self._appearances[2])
+            self._zooms[2].apply_to_figure(fig)
             name = f"insitu_fit_frame_{self._fit_frame:03d}"
         elif index == 3:
             if self.batch is None or not self.batch.rows:
@@ -2125,6 +2189,7 @@ class InSituWorkbench(QWidget):
             fig = Figure(figsize=(12.0, 8.0))
             draw_window_tracker(fig, self.batch.rows, self._phase_set())
             apply_figure_appearance(fig, self._appearances[3])
+            self._zooms[3].apply_to_figure(fig)
             name = "insitu_peak_windows"
         else:
             if self.batch is None or not self.batch.rows:
@@ -2133,6 +2198,7 @@ class InSituWorkbench(QWidget):
             fig = Figure(figsize=(12.5, 5.6))
             draw_multi_structure(fig, self.batch.rows, self._phase_set())
             apply_figure_appearance(fig, self._appearances[4])
+            self._zooms[4].apply_to_figure(fig)
             name = "insitu_structure"
         stamp = time.strftime("%Y%m%d-%H%M%S")
         saved = save_figure_with_options(

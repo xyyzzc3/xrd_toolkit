@@ -117,6 +117,36 @@ def _magnifier_on(dock) -> bool:
     action = toolbar._actions.get("zoom")
     return bool(action is not None and action.isChecked())
 
+
+def _is_pan_gesture(event) -> bool:
+    """平移手势：中键拖，或 Alt/Shift + 左键拖（与掩膜/工作台统一）。
+
+    普通面板熄灭时左键拖平移保留为便利；放大镜点亮时左键仍是框选，
+    但中键/修饰键+左键仍可平移（与掩膜编辑器同一优先级）。
+    """
+    button = getattr(event, "button", None)
+    if button == 2:
+        return True
+    if button != 1:
+        return False
+    if getattr(event, "key", None) in ("alt", "shift"):
+        return True
+    gui = getattr(event, "guiEvent", None)
+    mods = getattr(gui, "modifiers", None)
+    if callable(mods):
+        try:
+            mods = mods()
+        except Exception:                              # noqa: BLE001
+            mods = None
+    if mods is not None:
+        try:
+            if mods & (Qt.AltModifier | Qt.ShiftModifier):
+                return True
+        except Exception:                              # noqa: BLE001
+            pass
+    return False
+
+
 def _draw_box(dock, ax, x0: float, y0: float, x1: float, y1: float) -> None:
     """框选放大的选框：画成"坐标轴分数坐标"的矩形（跟着轴缩放，不受
     数据范围影响），松开时由 _pan_release 删掉。
@@ -149,7 +179,13 @@ def _pan_press(window: QMainWindow, key: str, event) -> None:
     范围写回（改动实时同步进参数快照）。
     """
     dock = window.plot_docks.get(key)
-    if dock is None or event.inaxes is None or event.button != 1:
+    if dock is None or event.inaxes is None or event.button not in (1, 2):
+        return
+    if _is_pan_gesture(event):
+        dock._pan_start = (event.x, event.y)
+        dock._pan_limits = (event.inaxes.get_xlim(), event.inaxes.get_ylim())
+        return
+    if event.button != 1:
         return
     if _magnifier_on(dock):
         dock._box_start = (event.x, event.y)
@@ -170,7 +206,8 @@ def _pan_motion(window: QMainWindow, key: str, event) -> None:
     自动同步写回参数快照。
     """
     dock = window.plot_docks.get(key)
-    if dock is None or event.button != 1:
+    if dock is None or getattr(event, "x", None) is None \
+            or getattr(event, "y", None) is None:
         return
     box_start = getattr(dock, "_box_start", None)
     if box_start is not None:
@@ -210,6 +247,8 @@ def _pan_release(window: QMainWindow, key: str, event) -> None:
     """
     dock = window.plot_docks.get(key)
     if dock is None:
+        return
+    if getattr(event, "button", None) not in (1, 2, None):
         return
     box_start = getattr(dock, "_box_start", None)
     if box_start is not None:
