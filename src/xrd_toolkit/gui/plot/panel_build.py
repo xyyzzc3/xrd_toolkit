@@ -473,7 +473,7 @@ def _build_slim_bar(window: QMainWindow, key: str, content) -> QWidget:
             btn = QToolButton()
             btn.setDefaultAction(action)
             btn.setAutoRaise(True)
-            btn.setIconSize(QSize(16, 16))   # 工具栏图标 32 px 太大
+            btn.setIconSize(QSize(theme.NAV_ICON_PX, theme.NAV_ICON_PX))
             btn.setFocusPolicy(Qt.NoFocus)
             row.addWidget(btn)
     popout = QPushButton("弹出")     # 文本随弹出/收回切换（见 _toggle_pop_out）

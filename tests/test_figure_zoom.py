@@ -17,7 +17,8 @@ from PySide6.QtWidgets import QApplication  # noqa: E402
 
 from xrd_toolkit.gui import theme  # noqa: E402
 from xrd_toolkit.gui.figure_zoom import (  # noqa: E402
-    FigureZoomController, make_reset_button, make_zoom_button)
+    FigureZoomController, make_icon_nav_button, make_reset_button,
+    make_zoom_button)
 from xrd_toolkit.gui.plot import interaction as plot_interaction  # noqa: E402
 
 _app = QApplication.instance() or QApplication([])
@@ -57,6 +58,12 @@ class TestUnifiedNavIcons(unittest.TestCase):
         self.assertFalse(z.icon().isNull())
         self.assertFalse(h.icon().isNull())
         self.assertEqual(h.text(), "复原")
+        # 所有按钮（带文字/悬浮图标）图标尺寸统一为同一个小尺寸
+        self.assertEqual(theme.NAV_ICON_PX, 14)
+        for btn in (z, h, make_icon_nav_button("zoom"),
+                    make_icon_nav_button("reset")):
+            self.assertEqual((btn.iconSize().width(),
+                              btn.iconSize().height()), (14, 14))
 
     def test_unknown_icon_raises(self):
         with self.assertRaises(ValueError):

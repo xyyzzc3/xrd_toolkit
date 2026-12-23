@@ -1226,6 +1226,7 @@ def style_save_button(button: QPushButton) -> None:
 
 
 _NAV_ICON_CACHE: dict = {}
+NAV_ICON_PX = 14          # 所有图的放大镜/复原统一小图标尺寸（px）
 
 
 def nav_icon(kind: str) -> QIcon:
@@ -1287,7 +1288,7 @@ def nav_icon(kind: str) -> QIcon:
 def style_nav_button(button, kind: str) -> None:
     """给放大镜/复原按钮套统一图标与主题刷新钩子（保留原按钮样式/文字）。"""
     button.setIcon(nav_icon(kind))
-    button.setIconSize(QSize(14, 14))
+    button.setIconSize(QSize(NAV_ICON_PX, NAV_ICON_PX))
     if button.minimumHeight() <= 0:
         button.setMinimumHeight(28)
     previous = getattr(button, "_on_theme_changed", None)

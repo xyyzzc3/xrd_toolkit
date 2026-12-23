@@ -60,8 +60,8 @@ def make_icon_nav_button(kind: str, *, parent=None,
     btn.setCheckable(bool(kind == "zoom") if checkable is None else checkable)
     btn.setAutoRaise(True)
     btn.setFixedSize(int(size), int(size))
-    icon_px = max(12, int(size) - 6)
-    btn.setIconSize(QSize(icon_px, icon_px))
+    # 图标字号统一：不管按钮容器多大，放大镜/复原都画成同尺寸小图标
+    btn.setIconSize(QSize(theme.NAV_ICON_PX, theme.NAV_ICON_PX))
     btn.setToolTip(tooltip or (ZOOM_TOOLTIP if kind == "zoom"
                                else RESET_TOOLTIP))
     btn.setAccessibleName("放大镜" if kind == "zoom" else "复原")

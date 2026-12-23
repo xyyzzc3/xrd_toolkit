@@ -44,7 +44,8 @@ class TestWorkbenchFigureZoom(unittest.TestCase):
         self.assertIs(editor._nav.parentWidget(), editor.canvas)
         self.assertIs(editor.canvas._nav_overlay, editor._nav)
         self.assertIsInstance(editor.zoom_btn, QToolButton)
-        self.assertIsNotNone(editor.zoom_btn)
+        self.assertEqual(editor.zoom_btn.iconSize().width(), 14)
+        self.assertEqual(editor.home_btn.iconSize().height(), 14)
         self.assertIsNotNone(editor.home_btn)
         self.assertFalse(editor.zoom_btn.icon().isNull())
         self.assertFalse(editor.home_btn.icon().isNull())
@@ -99,6 +100,8 @@ class TestWorkbenchFigureZoom(unittest.TestCase):
         self.assertIs(editor._navs[0].parentWidget(), editor.canvas)
         self.assertIs(editor.canvas._nav_overlay, editor._navs[0])
         self.assertIsInstance(editor.zoom_btns[0], QToolButton)
+        self.assertEqual(editor.zoom_btns[0].iconSize().width(), 14)
+        self.assertEqual(editor.home_btns[0].iconSize().width(), 14)
         self.assertEqual(editor.zoom_btns[0].objectName(),
                          "insitu_zoom_btn_0")
         editor.zoom_btns[0].click()
