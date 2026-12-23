@@ -17,6 +17,7 @@ from xrd_toolkit.gui.panels import _install_resize_grip, _settle
 from xrd_toolkit.gui.panel_state import _collect_geometry, _log
 from xrd_toolkit.gui.tasks import user_error_text
 from xrd_toolkit.gui import theme
+from xrd_toolkit.gui.figure_zoom import CanvasNavOverlay
 from xrd_toolkit.gui.theme import brand_subwindow
 from xrd_toolkit.services.calibrants import calibrant_short_label
 from xrd_toolkit.services.data_loader import load_diffraction_image
@@ -177,27 +178,8 @@ def _open_calib_panel(window: QMainWindow, path: Path) -> None:
     # 把缩放弹回图像框）。新面板新起一轮：开关复位成关。
     window.calib_zoom_on = False
     window.calib_view = None
-    chk_zoom = QPushButton("放大镜")
-    chk_zoom.setObjectName("calib_zoom_btn")
-    chk_zoom.setCheckable(True)
-    chk_zoom.setToolTip("<b>点亮</b> = 左键拖 = 框选放大、滚轮 = 以光标为"
-                        "中心缩放、左键点 = 选点；<b>熄灭</b> = 点图选点"
-                        "（同现在）。放大过头了按 [复原]（或 Home 键）"
-                        "回到最初的视野；中键或 ⌥/Shift + 左键可平移")
-    theme.style_nav_button(chk_zoom, "zoom")
-    chk_zoom.toggled.connect(lambda on: _set_calib_zoom(window, on))
-    fit_row.addWidget(chk_zoom)
-    # [复位视图]（用户 2026-10-14："校准没有 home 键"——别家面板标题栏
-    # 都有这一颗，校准图此前只能翻 [看环全貌] 才出得来，而那是**模式**
-    # 不是复位）。与 Home 键同一个落点：reset_calib_view 只清手势缩放；
-    # 本来就是最初的视野时按了不动作（同 Home 键，也同普通面板的语义）
-    btn_home = QPushButton("复原")
-    btn_home.setObjectName("calib_home_btn")
-    btn_home.setToolTip("复原最初的视野（清掉 [放大镜] 的框选/滚轮缩放；"
-                        "Home 键同效）。[看环全貌] 是视野模式，这个按钮不翻它")
-    theme.style_nav_button(btn_home, "reset")
-    btn_home.clicked.connect(lambda: reset_calib_view(window))
-    fit_row.addWidget(btn_home)
+    # 放大镜/复原统一做成贴着校准图右上角的 14 px 小图标悬浮条（见下方
+    # CanvasNavOverlay）；[看环全貌] 是视野模式，仍留这一行。
     # [保存图片…]（2026-10-10 用户："校准的图保存不了"——这张面板此前
     # 压根没有保存入口：面板顶栏那套按钮只装在普通图面板上）。复用
     # plot_panels._save_panel 的整套流程（分辨率/格式弹窗 + 默认名 +
@@ -218,6 +200,19 @@ def _open_calib_panel(window: QMainWindow, path: Path) -> None:
     fit_row.addStretch(1)
     lay.addLayout(fit_row)
     lay.addWidget(canvas)
+    nav = CanvasNavOverlay(canvas)
+    chk_zoom = nav.zoom_btn
+    chk_zoom.setObjectName("calib_zoom_btn")
+    chk_zoom.setToolTip("<b>点亮</b> = 左键拖 = 框选放大、滚轮 = 以光标为"
+                        "中心缩放、左键点 = 选点；<b>熄灭</b> = 点图选点"
+                        "（同现在）。放大过头了按 [复原]（或 Home 键）"
+                        "回到最初的视野；中键或 ⌥/Shift + 左键可平移")
+    chk_zoom.toggled.connect(lambda on: _set_calib_zoom(window, on))
+    btn_home = nav.home_btn
+    btn_home.setObjectName("calib_home_btn")
+    btn_home.setToolTip("复原最初的视野（清掉 [放大镜] 的框选/滚轮缩放；"
+                        "Home 键同效）。[看环全貌] 是视野模式，这个按钮不翻它")
+    btn_home.clicked.connect(lambda: reset_calib_view(window))
     # 右下角把手（▙）+ 四边/四角抓取带：与 1D 图同一套抓手（用户 2026-10-01：
     # "校准时二维图……没有 1D 图右下角那个标准的缩放，加上这个"）。两处自己给：
     #   ① 容器取用函数——校准面板不进 plot_docks（它有自己的 window.calib_dock，

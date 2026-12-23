@@ -30,6 +30,7 @@ from PySide6.QtWidgets import (
     QWidget)
 
 from xrd_toolkit.gui import theme
+from xrd_toolkit.gui.figure_zoom import CanvasNavOverlay
 
 # 通用 CPK 风格元素配色；不含任何材料假设，未见元素走稳定哈希色。
 _ELEMENT_COLORS = {
@@ -483,11 +484,6 @@ class Structure3DView(QWidget):
         self.chk_cell.setToolTip("显示晶胞线框与 a / b / c 晶轴")
         self.chk_cell.toggled.connect(self.refresh)
         controls.addWidget(self.chk_cell)
-        self.reset_btn = QPushButton("复原")
-        self.reset_btn.setToolTip("复原默认视角和缩放（也可拖动旋转、滚轮缩放）")
-        theme.style_nav_button(self.reset_btn, "reset")
-        self.reset_btn.clicked.connect(self.reset_view)
-        controls.addWidget(self.reset_btn)
         self.save_btn = QPushButton("保存…")
         theme.style_save_button(self.save_btn)
         self.save_btn.setToolTip(
@@ -507,6 +503,12 @@ class Structure3DView(QWidget):
         lay.addWidget(self.legend_label)
         self._canvas = _PainterCanvas(self)
         lay.addWidget(self._canvas, 1)
+        nav = CanvasNavOverlay(self._canvas)
+        self.reset_btn = nav.home_btn
+        self.reset_btn.setObjectName("structure3d_reset_btn")
+        self.reset_btn.setToolTip(
+            "复原默认视角和缩放（也可拖动旋转、滚轮缩放）")
+        self.reset_btn.clicked.connect(self.reset_view)
 
     def set_scene(self, scene, *, reset_view=False):
         """设置场景（None 清空）；同一结构的结果刷新默认保留当前视角。"""

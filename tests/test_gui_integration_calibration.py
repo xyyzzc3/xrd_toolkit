@@ -14,6 +14,9 @@ except ModuleNotFoundError:  # 直接运行本文件：把仓库根加进 sys.pa
     from tests import _gui_integration_support as _support
 
 
+from PySide6.QtWidgets import QToolButton  # noqa: E402
+
+
 def setUpModule():
     _support.setUpModule()
 
@@ -1036,7 +1039,7 @@ class TestCalibration(unittest.TestCase):
             with mock.patch.object(gui_calib_panel, "load_diffraction_image",
                                    return_value=np.ones((256, 256)) * 10):
                 self._enter_with_fake_a(w)
-                zoom_btn = w.findChild(QPushButton, "calib_zoom_btn")
+                zoom_btn = w.findChild(QToolButton, "calib_zoom_btn")
                 self.assertIsNotNone(zoom_btn, "校准图该有 [放大镜]")
                 ax = w.calib_ax
                 zoom_btn.setChecked(True)
@@ -1099,9 +1102,12 @@ class TestCalibration(unittest.TestCase):
                 self.assertNotEqual(tuple(ax.get_xlim()), before[0])
                 self.assertNotEqual(tuple(ax.get_ylim()), before[1])
                 self.assertIsNotNone(w.calib_view)
-                home_btn = w.findChild(QPushButton, "calib_home_btn")
+                home_btn = w.findChild(QToolButton, "calib_home_btn")
                 self.assertIsNotNone(home_btn)
-                self.assertEqual(home_btn.text(), "复原")
+                self.assertEqual(home_btn.accessibleName(), "复原")
+                self.assertEqual(home_btn.iconSize().width(), 14)
+                self.assertIs(home_btn.parentWidget().parentWidget(),
+                              w.calib_canvas)
                 home_btn.click()
                 QApplication.processEvents()
                 self.assertIsNone(w.calib_view)
@@ -1128,7 +1134,7 @@ class TestCalibration(unittest.TestCase):
             with mock.patch.object(gui_calib_panel, "load_diffraction_image",
                                    return_value=np.ones((256, 256)) * 10):
                 self._enter_with_fake_a(w)
-                w.findChild(QPushButton, "calib_zoom_btn").setChecked(True)
+                w.findChild(QToolButton, "calib_zoom_btn").setChecked(True)
                 QApplication.processEvents()
                 ax = w.calib_ax
                 x0 = tuple(ax.get_xlim())
@@ -1169,7 +1175,7 @@ class TestCalibration(unittest.TestCase):
                                    "复位到的是看环全貌那一框")
                 # [复位视图] 按钮：与 Home 键同一个落点（同一张图、同样
                 # 不翻开关），两条路都钉住
-                home_btn = w.findChild(QPushButton, "calib_home_btn")
+                home_btn = w.findChild(QToolButton, "calib_home_btn")
                 self.assertIsNotNone(home_btn, "校准图该有 [复位视图]")
                 xlo, xhi = ax.get_xlim()
                 ylo, yhi = ax.get_ylim()
@@ -1211,7 +1217,7 @@ class TestCalibration(unittest.TestCase):
                 self.assertEqual([int(p[2]) for p in state["points"]], [2],
                                  "未点亮：按下即记（老行为）")
                 # 点亮：小位移松开 = 点击 → 按按下处选点
-                w.findChild(QPushButton, "calib_zoom_btn").setChecked(True)
+                w.findChild(QToolButton, "calib_zoom_btn").setChecked(True)
                 QApplication.processEvents()
                 x4, y4 = self._ring_xy(4, 90.0)
                 canvas = w.calib_canvas

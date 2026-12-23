@@ -59,6 +59,7 @@ from xrd_toolkit.gui.image_utils import downsample_max
 from xrd_toolkit.gui.panel_state import _collect_geometry, _log
 from xrd_toolkit.gui.tasks import BackgroundTask, user_error_text
 from xrd_toolkit.gui import dialog_style, theme
+from xrd_toolkit.gui.figure_zoom import CanvasNavOverlay
 from xrd_toolkit.gui.theme import TEXT, section_header, set_role
 from xrd_toolkit.paths import OUTPUTS_DIR
 from xrd_toolkit.services.data_loader import load_diffraction_image
@@ -261,21 +262,8 @@ class MaskWorkbench(QWidget):
         root.setContentsMargins(4, 2, 4, 2)
         root.setSpacing(2)
 
-        # ── 顶部：视野操作 + 保存图片（与校准面板顶栏同款）──────────
+        # ── 顶部：保存图片（放大镜/复原改成贴图的悬浮角标，见画布下方）──
         top = QHBoxLayout()
-        self.btn_home = QPushButton("复原")
-        self.btn_home.setToolTip("复原 2D 视图（Home 键同效）")
-        theme.style_nav_button(self.btn_home, "reset")
-        self.btn_home.clicked.connect(self._reset_view)
-        top.addWidget(self.btn_home)
-        self.btn_zoom = QPushButton("放大镜")
-        self.btn_zoom.setCheckable(True)
-        self.btn_zoom.setToolTip(
-            "点亮 = 滚轮以光标为中心缩放、左键拖 = 框选放大；"
-            "熄灭 = 左键画掩膜；中键或 ⌥/Shift + 左键平移")
-        theme.style_nav_button(self.btn_zoom, "zoom")
-        self.btn_zoom.toggled.connect(self._on_zoom_toggled)
-        top.addWidget(self.btn_zoom)
         top.addStretch(1)
         self.btn_save = QPushButton("保存图片…")
         theme.style_save_button(self.btn_save)
@@ -308,6 +296,17 @@ class MaskWorkbench(QWidget):
         self.canvas.mpl_connect("draw_event", self._on_draw)
         self.canvas.mpl_connect("key_press_event", self._on_canvas_key)
         root.addWidget(self.canvas, stretch=1)
+        nav = CanvasNavOverlay(self.canvas)
+        self.btn_home = nav.home_btn
+        self.btn_zoom = nav.zoom_btn
+        self.btn_home.setObjectName("mask_home_btn")
+        self.btn_zoom.setObjectName("mask_zoom_btn")
+        self.btn_home.setToolTip("复原 2D 视图（Home 键同效）")
+        self.btn_zoom.setToolTip(
+            "点亮 = 滚轮以光标为中心缩放、左键拖 = 框选放大；"
+            "熄灭 = 左键画掩膜；中键或 ⌥/Shift + 左键平移")
+        self.btn_home.clicked.connect(self._reset_view)
+        self.btn_zoom.toggled.connect(self._on_zoom_toggled)
 
         # ── 底部：状态 + 图例 + 消息（与图一起看，不放参数栏）──────
         status_row = QHBoxLayout()

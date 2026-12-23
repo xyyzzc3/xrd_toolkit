@@ -53,7 +53,7 @@ from xrd_toolkit.gui.files.open_figures import set_workbench_open
 from xrd_toolkit.gui.figure_appearance import (
     apply_figure_appearance, edit_figure_appearance)
 from xrd_toolkit.gui.figure_zoom import (
-    FigureZoomController, make_reset_button, make_zoom_button)
+    FigureZoomController, attach_canvas_nav)
 from xrd_toolkit.gui.panel_state import _collect_geometry, _log, set_geometry
 from xrd_toolkit.gui.panel_widgets import _BelowCombo
 from xrd_toolkit.gui.plot_export import save_figure_with_options
@@ -1977,10 +1977,6 @@ class RefineWorkbench(QWidget):
 
         # 拟合图显示控制（2026-12-12）：局部放大 / 差值倍数 / 强度坐标。
         # 只改显示，不改任何拟合参数。
-        self.zoom_btn = make_zoom_button("放大镜", parent=self)
-        self.zoom_btn.setObjectName("refine_zoom_btn")
-        self.home_btn = make_reset_button("复原", parent=self)
-        self.home_btn.setObjectName("refine_home_btn")
         self.zoom_combo = QComboBox()
         self.zoom_combo.addItem("局部放大窗：关", "off")
         self.zoom_combo.addItem("局部放大窗：低角", "low")
@@ -2003,9 +1999,6 @@ class RefineWorkbench(QWidget):
         self.yscale_combo.currentIndexChanged.connect(self._on_scale_changed)
         controls = QHBoxLayout()
         controls.setSpacing(4)
-        controls.addWidget(self.zoom_btn)
-        controls.addWidget(self.home_btn)
-        controls.addSpacing(4)
         for widget in (self.zoom_combo, self.resid_combo,
                        self.yscale_combo):
             controls.addWidget(widget)
@@ -2018,8 +2011,12 @@ class RefineWorkbench(QWidget):
         fig_lay.addWidget(self.canvas, 1)
         right.addWidget(fig_box)
         self._zoom = FigureZoomController(self.canvas, pan_when_off=True)
-        self.zoom_btn.toggled.connect(self._zoom.set_enabled)
-        self.home_btn.clicked.connect(self._reset_zoom)
+        self._nav = attach_canvas_nav(
+            self.canvas, self._zoom, on_reset=self._reset_zoom)
+        self.zoom_btn = self._nav.zoom_btn
+        self.home_btn = self._nav.home_btn
+        self.zoom_btn.setObjectName("refine_zoom_btn")
+        self.home_btn.setObjectName("refine_home_btn")
 
         self.tabs = QTabWidget()
         self.param_table = QTableWidget(0, 4)
