@@ -399,8 +399,13 @@
       <p class="note"><b>首次打开提示：</b>应用未做系统签名，第一次打开会被系统拦截一次。Windows 点「更多信息 → 仍要运行」；macOS 右键 →「打开」。签名说明见<a href="https://github.com/xyyzzc3/xrd_toolkit/blob/main/docs/CODE_SIGNING_POLICY.md">代码签名策略</a>；无法访问 GitHub 时，请联系把本页发给你的人获取安装包。</p>
       <div class="update-card reveal" id="update">
         <div class="update-copy">
-          <div class="update-kicker">Updates</div>
-          <h3>软件内检查更新</h3>
+          <div class="update-head">
+            <span class="update-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 0 0-14.9-3M4 4v4h4"/><path d="M4 13a8 8 0 0 0 14.9 3M20 20v-4h-4"/></svg></span>
+            <div>
+              <div class="update-kicker">Updates</div>
+              <h3>软件内检查更新</h3>
+            </div>
+          </div>
           <p>打开软件后点顶部 <code>帮助 → 检查更新…</code>。只有点击时才联网，不后台轮询、不采集数据。它会显示当前版本与最新版本；发现新版时可下载对应平台更新包并校验 SHA256，再按提示替换，用户数据不受影响。</p>
         </div>
         <div class="update-status">
