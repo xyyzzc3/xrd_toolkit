@@ -105,12 +105,19 @@ class TestLandingPages(unittest.TestCase):
             self.assertIn(f"v{version}", page)
             self.assertIn(released, page)
             self.assertIn("SHA256", page)
+            # 首次下载卡片在前，紧凑更新条紧跟其后（同一块）
+            self.assertLess(page.index('class="downloads reveal"'),
+                            page.index('id="update"'))
+            self.assertLess(page.index('id="update"'),
+                            page.index('class="specs reveal"'))
         self.assertIn("帮助 → 检查更新…", self.zh)
         self.assertIn("不后台轮询、不采集数据", self.zh)
         self.assertIn("注意更新 · 当前最新", self.zh)
+        self.assertIn("首次安装可直接用上方安装包", self.zh)
         self.assertIn("Help → Check for updates…", self.en)
         self.assertIn("no background polling and no telemetry", self.en)
         self.assertIn("Stay up to date · Latest", self.en)
+        self.assertIn("for a fresh install, use the installers above", self.en)
         # 更新卡片只介绍检查更新功能 + 当前最新版本，不塞发版摘要
         self.assertNotIn("统一图表放大镜", self.zh)
         self.assertNotIn("unified zoom/reset", self.en)
