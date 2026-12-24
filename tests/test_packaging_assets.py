@@ -113,6 +113,11 @@ class TestDocsVersion(unittest.TestCase):
         self.assertIn(f"v{__version__}", first,
                       f"使用说明.md 标题应含 v{__version__}（发版别忘改）")
 
+    def test_quickstart_title_carries_current_version(self):
+        first = self._title("docs/快速上手.md")
+        self.assertIn(f"v{__version__}", first,
+                      f"快速上手.md 标题应含 v{__version__}（发版别忘改）")
+
     def test_citation_carries_current_version(self):
         text = (ROOT / "CITATION.cff").read_text(encoding="utf-8")
         # 只认顶层的 version: 行（cff-version 是 CFF 格式版本，不是软件版本）
@@ -128,6 +133,47 @@ class TestDocsVersion(unittest.TestCase):
         self.assertTrue(any(f"XRD Toolkit {__version__}" in ln for ln in head),
                         "随包许可声明的头部版本应跟 __version__"
                         "（改版本后要重跑 packaging/make_licenses.py）")
+
+
+class TestManualDualView(unittest.TestCase):
+    """唯一说明书 HTML：默认简洁版、可切完整版、旧锚点保留（2026-12-24）。"""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.text = (ROOT / "docs" / "使用说明.html").read_text(
+            encoding="utf-8")
+        head, tail = cls.text.split('id="full-view"', 1)
+        cls.quick_part, cls.full_part = head, tail
+
+    def test_default_is_quick_with_full_hidden(self):
+        self.assertIn('id="quick-view"', self.text)
+        self.assertIn('id="full-view" hidden', self.text)
+        self.assertIn('data-view="quick"', self.text)
+        self.assertIn('data-view="full"', self.text)
+
+    def test_full_anchor_ids_preserved(self):
+        for anchor in ("1", "2", "3", "5-mask", "6-1d", "9", "10",
+                       "11", "12-html", "14", "_4", "_5"):
+            self.assertIn(f'id="{anchor}"', self.full_part)
+
+    def test_quick_heading_ids_are_prefixed(self):
+        self.assertIn('id="quick-1"', self.quick_part)
+        self.assertNotIn('id="1"', self.quick_part)
+
+    def test_all_ids_unique_and_quick_links_resolve(self):
+        import re
+        from collections import Counter
+        ids = re.findall(r'\bid="([^"]+)"', self.text)
+        self.assertEqual([k for k, v in Counter(ids).items() if v > 1], [])
+        targets = set(ids)
+        links = re.findall(r'href="#([^"]+)"', self.quick_part)
+        self.assertTrue(links)
+        for target in links:
+            self.assertIn(target, targets)
+
+    def test_script_supports_hash_switch(self):
+        self.assertIn("#full", self.text)
+        self.assertIn("showHashTarget", self.text)
 
 
 if __name__ == "__main__":
