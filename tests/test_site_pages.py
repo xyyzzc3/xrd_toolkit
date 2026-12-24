@@ -88,6 +88,33 @@ class TestLandingPages(unittest.TestCase):
             self.assertIn('src="assets/site.js"', page)
             self.assertNotIn("<style>", page)
 
+    def test_update_feature_card_and_hero_hint_in_both_pages(self):
+        """官网「软件内检查更新」说明 + 当前最新版本提示，中英文同步。"""
+        import re
+        init = (ROOT / "src" / "xrd_toolkit" / "__init__.py").read_text(
+            encoding="utf-8")
+        version = re.search(r'__version__\s*=\s*"([^"]+)"', init).group(1)
+        citation = (ROOT / "CITATION.cff").read_text(encoding="utf-8")
+        released = re.search(r"^date-released:\s*(\S+)", citation,
+                             re.MULTILINE).group(1)
+        for page in (self.zh, self.en):
+            self.assertIn('id="update"', page)
+            self.assertIn('class="update-card reveal"', page)
+            self.assertIn('class="hero-update"', page)
+            self.assertIn('href="#update"', page)
+            self.assertIn(f"v{version}", page)
+            self.assertIn(released, page)
+            self.assertIn("SHA256", page)
+        self.assertIn("帮助 → 检查更新…", self.zh)
+        self.assertIn("不后台轮询、不采集数据", self.zh)
+        self.assertIn("注意更新 · 当前最新", self.zh)
+        self.assertIn("Help → Check for updates…", self.en)
+        self.assertIn("no background polling and no telemetry", self.en)
+        self.assertIn("Stay up to date · Latest", self.en)
+        # 更新卡片只介绍检查更新功能 + 当前最新版本，不塞发版摘要
+        self.assertNotIn("统一图表放大镜", self.zh)
+        self.assertNotIn("unified zoom/reset", self.en)
+
     def test_star_callout_in_both_pages(self):
         """两页都要有去 GitHub 点 Star 的标语（不带实时数）。"""
         for page in (self.zh, self.en):
