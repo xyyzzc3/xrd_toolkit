@@ -483,7 +483,7 @@
   /* ---------- downloads ---------- */
   .update-card {
     display: grid; grid-template-columns: 1.45fr .95fr; gap: 16px;
-    margin: 14px 0 0; padding: 14px 18px;
+    margin: 20px 0 0; padding: 14px 18px;
     border: 1px solid rgba(99, 102, 241, .20); border-radius: 14px;
     background: linear-gradient(135deg, var(--soft), var(--surface) 70%);
     box-shadow: 0 6px 18px rgba(29, 84, 150, .04);
@@ -509,7 +509,6 @@
   .update-status p { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.55; }
   .update-link { width: fit-content; font-size: 12.5px; font-weight: 600; color: var(--link); }
   .update-link:hover { text-decoration: underline; }
-  .update-card + .specs { margin-top: 14px; }
   @media (max-width: 760px) {
     .update-card { grid-template-columns: 1fr; padding: 14px 16px; gap: 10px; }
     .update-status { padding-left: 0; padding-top: 10px; border-left: 0; border-top: 1px solid var(--line); }

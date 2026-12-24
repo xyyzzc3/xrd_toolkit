@@ -105,11 +105,15 @@ class TestLandingPages(unittest.TestCase):
             self.assertIn(f"v{version}", page)
             self.assertIn(released, page)
             self.assertIn("SHA256", page)
-            # 首次下载卡片在前，紧凑更新条紧跟其后（同一块）
+            # 顺序：下载卡片 -> 格式与要求 -> 首次打开提示（英文还有界面语言）-> 更新条 -> 扩展相库
             self.assertLess(page.index('class="downloads reveal"'),
+                            page.index('class="specs reveal"'))
+            self.assertLess(page.index('class="specs reveal"'),
+                            page.index('class="note"'))
+            self.assertLess(page.rindex('class="note"'),
                             page.index('id="update"'))
             self.assertLess(page.index('id="update"'),
-                            page.index('class="specs reveal"'))
+                            page.index('id="phase-libraries"'))
         self.assertIn("帮助 → 检查更新…", self.zh)
         self.assertIn("不后台轮询、不采集数据", self.zh)
         self.assertIn("注意更新 · 当前最新", self.zh)
