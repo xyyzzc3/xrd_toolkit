@@ -174,6 +174,8 @@ class TestManualDualView(unittest.TestCase):
     def test_script_supports_hash_switch(self):
         self.assertIn("#full", self.text)
         self.assertIn("showHashTarget", self.text)
+        self.assertIn("scroll-margin-top", self.text,
+                      "完整版标题滚动时要避开顶部吸顶切换条")
 
 
 if __name__ == "__main__":
