@@ -198,25 +198,22 @@ docs/              manual, long-form notes, Chinese README
 
 ## Status
 
-**v0.3.0** (2026-12-21) is the latest release. It unifies the desktop
-experience and adds several analysis workflows:
+**v0.3.1** (2026-12-24) is the latest release, a follow-up focused on fixes
+and UI consistency after v0.3.0:
 
-- **Desktop & appearance**: windowed layout with saved geometry and per-scene
-  defaults (default laboratory 1D Cu Kα preset); day/night themes, background
-  photos, photo-derived palettes and built-in gradient styles with frosted
-  glass chrome and paper-white chart exports; redesigned minimal welcome page
-  with a prominent manual button (F1 / Help → Manual also work).
-- **Consistent UI**: unified save buttons, dialog buttons/ordering/modality
-  and remembered file directories, enlarged/darker primary and common buttons,
-  and formal concise Chinese UI copy.
-- **Analysis**: read-only data evaluation with concrete advice, refinement
-  history snapshots and two-run comparison, 3D structure preview with
-  initial-vs-refined sites and selective image/CSV export, sending multiple
-  phase-screening candidates to refinement as extra phases, Le Bail and
-  extra-phase fixes.
-- **Phase libraries & licensing**: COD-based replacement libraries with
-  clarified provenance, the 66-CIF mineral library, `[外部晶体库…]` external
-  database entry points, and atomic `[更新相库]` updates.
+- **Settings & geometry**: replaced the project-configuration layer and
+  one-click switching with per-page settings; geometry management lives in the
+  geometry row/dialog; legacy presets and sessions migrate; hardened geometry
+  management and session restore.
+- **In-situ batch**: unified folder vs checked-frame ordering and frame limits;
+  adjustable phase-presence threshold (default 20%); clearer V/Z error bars and
+  bands; layout no longer overlaps at small sizes/large fonts.
+- **Chart navigation**: 14 px magnifier/reset overlays docked to plot corners
+  across normal panels, phase/refine/insitu/W-H, calibration and mask views;
+  consistent pan gestures; 3D structure keeps reset.
+- **Manual & polish**: single-entry manual defaults to a concise quick-start
+  with a full-version switch; faster data evaluation; fixed periodic-table and
+  appearance dialog sizing; welcome page returns after leaving workbenches.
 
 Website, manual, release notes and third-party notices were refreshed.
 Next: agent/MCP access and deeper structural options (ML-assisted phase/peak

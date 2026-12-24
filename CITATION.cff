@@ -5,8 +5,8 @@ type: software
 authors:
   - name: "BIAN Chenze"
     affiliation: "City University of Hong Kong"
-version: 0.3.0
-date-released: 2026-12-21
+version: 0.3.1
+date-released: 2026-12-24
 license: MIT
 repository-code: "https://github.com/xyyzzc3/xrd_toolkit"
 keywords:

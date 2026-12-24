@@ -91,9 +91,15 @@ from PySide6.QtWidgets import (                             # noqa: E402
     QApplication, QInputDialog, QPushButton)
 
 from xrd_toolkit.gui import panel_state as gui_state       # noqa: E402
+from xrd_toolkit.gui import app as gui_app                 # noqa: E402
 from xrd_toolkit.gui.app import create_window              # noqa: E402
 from xrd_toolkit.gui.theme import apply_app_theme          # noqa: E402
 from xrd_toolkit.services import stage_cache               # noqa: E402
+
+# 2026-12-24：C 方案后启动几何默认是实验室 1D Cu Kα；展示图用真实 LMFP/
+# LaB₆ 数据（内置 lmfp1_lab6 标定），启动前显式指定，避免用 1D 占位几何
+# 去积 2D 图导致没有 1D 产物、对比图失败（与测试夹具同口径）。
+gui_app.STARTUP_GEOMETRY = "lmfp1_lab6"
 
 OUT = ROOT / "showcase" / "gui"
 # 报告专用状态：校准页显示报告保存的几何/指标，掩膜页载入报告用的掩膜，
