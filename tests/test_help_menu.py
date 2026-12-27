@@ -84,7 +84,7 @@ class TestHelpMenu(unittest.TestCase):
         self.assertEqual(btn.text(), "帮助")
         self.assertIsNotNone(btn.menu(), "该带弹出菜单")
         acts = btn.menu().actions()
-        for name in ("update", "manual", "about"):
+        for name in ("update", "manual", "feedback", "about"):
             self.assertIn(self.w.menu_actions[name], acts)
         self.assertIs(acts[0], self.w.menu_actions["update"])
         # 确实挂在工具栏上、在 [日志] 开关的右边
@@ -117,6 +117,21 @@ class TestHelpMenu(unittest.TestCase):
         self.assertTrue(op.called, "应当交给系统浏览器打开")
         url = op.call_args[0][0].toLocalFile()
         self.assertTrue(url.endswith("使用说明.html"), url)
+
+    def test_feedback_action_opens_website_anchor(self):
+        """[帮助 → 问题反馈]：用系统浏览器打开官网 #feedback 锚点。"""
+        self.assertEqual(self.w.menu_actions["feedback"].text(), "问题反馈")
+        with mock.patch.object(gui_app.QDesktopServices, "openUrl") as op:
+            self.w.menu_actions["feedback"].trigger()
+        self.assertTrue(op.called, "应当交给系统浏览器打开")
+        url = op.call_args[0][0].toString()
+        self.assertEqual(
+            url, "https://xyyzzc3.github.io/xrd_toolkit/#feedback")
+        self.assertIn("官网问题反馈页", self.w.log_text.toPlainText())
+        # 英文界面预留地址
+        self.assertEqual(
+            gui_app._feedback_url("en"),
+            "https://xyyzzc3.github.io/xrd_toolkit/index.en.html#feedback")
 
     def test_missing_shipped_file_logs_instead_of_crashing(self):
         with mock.patch.object(gui_app.paths, "shipped_file",

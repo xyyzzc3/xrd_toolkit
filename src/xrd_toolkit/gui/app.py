@@ -627,6 +627,24 @@ def _check_updates(window: QMainWindow) -> None:
     check_for_updates(window)
 
 
+# 官网反馈锚点（网站侧同号 #feedback）：界面当前只有中文；保留英文页
+# 常量供以后英文界面使用（与官网 index.en.html 对齐）。
+FEEDBACK_URL_ZH = "https://xyyzzc3.github.io/xrd_toolkit/#feedback"
+FEEDBACK_URL_EN = "https://xyyzzc3.github.io/xrd_toolkit/index.en.html#feedback"
+
+
+def _feedback_url(language: str = "zh") -> str:
+    """按界面语言选反馈页：en* → 英文页，其余 → 中文页。"""
+    return FEEDBACK_URL_EN if str(language).lower().startswith("en") \
+        else FEEDBACK_URL_ZH
+
+
+def _open_feedback(window: QMainWindow, language: str = "zh") -> None:
+    """[帮助 → 问题反馈]：用系统浏览器打开官网的反馈区。"""
+    QDesktopServices.openUrl(QUrl(_feedback_url(language)))
+    _log(window, "已打开官网问题反馈页")
+
+
 def _show_welcome(window: QMainWindow) -> None:
     """Help 菜单 / 空工作区入口：重新显示欢迎页。"""
     from xrd_toolkit.gui.welcome_card import show_welcome, visible_subwindows
@@ -656,6 +674,9 @@ def _build_menu(window: QMainWindow) -> None:
     act_manual = help_menu.addAction("使用说明")
     act_manual.setShortcut(QKeySequence.HelpContents)      # F1
     act_manual.triggered.connect(lambda: _open_manual(window))
+    act_feedback = help_menu.addAction("问题反馈")
+    act_feedback.setToolTip("用系统浏览器打开官网的问题反馈区")
+    act_feedback.triggered.connect(lambda: _open_feedback(window))
     act_about = help_menu.addAction("关于 XRD Toolkit")
     # macOS：这句让系统把它挪进应用菜单的「关于」位（原生惯例）
     act_about.setMenuRole(QAction.AboutRole)
@@ -665,7 +686,8 @@ def _build_menu(window: QMainWindow) -> None:
     act_welcome.triggered.connect(lambda: _show_welcome(window))
     window.menu_actions = {"welcome": act_welcome,
                            "update": act_update,
-                           "manual": act_manual, "about": act_about}
+                           "manual": act_manual,
+                           "feedback": act_feedback, "about": act_about}
     if sys.platform != "darwin":
         window.menuBar().setVisible(False)
         # F1 保底：动作既在（隐藏的）菜单里、也在 [帮助▾] 菜单里，这里再
@@ -1530,11 +1552,12 @@ def _build_toolbar(window: QMainWindow) -> None:
     # 同一个外观（QToolButton 在 macOS 上是无边框的，混在一排里像少了壳）
     btn_help = QPushButton("帮助")
     btn_help.setObjectName("help_btn")
-    btn_help.setToolTip("使用说明（F1）与关于本软件")
+    btn_help.setToolTip("使用说明（F1）、问题反馈与关于本软件")
     help_menu = QMenu(btn_help)
     help_menu.addAction(window.menu_actions["update"])
     help_menu.addSeparator()
     help_menu.addAction(window.menu_actions["manual"])
+    help_menu.addAction(window.menu_actions["feedback"])
     help_menu.addAction(window.menu_actions["about"])
     help_menu.addSeparator()
     help_menu.addAction(window.menu_actions["welcome"])
