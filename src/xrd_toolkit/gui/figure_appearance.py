@@ -81,11 +81,11 @@ def apply_figure_appearance(fig, opts):
     if not fig.axes or not opts:
         return
     ax = fig.axes[0]
-    if opts.get("title"):
+    if "title" in opts and opts.get("title") is not None:
         ax.set_title(str(opts["title"]))
-    if opts.get("xlabel"):
+    if "xlabel" in opts and opts.get("xlabel") is not None:
         ax.set_xlabel(str(opts["xlabel"]))
-    if opts.get("ylabel"):
+    if "ylabel" in opts and opts.get("ylabel") is not None:
         ax.set_ylabel(str(opts["ylabel"]))
     xlo = opts.get("xmin")
     xhi = opts.get("xmax")
@@ -104,3 +104,11 @@ def apply_figure_appearance(fig, opts):
     except (ValueError, TypeError):
         pass
     ax.grid(bool(opts.get("grid")), alpha=0.25, linestyle=":")
+    style = opts.get("figure_style")
+    if isinstance(style, dict) and style:
+        try:
+            from xrd_toolkit.gui.plot.figure_style import apply_style_to_figure
+            apply_style_to_figure(fig, ax, style,
+                                  view=str(opts.get("style_view") or "1D"))
+        except Exception:                          # noqa: BLE001
+            pass

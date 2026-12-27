@@ -25,14 +25,17 @@ from pathlib import Path
 
 import numpy as np
 from PySide6.QtCore import QSize, Qt, QTimer
-from PySide6.QtGui import QColor, QKeySequence, QPainter, QPixmap, QShortcut
+from PySide6.QtGui import (
+    QColor, QKeySequence, QPainter, QPen, QPixmap, QShortcut)
 from PySide6.QtWidgets import (
     QAbstractItemView, QApplication, QCheckBox, QColorDialog, QComboBox,
-    QDoubleSpinBox, QFileDialog, QFormLayout, QFrame, QGraphicsScene,
-    QGraphicsView, QGridLayout, QGroupBox, QHBoxLayout, QInputDialog, QLabel,
+    QDialog, QDoubleSpinBox, QFileDialog, QFormLayout, QFrame,
+    QGraphicsRectItem, QGraphicsScene, QGraphicsView, QGridLayout, QGroupBox,
+    QHBoxLayout, QInputDialog, QLabel,
     QLineEdit, QListWidget, QListWidgetItem, QMainWindow, QMdiSubWindow,
-    QPushButton, QScrollArea, QSizePolicy, QSplitter, QStackedWidget,
-    QTabWidget, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
+    QPushButton, QScrollArea, QSizePolicy, QSpinBox, QSplitter,
+    QStackedWidget, QTabWidget, QTreeWidget, QTreeWidgetItem, QVBoxLayout,
+    QWidget)
 
 from xrd_toolkit import paths
 from xrd_toolkit.gui import theme
@@ -122,6 +125,11 @@ class _FigurePreview(QGraphicsView):
         self._text_item = None
         self._fit_mode = True
         self.on_click = None
+        self.on_drag_start = None
+        self.on_drag_move = None
+        self.on_drag_end = None
+        self._dragging = False
+        self._overlay_items = []
         self._click_consumed = False
         self.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         self.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, True)
@@ -148,10 +156,56 @@ class _FigurePreview(QGraphicsView):
         self._pix = pix
         self._text_item = None
         self._scene.clear()
+        self._overlay_items = []
         self._item = self._scene.addPixmap(pix)
         self._scene.setSceneRect(pix.rect())
         if self._fit_mode:
             self._fit()
+
+    def clear_selection_overlay(self) -> None:
+        for it in self._overlay_items:
+            try:
+                self._scene.removeItem(it)
+            except Exception:                  # noqa: BLE001
+                pass
+        self._overlay_items = []
+
+    def set_selection_overlay(self, bbox=None, handles=()) -> None:
+        """选中元素时画虚线框和拖拽小方块（场景坐标 = 图像像素）。"""
+        self.clear_selection_overlay()
+        if self._pix is None or bbox is None:
+            return
+        x0, y0, x1, y1 = [float(v) for v in bbox]
+        pen = QPen(QColor(theme.tokens()["ACCENT"]))
+        pen.setWidthF(1.4)
+        pen.setStyle(Qt.PenStyle.DashLine)
+        pen.setCosmetic(True)
+        rect = QGraphicsRectItem(x0, y0, max(1.0, x1 - x0),
+                                 max(1.0, y1 - y0))
+        rect.setPen(pen)
+        rect.setBrush(QColor(0, 0, 0, 0))
+        rect.setZValue(10)
+        self._scene.addItem(rect)
+        self._overlay_items.append(rect)
+        hpen = QPen(QColor(theme.tokens()["ACCENT"]))
+        hpen.setWidthF(1.2)
+        hpen.setCosmetic(True)
+        half = 4.5
+        for hx, hy in handles:
+            h = QGraphicsRectItem(float(hx) - half, float(hy) - half,
+                                  half * 2, half * 2)
+            h.setPen(hpen)
+            h.setBrush(QColor("#ffffff"))
+            h.setZValue(11)
+            self._scene.addItem(h)
+            self._overlay_items.append(h)
+
+    def move_selection_overlay(self, dx: float, dy: float) -> None:
+        for it in self._overlay_items:
+            try:
+                it.moveBy(float(dx), float(dy))
+            except Exception:                  # noqa: BLE001
+                pass
 
     def clear(self, text: str = "") -> None:
         self._pix = None
@@ -194,19 +248,55 @@ class _FigurePreview(QGraphicsView):
         event.accept()
 
     def mousePressEvent(self, event):                # noqa: N802
-        if (event.button() == Qt.MouseButton.LeftButton
-                and callable(self.on_click)):
+        if event.button() == Qt.MouseButton.LeftButton:
             try:
                 scene_pt = self.mapToScene(event.position().toPoint())
-                consumed = bool(self.on_click(scene_pt, self))
             except Exception:                      # noqa: BLE001
-                consumed = False
-            if consumed:
-                self._click_consumed = True
-                event.accept()
-                return
+                scene_pt = None
+            if scene_pt is not None and callable(self.on_drag_start):
+                try:
+                    if bool(self.on_drag_start(scene_pt, self)):
+                        self._dragging = True
+                        self._click_consumed = True
+                        event.accept()
+                        return
+                except Exception:                  # noqa: BLE001
+                    self._dragging = False
+            if scene_pt is not None and callable(self.on_click):
+                try:
+                    consumed = bool(self.on_click(scene_pt, self))
+                except Exception:                  # noqa: BLE001
+                    consumed = False
+                if consumed:
+                    self._click_consumed = True
+                    event.accept()
+                    return
         self._click_consumed = False
         super().mousePressEvent(event)
+
+    def mouseMoveEvent(self, event):                 # noqa: N802
+        if self._dragging and callable(self.on_drag_move):
+            try:
+                scene_pt = self.mapToScene(event.position().toPoint())
+                self.on_drag_move(scene_pt, self)
+            except Exception:                      # noqa: BLE001
+                pass
+            event.accept()
+            return
+        super().mouseMoveEvent(event)
+
+    def mouseReleaseEvent(self, event):              # noqa: N802
+        if self._dragging and event.button() == Qt.MouseButton.LeftButton:
+            self._dragging = False
+            if callable(self.on_drag_end):
+                try:
+                    scene_pt = self.mapToScene(event.position().toPoint())
+                    self.on_drag_end(scene_pt, self)
+                except Exception:                  # noqa: BLE001
+                    pass
+            event.accept()
+            return
+        super().mouseReleaseEvent(event)
 
     def mouseDoubleClickEvent(self, event):          # noqa: N802
         if getattr(self, "_click_consumed", False):
@@ -247,6 +337,49 @@ class _InlineLineEdit(QLineEdit):
         super().keyPressEvent(event)
 
 
+class _ExternalStyleProxy:
+    """把精修/物相/原位等外部工作台图接入统一样式面板的宿主代理。"""
+
+    def __init__(self, window, key: str, ext: dict):
+        self.window = window
+        self.key = str(key)
+        self.ext = ext
+        self.panel_key = str(ext.get("view") or "1D")
+        self._style_ann_artists = []
+        self.figure_saved = False
+        self.params_snapshot = {}
+
+    @property
+    def figure_style(self):
+        style = self.ext.get("style")
+        if not isinstance(style, dict):
+            style = deepcopy(default_style())
+            self.ext["style"] = style
+        return style
+
+    @figure_style.setter
+    def figure_style(self, value):
+        self.ext["style"] = value
+
+    @property
+    def content(self):
+        from types import SimpleNamespace
+        fig = None
+        try:
+            fig = self.ext["figure_getter"]()
+        except Exception:                          # noqa: BLE001
+            fig = None
+        ax = fig.axes[0] if fig is not None and fig.axes else None
+        return SimpleNamespace(figure=fig, axes_1d=ax)
+
+    def windowTitle(self) -> str:
+        return str(self.ext.get("title") or self.key)
+
+    @property
+    def panel_display(self) -> str:
+        return str(self.ext.get("title") or self.key)
+
+
 class PlotWorkbench(QWidget):
     """画图工作台主内容。"""
 
@@ -269,6 +402,9 @@ class PlotWorkbench(QWidget):
         self._inline_edit = None
         self._inline_cb = None
         self._inline_active = False
+        self._inline_host = None
+        self._selected_edit = None
+        self._drag_state = None
         self._style_undo = []
         self._style_redo = []
         self._style_baseline = None
@@ -365,6 +501,12 @@ class PlotWorkbench(QWidget):
         self.preview.setObjectName("preview")
         self.preview.on_click = (
             lambda scene_pt, pv: self._on_preview_click(scene_pt, pv))
+        self.preview.on_drag_start = (
+            lambda scene_pt, pv: self._on_preview_drag_start(scene_pt, pv))
+        self.preview.on_drag_move = (
+            lambda scene_pt, pv: self._on_preview_drag_move(scene_pt, pv))
+        self.preview.on_drag_end = (
+            lambda scene_pt, pv: self._on_preview_drag_end(scene_pt, pv))
         self.preview_zoom_in_btn.clicked.connect(
             lambda: self._preview_zoom_all(1.2))
         self.preview_zoom_out_btn.clicked.connect(
@@ -434,6 +576,10 @@ class PlotWorkbench(QWidget):
         self.reset_btn.clicked.connect(self._reset_current)
         self.status_label = QLabel("")
         theme.hint(self.status_label)
+        self.collage_btn = QPushButton("拼图…")
+        self.collage_btn.setObjectName("draw_collage_btn")
+        self.collage_btn.setToolTip("把选中的多张图拼成一个多子图版面并导出")
+        self.collage_btn.clicked.connect(self._open_collage_dialog)
         self.batch_btn = QPushButton("批量导出…")
         self.batch_btn.setObjectName("draw_batch_btn")
         self.batch_btn.setToolTip("把当前列表里的图按同一格式/DPI 一次导出到文件夹")
@@ -455,6 +601,7 @@ class PlotWorkbench(QWidget):
         bar.addWidget(self.redo_btn)
         bar.addWidget(self.reset_btn)
         bar.addWidget(self.status_label, 1)
+        bar.addWidget(self.collage_btn)
         bar.addWidget(self.batch_btn)
         bar.addWidget(self.copy_btn)
         bar.addWidget(self.export_btn)
@@ -553,6 +700,24 @@ class PlotWorkbench(QWidget):
                     lambda e=ed: getattr(e, "fig", None),
                     lambda e=ed: dict(getattr(e, "_appearance", {}) or {}),
                     _apply_refine, "精修工作台图")
+
+                def _apply_weight(opts, e=ed):
+                    e._weight_appearance = dict(opts or {})
+                    try:
+                        e._fill_summary(getattr(e, "result", None))
+                    except Exception:              # noqa: BLE001
+                        pass
+                    status = getattr(e, "_set_status", None)
+                    if callable(status):
+                        status("相分数条外观已应用")
+
+                if _has_content(getattr(ed, "weight_fig", None)):
+                    self.register_external(
+                        "external:refine:weight", "精修图 · 相分数",
+                        lambda e=ed: getattr(e, "weight_fig", None),
+                        lambda e=ed: dict(
+                            getattr(e, "_weight_appearance", {}) or {}),
+                        _apply_weight, "精修工作台图")
         except Exception:                          # noqa: BLE001
             pass
 
@@ -833,6 +998,7 @@ class PlotWorkbench(QWidget):
             or self._current_key in self._external)
         self.reset_btn.setEnabled(ok)
         self.batch_btn.setEnabled(bool(self._docs))
+        self.collage_btn.setEnabled(bool(self._docs))
         self.copy_btn.setEnabled(ok)
         self.export_btn.setEnabled(ok)
         self.return_btn.setEnabled(True)
@@ -857,7 +1023,30 @@ class PlotWorkbench(QWidget):
     def _current_dock(self):
         if self._current_key is None:
             return None
-        return self.window.plot_docks.get(self._current_key)
+        dock = self.window.plot_docks.get(self._current_key)
+        if dock is not None:
+            return dock
+        return self._external_proxy(self._current_key)
+
+    def _host_for_key(self, key):
+        if key is None:
+            return None
+        dock = self.window.plot_docks.get(key)
+        if dock is not None:
+            return dock
+        return self._external_proxy(key)
+
+    def _external_proxy(self, key):
+        if key is None:
+            return None
+        ext = self._external.get(key)
+        if ext is None:
+            return None
+        proxy = ext.get("_proxy")
+        if proxy is None:
+            proxy = _ExternalStyleProxy(self.window, key, ext)
+            ext["_proxy"] = proxy
+        return proxy
 
     def _current_external(self):
         if self._current_key is None:
@@ -884,11 +1073,85 @@ class PlotWorkbench(QWidget):
         外部图的可用外观项与原「图外观」对话框一致：标题/轴标签/范围/
         对数/网格；apply_opts 回调负责写回宿主并重画。
         """
+        try:
+            init_opts = dict(get_opts() or {})
+        except Exception:                          # noqa: BLE001
+            init_opts = {}
+        init_style = init_opts.get("figure_style")
+        style = (deepcopy(init_style) if isinstance(init_style, dict)
+                 else deepcopy(default_style()))
+        overrides = {}
+        for ok in ("title", "xlabel", "ylabel", "ylog", "grid"):
+            if ok in init_opts:
+                overrides[ok] = init_opts[ok]
         self._external[str(key)] = {
             "title": str(title), "figure_getter": figure_getter,
             "get_opts": get_opts, "apply_opts": apply_opts,
-            "view_label": str(view_label),
+            "view_label": str(view_label), "style": style,
+            "overrides": overrides,
+            "margins": init_opts.get("margins"),
+            "view": "1D",
         }
+
+    def _external_redraw(self, ext, key=None, *, fresh: bool = False) -> None:
+        """把样式与外观覆盖写回外部工作台并重画；宿主回调后再补一次样式。"""
+        key = key or self._current_key
+        proxy = self._external_proxy(key)
+        if proxy is None or ext is None:
+            return
+        style = deepcopy(get_style(proxy))
+        if fresh:
+            opts = {}
+        else:
+            try:
+                opts = dict(ext.get("get_opts")() or {})
+            except Exception:                      # noqa: BLE001
+                opts = {}
+            overrides = ext.get("overrides") or {}
+            for ok in ("title", "xlabel", "ylabel", "ylog", "grid"):
+                if ok in overrides:
+                    opts[ok] = overrides[ok]
+        opts["figure_style"] = style
+        opts["style_view"] = proxy.panel_key
+        try:
+            ext["apply_opts"](opts)
+        except Exception as err:                   # noqa: BLE001
+            self.status_label.setText(f"图外观修改失败：{err}")
+            return
+        fig = None
+        try:
+            fig = ext["figure_getter"]()
+        except Exception:                          # noqa: BLE001
+            fig = None
+        margins = ext.get("margins")
+        if fig is not None and margins:
+            try:
+                fig.set_layout_engine(None)
+                fig.subplots_adjust(left=float(margins[0]),
+                                    bottom=float(margins[1]),
+                                    right=float(margins[2]),
+                                    top=float(margins[3]))
+            except Exception:                      # noqa: BLE001
+                pass
+        # 有些宿主回调不调用 apply_figure_appearance（如测试替身）；
+        # 统一在这里再套一次样式，确保预览与导出立即可见。
+        try:
+            prev = getattr(self.window, "_setting_limits", False)
+            self.window._setting_limits = True
+            try:
+                apply_plot_style(self.window, proxy)
+            finally:
+                self.window._setting_limits = prev
+        except Exception:                          # noqa: BLE001
+            pass
+        try:
+            fig = ext["figure_getter"]()
+            canvas = getattr(fig, "canvas", None) if fig is not None else None
+            if canvas is not None and hasattr(canvas, "draw_idle"):
+                canvas.draw_idle()
+        except Exception:                          # noqa: BLE001
+            pass
+        proxy.figure_saved = False
 
     def _get_current_axes_and_fig(self):
         ext = self._current_external()
@@ -908,6 +1171,9 @@ class PlotWorkbench(QWidget):
 
     def _select_key(self, key: str) -> None:
         self._cancel_inline_edit()
+        self._selected_edit = None
+        self._drag_state = None
+        self.preview.clear_selection_overlay()
         self._apply_timer.stop()
         self._preview_timer.stop()
         self._current_key = key
@@ -916,10 +1182,14 @@ class PlotWorkbench(QWidget):
         self._style_baseline = None
         ext = self._external.get(key)
         if ext is not None:
+            host = self._external_proxy(key)
             self.preview_title.setText(str(ext.get("title") or key))
             self.preview_sub.setText(
-                f"{ext.get('view_label', '工作台图')} · 右侧修改即时生效")
-            self._build_external_properties(ext)
+                f"{ext.get('view_label', '工作台图')} · 右侧修改即时生效；"
+                "退出后仍保留 · 预览可滚轮缩放/拖动/双击复位")
+            self.preview.reset_view()
+            self._style_baseline = deepcopy(get_style(host))
+            self._build_properties(host, key)
             self._render_preview()
             self.status_label.setText("")
             self._update_buttons()
@@ -1071,7 +1341,12 @@ class PlotWorkbench(QWidget):
         if ax is None or fig is None:
             self._clear_property_widget()
             return
-        view = key.split("|", 1)[0]
+        is_ext = key in self._external
+        if is_ext:
+            view = str(getattr(dock, "panel_key", "1D")
+                       or "1D").split("|", 1)[0]
+        else:
+            view = key.split("|", 1)[0]
         prev_tab = (self.props_tabs.currentIndex()
                     if self.props_tabs.count() else 0)
         self._clear_property_widget()
@@ -1152,20 +1427,23 @@ class PlotWorkbench(QWidget):
                 self._build_heatmap_group(style_lay, dock)
             elif view == "2D":
                 self._build_2d_group(style_lay, dock)
-            elif view in ("1D", "剖面"):
+            elif view in ("1D", "剖面") and not is_ext:
                 self._build_family_group(style_lay, dock, "曲线配色")
             elif view == "瀑布":
                 self._build_waterfall_group(style_lay, dock)
             if view in ("1D", "对比", "剖面", "瀑布"):
                 self._build_series_group(style_lay, dock, ax)
                 self._build_legend_group(style_lay, dock, ax)
+                self._build_inset_group(style_lay, dock, ax)
             if view in ("2D", "热图"):
                 self._build_colorbar_group(style_lay, dock)
 
             # 标注页 / 模板页
             self._build_annotations_groups(annot_lay, dock, ax)
-            if view == "1D":
+            if view == "1D" and not is_ext:
                 self._build_peak_label_group(annot_lay, dock)
+            if view == "1D" and (not is_ext or key == "external:refine"):
+                self._build_hkl_group(annot_lay, dock)
             self._build_span_group(annot_lay, dock, ax)
             self._build_arrow_group(annot_lay, dock, ax)
             self._build_box_group(annot_lay, dock, ax)
@@ -1252,6 +1530,15 @@ class PlotWorkbench(QWidget):
     def _restore_history_entry(self, entry) -> None:
         from xrd_toolkit.gui.plot.refresh import _redraw_panel
         for key, state in entry:
+            if key in self._external:
+                proxy = self._external_proxy(key)
+                if proxy is None:
+                    continue
+                clear_style_artists(proxy)
+                proxy.figure_style = deepcopy(state)
+                get_style(proxy)
+                self._external_redraw(self._external[key], key)
+                continue
             dock = self.window.plot_docks.get(key)
             if dock is None:
                 continue
@@ -1260,7 +1547,7 @@ class PlotWorkbench(QWidget):
             get_style(dock)
             dock.figure_saved = False
             _redraw_panel(self.window, key)
-        primary = self.window.plot_docks.get(self._current_key)
+        primary = self._host_for_key(self._current_key)
         if primary is not None:
             self._style_baseline = deepcopy(get_style(primary))
             self._build_properties(primary, self._current_key)
@@ -1273,7 +1560,7 @@ class PlotWorkbench(QWidget):
         entry = self._style_undo.pop()
         redo_entry = []
         for key, _state in entry:
-            dock = self.window.plot_docks.get(key)
+            dock = self._host_for_key(key)
             if dock is not None:
                 redo_entry.append((key, deepcopy(get_style(dock))))
         if redo_entry:
@@ -1291,7 +1578,7 @@ class PlotWorkbench(QWidget):
         entry = self._style_redo.pop()
         undo_entry = []
         for key, _state in entry:
-            dock = self.window.plot_docks.get(key)
+            dock = self._host_for_key(key)
             if dock is not None:
                 undo_entry.append((key, deepcopy(get_style(dock))))
         if undo_entry:
@@ -1321,6 +1608,9 @@ class PlotWorkbench(QWidget):
             finally:
                 self.window._setting_limits = prev
             dock.figure_saved = False
+            if self._current_key in self._external:
+                self._external_redraw(self._external[self._current_key],
+                                      self._current_key)
             self._redraw_other_batch(pairs)
             self.status_label.setText(
                 f"已应用到 {len(pairs)} 张同类图的外观" if len(pairs) > 1
@@ -2073,6 +2363,150 @@ class PlotWorkbench(QWidget):
         edit.returnPressed.connect(_edited)
 
     # ── P2：参考线 / 文字标注 / 样式模板 ─────────────────────────
+    def _default_inset_config(self, dock, ax) -> dict:
+        try:
+            xlo, xhi = ax.get_xlim()
+            ylo, yhi = ax.get_ylim()
+            xlo, xhi = float(min(xlo, xhi)), float(max(xlo, xhi))
+            ylo, yhi = float(ylo), float(yhi)
+        except Exception:                          # noqa: BLE001
+            xlo, xhi, ylo, yhi = 0.0, 1.0, 0.0, 1.0
+        pkx = (xlo + xhi) / 2.0
+        try:
+            best_y = None
+            for ln in _data_lines(ax):
+                xd = np.asarray(ln.get_xdata(), dtype=float)
+                yd = np.asarray(ln.get_ydata(), dtype=float)
+                if xd.size == 0 or yd.size != xd.size:
+                    continue
+                good = np.isfinite(xd) & np.isfinite(yd)
+                if not np.any(good):
+                    continue
+                idx = int(np.argmax(yd[good]))
+                yv = float(yd[good][idx])
+                if best_y is None or yv > best_y:
+                    best_y = yv
+                    pkx = float(xd[good][idx])
+        except Exception:                          # noqa: BLE001
+            pass
+        span = abs(xhi - xlo) or 1.0
+        half = max(0.04 * span, 0.05)
+        x0 = max(xlo, min(xhi, pkx - half))
+        x1 = min(xhi, max(xlo, pkx + half))
+        if x1 <= x0:
+            x0, x1 = xlo, xhi
+        return {"show": True, "x0": x0, "x1": x1, "y0": ylo, "y1": yhi,
+                "auto_y": True, "pos": "upper right", "w": 0.32, "h": 0.32}
+
+    def _build_inset_group(self, lay, dock, ax) -> None:
+        style = get_style(dock)
+        cfg = style.get("inset")
+        if not isinstance(cfg, dict):
+            cfg = {}
+        defaults = self._default_inset_config(dock, ax)
+        show = bool(cfg.get("show", False))
+        box = QGroupBox("放大插图")
+        v = QVBoxLayout(box)
+        form = QFormLayout()
+        form.setLabelAlignment(Qt.AlignmentFlag.AlignLeft
+                               | Qt.AlignmentFlag.AlignVCenter)
+        chk = QCheckBox("启用放大插图（1D/曲线）")
+        chk.setObjectName("draw_inset_show")
+        chk.setChecked(show)
+        form.addRow(chk)
+        spin_vals = {}
+        for key, label, dflt in (
+                ("inset_x0", "X 下限", cfg.get("x0", defaults["x0"])),
+                ("inset_x1", "X 上限", cfg.get("x1", defaults["x1"])),
+                ("inset_y0", "Y 下限", cfg.get("y0", defaults["y0"])),
+                ("inset_y1", "Y 上限", cfg.get("y1", defaults["y1"]))):
+            sp = QDoubleSpinBox()
+            sp.setRange(-1e9, 1e9)
+            sp.setDecimals(4)
+            sp.setSingleStep(0.05)
+            sp.setKeyboardTracking(False)
+            try:
+                sp.setValue(float(dflt))
+            except (TypeError, ValueError):
+                pass
+            form.addRow(label, sp)
+            spin_vals[key] = sp
+        auto_y = QCheckBox("Y 范围自动（按选中 X 内曲线）")
+        auto_y.setChecked(bool(cfg.get("auto_y", True)))
+        form.addRow(auto_y)
+        pos = QComboBox()
+        for label, value in (("右上", "upper right"), ("左上", "upper left"),
+                             ("右下", "lower right"),
+                             ("左下", "lower left")):
+            pos.addItem(label, value)
+        pidx = pos.findData(str(cfg.get("pos") or "upper right"))
+        pos.setCurrentIndex(pidx if pidx >= 0 else 0)
+        form.addRow("位置", pos)
+        w_spin = QDoubleSpinBox()
+        h_spin = QDoubleSpinBox()
+        for sp, key in ((w_spin, "w"), (h_spin, "h")):
+            sp.setRange(0.12, 0.60)
+            sp.setDecimals(2)
+            sp.setSingleStep(0.02)
+            sp.setKeyboardTracking(False)
+            try:
+                sp.setValue(float(cfg.get(key) or 0.32))
+            except (TypeError, ValueError):
+                sp.setValue(0.32)
+            form.addRow("宽度占比" if key == "w" else "高度占比", sp)
+        v.addLayout(form)
+        lay.addWidget(box)
+        self._fields.update({
+            "inset_show": chk, "inset_auto_y": auto_y,
+            "inset_pos": pos, "inset_w": w_spin, "inset_h": h_spin,
+            **spin_vals})
+        self._set_inset_fields_enabled(show, auto_y.isChecked())
+
+        def _changed(*_args):
+            self._on_inset_field_changed()
+
+        chk.toggled.connect(_changed)
+        auto_y.toggled.connect(_changed)
+        pos.currentIndexChanged.connect(_changed)
+        for sp in (w_spin, h_spin, *spin_vals.values()):
+            sp.valueChanged.connect(_changed)
+
+    def _set_inset_fields_enabled(self, show: bool, auto_y: bool) -> None:
+        f = self._fields
+        for key in ("inset_pos", "inset_w", "inset_h",
+                    "inset_x0", "inset_x1", "inset_auto_y"):
+            w = f.get(key)
+            if w is not None:
+                w.setEnabled(bool(show))
+        for key in ("inset_y0", "inset_y1"):
+            w = f.get(key)
+            if w is not None:
+                w.setEnabled(bool(show) and not bool(auto_y))
+
+    def _on_inset_field_changed(self) -> None:
+        if self._syncing:
+            return
+        dock = self._current_dock()
+        f = self._fields
+        if dock is None or "inset_show" not in f:
+            return
+        show = bool(f["inset_show"].isChecked())
+        auto_y = bool(f["inset_auto_y"].isChecked())
+        self._set_inset_fields_enabled(show, auto_y)
+        style = get_style(dock)
+        cfg = dict(style.get("inset") or {})
+        cfg["show"] = show
+        cfg["x0"] = float(f["inset_x0"].value())
+        cfg["x1"] = float(f["inset_x1"].value())
+        cfg["auto_y"] = auto_y
+        cfg["y0"] = float(f["inset_y0"].value())
+        cfg["y1"] = float(f["inset_y1"].value())
+        cfg["pos"] = f["inset_pos"].currentData() or "upper right"
+        cfg["w"] = float(f["inset_w"].value())
+        cfg["h"] = float(f["inset_h"].value())
+        style["inset"] = cfg
+        self._apply_style()
+
     def _build_annotations_groups(self, lay, dock, ax) -> None:
         style = get_style(dock)
         try:
@@ -2637,6 +3071,430 @@ class PlotWorkbench(QWidget):
         style["peak_label_overrides"] = overrides
         self._apply_style()
         self.status_label.setText("已更新峰位标签")
+
+    @staticmethod
+    def _format_hkl_label(hkl) -> str:
+        try:
+            vals = [int(round(float(v))) for v in list(hkl)[:3]]
+        except Exception:                          # noqa: BLE001
+            return ""
+        if len(vals) < 3:
+            return ""
+        if any(v < 0 for v in vals) or any(abs(v) > 9 for v in vals):
+            return "(" + " ".join(str(v) for v in vals) + ")"
+        return "(" + "".join(str(v) for v in vals) + ")"
+
+    def _selected_phase_rows_same_curve(self, dock):
+        pe = getattr(self.window, "phase_editor", None)
+        if pe is None:
+            return []
+        try:
+            rows = pe._selected_rows()
+        except Exception:                          # noqa: BLE001
+            rows = list(getattr(pe, "rows", None) or [])[:1]
+        if not rows:
+            return []
+        try:
+            curve = getattr(pe, "curve", None)
+            last = getattr(dock, "last_tth", None)
+            if curve is not None and last is not None:
+                c0 = np.asarray(curve[0], dtype=float)
+                l0 = np.asarray(last, dtype=float)
+                if c0.shape != l0.shape or not np.allclose(
+                        c0, l0, rtol=1e-5, atol=1e-4, equal_nan=True):
+                    return []
+        except Exception:                          # noqa: BLE001
+            return []
+        return list(rows)
+
+    def _hkl_source_items(self, dock, key: str):
+        """从精修结果 / 物相筛选数据收集 (2θ, hkl)，默认自动带入。"""
+        items = []
+        xlo, xhi = None, None
+        try:
+            ax = _first_axes(_content(dock))
+            xlo, xhi = ax.get_xlim()
+            xlo, xhi = float(min(xlo, xhi)), float(max(xlo, xhi))
+        except Exception:                          # noqa: BLE001
+            xlo = xhi = None
+
+        def _in_range(x):
+            if xlo is None or xhi is None:
+                return True
+            span = max(xhi - xlo, 1e-9)
+            return xlo - 0.02 * span <= x <= xhi + 0.02 * span
+
+        # 1) 精修结果（对准当前 1D 面板；或外部精修图）
+        try:
+            ed = getattr(self.window, "refine_editor", None)
+            result = getattr(ed, "result", None) if ed is not None else None
+            if result is not None:
+                meta = getattr(ed, "_fit_meta", None) or {}
+                curve_key = meta.get("curve_key")
+                if curve_key is None and ed is not None:
+                    try:
+                        curve_key = ed.curve_combo.currentData()
+                    except Exception:              # noqa: BLE001
+                        curve_key = None
+                match = (key == "external:refine" or curve_key == key
+                         or str(curve_key or "") == str(key))
+                if match:
+                    tth = getattr(result, "peak_tth", None)
+                    hkls = getattr(result, "peak_hkl", None)
+                    if tth is not None and hkls is not None:
+                        inten = getattr(result, "peak_intensities", None)
+                        if inten is None or len(inten) != len(hkls):
+                            inten = getattr(result, "peak_table_intensities",
+                                            None)
+                        rows = []
+                        for i, (t, h) in enumerate(zip(tth, hkls)):
+                            try:
+                                xv = float(t)
+                            except (TypeError, ValueError):
+                                continue
+                            lab = self._format_hkl_label(h)
+                            if not lab or not _in_range(xv):
+                                continue
+                            iv = (float(inten[i])
+                                  if inten is not None and i < len(inten)
+                                  else 0.0)
+                            rows.append((iv, xv, lab))
+                        if rows:
+                            rows.sort(key=lambda r: -r[0])
+                            top = rows[:30] if any(r[0] > 0 for r in rows) \
+                                else rows[:30]
+                            phase = str(getattr(result, "phase_label", "")
+                                        or "Main")
+                            for _iv, xv, lab in sorted(top,
+                                                       key=lambda r: r[1]):
+                                items.append({"x": xv, "label": lab,
+                                              "show": True, "phase": phase})
+                    for label, tarr in (getattr(result, "extra_peak_tth",
+                                                None) or {}).items():
+                        harr = (getattr(result, "extra_peak_hkl", None)
+                                or {}).get(label)
+                        if tarr is None or harr is None:
+                            continue
+                        if len(tarr) != len(harr):
+                            continue
+                        rows = []
+                        for t, h in zip(tarr, harr):
+                            try:
+                                xv = float(t)
+                            except (TypeError, ValueError):
+                                continue
+                            lab = self._format_hkl_label(h)
+                            if lab and _in_range(xv):
+                                rows.append((xv, lab))
+                        for xv, lab in rows[:30]:
+                            items.append({"x": xv, "label": lab,
+                                          "show": True,
+                                          "phase": str(label)})
+        except Exception:                          # noqa: BLE001
+            pass
+        if items:
+            return items
+
+        # 2) 物相筛选工作台当前选中的候选相（曲线与当前 1D 面板一致时）
+        try:
+            rows = self._selected_phase_rows_same_curve(dock)
+            if rows:
+                from xrd_toolkit.simulation import load_structure
+                from xrd_toolkit.simulation import core as sim_core
+                pe = getattr(self.window, "phase_editor", None)
+                lam = float(getattr(pe, "_last_wavelength", None)
+                            or 1.5406)
+                try:
+                    curve = getattr(pe, "curve", None)
+                    lo, hi = (float(np.nanmin(curve[0])),
+                              float(np.nanmax(curve[0])))
+                except Exception:                  # noqa: BLE001
+                    lo, hi = 0.0, 180.0
+                for row in rows[:4]:
+                    try:
+                        structure = load_structure(str(row.path))
+                        hkl, d0, _t, inten = sim_core.reflection_table(
+                            structure, wavelength=lam,
+                            two_theta_range=(lo, hi), nmax=10)
+                    except Exception:              # noqa: BLE001
+                        continue
+                    inten = np.asarray(inten, dtype=float)
+                    d0 = np.asarray(d0, dtype=float)
+                    if inten.size and np.max(inten) > 0:
+                        inten = inten / np.max(inten)
+                    scale = float(getattr(row, "scale", 1.0) or 1.0)
+                    zero = float(getattr(row, "zero_deg", None) or 0.0)
+                    sin_t = np.clip(0.5 * lam / (d0 * scale), 0.0, 1.0)
+                    tth = 2.0 * np.degrees(np.arcsin(sin_t)) + zero
+                    keep = (inten >= 0.02) & np.isfinite(tth)
+                    cand = []
+                    for h, tt, ii in zip(hkl[keep], tth[keep], inten[keep]):
+                        if not _in_range(float(tt)):
+                            continue
+                        lab = self._format_hkl_label(h)
+                        if lab:
+                            cand.append((float(ii), float(tt), lab))
+                    cand.sort(key=lambda r: -r[0])
+                    phase = str(getattr(row.path, "stem", row.path))
+                    for _iv, tt, lab in sorted(cand[:30],
+                                               key=lambda r: r[1]):
+                        items.append({"x": tt, "label": lab, "show": True,
+                                      "phase": phase})
+                if items:
+                    return items
+        except Exception:                          # noqa: BLE001
+            pass
+        return items
+
+    def _build_hkl_group(self, lay, dock) -> None:
+        style = get_style(dock)
+        auto_now = not isinstance(style.get("hkl_labels"), list)
+        if auto_now:
+            items = self._hkl_source_items(dock, self._current_key)
+            style["hkl_labels"] = items
+            try:
+                self._style_baseline = deepcopy(style)
+            except Exception:                      # noqa: BLE001
+                pass
+        box = QGroupBox("晶面指数（hkl）")
+        v = QVBoxLayout(box)
+        form = QFormLayout()
+        form.setLabelAlignment(Qt.AlignmentFlag.AlignLeft
+                               | Qt.AlignmentFlag.AlignVCenter)
+        hint = QLabel("默认从精修 / 物相数据自动带入；可双击改文字、"
+                      "取消勾选隐藏、手动增删。")
+        hint.setWordWrap(True)
+        theme.hint(hint)
+        form.addRow(hint)
+        hx = QDoubleSpinBox()
+        hx.setRange(-1e9, 1e9)
+        hx.setDecimals(4)
+        hx.setSingleStep(0.05)
+        hx.setKeyboardTracking(False)
+        htext = QLineEdit()
+        htext.setPlaceholderText("如 (200)")
+        form.addRow("2θ", hx)
+        form.addRow("文字", htext)
+        v.addLayout(form)
+        row = QHBoxLayout()
+        add_btn = QPushButton("添加")
+        upd_btn = QPushButton("更新选中")
+        del_btn = QPushButton("删除选中")
+        row.addWidget(add_btn)
+        row.addWidget(upd_btn)
+        row.addWidget(del_btn)
+        v.addLayout(row)
+        row2 = QHBoxLayout()
+        ref_btn = QPushButton("从数据源刷新")
+        row2.addWidget(ref_btn)
+        row2.addStretch(1)
+        v.addLayout(row2)
+        hkl_list = QListWidget()
+        hkl_list.setObjectName("draw_hkl_list")
+        hkl_list.setMaximumHeight(124)
+        hkl_list.setToolTip("双击改 hkl 文字；取消勾选隐藏该标注")
+        v.addWidget(hkl_list)
+        lay.addWidget(box)
+        self._fields.update({"hkl_x": hx, "hkl_text": htext,
+                             "hkl_list": hkl_list})
+        add_btn.clicked.connect(self._add_hkl_from_fields)
+        upd_btn.clicked.connect(self._update_hkl_from_fields)
+        del_btn.clicked.connect(self._delete_hkl)
+        ref_btn.clicked.connect(self._refresh_hkl_from_source)
+        hkl_list.itemChanged.connect(self._on_hkl_item_changed)
+        hkl_list.itemSelectionChanged.connect(
+            self._load_hkl_fields_from_selection)
+        self._fill_hkl_list()
+        if auto_now and style.get("hkl_labels"):
+            try:
+                prev = getattr(self.window, "_setting_limits", False)
+                self.window._setting_limits = True
+                try:
+                    apply_plot_style(self.window, dock)
+                finally:
+                    self.window._setting_limits = prev
+            except Exception:                      # noqa: BLE001
+                pass
+
+    def _fill_hkl_list(self) -> None:
+        dock = self._current_dock()
+        f = self._fields
+        listw = f.get("hkl_list")
+        if dock is None or listw is None:
+            return
+        style = get_style(dock)
+        self._syncing = True
+        try:
+            listw.clear()
+            for i, item in enumerate(style.get("hkl_labels") or []):
+                if not isinstance(item, dict):
+                    continue
+                text = str(item.get("label") or "")
+                it = QListWidgetItem(text)
+                it.setFlags(it.flags()
+                            | Qt.ItemFlag.ItemIsEditable
+                            | Qt.ItemFlag.ItemIsUserCheckable)
+                it.setCheckState(Qt.CheckState.Checked
+                                 if item.get("show") is not False
+                                 else Qt.CheckState.Unchecked)
+                it.setData(Qt.ItemDataRole.UserRole, i)
+                ph = str(item.get("phase") or "")
+                it.setToolTip(
+                    f"2θ = {item.get('x')}"
+                    + (f" · {ph}" if ph else ""))
+                listw.addItem(it)
+        finally:
+            self._syncing = False
+
+    def _on_hkl_item_changed(self, item) -> None:
+        if self._syncing:
+            return
+        dock = self._current_dock()
+        if dock is None:
+            return
+        idx = item.data(Qt.ItemDataRole.UserRole)
+        if idx is None:
+            return
+        style = get_style(dock)
+        items = list(style.get("hkl_labels") or [])
+        if not (0 <= int(idx) < len(items)):
+            return
+        entry = dict(items[int(idx)])
+        entry["label"] = item.text().strip()
+        entry["show"] = item.checkState() == Qt.CheckState.Checked
+        items[int(idx)] = entry
+        style["hkl_labels"] = items
+        self._redraw_style_default()
+        self.status_label.setText("已更新晶面指数")
+
+    def _load_hkl_fields_from_selection(self) -> None:
+        if self._syncing:
+            return
+        f = self._fields
+        dock = self._current_dock()
+        if dock is None or "hkl_list" not in f:
+            return
+        row = f["hkl_list"].currentRow()
+        items = list(get_style(dock).get("hkl_labels") or [])
+        if not (0 <= row < len(items)) or not isinstance(items[row], dict):
+            return
+        item = items[row]
+        self._syncing = True
+        try:
+            try:
+                f["hkl_x"].setValue(float(item.get("x", 0.0)))
+            except (TypeError, ValueError):
+                pass
+            f["hkl_text"].setText(str(item.get("label") or ""))
+        finally:
+            self._syncing = False
+
+    def add_hkl_label(self, x, label: str, phase: str = "手动") -> None:
+        dock = self._current_dock()
+        if dock is None:
+            return
+        try:
+            xv = float(x)
+        except (TypeError, ValueError):
+            self.status_label.setText("hkl 峰位无效")
+            return
+        text = str(label or "").strip()
+        if not text:
+            self.status_label.setText("hkl 文字不能为空")
+            return
+        style = get_style(dock)
+        items = list(style.get("hkl_labels") or [])
+        items.append({"x": xv, "label": text, "show": True,
+                      "phase": str(phase or "手动")})
+        style["hkl_labels"] = items
+        self._redraw_style_default()
+        self._fill_hkl_list()
+        self.status_label.setText("已添加晶面指数")
+
+    def update_hkl_label(self, index: int, x, label: str) -> None:
+        dock = self._current_dock()
+        if dock is None:
+            return
+        style = get_style(dock)
+        items = list(style.get("hkl_labels") or [])
+        if not (0 <= index < len(items)):
+            return
+        try:
+            xv = float(x)
+        except (TypeError, ValueError):
+            self.status_label.setText("hkl 峰位无效")
+            return
+        text = str(label or "").strip()
+        entry = dict(items[index])
+        entry["x"] = xv
+        entry["label"] = text
+        entry["show"] = bool(text)
+        items[index] = entry
+        style["hkl_labels"] = items
+        self._redraw_style_default()
+        self._fill_hkl_list()
+        self.status_label.setText("已更新晶面指数")
+
+    def remove_hkl_label(self, index: int) -> None:
+        dock = self._current_dock()
+        if dock is None:
+            return
+        style = get_style(dock)
+        items = list(style.get("hkl_labels") or [])
+        if 0 <= index < len(items):
+            items.pop(index)
+            style["hkl_labels"] = items
+            self._redraw_style_default()
+            self._fill_hkl_list()
+            self.status_label.setText("已删除晶面指数")
+
+    def _add_hkl_from_fields(self) -> None:
+        if self._syncing:
+            return
+        f = self._fields
+        if "hkl_x" not in f:
+            return
+        self.add_hkl_label(f["hkl_x"].value(), f["hkl_text"].text())
+        self._syncing = True
+        try:
+            f["hkl_text"].setText("")
+        finally:
+            self._syncing = False
+
+    def _update_hkl_from_fields(self) -> None:
+        f = self._fields
+        if "hkl_list" not in f:
+            return
+        row = f["hkl_list"].currentRow()
+        if row < 0:
+            self.status_label.setText("先在列表里选中一个 hkl 标注")
+            return
+        self.update_hkl_label(row, f["hkl_x"].value(), f["hkl_text"].text())
+
+    def _delete_hkl(self) -> None:
+        f = self._fields
+        if "hkl_list" not in f:
+            return
+        row = f["hkl_list"].currentRow()
+        if row < 0:
+            self.status_label.setText("先在列表里选中一个 hkl 标注")
+            return
+        self.remove_hkl_label(row)
+
+    def _refresh_hkl_from_source(self) -> None:
+        if self._syncing:
+            return
+        dock = self._current_dock()
+        if dock is None:
+            return
+        items = self._hkl_source_items(dock, self._current_key)
+        style = get_style(dock)
+        style["hkl_labels"] = items
+        self._redraw_style_default()
+        self._fill_hkl_list()
+        self.status_label.setText(
+            f"已从数据源刷新 hkl 标注（{len(items)} 条）" if items
+            else "没有找到精修 / 物相 hkl 数据")
 
     def _build_span_group(self, lay, dock, ax) -> None:
         style = get_style(dock)
@@ -3696,10 +4554,6 @@ class PlotWorkbench(QWidget):
         if self._syncing:
             return
         self._apply_timer.stop()
-        ext = self._current_external()
-        if ext is not None:
-            self._apply_external_fields(ext)
-            return
         dock = self._current_dock()
         if dock is None:
             return
@@ -3738,6 +4592,17 @@ class PlotWorkbench(QWidget):
                 fig.set_layout_engine(None)
                 fig.subplots_adjust(left=left, bottom=bottom,
                                     right=right, top=top)
+            if self._current_key in self._external:
+                ext = self._external[self._current_key]
+                ov = dict(ext.get("overrides") or {})
+                ov["title"] = title.text()
+                ov["xlabel"] = f["xlabel"].text()
+                ov["ylabel"] = f["ylabel"].text()
+                if scale_w is not None:
+                    ov["ylog"] = (scale_w.currentData() == "log")
+                ext["overrides"] = ov
+                ext["margins"] = [left, bottom, right, top]
+                self._external_redraw(ext, self._current_key)
             dock.figure_saved = False
             self.status_label.setText("已应用外观修改")
             self._schedule_preview()
@@ -3769,6 +4634,9 @@ class PlotWorkbench(QWidget):
         key = self._current_key
         if key is None:
             return
+        if key in self._external:
+            self._external_redraw(self._external[key], key)
+            return
         from xrd_toolkit.gui.plot.refresh import _redraw_panel
         reason = _redraw_panel(self.window, key)
         if reason:
@@ -3798,9 +4666,12 @@ class PlotWorkbench(QWidget):
             except Exception as err:               # noqa: BLE001
                 self.status_label.setText(f"修改文字失败：{err}")
 
-    def _open_inline_edit(self, view_pos, current_text: str, callback) -> None:
+    def _open_inline_edit(self, view_pos, current_text: str, callback,
+                          preview=None) -> None:
+        host = preview if preview is not None else self.preview
         self._cancel_inline_edit()
-        vp = self.preview.viewport()
+        vp = host.viewport()
+        self._inline_host = host
         edit = self._inline_edit
         if edit is None or edit.parent() is not vp:
             if edit is not None:
@@ -3847,6 +4718,7 @@ class PlotWorkbench(QWidget):
             "scale_note": "色标说明", "ref_line": "参考线数值",
             "span_geom": "阴影区间", "arrow_geom": "箭头坐标",
             "box_geom": "矩形框位置", "box": "矩形框文字",
+            "hkl_label": "晶面指数",
         }.get(hit.get("kind"), "文字")
 
     def _collect_text_regions(self, dock):
@@ -3990,13 +4862,14 @@ class PlotWorkbench(QWidget):
                 except Exception:                  # noqa: BLE001
                     return None
 
-            def _add_seg(kind, idx, p0, p1, edit_text, label):
+            def _add_seg(kind, idx, p0, p1, edit_text, label, **meta):
                 if p0 is None or p1 is None:
                     return
-                regions.append({
-                    "kind": kind, "index": idx, "segment": (p0, p1),
-                    "tol": 0.014, "text": label,
-                    "edit_text": edit_text})
+                item = {"kind": kind, "index": idx, "segment": (p0, p1),
+                        "tol": 0.014, "text": label,
+                        "edit_text": edit_text}
+                item.update(meta)
+                regions.append(item)
 
             for ref_idx, item in enumerate(style.get("ref_lines") or []):
                 if not isinstance(item, dict):
@@ -4041,12 +4914,12 @@ class PlotWorkbench(QWidget):
                     for val in (slo, shi):
                         _add_seg("span_geom", span_idx,
                                  _frac_pt(xlo, val), _frac_pt(xhi, val),
-                                 edit_txt, lab)
+                                 edit_txt, lab, edge=val)
                 else:
                     for val in (slo, shi):
                         _add_seg("span_geom", span_idx,
                                  _frac_pt(val, ylo), _frac_pt(val, yhi),
-                                 edit_txt, lab)
+                                 edit_txt, lab, edge=val)
             for box_idx, item in enumerate(style.get("boxes") or []):
                 if not isinstance(item, dict):
                     continue
@@ -4109,25 +4982,8 @@ class PlotWorkbench(QWidget):
             out.append(v)
         return out
 
-    def _on_preview_click(self, scene_pt, preview) -> bool:
-        """预览区单击：命中图上文字 → 就地输入框；没命中交给平移/复位。"""
-        if preview is not self.preview:
-            return False
-        dock = self._current_dock()
-        if dock is None or self._current_external() is not None:
-            return False
-        pix = preview._pix
-        if pix is None or pix.isNull():
-            return False
-        w = float(pix.width())
-        h = float(pix.height())
-        if w <= 0 or h <= 0:
-            return False
-        sx, sy = float(scene_pt.x()), float(scene_pt.y())
-        if not (0 <= sx <= w and 0 <= sy <= h):
-            return False
-        u = sx / w
-        v = 1.0 - sy / h
+    def _find_text_hit(self, dock, u: float, v: float):
+        """给定图像分数坐标 u(0..1), v(0..1 自下而上)，返回命中的可编辑元素。"""
         scored = []
         for region in self._collect_text_regions(dock):
             score = None
@@ -4153,14 +5009,479 @@ class PlotWorkbench(QWidget):
             if score is not None:
                 scored.append((score, region))
         if not scored:
+            return None
+        return min(scored, key=lambda pair: pair[0])[1]
+
+    @staticmethod
+    def _scene_uv(scene_pt, preview):
+        pix = preview._pix
+        if pix is None or pix.isNull():
+            return None
+        w = float(pix.width())
+        h = float(pix.height())
+        if w <= 0 or h <= 0:
+            return None
+        sx, sy = float(scene_pt.x()), float(scene_pt.y())
+        if not (0 <= sx <= w and 0 <= sy <= h):
+            return None
+        return sx / w, 1.0 - sy / h
+
+    def _on_preview_click(self, scene_pt, preview) -> bool:
+        """预览区单击：命中图上文字 → 就地输入框；没命中交给平移/复位。"""
+        if preview is not self.preview:
             return False
-        hit = min(scored, key=lambda pair: pair[0])[1]
+        dock = self._current_dock()
+        if dock is None:
+            return False
+        uv = self._scene_uv(scene_pt, preview)
+        if uv is None:
+            return False
+        hit = self._find_text_hit(dock, uv[0], uv[1])
+        if hit is None:
+            self._clear_selected_edit()
+            return False
+        self._select_edit(dock, hit)
         view_pos = preview.mapFromScene(scene_pt)
         self._open_inline_edit(
             view_pos, hit.get("edit_text", hit["text"]),
             lambda text, h=hit, d=dock: self._apply_preview_edit(d, h, text))
         self.status_label.setText(
             f"正在编辑：{self._hit_label(hit)}（回车应用 · Esc 取消）")
+        return True
+
+    @staticmethod
+    def _hit_sig(hit):
+        return (hit.get("kind"), hit.get("index"), hit.get("which"),
+                hit.get("peak_key"), hit.get("legend_base"),
+                hit.get("tick_index"), hit.get("tick_value"),
+                hit.get("edge"))
+
+    def _select_edit(self, dock, hit) -> None:
+        self._selected_edit = {
+            "dock_key": self._current_key,
+            "sig": self._hit_sig(hit),
+            "kind": hit.get("kind"),
+        }
+        self._refresh_selection_overlay()
+
+    def _clear_selected_edit(self) -> None:
+        self._selected_edit = None
+        self.preview.clear_selection_overlay()
+
+    def _selected_region(self, dock):
+        sel = self._selected_edit
+        if not sel or dock is None:
+            return None
+        if sel.get("dock_key") != self._current_key:
+            return None
+        sig = sel.get("sig")
+        for region in self._collect_text_regions(dock):
+            if self._hit_sig(region) == sig:
+                return region
+        return None
+
+    @staticmethod
+    def _region_overlay_geometry(region, pix):
+        w = float(pix.width())
+        h = float(pix.height())
+
+        def pt(u, v):
+            return u * w, (1.0 - v) * h
+
+        if "bbox" in region:
+            x0, y0, x1, y1 = region["bbox"]
+            sx0, sy0 = pt(x0, y1)
+            sx1, sy1 = pt(x1, y0)
+            return ((sx0, sy0, sx1, sy1),
+                    [(sx0, sy0), (sx1, sy0), (sx1, sy1), (sx0, sy1)])
+        if "segment" in region:
+            a, b = region["segment"]
+            p0 = pt(a[0], a[1])
+            p1 = pt(b[0], b[1])
+            mid = ((p0[0] + p1[0]) / 2.0, (p0[1] + p1[1]) / 2.0)
+            bbox = (min(p0[0], p1[0]) - 3, min(p0[1], p1[1]) - 3,
+                    max(p0[0], p1[0]) + 3, max(p0[1], p1[1]) + 3)
+            return bbox, [p0, p1, mid]
+        if "rect" in region:
+            x0, y0, x1, y1 = region["rect"]
+            sx0, sy0 = pt(x0, y1)
+            sx1, sy1 = pt(x1, y0)
+            return ((sx0, sy0, sx1, sy1),
+                    [(sx0, sy0), (sx1, sy0), (sx1, sy1), (sx0, sy1)])
+        return None, []
+
+    def _refresh_selection_overlay(self) -> None:
+        preview = self.preview
+        if not hasattr(preview, "set_selection_overlay"):
+            return
+        if self.preview_stack.currentWidget() is not self.preview:
+            preview.clear_selection_overlay()
+            return
+        if self._selected_edit is None:
+            preview.clear_selection_overlay()
+            return
+        dock = self._current_dock()
+        pix = preview._pix
+        if dock is None or pix is None or pix.isNull():
+            preview.clear_selection_overlay()
+            return
+        region = self._selected_region(dock)
+        if region is None:
+            preview.clear_selection_overlay()
+            return
+        bbox, handles = self._region_overlay_geometry(region, pix)
+        preview.set_selection_overlay(bbox, handles)
+
+    def _data_to_frac(self, dock, x, y):
+        content = _content(dock)
+        fig = getattr(content, "figure", None)
+        ax = _first_axes(content)
+        if fig is None or ax is None:
+            return None
+        try:
+            W = float(fig.bbox.width)
+            H = float(fig.bbox.height)
+            px, py = ax.transData.transform((float(x), float(y)))
+            return float(px) / W, float(py) / H
+        except Exception:                          # noqa: BLE001
+            return None
+
+    def _frac_to_data(self, dock, u, v):
+        content = _content(dock)
+        fig = getattr(content, "figure", None)
+        ax = _first_axes(content)
+        if fig is None or ax is None:
+            return None
+        try:
+            W = float(fig.bbox.width)
+            H = float(fig.bbox.height)
+            x, y = ax.transData.inverted().transform(
+                (float(u) * W, float(v) * H))
+            return float(x), float(y)
+        except Exception:                          # noqa: BLE001
+            return None
+
+    def _on_preview_drag_start(self, scene_pt, preview) -> bool:
+        if preview is not self.preview:
+            return False
+        sel = self._selected_edit
+        if not sel or sel.get("dock_key") != self._current_key:
+            return False
+        dock = self._current_dock()
+        if dock is None:
+            return False
+        uv = self._scene_uv(scene_pt, preview)
+        if uv is None:
+            return False
+        region = self._selected_region(dock)
+        if region is None:
+            return False
+        kind = region.get("kind")
+        if kind not in ("text", "ref_line", "span_geom",
+                        "arrow_geom", "box_geom"):
+            return False
+        u, v = uv
+        style = get_style(dock)
+        idx = region.get("index")
+        state = None
+        try:
+            if kind == "text":
+                x0, y0, x1, y1 = region["bbox"]
+                pad = 0.006
+                if not (x0 - pad <= u <= x1 + pad
+                        and y0 - pad <= v <= y1 + pad):
+                    return False
+                items = list(style.get("texts") or [])
+                if not (isinstance(idx, int) and 0 <= idx < len(items)):
+                    return False
+                item = dict(items[idx])
+                f0 = self._data_to_frac(dock, item.get("x", 0),
+                                        item.get("y", 0))
+                if f0 is None:
+                    return False
+                state = {"kind": kind, "index": idx, "mode": "move",
+                         "start_uv": uv, "start_frac": f0, "orig": item}
+            elif kind == "ref_line":
+                a, b = region["segment"]
+                if self._seg_dist(u, v, a, b) > 0.02:
+                    return False
+                items = list(style.get("ref_lines") or [])
+                if not (isinstance(idx, int) and 0 <= idx < len(items)):
+                    return False
+                item = dict(items[idx])
+                mid = ((a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0)
+                state = {"kind": kind, "index": idx, "mode": "move",
+                         "start_uv": uv, "start_frac": mid, "orig": item}
+            elif kind == "span_geom":
+                a, b = region["segment"]
+                if self._seg_dist(u, v, a, b) > 0.02:
+                    return False
+                items = list(style.get("spans") or [])
+                if not (isinstance(idx, int) and 0 <= idx < len(items)):
+                    return False
+                item = dict(items[idx])
+                mid = ((a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0)
+                state = {"kind": kind, "index": idx, "mode": "edge",
+                         "edge": region.get("edge"), "start_uv": uv,
+                         "start_frac": mid, "orig": item}
+            elif kind == "arrow_geom":
+                a, b = region["segment"]
+                d0 = ((u - a[0]) ** 2 + (v - a[1]) ** 2) ** 0.5
+                d1 = ((u - b[0]) ** 2 + (v - b[1]) ** 2) ** 0.5
+                if d0 <= 0.03:
+                    mode, f0 = "end0", a
+                elif d1 <= 0.03:
+                    mode, f0 = "end1", b
+                else:
+                    if self._seg_dist(u, v, a, b) > 0.02:
+                        return False
+                    mode, f0 = "move", None
+                items = list(style.get("arrows") or [])
+                if not (isinstance(idx, int) and 0 <= idx < len(items)):
+                    return False
+                item = dict(items[idx])
+                state = {"kind": kind, "index": idx, "mode": mode,
+                         "start_uv": uv, "p0": a, "p1": b,
+                         "start_frac": f0, "orig": item}
+            elif kind == "box_geom":
+                x0, y0, x1, y1 = region["rect"]
+                corners = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
+                ds = [((u - cx) ** 2 + (v - cy) ** 2) ** 0.5
+                      for cx, cy in corners]
+                j = min(range(4), key=lambda i: ds[i])
+                if ds[j] <= 0.03:
+                    mode, ci, f0 = "corner", j, corners[j]
+                else:
+                    edges = (((x0, y0), (x1, y0)),
+                             ((x1, y0), (x1, y1)),
+                             ((x1, y1), (x0, y1)),
+                             ((x0, y1), (x0, y0)))
+                    d = min(self._seg_dist(u, v, ea, eb)
+                            for ea, eb in edges)
+                    if d > 0.02:
+                        return False
+                    mode, ci, f0 = "move", -1, None
+                items = list(style.get("boxes") or [])
+                if not (isinstance(idx, int) and 0 <= idx < len(items)):
+                    return False
+                item = dict(items[idx])
+                state = {"kind": kind, "index": idx, "mode": mode,
+                         "corner": ci, "start_uv": uv,
+                         "corners": corners, "start_frac": f0,
+                         "orig": item}
+        except Exception:                          # noqa: BLE001
+            return False
+        if state is None:
+            return False
+        state["last_scene"] = (float(scene_pt.x()), float(scene_pt.y()))
+        self._drag_state = state
+        return True
+
+    def _on_preview_drag_move(self, scene_pt, preview) -> None:
+        st = self._drag_state
+        if not st or preview is not self.preview:
+            return
+        lx, ly = st.get("last_scene",
+                        (float(scene_pt.x()), float(scene_pt.y())))
+        dx = float(scene_pt.x()) - lx
+        dy = float(scene_pt.y()) - ly
+        if dx or dy:
+            preview.move_selection_overlay(dx, dy)
+            st["last_scene"] = (float(scene_pt.x()), float(scene_pt.y()))
+
+    def _on_preview_drag_end(self, scene_pt, preview) -> None:
+        st = self._drag_state
+        self._drag_state = None
+        if not st or preview is not self.preview:
+            return
+        dock = self._current_dock()
+        if dock is None:
+            return
+        uv = self._scene_uv(scene_pt, preview)
+        if uv is None:
+            self._refresh_selection_overlay()
+            return
+        su, sv = st["start_uv"]
+        du = uv[0] - su
+        dv = uv[1] - sv
+        if abs(du) < 1e-4 and abs(dv) < 1e-4:
+            self._refresh_selection_overlay()
+            return
+        kind = st["kind"]
+        idx = st["index"]
+        item = st["orig"]
+        changed = False
+        try:
+            if kind == "text":
+                f0 = st["start_frac"]
+                nd = self._frac_to_data(dock, f0[0] + du, f0[1] + dv)
+                if nd is None:
+                    return
+                self.update_text_annotation(
+                    idx, nd[0], nd[1], str(item.get("text") or ""))
+                changed = True
+            elif kind == "ref_line":
+                orient = "h" if item.get("orientation") == "h" else "v"
+                f0 = st["start_frac"]
+                if orient == "h":
+                    nd = self._frac_to_data(dock, f0[0], f0[1] + dv)
+                    val = nd[1] if nd is not None else None
+                else:
+                    nd = self._frac_to_data(dock, f0[0] + du, f0[1])
+                    val = nd[0] if nd is not None else None
+                if val is None:
+                    return
+                self.update_ref_line(idx, orient, val,
+                                     str(item.get("label") or ""))
+                changed = True
+            elif kind == "span_geom":
+                orient = "h" if item.get("orientation") == "h" else "v"
+                f0 = st["start_frac"]
+                if orient == "h":
+                    nd = self._frac_to_data(dock, f0[0], f0[1] + dv)
+                    val = nd[1] if nd is not None else None
+                else:
+                    nd = self._frac_to_data(dock, f0[0] + du, f0[1])
+                    val = nd[0] if nd is not None else None
+                if val is None:
+                    return
+                lo = float(item.get("lo"))
+                hi = float(item.get("hi"))
+                if lo > hi:
+                    lo, hi = hi, lo
+                try:
+                    edge = (float(st.get("edge"))
+                            if st.get("edge") is not None else lo)
+                except (TypeError, ValueError):
+                    edge = lo
+                if abs(edge - lo) <= abs(edge - hi):
+                    lo = val
+                else:
+                    hi = val
+                lo, hi = sorted((lo, hi))
+                if hi <= lo:
+                    return
+                color = str(item.get("color") or "#3b82f6")
+                try:
+                    alpha = float(item.get("alpha")
+                                  if item.get("alpha") is not None else 0.16)
+                except (TypeError, ValueError):
+                    alpha = 0.16
+                self.update_span(idx, orient, lo, hi, color, alpha)
+                # 选择保持在被拖动的那条边界上
+                for rr in self._collect_text_regions(dock):
+                    if (rr.get("kind") == "span_geom"
+                            and rr.get("index") == idx
+                            and rr.get("edge") is not None
+                            and abs(float(rr.get("edge")) - val) < 1e-9):
+                        self._selected_edit = {
+                            "dock_key": self._current_key,
+                            "sig": self._hit_sig(rr),
+                            "kind": "span_geom"}
+                        break
+                changed = True
+            elif kind == "arrow_geom":
+                x0 = float(item.get("x0"))
+                y0 = float(item.get("y0"))
+                x1 = float(item.get("x1"))
+                y1 = float(item.get("y1"))
+                mode = st["mode"]
+                if mode in ("end0", "end1"):
+                    f0 = st["start_frac"]
+                    nd = self._frac_to_data(dock, f0[0] + du, f0[1] + dv)
+                    if nd is None:
+                        return
+                    if mode == "end0":
+                        x0, y0 = nd
+                    else:
+                        x1, y1 = nd
+                else:
+                    p0, p1 = st["p0"], st["p1"]
+                    n0 = self._frac_to_data(dock, p0[0] + du, p0[1] + dv)
+                    n1 = self._frac_to_data(dock, p1[0] + du, p1[1] + dv)
+                    if n0 is None or n1 is None:
+                        return
+                    x0, y0 = n0
+                    x1, y1 = n1
+                self.update_arrow(idx, x0, y0, x1, y1,
+                                  str(item.get("text") or ""),
+                                  str(item.get("color") or "#1f2937"))
+                changed = True
+            elif kind == "box_geom":
+                bx = float(item.get("x"))
+                by = float(item.get("y"))
+                bw = float(item.get("w"))
+                bh = float(item.get("h"))
+                x0, x1 = ((bx, bx + bw) if bw > 0
+                          else (bx + bw, bx))
+                y0, y1 = ((by, by + bh) if bh > 0
+                          else (by + bh, by))
+                mode = st["mode"]
+                corners = st["corners"]
+                if mode == "corner":
+                    ci = int(st.get("corner", -1))
+                    f0 = st["start_frac"]
+                    nd = self._frac_to_data(dock, f0[0] + du,
+                                            f0[1] + dv)
+                    if nd is None:
+                        return
+                    nx, ny = nd
+                    if ci == 0:
+                        x0, y0 = nx, ny
+                    elif ci == 1:
+                        x1, y0 = nx, ny
+                    elif ci == 2:
+                        x1, y1 = nx, ny
+                    elif ci == 3:
+                        x0, y1 = nx, ny
+                    else:
+                        return
+                else:
+                    fx0, fy0 = corners[0]
+                    fx1, fy1 = corners[2]
+                    n0 = self._frac_to_data(dock, fx0 + du, fy0 + dv)
+                    n1 = self._frac_to_data(dock, fx1 + du, fy1 + dv)
+                    if n0 is None or n1 is None:
+                        return
+                    x0, x1 = sorted((n0[0], n1[0]))
+                    y0, y1 = sorted((n0[1], n1[1]))
+                xlo, xhi = sorted((x0, x1))
+                ylo, yhi = sorted((y0, y1))
+                nw = xhi - xlo
+                nh = yhi - ylo
+                if nw <= 0 or nh <= 0:
+                    return
+                self.update_box(idx, xlo, ylo, nw, nh,
+                                str(item.get("text") or ""),
+                                str(item.get("color") or "#1f2937"))
+                changed = True
+        except Exception as err:                   # noqa: BLE001
+            self.status_label.setText(f"拖动修改失败：{err}")
+            return
+        if changed:
+            self.status_label.setText("已拖动修改（仅当前图）")
+            self._render_preview()
+
+    def _on_batch_tile_click(self, scene_pt, preview, key) -> bool:
+        """批量网格里点某张图的元素：只编辑这一张（不批量同步）。"""
+        dock = self.window.plot_docks.get(key)
+        if dock is None:
+            return False
+        uv = self._scene_uv(scene_pt, preview)
+        if uv is None:
+            return False
+        hit = self._find_text_hit(dock, uv[0], uv[1])
+        if hit is None:
+            return False
+        view_pos = preview.mapFromScene(scene_pt)
+        self._open_inline_edit(
+            view_pos, hit.get("edit_text", hit["text"]),
+            lambda text, h=hit, d=dock, k=key: self._apply_tile_edit(
+                d, k, h, text),
+            preview=preview)
+        self.status_label.setText(
+            f"正在编辑：{self._hit_label(hit)}（仅修改这一张；"
+            "批量改请用右侧面板 · 回车应用 · Esc 取消）")
         return True
 
     def _apply_preview_edit(self, dock, hit, new_text: str) -> None:
@@ -4363,6 +5684,20 @@ class PlotWorkbench(QWidget):
                             item.get("w", 1.0), item.get("h", 1.0),
                             text, item.get("color", "#1f2937"))
             return
+        if kind == "hkl_label":
+            idx = int(hit.get("index", -1))
+            items = list(style.get("hkl_labels") or [])
+            if not (0 <= idx < len(items)):
+                return
+            item = dict(items[idx])
+            item["label"] = text.strip()
+            item["show"] = bool(text.strip())
+            items[idx] = item
+            style["hkl_labels"] = items
+            self._apply_style()
+            self._fill_hkl_list()
+            self.status_label.setText("已修改晶面指数")
+            return
         if kind == "scale_note":
             field = self._fields.get("scale_note")
             if field is not None:
@@ -4373,6 +5708,206 @@ class PlotWorkbench(QWidget):
                     self._syncing = False
             self._write_snapshot({"色标说明": text.strip()})
             self.status_label.setText("已修改色标说明")
+
+    def _apply_tile_edit(self, dock, key: str, hit, new_text: str) -> None:
+        """批量网格里针对某一张图改文字/数字；只写这一张，不批量同步。"""
+        if dock is None or self.window.plot_docks.get(key) is not dock:
+            return
+        kind = hit.get("kind")
+        text = str(new_text or "")
+        style = get_style(dock)
+        old_style = deepcopy(style)
+        changed_style = False
+        redraw = True
+        if kind == "axis_text":
+            ax = _first_axes(_content(dock))
+            if ax is None:
+                return
+            which = hit.get("which")
+            if which == "title":
+                ax.set_title(text)
+            elif which == "xlabel":
+                ax.set_xlabel(text)
+            elif which == "ylabel":
+                ax.set_ylabel(text)
+            else:
+                return
+            changed_style = False
+        elif kind in ("xtick", "ytick"):
+            axis = "x" if kind == "xtick" else "y"
+            ticks = list(hit.get("ticks") or [])
+            labels = list(hit.get("labels") or [])
+            idx = int(hit.get("tick_index", -1))
+            if not (0 <= idx < len(ticks)) or idx >= len(labels):
+                return
+            labels[idx] = text
+            style[f"{axis}_ticks"] = ticks
+            style[f"{axis}_tick_labels"] = labels
+            changed_style = True
+        elif kind == "legend_label":
+            base = hit.get("legend_base")
+            if not base:
+                return
+            series = style.setdefault("series", {})
+            entry = dict(series.get(base) or {})
+            clean = text.strip()
+            if clean:
+                entry["label"] = clean
+            else:
+                entry.pop("label", None)
+            if entry:
+                series[base] = entry
+            else:
+                series.pop(base, None)
+            changed_style = True
+        elif kind == "text":
+            idx = int(hit.get("index", -1))
+            items = list(style.get("texts") or [])
+            if not (0 <= idx < len(items)) or not text.strip():
+                self.status_label.setText("文字不能为空")
+                return
+            item = dict(items[idx])
+            item["text"] = text.strip()
+            items[idx] = item
+            style["texts"] = items
+            changed_style = True
+        elif kind == "ref":
+            idx = int(hit.get("index", -1))
+            items = list(style.get("ref_lines") or [])
+            if not (0 <= idx < len(items)):
+                return
+            item = dict(items[idx])
+            item["label"] = text.strip()
+            items[idx] = item
+            style["ref_lines"] = items
+            changed_style = True
+        elif kind == "arrow":
+            idx = int(hit.get("index", -1))
+            items = list(style.get("arrows") or [])
+            if not (0 <= idx < len(items)):
+                return
+            item = dict(items[idx])
+            item["text"] = text.strip()
+            items[idx] = item
+            style["arrows"] = items
+            changed_style = True
+        elif kind == "box":
+            idx = int(hit.get("index", -1))
+            items = list(style.get("boxes") or [])
+            if not (0 <= idx < len(items)):
+                return
+            item = dict(items[idx])
+            item["text"] = text.strip()
+            items[idx] = item
+            style["boxes"] = items
+            changed_style = True
+        elif kind == "peak_label":
+            pkey = str(hit.get("peak_key") or "")
+            if not pkey:
+                return
+            overrides = dict(style.get("peak_label_overrides") or {})
+            entry = dict(overrides.get(pkey) or {})
+            entry["text"] = text.strip()
+            entry["show"] = True
+            overrides[pkey] = entry
+            style["peak_label_overrides"] = overrides
+            changed_style = True
+        elif kind == "colorbar_label":
+            style["colorbar_label"] = text
+            changed_style = True
+        elif kind == "hkl_label":
+            idx = int(hit.get("index", -1))
+            items = list(style.get("hkl_labels") or [])
+            if not (0 <= idx < len(items)):
+                return
+            item = dict(items[idx])
+            item["label"] = text.strip()
+            item["show"] = bool(text.strip())
+            items[idx] = item
+            style["hkl_labels"] = items
+            changed_style = True
+        elif kind == "scale_note":
+            snap = dict(getattr(dock, "params_snapshot", None) or {})
+            snap["色标说明"] = text.strip()
+            dock.params_snapshot = snap
+        elif kind == "ref_line":
+            vals = self._parse_numbers(text, 1)
+            idx = int(hit.get("index", -1))
+            items = list(style.get("ref_lines") or [])
+            if vals is None or not (0 <= idx < len(items)):
+                self.status_label.setText("参考线数值无效")
+                return
+            item = dict(items[idx])
+            item["value"] = vals[0]
+            items[idx] = item
+            style["ref_lines"] = items
+            changed_style = True
+        elif kind == "span_geom":
+            vals = self._parse_numbers(text, 2)
+            idx = int(hit.get("index", -1))
+            items = list(style.get("spans") or [])
+            if vals is None or not (0 <= idx < len(items)):
+                self.status_label.setText("阴影区间格式：下限, 上限")
+                return
+            lo, hi = sorted(vals)
+            if hi <= lo:
+                self.status_label.setText("阴影区间无效：上限需大于下限")
+                return
+            item = dict(items[idx])
+            item["lo"], item["hi"] = lo, hi
+            items[idx] = item
+            style["spans"] = items
+            changed_style = True
+        elif kind == "arrow_geom":
+            vals = self._parse_numbers(text, 4)
+            idx = int(hit.get("index", -1))
+            items = list(style.get("arrows") or [])
+            if vals is None or not (0 <= idx < len(items)):
+                self.status_label.setText("箭头坐标格式：x0, y0, x1, y1")
+                return
+            item = dict(items[idx])
+            item.update({"x0": vals[0], "y0": vals[1],
+                         "x1": vals[2], "y1": vals[3]})
+            items[idx] = item
+            style["arrows"] = items
+            changed_style = True
+        elif kind == "box_geom":
+            vals = self._parse_numbers(text, 4)
+            idx = int(hit.get("index", -1))
+            items = list(style.get("boxes") or [])
+            if vals is None or not (0 <= idx < len(items)):
+                self.status_label.setText("矩形框格式：x, y, 宽, 高")
+                return
+            if vals[2] == 0 or vals[3] == 0:
+                self.status_label.setText("矩形框宽/高不能为 0")
+                return
+            item = dict(items[idx])
+            item.update({"x": vals[0], "y": vals[1],
+                         "w": vals[2], "h": vals[3]})
+            items[idx] = item
+            style["boxes"] = items
+            changed_style = True
+        else:
+            return
+        dock.figure_saved = False
+        if redraw:
+            from xrd_toolkit.gui.plot.refresh import _redraw_panel
+            reason = _redraw_panel(self.window, key)
+            if reason:
+                try:
+                    apply_plot_style(self.window, dock)
+                except Exception:                  # noqa: BLE001
+                    pass
+        if changed_style and old_style != get_style(dock):
+            self._style_undo.append([(key, old_style)])
+            self._style_redo.clear()
+            if key == self._current_key:
+                self._style_baseline = deepcopy(get_style(dock))
+            self._update_history_buttons()
+        self._render_preview()
+        self.status_label.setText(
+            f"已修改这张图的{self._hit_label(hit)}（仅此图；"
+            "批量同步请用右侧面板）")
 
     def _schedule_preview(self) -> None:
         self._preview_timer.start(90)
@@ -4435,6 +5970,9 @@ class PlotWorkbench(QWidget):
                 lambda t: f"color: {t['TEXT']}; font-weight: 600;")
             pv = _FigurePreview()
             pv.setMinimumSize(260, 200)
+            pv.on_click = (
+                lambda pt, p=pv, k=key: self._on_batch_tile_click(
+                    pt, p, k))
             v.addWidget(lbl)
             v.addWidget(pv, 1)
             row, col = divmod(idx, cols)
@@ -4448,6 +5986,7 @@ class PlotWorkbench(QWidget):
 
     def _render_batch_previews(self, pairs) -> None:
         """批量选择时中心区同时显示这几张同类型图（不是只显示一张）。"""
+        self.preview.clear_selection_overlay()
         self._sync_batch_tiles(pairs)
         for key, dock in pairs:
             entry = self._batch_tiles.get(key)
@@ -4487,6 +6026,7 @@ class PlotWorkbench(QWidget):
                 self.preview.clear("预览渲染失败")
             else:
                 self.preview.set_pixmap(pix)
+                self._refresh_selection_overlay()
         except Exception as err:                   # noqa: BLE001
             self.preview.clear(f"预览渲染失败：{err}")
 
@@ -4499,13 +6039,24 @@ class PlotWorkbench(QWidget):
     def _reset_current(self) -> None:
         ext = self._current_external()
         if ext is not None:
-            try:
-                ext["apply_opts"]({"ylog": False, "grid": False})
-            except Exception as err:               # noqa: BLE001
-                self.status_label.setText(f"恢复默认失败：{err}")
+            host = self._external_proxy(self._current_key)
+            if host is None:
                 return
-            self._build_external_properties(ext)
+            key = self._current_key
+            old = deepcopy(get_style(host))
+            new_state = default_style()
+            clear_style_artists(host)
+            host.figure_style = deepcopy(new_state)
+            ext["overrides"] = {}
+            ext["margins"] = None
+            if old != new_state:
+                self._style_undo.append([(key, old)])
+                self._style_redo.clear()
+            self._style_baseline = deepcopy(new_state)
+            self._external_redraw(ext, key, fresh=True)
+            self._build_properties(host, key)
             self._render_preview()
+            self._update_history_buttons()
             self.status_label.setText("已恢复默认外观")
             return
         dock = self._current_dock()
@@ -4580,6 +6131,227 @@ class PlotWorkbench(QWidget):
             f"已恢复默认外观（{len(pairs)} 张同类图）" if len(pairs) > 1
             else "已恢复默认外观")
 
+    def _figure_and_host_for_key(self, key):
+        if key in self.window.plot_docks:
+            dock = self.window.plot_docks.get(key)
+            if dock is None:
+                return None, None, str(key)
+            fig = getattr(_content(dock), "figure", None)
+            title = str(dock.windowTitle()
+                        or getattr(dock, "panel_display", key))
+            return fig, dock, title
+        if key in self._external:
+            ext = self._external[key]
+            try:
+                fig = ext["figure_getter"]()
+            except Exception:                      # noqa: BLE001
+                fig = None
+            return fig, self._external_proxy(key), str(
+                ext.get("title") or key)
+        return None, None, str(key)
+
+    def _build_collage_figure(self, keys, cols: int, labels: bool = True,
+                              gap: float = 0.12, img_dpi: int = 220):
+        """把多张图渲染成子图拼成一张新 Figure（跨类型可拼）。"""
+        from matplotlib.figure import Figure
+        import matplotlib.image as mpimg
+        imgs = []
+        for key in keys:
+            fig, host, title = self._figure_and_host_for_key(key)
+            if fig is None:
+                continue
+            try:
+                buf = io.BytesIO()
+                with page_size_context(fig, host):
+                    fig.savefig(buf, format="png", dpi=int(img_dpi),
+                                facecolor="white", edgecolor="white")
+                arr = mpimg.imread(io.BytesIO(buf.getvalue()), format="png")
+                imgs.append((key, arr, title))
+            except Exception:                      # noqa: BLE001
+                continue
+        if not imgs:
+            return None
+        n = len(imgs)
+        cols = max(1, min(int(cols or 1), n))
+        rows = (n + cols - 1) // cols
+        aspects = []
+        for _key, arr, _title in imgs:
+            try:
+                aspects.append(arr.shape[0] / max(1, arr.shape[1]))
+            except Exception:                      # noqa: BLE001
+                pass
+        aspect = (sum(aspects) / len(aspects)) if aspects else 0.65
+        panel_w = 3.4
+        panel_h = max(1.8, min(4.8, panel_w * aspect))
+        gap_in = max(0.0, min(0.8, float(gap or 0.0)))
+        fig_w = cols * panel_w + max(0, cols - 1) * gap_in + 0.25
+        fig_h = rows * panel_h + max(0, rows - 1) * gap_in + 0.25
+        comp = Figure(figsize=(fig_w, fig_h), dpi=120)
+        gs = comp.add_gridspec(
+            rows, cols, left=0.02, right=0.98, top=0.97, bottom=0.03,
+            wspace=(gap_in / panel_w if cols > 1 else 0.0),
+            hspace=(gap_in / panel_h if rows > 1 else 0.0))
+        for i, (_key, arr, _title) in enumerate(imgs):
+            r, c = divmod(i, cols)
+            ax = comp.add_subplot(gs[r, c])
+            ax.imshow(arr, aspect="auto")
+            ax.set_axis_off()
+            if labels:
+                tag = f"({chr(ord('a') + i)})" if i < 26 else f"({i + 1})"
+                try:
+                    ax.text(
+                        0.02, 0.98, tag, transform=ax.transAxes,
+                        ha="left", va="top", fontsize=12,
+                        fontweight="bold", color="#111111", zorder=5,
+                        bbox=dict(facecolor="white", edgecolor="none",
+                                  alpha=0.78, pad=1.0))
+                except Exception:              # noqa: BLE001
+                    pass
+        return comp
+
+    def _open_collage_dialog(self) -> None:
+        if not self._docs:
+            self._log_and_status("没有可拼图的图")
+            return
+        dlg = QDialog(self)
+        dlg.setWindowTitle("多子图拼图")
+        dlg.resize(1180, 760)
+        root = QHBoxLayout(dlg)
+        left = QVBoxLayout()
+        left.addWidget(QLabel("选择要拼在一起的图（可跨类型）"))
+        sel = QListWidget()
+        sel.setObjectName("collage_doc_list")
+        sel.setMinimumWidth(230)
+        default_keys = set(self._valid_selection_keys or [])
+        if len(default_keys) < 2:
+            default_keys = {k for k, _ in self._docs}
+        for key, title in self._docs:
+            it = QListWidgetItem(title)
+            it.setFlags(it.flags() | Qt.ItemFlag.ItemIsUserCheckable)
+            it.setCheckState(Qt.CheckState.Checked
+                             if key in default_keys
+                             else Qt.CheckState.Unchecked)
+            it.setData(Qt.ItemDataRole.UserRole, key)
+            sel.addItem(it)
+        left.addWidget(sel, 1)
+        form = QFormLayout()
+        cols = QSpinBox()
+        cols.setRange(1, 6)
+        cols.setValue(2)
+        form.addRow("列数", cols)
+        gap = QDoubleSpinBox()
+        gap.setRange(0.0, 0.8)
+        gap.setDecimals(2)
+        gap.setSingleStep(0.02)
+        gap.setValue(0.12)
+        form.addRow("间距（英寸）", gap)
+        labels = QCheckBox("添加子图编号 (a)(b)(c)…")
+        labels.setChecked(True)
+        form.addRow(labels)
+        left.addLayout(form)
+        btns = QHBoxLayout()
+        preview_btn = QPushButton("刷新预览")
+        export_btn = QPushButton("导出拼图…")
+        theme.style_save_button(export_btn)
+        close_btn = QPushButton("关闭")
+        btns.addWidget(preview_btn)
+        btns.addWidget(export_btn)
+        btns.addWidget(close_btn)
+        left.addLayout(btns)
+        preview_host = QWidget()
+        preview_lay = QVBoxLayout(preview_host)
+        preview_lay.setContentsMargins(0, 0, 0, 0)
+        root.addLayout(left, 0)
+        root.addWidget(preview_host, 1)
+        state = {"canvas": None, "fig": None, "keys": []}
+
+        def _checked_keys():
+            out = []
+            for i in range(sel.count()):
+                it = sel.item(i)
+                if it.checkState() == Qt.CheckState.Checked:
+                    out.append(it.data(Qt.ItemDataRole.UserRole))
+            return out
+
+        def _build(img_dpi=200):
+            keys = _checked_keys()
+            state["keys"] = keys
+            if not keys:
+                self._log_and_status("拼图：至少勾选一张图")
+                return None
+            fig = self._build_collage_figure(
+                keys, int(cols.value()), bool(labels.isChecked()),
+                float(gap.value()), img_dpi=img_dpi)
+            if fig is None:
+                self._log_and_status("拼图失败：没有可用画布")
+            return fig
+
+        def _refresh():
+            fig = _build(200)
+            if fig is None:
+                return
+            old = state["canvas"]
+            if old is not None:
+                preview_lay.removeWidget(old)
+                old.deleteLater()
+            from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg
+            canvas = FigureCanvasQTAgg(fig)
+            canvas.setMinimumSize(500, 380)
+            preview_lay.addWidget(canvas, 1)
+            try:
+                canvas.draw_idle()
+            except Exception:                      # noqa: BLE001
+                pass
+            state["canvas"] = canvas
+            state["fig"] = fig
+
+        def _export():
+            from xrd_toolkit.gui.plot_export import GO_EDIT, _ask_save_options
+            from xrd_toolkit.simulation import plot_style
+            from matplotlib.backends.backend_agg import FigureCanvasAgg
+            # 先弹选项，再按目标 DPI 重新拼图，避免低分辨率放大
+            opts = _ask_save_options(dlg)
+            if opts is None or opts is GO_EDIT:
+                return
+            fmt = str(opts.get("fmt") or "png")
+            try:
+                dpi = max(120, int(opts.get("dpi") or 300))
+            except (TypeError, ValueError):
+                dpi = 300
+            fig = _build(img_dpi=min(400, max(200, dpi)))
+            if fig is None:
+                return
+            FigureCanvasAgg(fig)
+            filters = {"png": "PNG 图片 (*.png)",
+                       "tif": "TIFF 图片 (*.tif *.tiff)",
+                       "pdf": "PDF (*.pdf)", "svg": "SVG (*.svg)"}
+            path, _flt = QFileDialog.getSaveFileName(
+                dlg, "导出拼图",
+                str(paths.OUTPUTS_DIR / f"collage.{fmt}"),
+                filters.get(fmt, "图片 (*)"))
+            if not path:
+                return
+            if not str(path).lower().endswith("." + fmt):
+                path = f"{path}.{fmt}"
+            extra = {"transparent": True} if opts.get("transparent") else {}
+            try:
+                plot_style.savefig_paper(fig, path, dpi=dpi, **extra)
+            except Exception as err:               # noqa: BLE001
+                self._log_and_status(f"导出拼图失败：{err}")
+                return
+            self.status_label.setText(f"已导出拼图：{Path(path).name}")
+            _log(self.window, f"已导出拼图：{path}")
+            dlg.accept()
+
+        preview_btn.clicked.connect(_refresh)
+        export_btn.clicked.connect(_export)
+        close_btn.clicked.connect(dlg.reject)
+        state["sel"] = sel
+        self._collage_state = state
+        self._collage_dialog = dlg
+        dlg.show()
+        _refresh()
+
     def _export_current(self) -> None:
         ext = self._current_external()
         dock = self._current_dock()
@@ -4604,17 +6376,20 @@ class PlotWorkbench(QWidget):
             self.status_label.setText(f"已导出：{saved.name}")
 
     def _batch_export(self) -> None:
-        """把工作台列表里的图按同一格式/DPI 一次导出到文件夹。"""
-        docs = [(k, self.window.plot_docks.get(k)) for k, _ in self._docs]
-        docs = [(k, d) for k, d in docs if d is not None
-                and getattr(_content(d), "figure", None) is not None]
+        """把工作台列表里的图（含转入图）按同一格式/DPI 一次导出。"""
+        docs = []
+        for k, _title in self._docs:
+            fig, host, title = self._figure_and_host_for_key(k)
+            if fig is None or host is None:
+                continue
+            docs.append((k, host, title))
         if not docs:
             self._log_and_status("没有可批量导出的图")
             return
         from xrd_toolkit.gui.plot_export import (
             GO_EDIT, _ask_save_options)
         from xrd_toolkit.simulation import plot_style
-        notes = {n for n in (page_size_note(d) for _k, d in docs) if n}
+        notes = {n for n in (page_size_note(d) for _k, d, _t in docs) if n}
         size_note = next(iter(notes)) if len(notes) == 1 else ""
         options = _ask_save_options(self.window, size_note=size_note)
         if options is None or options is GO_EDIT:
@@ -4629,15 +6404,18 @@ class PlotWorkbench(QWidget):
         extra = {"transparent": True} if options.get("transparent") else {}
         saved = failed = 0
         used = set()
-        for key, dock in docs:
-            if self.window.plot_docks.get(key) is not dock:
-                continue
-            content = _content(dock)
-            fig = getattr(content, "figure", None)
+        for key, dock, title in docs:
+            if key in self.window.plot_docks:
+                if self.window.plot_docks.get(key) is not dock:
+                    continue
+            try:
+                fig = dock.ext["figure_getter"]() if hasattr(dock, "ext") \
+                    else getattr(_content(dock), "figure", None)
+            except Exception:                      # noqa: BLE001
+                fig = None
             if fig is None:
                 continue
-            title = str(dock.windowTitle()
-                        or getattr(dock, "panel_display", key))
+            title = str(title or key)
             stem = re.sub(r'[\\/:*?"<>|]+', "_", title).strip() or "figure"
             name = out_dir / f"{stem}.{ext}"
             n = 2

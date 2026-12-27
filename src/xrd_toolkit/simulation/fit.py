@@ -164,8 +164,11 @@ class FitResult:
     extra_phase_norm: Optional[dict] = None
     extra_phase_table_sum: Optional[dict] = None
     peak_tth: Optional[np.ndarray] = None
+    # 主相逐峰 hkl（与 peak_tth 对齐；合并峰表或无 hkl 时为 None）
+    peak_hkl: Optional[np.ndarray] = None
     # 第二相（如 Al 基片）的峰位：{label: 2θ 数组}，给布拉格刻度用
     extra_peak_tth: Optional[dict] = None
+    extra_peak_hkl: Optional[dict] = None
     # 第二相逐反射强度（Le Bail 模式）：{label: {tth, i_fit, i_table}}
     extra_lebail: Optional[dict] = None
     # 主相标签（化学式，如 LaB6），给布拉格刻度行命名
@@ -1905,7 +1908,11 @@ def fit_pattern(structure, tth, intensity, *, wavelength=1.5406,
         extra_phase_norm=(extra_phase_norm or None),
         extra_phase_table_sum=(extra_phase_table_sum or None),
         peak_tth=np.asarray(model._parts(p_final)[0], dtype=float),
+        peak_hkl=(np.asarray(table.hkl) if table.hkl is not None else None),
         extra_peak_tth=(extra_tth or None),
+        extra_peak_hkl=({label: np.asarray(em.table.hkl)
+                         for label, em in model.extra_models
+                         if em.table.hkl is not None} or None),
         extra_lebail=(extra_lebail or None),
         phase_label=phase_label, site_coords=site_coords,
         linear_names=linear_names, linear_cov=linear_cov,

@@ -474,20 +474,26 @@ class TestWorkbenchStyle(unittest.TestCase):
         QApplication.processEvents()
         self.assertEqual(ed.props_tabs.currentIndex(), 2)
 
-    def test_external_figure_uses_single_property_tab(self):
+    def test_external_figure_uses_unified_property_tabs(self):
         from matplotlib.figure import Figure
         from xrd_toolkit.gui.plot_workbench import open_external_figure
         fig = Figure(figsize=(4, 3))
         ax = fig.add_subplot(111)
-        ax.plot([0, 1], [1, 2])
+        ax.plot([0, 1], [1, 2], label="curve")
+        ax.legend()
         opts = {}
         open_external_figure(
             self.w, "external:tabs", "外部图", lambda: fig,
             lambda: dict(opts), lambda o: opts.update(o or {}))
         QApplication.processEvents()
         ed = self.w.draw_editor
-        self.assertEqual(ed.props_tabs.count(), 1)
-        self.assertEqual(ed.props_tabs.tabText(0), "图外观")
+        # 外部转入图也用统一四页样式面板（基本/样式/标注/模板）
+        self.assertEqual(ed.props_tabs.count(), 4)
+        self.assertEqual([ed.props_tabs.tabText(i) for i in range(4)],
+                         ["基本", "样式", "标注", "模板"])
+        self.assertIn("title", ed._fields)
+        self.assertIn("series_target", ed._fields)
+        self.assertIn("ref_list", ed._fields)
         self.assertFalse(ed.undo_btn.isEnabled())
         groups = [ed.list.topLevelItem(i).text(0)
                   for i in range(ed.list.topLevelItemCount())]
@@ -888,6 +894,276 @@ class TestWorkbenchStyle(unittest.TestCase):
         ed._inline_edit.returnPressed.emit()
         QApplication.processEvents()
         self.assertEqual(fs.get_style(dock)["boxes"][0]["text"], "New box")
+
+
+    def test_batch_tile_click_edits_only_that_figure(self):
+        ed, dock, key = self._open()
+        ed._select_all_same_type()
+        QApplication.processEvents()
+        self.assertEqual(len(ed._batch_tiles), 3)
+        keys = list(self.w.plot_docks.keys())
+        target_key = keys[1]
+        target_dock = self.w.plot_docks[target_key]
+        tile = ed._batch_tiles[target_key]
+        pv = tile[1]
+        regions = ed._collect_text_regions(target_dock)
+        title = next(r for r in regions
+                     if r["kind"] == "axis_text" and r.get("which") == "title")
+        pix = pv._pix
+        x0, y0, x1, y1 = title["bbox"]
+        scene = QPointF((x0 + x1) / 2 * pix.width(),
+                        (1 - (y0 + y1) / 2) * pix.height())
+        self.assertTrue(ed._on_batch_tile_click(scene, pv, target_key))
+        self.assertTrue(ed._inline_active)
+        ed._inline_edit.setText("Only this tile")
+        ed._inline_edit.returnPressed.emit()
+        QApplication.processEvents()
+        self.assertEqual(
+            gui_state._content(target_dock).axes_1d.get_title(),
+            "Only this tile")
+        self.assertNotEqual(
+            gui_state._content(self.w.plot_docks[key]).axes_1d.get_title(),
+            "Only this tile")
+        # 仍停留在批量选择/批量网格
+        self.assertIs(ed.preview_stack.currentWidget(), ed.batch_scroll)
+        self.assertEqual(len(ed._valid_selection_keys), 3)
+
+
+    def test_select_then_drag_handles_move_annotations(self):
+        ed, dock, key = self._open()
+        ed.add_text_annotation(3.0, 120.0, "Drag me")
+        ed.add_arrow(2.0, 40.0, 4.0, 130.0, "Arr")
+        ed.add_box(4.8, 40.0, 1.5, 60.0, "Box")
+        QApplication.processEvents()
+        ed._render_preview()
+        QApplication.processEvents()
+        pix = ed.preview._pix
+
+        def _sel_click(region):
+            if "bbox" in region:
+                x0, y0, x1, y1 = region["bbox"]
+                u, v = (x0 + x1) / 2, (y0 + y1) / 2
+            elif "segment" in region:
+                a, b = region["segment"]
+                u, v = (a[0] + b[0]) / 2, (a[1] + b[1]) / 2
+            else:
+                x0, y0, x1, y1 = region["rect"]
+                u, v = x0, (y0 + y1) / 2
+            return QPointF(u * pix.width(), (1 - v) * pix.height())
+
+        # 先单击文字选中（打开输入框后取消），再拖已选中的元素
+        regions = ed._collect_text_regions(dock)
+        note = next(r for r in regions if r["kind"] == "text")
+        start = _sel_click(note)
+        dest = QPointF(start.x() + 45, start.y() + 25)
+        self.assertTrue(ed._on_preview_click(start, ed.preview))
+        ed._cancel_inline_edit()
+        self.assertIsNotNone(ed._selected_edit)
+        self.assertTrue(ed.preview._overlay_items)
+        old = dict(fs.get_style(dock)["texts"][0])
+        self.assertTrue(ed._on_preview_drag_start(start, ed.preview))
+        ed._on_preview_drag_move(dest, ed.preview)
+        ed._on_preview_drag_end(dest, ed.preview)
+        QApplication.processEvents()
+        new = fs.get_style(dock)["texts"][0]
+        self.assertGreater(new["x"], old["x"])
+        self.assertLess(new["y"], old["y"])
+        self.assertEqual(new["text"], "Drag me")
+        # 箭头：选中后拖端点手柄只动该端点
+        ed._render_preview(); QApplication.processEvents()
+        pix = ed.preview._pix
+        regions = ed._collect_text_regions(dock)
+        arrow = next(r for r in regions if r["kind"] == "arrow_geom")
+        astart = _sel_click(arrow)
+        self.assertTrue(ed._on_preview_click(astart, ed.preview))
+        ed._cancel_inline_edit()
+        a, b = arrow["segment"]
+        p0_scene = QPointF(a[0] * pix.width(), (1 - a[1]) * pix.height())
+        p0_dest = QPointF(p0_scene.x() + 30, p0_scene.y() - 20)
+        old_arr = dict(fs.get_style(dock)["arrows"][0])
+        self.assertTrue(ed._on_preview_drag_start(p0_scene, ed.preview))
+        ed._on_preview_drag_move(p0_dest, ed.preview)
+        ed._on_preview_drag_end(p0_dest, ed.preview)
+        QApplication.processEvents()
+        new_arr = fs.get_style(dock)["arrows"][0]
+        self.assertNotEqual(new_arr["x0"], old_arr["x0"])
+        self.assertEqual(new_arr["x1"], old_arr["x1"])
+        self.assertEqual(new_arr["y1"], old_arr["y1"])
+        # 矩形框：拖角点改大小
+        ed._render_preview(); QApplication.processEvents()
+        pix = ed.preview._pix
+        regions = ed._collect_text_regions(dock)
+        boxr = next(r for r in regions if r["kind"] == "box_geom")
+        bstart = _sel_click(boxr)
+        self.assertTrue(ed._on_preview_click(bstart, ed.preview))
+        ed._cancel_inline_edit()
+        x0, y0, x1, y1 = boxr["rect"]
+        corner_scene = QPointF(x1 * pix.width(), (1 - y1) * pix.height())
+        corner_dest = QPointF(corner_scene.x() + 25,
+                              corner_scene.y() - 25)
+        old_box = dict(fs.get_style(dock)["boxes"][0])
+        self.assertTrue(ed._on_preview_drag_start(corner_scene, ed.preview))
+        ed._on_preview_drag_move(corner_dest, ed.preview)
+        ed._on_preview_drag_end(corner_dest, ed.preview)
+        QApplication.processEvents()
+        new_box = fs.get_style(dock)["boxes"][0]
+        self.assertGreater(new_box["w"], old_box["w"])
+        self.assertGreater(new_box["h"], old_box["h"])
+
+
+    def test_hkl_labels_auto_from_refine_and_editable(self):
+        from types import SimpleNamespace
+        # 构造一个“精修结果”挂在 refine_editor 上（只为 hkl 数据源）
+        key = next(k for k in self.w.plot_docks if k.startswith("1D"))
+        dock0 = self.w.plot_docks[key]
+        xlim = gui_state._content(dock0).axes_1d.get_xlim()
+        mid = (xlim[0] + xlim[1]) / 2
+        fake_result = SimpleNamespace(
+            peak_tth=np.array([mid, mid + 0.5], dtype=float),
+            peak_hkl=np.array([[1, 0, 0], [0, 1, 1]], dtype=float),
+            peak_intensities=np.array([100.0, 50.0]),
+            peak_table_intensities=np.array([100.0, 50.0]),
+            extra_peak_tth={}, extra_peak_hkl={},
+            phase_label="TestPhase",
+        )
+        self.w.refine_editor = SimpleNamespace(
+            result=fake_result, _fit_meta={"curve_key": key})
+        ed, dock, key = self._open()
+        style = fs.get_style(dock)
+        self.assertEqual(len(style["hkl_labels"]), 2)
+        self.assertEqual(style["hkl_labels"][0]["label"], "(100)")
+        self.assertEqual(style["hkl_labels"][0]["phase"], "TestPhase")
+        ax = gui_state._content(dock).axes_1d
+        hkl_texts = [t for t in ax.texts
+                     if str(t.get_gid() or "").endswith("style_hkl_label")]
+        self.assertGreaterEqual(len(hkl_texts), 2)
+        # 列表改文字 → 图上跟着变
+        lst = ed._fields["hkl_list"]
+        lst.item(0).setText("(200)")
+        QApplication.processEvents()
+        ax = gui_state._content(dock).axes_1d
+        self.assertTrue(any(t.get_text() == "(200)" for t in ax.texts
+                            if str(t.get_gid() or "").endswith(
+                                "style_hkl_label")))
+        # 手动添加/更新/删除
+        ed.add_hkl_label(mid + 1.0, "(111)")
+        self.assertEqual(len(fs.get_style(dock)["hkl_labels"]), 3)
+        ed.update_hkl_label(2, mid + 1.2, "(222)")
+        self.assertEqual(fs.get_style(dock)["hkl_labels"][2]["label"], "(222)")
+        self.assertEqual(fs.get_style(dock)["hkl_labels"][2]["x"], mid + 1.2)
+        ed.remove_hkl_label(2)
+        self.assertEqual(len(fs.get_style(dock)["hkl_labels"]), 2)
+        # 取消勾选隐藏
+        lst = ed._fields["hkl_list"]
+        lst.item(1).setCheckState(Qt.CheckState.Unchecked)
+        QApplication.processEvents()
+        self.assertFalse(fs.get_style(dock)["hkl_labels"][1]["show"])
+        # 从数据源刷新恢复两条
+        ed._refresh_hkl_from_source()
+        self.assertEqual(len(fs.get_style(dock)["hkl_labels"]), 2)
+
+
+    def test_zoom_inset_style_and_persistence(self):
+        ed, dock, key = self._open()
+        chk = ed._fields["inset_show"]
+        chk.setChecked(True)
+        QApplication.processEvents()
+        ax = gui_state._content(dock).axes_1d
+        ins_axes = [a for a in ax.child_axes]
+        self.assertGreaterEqual(len(ins_axes), 1, "应出现放大插图子坐标轴")
+        rects = [p for p in ax.patches
+                 if str(p.get_gid() or "").endswith("style_inset_rect")]
+        self.assertEqual(len(rects), 1)
+        ed._fields["inset_x0"].setValue(2.0)
+        ed._fields["inset_x1"].setValue(3.2)
+        QApplication.processEvents()
+        ax = gui_state._content(dock).axes_1d
+        ins = ax.child_axes[-1]
+        self.assertAlmostEqual(ins.get_xlim()[0], 2.0, places=3)
+        self.assertAlmostEqual(ins.get_xlim()[1], 3.2, places=3)
+        # 重画后仍在
+        gui_plot_refresh._redraw_panel(self.w, key)
+        ax = gui_state._content(dock).axes_1d
+        self.assertGreaterEqual(len(ax.child_axes), 1)
+        self.assertTrue(any(str(p.get_gid() or "").endswith("style_inset_rect")
+                            for p in ax.patches))
+        # 关闭后移除
+        chk.setChecked(False)
+        QApplication.processEvents()
+        ax = gui_state._content(dock).axes_1d
+        self.assertEqual(
+            len([p for p in ax.patches
+                 if str(p.get_gid() or "").endswith("style_inset_rect")]), 0)
+
+
+    def test_collage_builds_multi_panel_figure(self):
+        ed, dock, key = self._open()
+        keys = [k for k in self.w.plot_docks if k.startswith("1D")][:2]
+        fig = ed._build_collage_figure(keys, 2, True, 0.10, img_dpi=80)
+        self.assertIsNotNone(fig)
+        self.assertGreaterEqual(len(fig.axes), 2)
+        labels = []
+        for ax in fig.axes[:2]:
+            self.assertTrue(ax.images, "每个子图应嵌入一张渲染图")
+            labels.extend(t.get_text() for t in ax.texts)
+        self.assertIn("(a)", labels)
+        self.assertIn("(b)", labels)
+        # 打开拼图对话框 → 预览画布创建，关闭
+        ed._open_collage_dialog()
+        QApplication.processEvents()
+        dlg = ed._collage_dialog
+        self.assertIsNotNone(dlg)
+        self.assertIsNotNone(ed._collage_state["canvas"])
+        dlg.reject()
+        QApplication.processEvents()
+
+
+    def test_external_full_style_persists_and_undoes(self):
+        from matplotlib.figure import Figure
+        from xrd_toolkit.gui.plot_workbench import open_external_figure
+        from xrd_toolkit.gui.figure_appearance import apply_figure_appearance
+        fig = Figure(figsize=(4, 3))
+        ax = fig.add_subplot(111)
+        ax.plot([0, 1], [0, 2], label="curve")
+        ax.legend()
+        opts = {}
+
+        def apply(o):
+            opts.clear()
+            opts.update(o or {})
+            apply_figure_appearance(fig, opts)
+
+        open_external_figure(
+            self.w, "external:full", "外部全样式图", lambda: fig,
+            lambda: dict(opts), apply)
+        QApplication.processEvents()
+        ed = self.w.draw_editor
+        grid = ed._fields["grid_mode"]
+        grid.setCurrentIndex(grid.findData("on"))
+        QApplication.processEvents()
+        self.assertEqual(
+            opts.get("figure_style", {}).get("grid"), "on")
+        ed.add_text_annotation(0.3, 1.0, "Ext note")
+        QApplication.processEvents()
+        self.assertEqual(
+            len(fs.get_style(ed._current_dock())["texts"]), 1)
+        self.assertTrue(any(str(t.get_gid() or "").endswith("style_text")
+                            for t in ax.texts))
+        # 宿主按保存的外观重画 → 样式与标注保留且不重复
+        apply(opts)
+        self.assertEqual(
+            len([t for t in ax.texts
+                 if str(t.get_gid() or "").endswith("style_text")]), 1)
+        # 撤销上一步标注修改
+        ed.undo_btn.click()
+        QApplication.processEvents()
+        self.assertEqual(
+            len(fs.get_style(ed._current_dock())["texts"]), 0)
+        # 恢复默认清空样式
+        ed.reset_btn.click()
+        QApplication.processEvents()
+        self.assertEqual(fs.get_style(ed._current_dock())["grid"], "default")
+        self.assertEqual(fs.get_style(ed._current_dock())["texts"], [])
 
 
 if __name__ == "__main__":

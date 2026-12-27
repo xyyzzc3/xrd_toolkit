@@ -240,9 +240,16 @@ def _draw_1d(window: QMainWindow, dock, tth, intensity) -> None:
                 if not eff_log:
                     ylo = min(ylo, -0.02 * abs(yhi))
             style = getattr(dock, "figure_style", None)
+            hkl_visible = (isinstance(style, dict)
+                           and isinstance(style.get("hkl_labels"), (list, tuple))
+                           and any(isinstance(it, dict)
+                                   and it.get("show") is not False
+                                   and str(it.get("label") or "").strip()
+                                   for it in style.get("hkl_labels") or []))
             style_peak_labels = (isinstance(style, dict)
-                                  and str(style.get("peak_label_mode") or "off")
-                                  in ("theta", "d", "both"))
+                                  and (str(style.get("peak_label_mode") or "off")
+                                       in ("theta", "d", "both")
+                                       or hkl_visible))
             if (_panel_param(window, dock, "显示峰位", False)
                     or style_peak_labels):
                 # 给峰位标签留头顶空间（2026-10-24）：自动范围已包含

@@ -83,6 +83,9 @@ def default_style() -> dict:
                                      #   "color", "alpha"}, ...]
         "peak_label_mode": "off",    # off / theta / d / both（1D 峰位标注）
         "peak_label_overrides": {},  # 峰位 key（2θ 三位小数）→ {text, show}
+        "hkl_labels": None,          # [{"x","label","show","phase"}]；None=自动
+        "inset": None,               # 放大插图：{show,x0,x1,y0,y1,auto_y,pos,w,h}
+
         "top_d_axis": False,         # 1D 顶部 d 值副轴（Å）
         "x_ticks": None,             # 手填主刻度位置（数字列表）；None=自动
         "y_ticks": None,
@@ -207,12 +210,30 @@ def line_base_label(line, index: int = 0) -> str:
 
 def clear_style_artists(dock) -> None:
     """移除样式档案画上的参考线/文字标注（重画/即时套用前调用）。"""
-    for art in getattr(dock, "_style_ann_artists", ()) or ():
+    fig = None
+    try:
+        from xrd_toolkit.gui.panel_state import _content
+        fig = getattr(_content(dock), "figure", None)
+    except Exception:                              # noqa: BLE001
+        fig = None
+    arts = list(getattr(dock, "_style_ann_artists", ()) or [])
+    if fig is not None:
+        arts += list(getattr(fig, "_xrd_style_ann_artists", ()) or [])
+    seen = set()
+    for art in arts:
+        if id(art) in seen:
+            continue
+        seen.add(id(art))
         try:
             art.remove()
         except Exception:                          # noqa: BLE001
             pass
     dock._style_ann_artists = []
+    if fig is not None:
+        try:
+            fig._xrd_style_ann_artists = []
+        except Exception:                          # noqa: BLE001
+            pass
 
 
 def restore_base_line_props(ax) -> None:
@@ -301,7 +322,8 @@ def apply_plot_style(window, dock, ax=None) -> bool:
         return False
     view = str(getattr(dock, "panel_key", "") or "").split("|", 1)[0]
     prev_limits = getattr(window, "_setting_limits", False)
-    window._setting_limits = True
+    if window is not None:
+        window._setting_limits = True
     clear_style_artists(dock)
     try:
         # 1) 坐标轴范围 / 刻度 / 网格 / 轴线粗细
@@ -591,6 +613,109 @@ def apply_plot_style(window, dock, ax=None) -> bool:
                     ann.append(sec)
                 except Exception:                  # noqa: BLE001
                     pass
+        # 6a-0) 放大插图（1D/对比/剖面/瀑布：主轴里嵌局部放大区）
+        inset = style.get("inset")
+        if (view in ("1D", "对比", "剖面", "瀑布")
+                and isinstance(inset, dict) and inset.get("show")):
+            try:
+                import numpy as _np
+                from matplotlib.patches import Rectangle as _Rect
+                ix0 = float(inset.get("x0"))
+                ix1 = float(inset.get("x1"))
+                if ix0 > ix1:
+                    ix0, ix1 = ix1, ix0
+                if ix1 <= ix0:
+                    raise ValueError("bad inset x range")
+                main_lines = []
+                for _ln in _data_lines(ax):
+                    xd = _np.asarray(_ln.get_xdata(), dtype=float)
+                    yd = _np.asarray(_ln.get_ydata(), dtype=float)
+                    if xd.size < 2 or yd.size != xd.size:
+                        continue
+                    mask = (_np.isfinite(xd) & _np.isfinite(yd)
+                            & (xd >= ix0) & (xd <= ix1))
+                    if mask.any():
+                        main_lines.append((_ln, xd, yd, mask))
+                if main_lines:
+                    auto_y = bool(inset.get("auto_y", True))
+                    iy0 = iy1 = None
+                    if not auto_y:
+                        try:
+                            iy0 = float(inset.get("y0"))
+                            iy1 = float(inset.get("y1"))
+                            if iy0 > iy1:
+                                iy0, iy1 = iy1, iy0
+                            if iy1 <= iy0:
+                                iy0 = iy1 = None
+                        except (TypeError, ValueError):
+                            iy0 = iy1 = None
+                    if iy0 is None or iy1 is None:
+                        ys = _np.concatenate(
+                            [yd[mask] for _ln, _xd, yd, mask in main_lines])
+                        if ys.size:
+                            iy0, iy1 = float(ys.min()), float(ys.max())
+                            pad = 0.06 * max(iy1 - iy0, 1e-9)
+                            iy0 -= pad
+                            iy1 += pad
+                        else:
+                            iy0, iy1 = ax.get_ylim()
+                    pw = max(0.12, min(0.6, float(inset.get("w") or 0.32)))
+                    ph = max(0.12, min(0.6, float(inset.get("h") or 0.32)))
+                    pos = str(inset.get("pos") or "upper right")
+                    mg = 0.045
+                    if pos == "upper left":
+                        jx, jy = mg, 1.0 - ph - mg
+                    elif pos == "lower left":
+                        jx, jy = mg, mg
+                    elif pos == "lower right":
+                        jx, jy = 1.0 - pw - mg, mg
+                    else:
+                        jx, jy = 1.0 - pw - mg, 1.0 - ph - mg
+                    ins = ax.inset_axes([jx, jy, pw, ph])
+                    for ln, xd, yd, mask in main_lines:
+                        try:
+                            ins.plot(
+                                xd[mask], yd[mask],
+                                color=ln.get_color(),
+                                lw=max(0.8, float(ln.get_linewidth()) * 0.75),
+                                ls=ln.get_linestyle())
+                        except Exception:          # noqa: BLE001
+                            continue
+                    ins.set_xlim(ix0, ix1)
+                    ins.set_ylim(iy0, iy1)
+                    try:
+                        ins.set_facecolor("white")
+                    except Exception:              # noqa: BLE001
+                        pass
+                    try:
+                        tick_base = (_safe_font_size(style.get("tick_size"))
+                                     or 8.0)
+                        ins.tick_params(labelsize=max(5.5, tick_base * 0.72),
+                                        length=2.2, pad=1.5, width=0.6)
+                        for sp in ins.spines.values():
+                            sp.set_linewidth(0.8)
+                        ins.grid(True, alpha=0.18, linestyle=":")
+                        ins.set_gid(_AUX_GID_PREFIX + "style_inset_axes")
+                    except Exception:              # noqa: BLE001
+                        pass
+                    try:
+                        ins.set_zorder(12)
+                    except Exception:              # noqa: BLE001
+                        pass
+                    ann.append(ins)
+                    try:
+                        rpen = str(style.get("inset")
+                                   and inset.get("color") or "#1f2937")
+                        rect = ax.add_patch(_Rect(
+                            (ix0, iy0), ix1 - ix0, iy1 - iy0,
+                            fill=False, edgecolor=rpen, lw=0.9,
+                            zorder=9.5,
+                            gid=_AUX_GID_PREFIX + "style_inset_rect"))
+                        ann.append(rect)
+                    except Exception:              # noqa: BLE001
+                        pass
+            except Exception:                      # noqa: BLE001
+                pass
         # 6a) 阴影区间（画在最底层）
         for span_idx, item in enumerate(style.get("spans") or []):
             if not isinstance(item, dict):
@@ -728,6 +853,59 @@ def apply_plot_style(window, dock, ax=None) -> bool:
                         txt.set_fontfamily(family)
                     try:
                         txt._xrd_edit = ("peak", pkey)
+                    except Exception:              # noqa: BLE001
+                        pass
+                    ann.append(txt)
+                except Exception:                  # noqa: BLE001
+                    continue
+        # 6b2) 晶面指数（hkl）标注：自动来自精修/物相，用户可改文字/显隐
+        hkl_items = style.get("hkl_labels")
+        if view == "1D" and isinstance(hkl_items, (list, tuple)) and hkl_items:
+            cx = cy = None
+            try:
+                dlines = [ln for ln in _data_lines(ax)
+                          if len(ln.get_xdata()) > 1]
+                if dlines:
+                    cx = [float(v) for v in dlines[0].get_xdata()]
+                    cy = [float(v) for v in dlines[0].get_ydata()]
+            except Exception:                      # noqa: BLE001
+                cx = cy = None
+            hsize = _safe_font_size(style.get("tick_size")) or 8.0
+            hcolor = "#1f5fa8"
+            for hkl_idx, hitem in enumerate(hkl_items):
+                if not isinstance(hitem, dict):
+                    continue
+                if hitem.get("show") is False:
+                    continue
+                htext = str(hitem.get("label") or "").strip()
+                if not htext:
+                    continue
+                try:
+                    hx = float(hitem.get("x"))
+                except (TypeError, ValueError):
+                    continue
+                hy = None
+                if cx and cy:
+                    try:
+                        import numpy as _np
+                        hy = float(_np.interp(hx, cx, cy))
+                    except Exception:              # noqa: BLE001
+                        hy = None
+                if hy is None:
+                    try:
+                        hy = float(ax.get_ylim()[1]) * 0.92
+                    except Exception:              # noqa: BLE001
+                        continue
+                try:
+                    txt = ax.text(hx, hy, htext, rotation=90,
+                                  fontsize=hsize, color=hcolor,
+                                  ha="center", va="bottom", clip_on=True,
+                                  zorder=8.1,
+                                  gid=_AUX_GID_PREFIX + "style_hkl_label")
+                    if family:
+                        txt.set_fontfamily(family)
+                    try:
+                        txt._xrd_edit = ("hkl_label", hkl_idx)
                     except Exception:              # noqa: BLE001
                         pass
                     ann.append(txt)
@@ -928,6 +1106,39 @@ def apply_plot_style(window, dock, ax=None) -> bool:
                     except Exception:              # noqa: BLE001
                         pass
         dock._style_ann_artists = ann
+        try:
+            fig._xrd_style_ann_artists = list(ann)
+        except Exception:                          # noqa: BLE001
+            pass
         return True
     finally:
-        window._setting_limits = prev_limits
+        if window is not None:
+            window._setting_limits = prev_limits
+
+class _FigureStyleHost:
+    """把外部工作台 Figure 包装成 apply_plot_style 能接受的最小宿主。"""
+
+    def __init__(self, fig, ax, style, view: str = "1D"):
+        from types import SimpleNamespace
+        self.figure_style = style
+        self.panel_key = str(view or "1D")
+        self._style_ann_artists = list(
+            getattr(fig, "_xrd_style_ann_artists", []) or [])
+        self.content = SimpleNamespace(figure=fig, axes_1d=ax)
+        self.figure_saved = False
+
+
+def apply_style_to_figure(fig, ax, style, view: str = "1D",
+                          window=None) -> bool:
+    """把样式档案套到外部工作台（精修/物相/原位等）的 Figure 上。"""
+    if fig is None or ax is None or not isinstance(style, dict):
+        return False
+    host = _FigureStyleHost(fig, ax, style, view)
+    ok = apply_plot_style(window, host, ax=ax)
+    try:
+        fig._xrd_style_ann_artists = list(
+            getattr(host, "_style_ann_artists", []) or [])
+    except Exception:                              # noqa: BLE001
+        pass
+    return ok
+

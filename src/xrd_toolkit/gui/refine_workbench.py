@@ -1528,6 +1528,7 @@ class RefineWorkbench(QWidget):
         self._product_sources = {}     # 文件栏产物条目：key -> Source
         self._processed_curve = False  # 当前曲线是否是处理产物（BG）
         self._appearance = {}          # 工作台图外观（图外观…）
+        self._weight_appearance = {}   # 相分数条图外观
         self._zoom_range = None        # 自定义局部放大 (lo, hi)
         self._last_zoom_index = 0      # 自定义取消时回到上一项
         # 结构参数（原子坐标/占位）：按当前 CIF 的空间群列轨道；None =
@@ -4135,6 +4136,8 @@ class RefineWorkbench(QWidget):
                 "reduced χ² 和定量相分数。")
             draw_weight_bar(self.weight_fig, [],
                             title="No refinement result")
+            apply_figure_appearance(self.weight_fig,
+                                    self._weight_appearance)
             self.weight_canvas.draw_idle()
             return
         rwp = _flt(getattr(result, "rwp", None))
@@ -4169,6 +4172,7 @@ class RefineWorkbench(QWidget):
             detail += " · 单相（wt% 只对模型里的晶态相）"
         self.summary_detail.setText(detail)
         draw_weight_bar(self.weight_fig, bar_weights)
+        apply_figure_appearance(self.weight_fig, self._weight_appearance)
         self.weight_canvas.draw_idle()
 
     def _reset_zoom(self):
