@@ -207,6 +207,22 @@ def _heat_sync_curve_xlim(window: QMainWindow, dock) -> None:
         pass
 
 
+def _heat_sync_heat_xlim(window: QMainWindow, dock) -> None:
+    """伴随 1D 图的 x 范围变了 → 热图同步同一段 2θ（两图横轴相同）。"""
+    content = _content(dock)
+    cax = getattr(content, "axes_heat_curve", None)
+    ax = getattr(content, "axes_heat", None)
+    if cax is None or ax is None:
+        return
+    try:
+        lo, hi = cax.get_xlim()
+        hlo, hhi = ax.get_xlim()
+        if abs(hlo - lo) > 1e-12 or abs(hhi - hi) > 1e-12:
+            ax.set_xlim(lo, hi)
+    except Exception:                                  # noqa: BLE001
+        pass
+
+
 def _heat_draw_companion(window: QMainWindow, dock) -> None:
     """右侧伴随 1D 曲线：画当前选中行（与热图同一份处理后曲线）。"""
     content = _content(dock)
@@ -220,6 +236,12 @@ def _heat_draw_companion(window: QMainWindow, dock) -> None:
     ax.tick_params(labelsize=7)
     ax.set_xlabel("2θ (°)", fontsize=8)
     ax.set_ylabel("Intensity (counts)", fontsize=8)
+    try:
+        ax.callbacks.connect(
+            "xlim_changed",
+            lambda _ax, w=window, d=dock: _heat_sync_heat_xlim(w, d))
+    except Exception:                                  # noqa: BLE001
+        pass
     if sel is not None and 0 <= sel < len(rows):
         stem, tth, y = rows[sel]
         ax.plot(tth, y, "-", lw=1.0, color="#1f5fa8")
@@ -450,10 +472,16 @@ def _draw_heatmap(window: QMainWindow, dock, tth, matrix, stems) -> None:
         # （见 plot_panels._INTENSITY_Y_VIEWS 的说明）；x 是 2θ，走语义键
         zoomed = _apply_plain_view(window, dock, ax) or zoomed
         # 颜色条同 2D：只建一次、之后 update_normal 复用（remove+
-        # 重建会让坐标轴每次再让 20% 宽度，教训 13）
+        # 重建会让坐标轴每次再让 20% 宽度，教训 13）。2026-12-27：
+        # 热图右侧伴随 1D 图与热图等宽，颜色条用独立网格列 cax，
+        # 不再从热图轴上偷宽度。
         cb = getattr(dock, "_heat_colorbar", None)
+        cax = getattr(_content(dock), "axes_heat_cbar", None)
         if cb is None:
-            dock._heat_colorbar = ax.figure.colorbar(im, ax=ax)
+            if cax is not None:
+                dock._heat_colorbar = ax.figure.colorbar(im, cax=cax)
+            else:
+                dock._heat_colorbar = ax.figure.colorbar(im, ax=ax)
         else:
             cb.update_normal(im)
         dock._heat_colorbar.ax.tick_params(labelsize=7)

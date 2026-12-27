@@ -98,6 +98,24 @@ class TestHeatmapReplay(unittest.TestCase):
         self.assertTrue(controls.heat_next_btn.isEnabled())
         # 选中行高亮存在
         self.assertTrue(getattr(self.dock, "_heat_sel_artists", None))
+        # 两图横轴相同：等宽等高（2θ 对齐）
+        self.content.canvas.draw()
+        hp = self.content.axes_heat.get_position()
+        cp = cax.get_position()
+        self.assertAlmostEqual(hp.width, cp.width, places=5)
+        self.assertAlmostEqual(hp.height, cp.height, places=5)
+        self.assertAlmostEqual(hp.y0, cp.y0, places=5)
+        # 横轴范围双向同步
+        self.content.axes_heat.set_xlim(2.0, 4.0)
+        QApplication.processEvents()
+        self.assertAlmostEqual(cax.get_xlim()[0], 2.0, places=4)
+        self.assertAlmostEqual(cax.get_xlim()[1], 4.0, places=4)
+        cax.set_xlim(3.0, 6.0)
+        QApplication.processEvents()
+        self.assertAlmostEqual(self.content.axes_heat.get_xlim()[0], 3.0,
+                               places=4)
+        self.assertAlmostEqual(self.content.axes_heat.get_xlim()[1], 6.0,
+                               places=4)
 
     def test_click_row_selects_curve_and_drag_does_not(self):
         ax = self.content.axes_heat
