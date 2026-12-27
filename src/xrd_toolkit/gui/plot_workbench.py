@@ -50,6 +50,31 @@ from xrd_toolkit.gui.panel_state import (
     PLOT_CMAP_CHOICES, _DISPLAY_DEFAULTS, _GRADIENT_FAMILY_ORDER,
     _auto_y_range, _content, _family_label, _heat_shown, _log, _panel_param)
 
+_PUBLICATION_TEMPLATES = {
+    "内置 · Nature 风格": {
+        "font_family": "Arial", "title_size": 10.0, "label_size": 9.0,
+        "tick_size": 8.0, "legend_size": 8.0,
+        "tick_direction": "out", "minor_ticks": False, "grid": "off",
+        "spine_width": 0.8, "spine_top": False, "spine_right": False,
+        "spine_left": True, "spine_bottom": True, "legend_frame": False,
+    },
+    "内置 · Science 风格": {
+        "font_family": "Helvetica", "title_size": 10.0,
+        "label_size": 9.0, "tick_size": 8.0, "legend_size": 8.0,
+        "tick_direction": "in", "minor_ticks": False, "grid": "off",
+        "spine_width": 0.8, "spine_top": True, "spine_right": True,
+        "spine_left": True, "spine_bottom": True, "legend_frame": False,
+    },
+    "内置 · 子刊细线风格": {
+        "font_family": "Arial", "title_size": 10.0, "label_size": 9.0,
+        "tick_size": 8.0, "legend_size": 8.0,
+        "tick_direction": "out", "minor_ticks": False, "grid": "off",
+        "spine_width": 0.75, "spine_top": False, "spine_right": False,
+        "spine_left": True, "spine_bottom": True, "legend_frame": False,
+        "series_bulk": {"lw": 1.1, "ls": "default", "marker": "default"},
+    },
+}
+
 _AXES_ATTRS = ("axes_1d", "axes_2d", "axes_profile", "axes_waterfall",
                "axes_heat")
 _VIEW_NAMES = {"1D": "1D 积分曲线", "2D": "2D 衍射图", "剖面": "强度剖面",
@@ -1518,6 +1543,10 @@ class PlotWorkbench(QWidget):
                     self._build_family_group(style_lay, dock, "曲线配色")
                 elif view == "瀑布":
                     self._build_waterfall_group(style_lay, dock)
+            if is_ext and key == "external:phase":
+                self._build_phase_group(style_lay, dock)
+            if is_ext and key == "external:refine":
+                self._build_fit_group(style_lay, dock)
             if view in ("1D", "对比", "剖面", "瀑布"):
                 self._build_series_group(style_lay, dock, ax)
                 self._build_legend_group(style_lay, dock, ax)
@@ -2016,6 +2045,21 @@ class PlotWorkbench(QWidget):
         spine.setSpecialValueText("默认")
         spine.setValue(float(style.get("spine_width") or 0.0))
         form.addRow("轴线粗细", spine)
+        spine_checks = {}
+        sp_row = QWidget()
+        sp_lay = QHBoxLayout(sp_row)
+        sp_lay.setContentsMargins(0, 0, 0, 0)
+        sp_lay.setSpacing(6)
+        for side, label in (("top", "上"), ("right", "右"),
+                            ("left", "左"), ("bottom", "下")):
+            chk = QCheckBox(label)
+            chk.setObjectName(f"draw_spine_{side}")
+            chk.setChecked(bool(style.get(f"spine_{side}", True)))
+            chk.setToolTip(f"显示/隐藏{label}边坐标轴")
+            sp_lay.addWidget(chk)
+            spine_checks[side] = chk
+        sp_lay.addStretch(1)
+        form.addRow("显示边框", sp_row)
         d_chk = None
         if str(getattr(dock, "panel_key", "") or "").startswith("1D|"):
             d_chk = QCheckBox("顶部显示 d 值副轴（Å）")
@@ -2027,6 +2071,10 @@ class PlotWorkbench(QWidget):
         lay.addWidget(box)
         self._fields.update({"tick_direction": tick_dir, "minor_ticks": minor,
                              "grid_mode": grid, "spine_width": spine})
+        for side, chk in spine_checks.items():
+            self._fields[f"spine_{side}"] = chk
+            chk.toggled.connect(
+                lambda on, k=f"spine_{side}": self._on_style_combo(k, bool(on)))
         if d_chk is not None:
             self._fields["top_d_axis"] = d_chk
             d_chk.toggled.connect(
@@ -2450,6 +2498,380 @@ class PlotWorkbench(QWidget):
         edit.returnPressed.connect(_edited)
 
     # ── P2：参考线 / 文字标注 / 样式模板 ─────────────────────────
+    _STYLE_COLORS = (
+        ("深灰", "#333333"), ("黑", "#111111"), ("蓝", "#1f5fa8"),
+        ("红", "#c0392b"), ("橙", "#e08a1e"), ("青", "#2a9d8f"),
+        ("紫", "#8e5aa8"), ("绿", "#1baf7a"), ("灰", "#6b7280"),
+    )
+
+    def _color_combo(self, current, default: str):
+        combo = QComboBox()
+        for label, hx in self._STYLE_COLORS:
+            combo.addItem(label, hx)
+        val = str(current or default)
+        idx = combo.findData(val)
+        if idx < 0:
+            combo.addItem(val.upper(), val)
+            idx = combo.count() - 1
+        combo.setCurrentIndex(idx)
+        return combo
+
+    def _phase_style_cfg(self, dock) -> dict:
+        style = get_style(dock)
+        cfg = style.get("phase")
+        if not isinstance(cfg, dict):
+            cfg = {}
+            style["phase"] = cfg
+        return cfg
+
+    def _phase_rows_for_ui(self):
+        pe = getattr(self.window, "phase_editor", None)
+        if pe is None:
+            return []
+        try:
+            rows = list(pe._selected_rows() or [])
+        except Exception:                          # noqa: BLE001
+            rows = []
+        if not rows:
+            try:
+                rows = list(getattr(pe, "rows", None) or [])[:1]
+            except Exception:                      # noqa: BLE001
+                rows = []
+        return rows
+
+    @staticmethod
+    def _phase_default_label(row) -> str:
+        if getattr(row, "refined_tth", None) is not None:
+            return f"{row.path.stem} Bragg (refined cell)"
+        return f"{row.path.stem} Bragg positions"
+
+    def _build_phase_group(self, lay, dock) -> None:
+        style = get_style(dock)
+        cfg = style.get("phase") if isinstance(style.get("phase"), dict) \
+            else {}
+        box = QGroupBox("物相图外观（Origin 风格）")
+        form = QFormLayout(box)
+        form.setLabelAlignment(Qt.AlignmentFlag.AlignLeft
+                               | Qt.AlignmentFlag.AlignVCenter)
+        hint = QLabel("观测曲线 + 各相参考棒线；可改颜色、高度、偏移，"
+                      "并可给强峰标晶面指数 (hkl)。")
+        hint.setWordWrap(True)
+        theme.hint(hint)
+        form.addRow(hint)
+
+        def _spin(lo, hi, dec, step, dflt):
+            sp = QDoubleSpinBox()
+            sp.setRange(lo, hi)
+            sp.setDecimals(dec)
+            sp.setSingleStep(step)
+            sp.setKeyboardTracking(False)
+            try:
+                sp.setValue(float(cfg.get(dflt[0]) if cfg.get(dflt[0])
+                                  is not None else dflt[1]))
+            except (TypeError, ValueError):
+                sp.setValue(float(dflt[1]))
+            return sp
+
+        obs_color = self._color_combo(cfg.get("obs_color"), "#333333")
+        obs_lw = _spin(0.2, 6.0, 2, 0.1, ("obs_lw", 0.9))
+        stick_h = _spin(0.05, 1.2, 2, 0.05, ("stick_height", 0.55))
+        stick_off = _spin(-1.0, 1.0, 2, 0.05, ("stick_offset", 0.0))
+        stick_lw = _spin(0.2, 6.0, 2, 0.1, ("stick_lw", 1.0))
+        stick_a = _spin(0.1, 1.0, 2, 0.05, ("stick_alpha", 0.9))
+        show_hkl = QCheckBox("在棒线上标晶面指数 (hkl)")
+        show_hkl.setChecked(bool(cfg.get("show_hkl", False)))
+        hkl_gap = _spin(0.02, 1.0, 2, 0.01, ("hkl_gap", 0.10))
+        hkl_font = _spin(4.0, 14.0, 1, 0.5, ("hkl_font", 6.5))
+        form.addRow("观测线颜色", obs_color)
+        form.addRow("观测线宽", obs_lw)
+        form.addRow("棒线高度（占图高）", stick_h)
+        form.addRow("棒线整体偏移", stick_off)
+        form.addRow("棒线线宽", stick_lw)
+        form.addRow("棒线透明度", stick_a)
+        form.addRow(show_hkl)
+        form.addRow("hkl 最小间距 (°)", hkl_gap)
+        form.addRow("hkl 字号", hkl_font)
+        lay.addWidget(box)
+        self._fields.update({
+            "phase_obs_color": obs_color, "phase_obs_lw": obs_lw,
+            "phase_stick_h": stick_h, "phase_stick_off": stick_off,
+            "phase_stick_lw": stick_lw, "phase_stick_alpha": stick_a,
+            "phase_show_hkl": show_hkl, "phase_hkl_gap": hkl_gap,
+            "phase_hkl_font": hkl_font})
+        for w in (obs_color, obs_lw, stick_h, stick_off, stick_lw,
+                  stick_a, show_hkl, hkl_gap, hkl_font):
+            if isinstance(w, QComboBox):
+                w.currentIndexChanged.connect(
+                    lambda _i: self._on_phase_style_changed())
+            elif isinstance(w, QCheckBox):
+                w.toggled.connect(
+                    lambda _on: self._on_phase_style_changed())
+            else:
+                w.valueChanged.connect(
+                    lambda _v: self._on_phase_style_changed())
+
+        # 各相标签 / 颜色 / 显示 / 偏移
+        rows = self._phase_rows_for_ui()
+        if not rows:
+            return
+        box2 = QGroupBox("各相显示（标签 / 颜色 / 偏移）")
+        v2 = QVBoxLayout(box2)
+        plist = QListWidget()
+        plist.setObjectName("draw_phase_list")
+        plist.setMaximumHeight(118)
+        plist.setToolTip("双击改相标签；取消勾选隐藏这一相")
+        v2.addWidget(plist)
+        form2 = QFormLayout()
+        rlabel = QLineEdit()
+        rlabel.setPlaceholderText("这一相在图例里的名称")
+        rcolor = self._color_combo("", "#1f5fa8")
+        roff = QDoubleSpinBox()
+        roff.setRange(-1.0, 1.0)
+        roff.setDecimals(2)
+        roff.setSingleStep(0.05)
+        roff.setKeyboardTracking(False)
+        form2.addRow("图例标签", rlabel)
+        form2.addRow("颜色", rcolor)
+        form2.addRow("单独偏移", roff)
+        v2.addLayout(form2)
+        upd = QPushButton("更新选中相")
+        v2.addWidget(upd)
+        lay.addWidget(box2)
+        self._fields.update({"phase_list": plist,
+                             "phase_row_label": rlabel,
+                             "phase_row_color": rcolor,
+                             "phase_row_offset": roff})
+        phases_cfg = cfg.get("phases") if isinstance(cfg.get("phases"),
+                                                       dict) else {}
+        palette = ("#1f5fa8", "#e08a1e", "#2a9d8f", "#8e5aa8",
+                   "#c0392b", "#16a085", "#7f8c8d", "#d35400")
+        self._syncing = True
+        try:
+            for i, row in enumerate(rows):
+                key = str(row.path)
+                pc = phases_cfg.get(key) if isinstance(
+                    phases_cfg.get(key), dict) else {}
+                label = str(pc.get("label")
+                            or self._phase_default_label(row))
+                it = QListWidgetItem(label)
+                it.setFlags(it.flags()
+                            | Qt.ItemFlag.ItemIsEditable
+                            | Qt.ItemFlag.ItemIsUserCheckable)
+                it.setCheckState(Qt.CheckState.Checked
+                                 if pc.get("show") is not False
+                                 else Qt.CheckState.Unchecked)
+                it.setData(Qt.ItemDataRole.UserRole, key)
+                it.setData(Qt.ItemDataRole.UserRole + 1,
+                           palette[i % len(palette)])
+                it.setToolTip(str(row.path))
+                plist.addItem(it)
+        finally:
+            self._syncing = False
+        plist.itemChanged.connect(self._on_phase_list_changed)
+        plist.itemSelectionChanged.connect(self._load_phase_row_fields)
+        upd.clicked.connect(self._update_phase_row_fields)
+
+    def _on_phase_style_changed(self) -> None:
+        if self._syncing:
+            return
+        dock = self._current_dock()
+        f = self._fields
+        if dock is None or "phase_obs_color" not in f:
+            return
+        cfg = self._phase_style_cfg(dock)
+        cfg.update({
+            "obs_color": f["phase_obs_color"].currentData() or "#333333",
+            "obs_lw": float(f["phase_obs_lw"].value()),
+            "stick_height": float(f["phase_stick_h"].value()),
+            "stick_offset": float(f["phase_stick_off"].value()),
+            "stick_lw": float(f["phase_stick_lw"].value()),
+            "stick_alpha": float(f["phase_stick_alpha"].value()),
+            "show_hkl": bool(f["phase_show_hkl"].isChecked()),
+            "hkl_gap": float(f["phase_hkl_gap"].value()),
+            "hkl_font": float(f["phase_hkl_font"].value()),
+        })
+        self._apply_style()
+
+    def _on_phase_list_changed(self, item) -> None:
+        if self._syncing:
+            return
+        dock = self._current_dock()
+        key = item.data(Qt.ItemDataRole.UserRole)
+        if dock is None or not key:
+            return
+        cfg = self._phase_style_cfg(dock)
+        phases = dict(cfg.get("phases") or {})
+        entry = dict(phases.get(key) or {})
+        entry["label"] = item.text().strip()
+        entry["show"] = item.checkState() == Qt.CheckState.Checked
+        phases[key] = entry
+        cfg["phases"] = phases
+        self._apply_style()
+
+    def _load_phase_row_fields(self) -> None:
+        if self._syncing:
+            return
+        dock = self._current_dock()
+        f = self._fields
+        if dock is None or "phase_list" not in f:
+            return
+        it = f["phase_list"].currentItem()
+        if it is None:
+            return
+        key = it.data(Qt.ItemDataRole.UserRole)
+        cfg = self._phase_style_cfg(dock)
+        phases = cfg.get("phases") if isinstance(cfg.get("phases"), dict) \
+            else {}
+        pc = phases.get(key) if isinstance(phases.get(key), dict) else {}
+        self._syncing = True
+        try:
+            f["phase_row_label"].setText(it.text())
+            default_color = str(it.data(Qt.ItemDataRole.UserRole + 1)
+                                or "#1f5fa8")
+            val = str(pc.get("color") or default_color)
+            combo = f["phase_row_color"]
+            idx = combo.findData(val)
+            if idx < 0:
+                combo.addItem(val.upper(), val)
+                idx = combo.count() - 1
+            combo.setCurrentIndex(idx)
+            try:
+                f["phase_row_offset"].setValue(float(pc.get("offset") or 0.0))
+            except (TypeError, ValueError):
+                f["phase_row_offset"].setValue(0.0)
+        finally:
+            self._syncing = False
+
+    def _update_phase_row_fields(self) -> None:
+        if self._syncing:
+            return
+        dock = self._current_dock()
+        f = self._fields
+        if dock is None or "phase_list" not in f:
+            return
+        it = f["phase_list"].currentItem()
+        if it is None:
+            self.status_label.setText("先在列表里选中一个相")
+            return
+        key = it.data(Qt.ItemDataRole.UserRole)
+        if not key:
+            return
+        cfg = self._phase_style_cfg(dock)
+        phases = dict(cfg.get("phases") or {})
+        entry = dict(phases.get(key) or {})
+        entry["label"] = f["phase_row_label"].text().strip()
+        entry["color"] = f["phase_row_color"].currentData() or ""
+        entry["offset"] = float(f["phase_row_offset"].value())
+        phases[key] = entry
+        cfg["phases"] = phases
+        self._syncing = True
+        try:
+            if entry["label"]:
+                it.setText(entry["label"])
+        finally:
+            self._syncing = False
+        self._apply_style()
+        self.status_label.setText("已更新这一相的显示")
+
+    def _build_fit_group(self, lay, dock) -> None:
+        style = get_style(dock)
+        cfg = style.get("fit") if isinstance(style.get("fit"), dict) else {}
+        box = QGroupBox("精修图外观（出版风格）")
+        form = QFormLayout(box)
+        form.setLabelAlignment(Qt.AlignmentFlag.AlignLeft
+                               | Qt.AlignmentFlag.AlignVCenter)
+        hint = QLabel("观测/计算/背景/差值曲线颜色与线宽；可开启布拉格行 "
+                      "hkl 晶面指数标注。")
+        hint.setWordWrap(True)
+        theme.hint(hint)
+        form.addRow(hint)
+
+        def _spin(lo, hi, dec, step, key, dflt):
+            sp = QDoubleSpinBox()
+            sp.setRange(lo, hi)
+            sp.setDecimals(dec)
+            sp.setSingleStep(step)
+            sp.setKeyboardTracking(False)
+            try:
+                sp.setValue(float(cfg.get(key) if cfg.get(key) is not None
+                                  else dflt))
+            except (TypeError, ValueError):
+                sp.setValue(float(dflt))
+            return sp
+
+        obs_c = self._color_combo(cfg.get("obs_color"), "#333333")
+        obs_ms = _spin(0.5, 8.0, 2, 0.1, "obs_ms", 1.7)
+        obs_a = _spin(0.1, 1.0, 2, 0.05, "obs_alpha", 0.85)
+        calc_c = self._color_combo(cfg.get("calc_color"), "#1f5fa8")
+        calc_lw = _spin(0.3, 6.0, 2, 0.1, "calc_lw", 1.3)
+        bg_c = self._color_combo(cfg.get("bg_color"), "#d0544e")
+        bg_lw = _spin(0.2, 6.0, 2, 0.1, "bg_lw", 0.9)
+        diff_c = self._color_combo(cfg.get("diff_color"), "#1f5fa8")
+        diff_lw = _spin(0.2, 6.0, 2, 0.1, "diff_lw", 0.8)
+        bragg_lw = _spin(0.2, 6.0, 2, 0.1, "bragg_lw", 0.85)
+        show_hkl = QCheckBox("布拉格行标晶面指数 (hkl)")
+        show_hkl.setChecked(bool(cfg.get("show_hkl", False)))
+        hkl_font = _spin(4.0, 14.0, 1, 0.5, "hkl_font", 6.5)
+        form.addRow("观测点颜色", obs_c)
+        form.addRow("观测点大小", obs_ms)
+        form.addRow("观测点透明度", obs_a)
+        form.addRow("计算线颜色", calc_c)
+        form.addRow("计算线线宽", calc_lw)
+        form.addRow("背景线颜色", bg_c)
+        form.addRow("背景线线宽", bg_lw)
+        form.addRow("差值线颜色", diff_c)
+        form.addRow("差值线线宽", diff_lw)
+        form.addRow("Bragg 刻度线宽", bragg_lw)
+        form.addRow(show_hkl)
+        form.addRow("hkl 字号", hkl_font)
+        lay.addWidget(box)
+        self._fields.update({
+            "fit_obs_color": obs_c, "fit_obs_ms": obs_ms,
+            "fit_obs_alpha": obs_a, "fit_calc_color": calc_c,
+            "fit_calc_lw": calc_lw, "fit_bg_color": bg_c,
+            "fit_bg_lw": bg_lw, "fit_diff_color": diff_c,
+            "fit_diff_lw": diff_lw, "fit_bragg_lw": bragg_lw,
+            "fit_show_hkl": show_hkl, "fit_hkl_font": hkl_font})
+        for w in (obs_c, obs_ms, obs_a, calc_c, calc_lw, bg_c, bg_lw,
+                  diff_c, diff_lw, bragg_lw, show_hkl, hkl_font):
+            if isinstance(w, QComboBox):
+                w.currentIndexChanged.connect(
+                    lambda _i: self._on_fit_style_changed())
+            elif isinstance(w, QCheckBox):
+                w.toggled.connect(
+                    lambda _on: self._on_fit_style_changed())
+            else:
+                w.valueChanged.connect(
+                    lambda _v: self._on_fit_style_changed())
+
+    def _on_fit_style_changed(self) -> None:
+        if self._syncing:
+            return
+        dock = self._current_dock()
+        f = self._fields
+        if dock is None or "fit_obs_color" not in f:
+            return
+        style = get_style(dock)
+        cfg = style.get("fit")
+        if not isinstance(cfg, dict):
+            cfg = {}
+            style["fit"] = cfg
+        cfg.update({
+            "obs_color": f["fit_obs_color"].currentData() or "#333333",
+            "obs_ms": float(f["fit_obs_ms"].value()),
+            "obs_alpha": float(f["fit_obs_alpha"].value()),
+            "calc_color": f["fit_calc_color"].currentData() or "#1f5fa8",
+            "calc_lw": float(f["fit_calc_lw"].value()),
+            "bg_color": f["fit_bg_color"].currentData() or "#d0544e",
+            "bg_lw": float(f["fit_bg_lw"].value()),
+            "diff_color": f["fit_diff_color"].currentData() or "#1f5fa8",
+            "diff_lw": float(f["fit_diff_lw"].value()),
+            "bragg_lw": float(f["fit_bragg_lw"].value()),
+            "show_hkl": bool(f["fit_show_hkl"].isChecked()),
+            "hkl_font": float(f["fit_hkl_font"].value()),
+        })
+        self._apply_style()
+
     def _default_inset_config(self, dock, ax) -> dict:
         try:
             xlo, xhi = ax.get_xlim()
@@ -4247,20 +4669,25 @@ class PlotWorkbench(QWidget):
         templates = self._plot_templates()
         combo.blockSignals(True)
         combo.clear()
-        if not templates:
-            combo.addItem("（还没有保存的模板）", "")
-        else:
+        for name in _PUBLICATION_TEMPLATES:
+            combo.addItem(name, name)
+        combo.insertSeparator(combo.count())
+        if templates:
             for name in sorted(templates):
                 combo.addItem(name, name)
-            idx = combo.findData(cur)
-            if idx >= 0:
-                combo.setCurrentIndex(idx)
+        else:
+            combo.addItem("（还没有保存的模板）", "")
+        idx = combo.findData(cur)
+        if idx >= 0:
+            combo.setCurrentIndex(idx)
         combo.blockSignals(False)
-        has = bool(templates)
-        for key in ("template_apply_btn", "template_del_btn"):
-            btn = f.get(key)
-            if btn is not None:
-                btn.setEnabled(has)
+        btn = f.get("template_apply_btn")
+        if btn is not None:
+            btn.setEnabled(combo.count() > 0)
+        del_btn = f.get("template_del_btn")
+        if del_btn is not None:
+            del_btn.setEnabled(bool(templates) and cur not in
+                               _PUBLICATION_TEMPLATES)
 
     def _save_template(self, name: str) -> bool:
         """把当前图的样式档案保存为命名模板（写入 ui_state）。"""
@@ -4298,13 +4725,26 @@ class PlotWorkbench(QWidget):
             self._save_template(str(name).strip())
 
     def _apply_template(self, name: str) -> bool:
-        """把命名模板套到当前图（覆盖当前图样式档案）。"""
-        templates = self._plot_templates()
-        style = templates.get(str(name))
+        """把命名模板套到当前图（用户模板覆盖；内置出版风格只套外观项）。"""
+        name = str(name)
         dock = self._current_dock()
-        if not isinstance(style, dict) or dock is None:
-            self.status_label.setText("找不到这个样式模板")
+        if dock is None:
             return False
+        if name in _PUBLICATION_TEMPLATES:
+            cur = deepcopy(get_style(dock))
+            preset = deepcopy(_PUBLICATION_TEMPLATES[name])
+            if isinstance(preset.get("series_bulk"), dict):
+                bulk = dict(cur.get("series_bulk") or {})
+                bulk.update(preset["series_bulk"])
+                preset["series_bulk"] = bulk
+            cur.update(preset)
+            style = cur
+        else:
+            templates = self._plot_templates()
+            style = templates.get(name)
+            if not isinstance(style, dict):
+                self.status_label.setText("找不到这个样式模板")
+                return False
         clear_style_artists(dock)
         dock.figure_style = deepcopy(style)
         get_style(dock)          # 补齐新增字段的默认值
@@ -4324,6 +4764,9 @@ class PlotWorkbench(QWidget):
 
     def _delete_template(self, name: str) -> bool:
         name = str(name or "").strip()
+        if name in _PUBLICATION_TEMPLATES:
+            self.status_label.setText("内置出版风格模板不能删除")
+            return False
         templates = self._plot_templates()
         if name not in templates:
             return False

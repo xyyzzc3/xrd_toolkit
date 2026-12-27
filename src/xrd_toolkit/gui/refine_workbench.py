@@ -4278,6 +4278,166 @@ class RefineWorkbench(QWidget):
                 return (a, b)
         return None
 
+    @staticmethod
+    def _fit_hkl_text(hkl) -> str:
+        try:
+            vals = [int(round(float(v))) for v in list(hkl)[:3]]
+        except Exception:                          # noqa: BLE001
+            return ""
+        if len(vals) < 3:
+            return ""
+        if any(v < 0 for v in vals) or any(abs(v) > 9 for v in vals):
+            return "(" + " ".join(str(v) for v in vals) + ")"
+        return "(" + "".join(str(v) for v in vals) + ")"
+
+    def _apply_fit_style(self, result):
+        """把画图工作台「精修图外观」套到主图/差值/布拉格刻度与 hkl 标注。"""
+        try:
+            style = (self._appearance or {}).get("figure_style") or {}
+            cfg = style.get("fit") if isinstance(style.get("fit"), dict) \
+                else {}
+            fig = self.fig
+            axes = list(getattr(fig, "axes", ()) or ())
+            if not axes:
+                return
+
+            def _col(key, default):
+                v = cfg.get(key)
+                return str(v) if v else str(default)
+
+            def _flt(key, default, lo=None, hi=None):
+                try:
+                    v = float(cfg.get(key) if cfg.get(key) is not None
+                              else default)
+                except (TypeError, ValueError):
+                    v = float(default)
+                if lo is not None:
+                    v = max(lo, v)
+                if hi is not None:
+                    v = min(hi, v)
+                return v
+
+            main = axes[0]
+            for ln in main.get_lines():
+                lab = str(ln.get_label() or "")
+                if lab == "Observed":
+                    ln.set_color(_col("obs_color", "#333333"))
+                    ln.set_alpha(_flt("obs_alpha", 0.85, 0.1, 1.0))
+                    ln.set_markersize(_flt("obs_ms", 1.7, 0.5, 8.0))
+                    try:
+                        ln.set_markeredgewidth(0.0)
+                    except Exception:              # noqa: BLE001
+                        pass
+                elif lab == "Calculated":
+                    ln.set_color(_col("calc_color", "#1f5fa8"))
+                    ln.set_linewidth(_flt("calc_lw", 1.3, 0.3, 6.0))
+                elif lab == "Background":
+                    ln.set_color(_col("bg_color", "#d0544e"))
+                    ln.set_linewidth(_flt("bg_lw", 0.9, 0.2, 6.0))
+            if len(axes) >= 2:
+                axr = axes[1]
+                lines = axr.get_lines()
+                if len(lines) >= 2:
+                    residual = lines[1]
+                    residual.set_color(_col("diff_color", "#1f5fa8"))
+                    residual.set_linewidth(_flt("diff_lw", 0.8, 0.2, 6.0))
+            bragg_lw = _flt("bragg_lw", 0.85, 0.2, 6.0)
+            if len(axes) >= 3:
+                axb = axes[2]
+                for coll in axb.collections:
+                    try:
+                        coll.set_linewidth(bragg_lw)
+                    except Exception:              # noqa: BLE001
+                        pass
+                show_hkl = bool(cfg.get("show_hkl", False))
+                if show_hkl:
+                    rows = []
+                    if (getattr(result, "peak_tth", None) is not None
+                            and len(result.peak_tth)):
+                        hkl_main = getattr(result, "peak_hkl", None)
+                        rows.append((
+                            np.asarray(result.peak_tth, dtype=float),
+                            (np.asarray(hkl_main) if hkl_main is not None
+                             else None),
+                            "#1f5fa8"))
+                    palette = ("#e08a1e", "#2a9d8f", "#8e5aa8")
+                    extra_hkl = getattr(result, "extra_peak_hkl", None) or {}
+                    for i, (label, pos) in enumerate(
+                            (getattr(result, "extra_peak_tth", None)
+                             or {}).items()):
+                        harr = extra_hkl.get(label)
+                        rows.append((
+                            np.asarray(pos, dtype=float),
+                            (np.asarray(harr) if harr is not None else None),
+                            palette[i % len(palette)]))
+                    n = len(rows)
+                    if n:
+                        axb.set_ylim(0.0, float(n) + 0.55)
+                        try:
+                            xlo, xhi = main.get_xlim()
+                        except Exception:          # noqa: BLE001
+                            xlo, xhi = 0.0, 1.0
+                        gap = max(0.08, 0.009 * abs(float(xhi) - float(xlo)))
+                        hfont = _flt("hkl_font", 6.5, 4.0, 14.0)
+                        for i, (tarr, harr, color) in enumerate(rows):
+                            if harr is None or len(harr) != len(tarr):
+                                continue
+                            last = -1e9
+                            count = 0
+                            for j in np.argsort(tarr):
+                                xv = float(tarr[j])
+                                if not np.isfinite(xv):
+                                    continue
+                                if xv < xlo - 1e-9 or xv > xhi + 1e-9:
+                                    continue
+                                if xv - last < gap:
+                                    continue
+                                lab = RefineWorkbench._fit_hkl_text(harr[j])
+                                if not lab:
+                                    continue
+                                axb.text(xv, float(n - 1 - i) + 0.72, lab,
+                                         rotation=90, fontsize=hfont,
+                                         color=color, ha="center",
+                                         va="bottom", clip_on=True, zorder=5)
+                                last = xv
+                                count += 1
+                                if count >= 36:
+                                    break
+            # 统一样式里的字体也同步到差值/布拉格轴，保证整张图一致
+            family = str(style.get("font_family") or "")
+            try:
+                tick_size = float(style.get("tick_size") or 0.0)
+                label_size = float(style.get("label_size") or 0.0)
+            except (TypeError, ValueError):
+                tick_size = label_size = 0.0
+            for ax_other in axes[1:]:
+                if family:
+                    for lab in (ax_other.xaxis.label, ax_other.yaxis.label):
+                        try:
+                            lab.set_fontfamily(family)
+                        except Exception:      # noqa: BLE001
+                            pass
+                    for tick in (ax_other.get_xticklabels()
+                                 + ax_other.get_yticklabels()):
+                        try:
+                            tick.set_fontfamily(family)
+                        except Exception:      # noqa: BLE001
+                            pass
+                if tick_size > 0:
+                    try:
+                        ax_other.tick_params(labelsize=max(5.0,
+                                                           tick_size * 0.9))
+                    except Exception:          # noqa: BLE001
+                        pass
+                if label_size > 0:
+                    try:
+                        ax_other.xaxis.label.set_fontsize(label_size)
+                        ax_other.yaxis.label.set_fontsize(label_size)
+                    except Exception:          # noqa: BLE001
+                        pass
+        except Exception:                          # noqa: BLE001
+            pass
+
     def _draw(self, result):
         """论文式拟合图：观测/计算/背景 + obs−calc + 布拉格刻度。
 
@@ -4295,6 +4455,7 @@ class RefineWorkbench(QWidget):
         # 工作台画布比导出的 11.5×7.6 小：把行距加大，别让 Difference
         # 的 y 标签/刻度压到布拉格行（2026-11-17 用户反馈）。
         apply_figure_appearance(self.fig, self._appearance)
+        self._apply_fit_style(result)
         # 强度坐标以下拉框为准（图外观里的 Y 轴对数会同步这个下拉）。
         ax = self.fig.axes[0] if self.fig.axes else None
         if ax is not None:

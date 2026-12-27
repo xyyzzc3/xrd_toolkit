@@ -1228,5 +1228,180 @@ class TestWorkbenchStyle(unittest.TestCase):
         self.assertTrue(any(t.get_text() == "WH note" for t in wh_fig.axes[0].texts))
 
 
+    def test_phase_and_fit_style_groups(self):
+        from pathlib import Path as _Path
+        from types import SimpleNamespace
+        from matplotlib.figure import Figure
+        from xrd_toolkit.gui.plot_workbench import open_external_figure
+
+        # 物相图：专用 Origin 风格控件
+        pfig = Figure(figsize=(4, 3))
+        pax = pfig.add_subplot(111)
+        pax.plot([1, 2, 3], [1, 2, 1])
+        row = SimpleNamespace(
+            path=_Path("/tmp/TestPhase.cif"), refined_tth=None,
+            score=0.95, coverage=0.9, purity=0.9, scale=1.0,
+            zero_deg=0.0, tth=np.array([1.5, 2.5]),
+            intensity=np.array([1.0, 0.6]))
+        self.w.phase_editor = SimpleNamespace(
+            rows=[row], _selected_rows=lambda: [row])
+        popts = {}
+        open_external_figure(
+            self.w, "external:phase", "物相筛选图", lambda: pfig,
+            lambda: dict(popts), lambda o: popts.update(o or {}))
+        QApplication.processEvents()
+        ed = self.w.draw_editor
+        self.assertIn("phase_obs_lw", ed._fields)
+        ed._fields["phase_obs_lw"].setValue(2.2)
+        ed._fields["phase_stick_h"].setValue(0.75)
+        ed._fields["phase_show_hkl"].setChecked(True)
+        QApplication.processEvents()
+        pc = fs.get_style(ed._current_dock())["phase"]
+        self.assertAlmostEqual(pc["obs_lw"], 2.2, places=2)
+        self.assertAlmostEqual(pc["stick_height"], 0.75, places=2)
+        self.assertTrue(pc["show_hkl"])
+        # 各相显示列表：取消勾选 + 改标签 + 改颜色
+        plist = ed._fields["phase_list"]
+        self.assertEqual(plist.count(), 1)
+        plist.item(0).setText("LMFP (PDF 01)")
+        plist.item(0).setCheckState(Qt.CheckState.Unchecked)
+        QApplication.processEvents()
+        key = str(row.path)
+        entry = fs.get_style(ed._current_dock())["phase"]["phases"][key]
+        self.assertEqual(entry["label"], "LMFP (PDF 01)")
+        self.assertFalse(entry["show"])
+
+        # 精修图：专用控件 + 实际画图样式/ hkl 标注
+        rfig = Figure(figsize=(4, 3))
+        rax = rfig.add_subplot(111)
+        rax.plot([1, 2], [1, 2])
+        ropts = {}
+        open_external_figure(
+            self.w, "external:refine", "精修图", lambda: rfig,
+            lambda: dict(ropts), lambda o: ropts.update(o or {}))
+        QApplication.processEvents()
+        self.assertIn("fit_obs_color", ed._fields)
+        ed._fields["fit_calc_lw"].setValue(2.0)
+        ed._fields["fit_show_hkl"].setChecked(True)
+        QApplication.processEvents()
+        fcfg = fs.get_style(ed._current_dock())["fit"]
+        self.assertAlmostEqual(fcfg["calc_lw"], 2.0, places=2)
+        self.assertTrue(fcfg["show_hkl"])
+
+        # _apply_fit_style 真正改主图颜色、差值颜色并写 Bragg hkl 标签
+        from xrd_toolkit.gui.refine_workbench import RefineWorkbench
+        from xrd_toolkit.simulation.plots import draw_fit
+        res = SimpleNamespace(
+            tth=np.linspace(1, 8, 80),
+            y_obs=np.ones(80) * 10, y_calc=np.ones(80) * 10,
+            background=np.ones(80) * 1, residual=np.zeros(80),
+            rwp=2.0, rp=1.5, phase_label="Main",
+            peak_tth=np.array([2.0, 5.0]),
+            peak_hkl=np.array([[1, 0, 0], [2, 0, 0]]),
+            extra_peak_tth={"Al": np.array([4.0])},
+            extra_peak_hkl={"Al": np.array([[1, 1, 1]])})
+        ff = Figure(figsize=(5, 4))
+        draw_fit(ff, res, "Main")
+        fake_self = SimpleNamespace(
+            fig=ff, _appearance={"figure_style": {"fit": {
+                "obs_color": "#ff0000", "calc_color": "#00aa00",
+                "calc_lw": 2.4, "diff_color": "#aa00aa",
+                "show_hkl": True, "hkl_font": 8.0}}})
+        RefineWorkbench._apply_fit_style(fake_self, res)
+        main_lines = {ln.get_label(): ln for ln in ff.axes[0].get_lines()}
+        self.assertEqual(main_lines["Calculated"].get_color(), "#00aa00")
+        self.assertAlmostEqual(main_lines["Calculated"].get_linewidth(),
+                               2.4, places=2)
+        self.assertEqual(ff.axes[1].get_lines()[1].get_color(), "#aa00aa")
+        hkl_texts = [t.get_text() for t in ff.axes[2].texts]
+        self.assertIn("(100)", hkl_texts)
+        self.assertIn("(200)", hkl_texts)
+        self.assertIn("(111)", hkl_texts)
+
+    def test_insitu_batch_views_selectable_and_editable(self):
+        from types import SimpleNamespace
+        from matplotlib.figure import Figure
+        from xrd_toolkit.gui.plot_workbench import PlotWorkbench
+        ed, dock, key = self._open()
+        figs = []
+        for i in range(5):
+            fig = Figure(figsize=(4, 3))
+            fig.add_subplot(111).plot([0, 1], [i, i + 1])
+            figs.append(fig)
+        calls = {"n": 0}
+
+        def _redraw():
+            calls["n"] += 1
+
+        fake = SimpleNamespace(
+            fig=figs[0], summary_fig=figs[1], fit_fig=figs[2],
+            mi_fig=figs[3], structure_fig=figs[4],
+            _appearances=[{} for _ in range(5)],
+            view_tabs=SimpleNamespace(tabText=lambda i: f"视图{i}"),
+            _draw_trends=_redraw, _draw_summary=_redraw, _draw_fit=_redraw,
+            _draw_model_independent=_redraw, _draw_structure=_redraw,
+            _set_status=lambda _s: None)
+        self.w.insitu_editor = fake
+        ed.refresh_documents()
+        QApplication.processEvents()
+        keys = [f"external:insitu:{i}" for i in range(5)]
+        for k in keys:
+            self.assertIn(k, ed._external)
+            self.assertIsNotNone(ed._find_item(k))
+        # 逐个可选，且改样式会触发对应批量视图重画
+        for k in keys:
+            ed.refresh_documents(select_key=k)
+            QApplication.processEvents()
+            self.assertEqual(ed._current_key, k)
+            self.assertEqual(ed.props_tabs.count(), 4)
+        ed.refresh_documents(select_key="external:insitu:2")
+        QApplication.processEvents()
+        ed.add_text_annotation(0.5, 0.5, "Batch view note")
+        QApplication.processEvents()
+        self.assertGreaterEqual(calls["n"], 1)
+        self.assertEqual(
+            len(fs.get_style(ed._current_dock())["texts"]), 1)
+
+
+    def test_spine_visibility_and_builtin_publication_templates(self):
+        ed, dock, key = self._open()
+        ax = gui_state._content(dock).axes_1d
+        self.assertTrue(ax.spines["top"].get_visible())
+        ed._fields["spine_top"].setChecked(False)
+        ed._fields["spine_right"].setChecked(False)
+        QApplication.processEvents()
+        ax = gui_state._content(dock).axes_1d
+        self.assertFalse(ax.spines["top"].get_visible())
+        self.assertFalse(ax.spines["right"].get_visible())
+        self.assertFalse(fs.get_style(dock)["spine_top"])
+        # 重画后保持
+        gui_plot_refresh._redraw_panel(self.w, key)
+        ax = gui_state._content(dock).axes_1d
+        self.assertFalse(ax.spines["top"].get_visible())
+        # 内置 Nature 风格：无上/右框、无网格、朝外刻度、Arial 8pt
+        combo = ed._fields["template_combo"]
+        nat = combo.findData("内置 · Nature 风格")
+        self.assertGreaterEqual(nat, 0)
+        self.assertTrue(ed._apply_template("内置 · Nature 风格"))
+        QApplication.processEvents()
+        st = fs.get_style(dock)
+        self.assertEqual(st["font_family"], "Arial")
+        self.assertEqual(st["tick_direction"], "out")
+        self.assertEqual(st["grid"], "off")
+        self.assertFalse(st["spine_top"])
+        self.assertFalse(st["legend_frame"])
+        ax = gui_state._content(dock).axes_1d
+        self.assertFalse(ax.spines["top"].get_visible())
+        # 内置 Science 风格：四边框、朝内刻度
+        self.assertTrue(ed._apply_template("内置 · Science 风格"))
+        QApplication.processEvents()
+        st = fs.get_style(dock)
+        self.assertEqual(st["tick_direction"], "in")
+        self.assertTrue(st["spine_top"])
+        self.assertTrue(gui_state._content(dock).axes_1d.spines["top"].get_visible())
+        # 内置模板不可删除
+        self.assertFalse(ed._delete_template("内置 · Nature 风格"))
+
+
 if __name__ == "__main__":
     unittest.main()

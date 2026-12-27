@@ -69,6 +69,10 @@ def default_style() -> dict:
         "minor_ticks": "default",     # default / on / off
         "grid": "default",            # default / on / off
         "spine_width": 0.0,
+        "spine_top": True,          # 四边轴线显隐（出版风常关掉上/右边框）
+        "spine_right": True,
+        "spine_left": True,
+        "spine_bottom": True,
         "series_bulk": {"lw": 0.0, "ls": "default", "marker": "default"},
         "series": {},                # base_label -> {color/lw/ls/marker/label}
         "legend_show": "auto",       # auto / on / off
@@ -363,6 +367,12 @@ def apply_plot_style(window, dock, ax=None) -> bool:
         if sw is not None:
             for spine in ax.spines.values():
                 spine.set_linewidth(sw)
+        for side in ("left", "right", "top", "bottom"):
+            try:
+                ax.spines[side].set_visible(
+                    bool(style.get(f"spine_{side}", True)))
+            except Exception:                      # noqa: BLE001
+                pass
         # 手填刻度位置 / 刻度文字（用户：图上所有数字都要可编辑）
         for axis_name, set_ticks, set_labels in (
                 ("x", ax.set_xticks, ax.set_xticklabels),

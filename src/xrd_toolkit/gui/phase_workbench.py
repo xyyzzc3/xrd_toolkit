@@ -108,6 +108,18 @@ class NearMissRow:
     raw_score: float = 0.0
 
 
+def _format_hkl_short(hkl) -> str:
+    try:
+        vals = [int(round(float(v))) for v in list(hkl)[:3]]
+    except Exception:                              # noqa: BLE001
+        return ""
+    if len(vals) < 3:
+        return ""
+    if any(v < 0 for v in vals) or any(abs(v) > 9 for v in vals):
+        return "(" + " ".join(str(v) for v in vals) + ")"
+    return "(" + "".join(str(v) for v in vals) + ")"
+
+
 def _parse_peak_text(text):
     """把“1.2, 2.3 3.4”这类手输峰位解析成 float 数组；坏项忽略。"""
     values = []
@@ -2145,32 +2157,140 @@ class PhaseWorkbench(QWidget):
             # 估不出来就保留全局零位初稿，不要让叠图崩
             row.zero_deg = 0.0
 
+    def _hkl_sticks_for_row(self, row, lo, hi, lam, min_inten, gap):
+        """给物相图的 hkl 标注算 (2θ, 强度, 文字) 列表（失败返回空）。"""
+        try:
+            from xrd_toolkit.simulation import load_structure
+            from xrd_toolkit.simulation import core as sim_core
+            structure = load_structure(str(row.path))
+            hkl, d0, _tth, inten = sim_core.reflection_table(
+                structure, wavelength=lam, two_theta_range=(lo, hi), nmax=10)
+            inten = np.asarray(inten, dtype=float)
+            d0 = np.asarray(d0, dtype=float)
+            if inten.size and np.max(inten) > 0:
+                inten = inten / np.max(inten)
+            scale = float(getattr(row, "scale", 1.0) or 1.0)
+            zero = float(getattr(row, "zero_deg", None) or 0.0)
+            sin_t = np.clip(0.5 * lam / (d0 * scale), 0.0, 1.0)
+            tth = 2.0 * np.degrees(np.arcsin(sin_t)) + zero
+            cand = []
+            for h, x, ii in zip(hkl, tth, inten):
+                try:
+                    xv = float(x)
+                    iv = float(ii)
+                except (TypeError, ValueError):
+                    continue
+                if not (np.isfinite(xv) and np.isfinite(iv)):
+                    continue
+                if xv < lo or xv > hi or iv < min_inten:
+                    continue
+                lab = _format_hkl_short(h)
+                if lab:
+                    cand.append((xv, iv, lab))
+            cand.sort(key=lambda r: r[0])
+            out, last, count = [], -1e9, 0
+            for xv, iv, lab in cand:
+                if xv - last < gap:
+                    continue
+                out.append((xv, iv, lab))
+                last = xv
+                count += 1
+                if count >= 36:
+                    break
+            return out
+        except Exception:                          # noqa: BLE001
+            return []
+
     def _draw(self, curve, rows):
         tth, y = curve
         self.fig.clear()
         ax = self.fig.add_subplot(111)
-        ax.plot(tth, y, "-", lw=0.9, color=_OBS_COLOR, label="Observed")
+        style = {}
+        try:
+            style = (self._appearance or {}).get("figure_style") or {}
+        except Exception:                          # noqa: BLE001
+            style = {}
+        cfg = style.get("phase") if isinstance(style.get("phase"), dict) \
+            else {}
+
+        def _num(key, default, lo=None, hi=None):
+            try:
+                v = float(cfg.get(key) if cfg.get(key) is not None
+                          else default)
+            except (TypeError, ValueError):
+                v = float(default)
+            if lo is not None:
+                v = max(lo, v)
+            if hi is not None:
+                v = min(hi, v)
+            return v
+
+        obs_color = str(cfg.get("obs_color") or _OBS_COLOR)
+        obs_lw = _num("obs_lw", 0.9, 0.2, 6.0)
+        height = _num("stick_height", 0.55, 0.02, 2.0)
+        offset = _num("stick_offset", 0.0, -2.0, 2.0)
+        stick_lw = _num("stick_lw", 1.0, 0.2, 6.0)
+        stick_alpha = _num("stick_alpha", 0.9, 0.1, 1.0)
+        hkl_gap = _num("hkl_gap", 0.10, 0.005, 1.0)
+        hkl_font = _num("hkl_font", 6.5, 4.0, 14.0)
+        show_hkl = bool(cfg.get("show_hkl", False))
+        phases_cfg = cfg.get("phases") if isinstance(cfg.get("phases"),
+                                                       dict) else {}
+
+        ax.plot(tth, y, "-", lw=obs_lw, color=obs_color, label="Observed",
+                zorder=2)
         span = float(np.nanmax(y) - np.nanmin(y))
-        amp = 0.55 * span if span > 0 else 1.0
-        y0 = float(np.nanmin(y))
+        if not np.isfinite(span) or span <= 0:
+            span = 1.0
+        amp = height * span
+        y0 = float(np.nanmin(y)) if np.isfinite(np.nanmin(y)) else 0.0
+        base = y0 + offset * span
+        xlo = float(np.nanmin(tth))
+        xhi = float(np.nanmax(tth))
+        lam = float(getattr(self, "_last_wavelength", None) or 1.5406)
+        label_gap = max(0.12, 0.012 * max(xhi - xlo, 1e-6))
         for i, row in enumerate(rows):
             if row.refined_tth is not None:
                 raw_t = np.asarray(row.refined_tth, dtype=float)
                 raw_i = np.asarray(row.refined_intensity, dtype=float)
-                label = f"{row.path.stem} Bragg (refined cell)"
+                default_label = f"{row.path.stem} Bragg (refined cell)"
             else:
                 self._align_row_zero(row)
                 raw_t = np.asarray(row.tth, dtype=float)
                 raw_i = np.asarray(row.intensity, dtype=float)
-                label = f"{row.path.stem} Bragg positions"
+                default_label = f"{row.path.stem} Bragg positions"
+            pkey = str(row.path)
+            pc = phases_cfg.get(pkey) if isinstance(
+                phases_cfg.get(pkey), dict) else {}
+            if pc.get("show") is False:
+                continue
+            default_color = _PHASE_COLORS[i % len(_PHASE_COLORS)]
+            color = str(pc.get("color") or default_color)
+            label = str(pc.get("label") or default_label)
+            try:
+                poff = float(pc.get("offset") or 0.0)
+            except (TypeError, ValueError):
+                poff = 0.0
+            rbase = base + poff * span
             keep = raw_i >= 0.02
             sticks_t = raw_t[keep]
             sticks_i = raw_i[keep]
-            in_range = (sticks_t >= tth.min()) & (sticks_t <= tth.max())
+            in_range = (sticks_t >= xlo) & (sticks_t <= xhi)
             sticks_t, sticks_i = sticks_t[in_range], sticks_i[in_range]
-            color = _PHASE_COLORS[i % len(_PHASE_COLORS)]
-            ax.vlines(sticks_t, y0, y0 + sticks_i * amp,
-                      color=color, lw=1.0, alpha=0.9, label=label)
+            ax.vlines(sticks_t, rbase, rbase + sticks_i * amp,
+                      color=color, lw=stick_lw, alpha=stick_alpha,
+                      label=label, zorder=3)
+            if show_hkl:
+                for xv, iv, lab in self._hkl_sticks_for_row(
+                        row, xlo, xhi, lam, hkl_gap, label_gap):
+                    top = rbase + max(0.0, min(1.0, iv)) * amp
+                    try:
+                        ax.text(xv, top + 0.015 * span, lab, rotation=90,
+                                fontsize=hkl_font, color=color,
+                                ha="center", va="bottom", clip_on=True,
+                                zorder=4)
+                    except Exception:              # noqa: BLE001
+                        pass
         if len(rows) == 1:
             row = rows[0]
             ax.set_title(
