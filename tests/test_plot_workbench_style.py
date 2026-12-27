@@ -11,7 +11,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "src"), str(ROOT), str(ROOT / "tests")]
 
 import numpy as np  # noqa: E402
-from PySide6.QtCore import Qt  # noqa: E402
+from PySide6.QtCore import QPoint, QPointF, Qt  # noqa: E402
+from PySide6.QtTest import QTest  # noqa: E402
 from PySide6.QtWidgets import (  # noqa: E402
     QApplication, QCheckBox, QDialog, QFileDialog, QLabel)
 from matplotlib.figure import Figure  # noqa: E402
@@ -714,6 +715,98 @@ class TestWorkbenchStyle(unittest.TestCase):
         QApplication.processEvents()
         ax = gui_state._content(dock).axes_1d
         self.assertTrue(any(t.get_text() == "Custom 001" for t in ax.texts))
+
+
+    def test_click_text_on_preview_opens_inline_edit(self):
+        ed, dock, key = self._open()
+        ed._render_preview()
+        QApplication.processEvents()
+        # 真实鼠标点标题：打开就地输入框，回车应用
+        regions = ed._collect_text_regions(dock)
+        title = next(r for r in regions
+                     if r["kind"] == "axis_text" and r.get("which") == "title")
+        pix = ed.preview._pix
+        x0, y0, x1, y1 = title["bbox"]
+        sx = (x0 + x1) / 2 * pix.width()
+        sy = (1 - (y0 + y1) / 2) * pix.height()
+        vp_pt = ed.preview.mapFromScene(QPointF(sx, sy))
+        QTest.mouseClick(ed.preview.viewport(), Qt.MouseButton.LeftButton,
+                         Qt.KeyboardModifier.NoModifier, vp_pt)
+        QApplication.processEvents()
+        self.assertTrue(ed._inline_active, "点标题应打开就地输入框")
+        self.assertEqual(ed._inline_edit.text(),
+                         gui_state._content(dock).axes_1d.get_title())
+        ed._inline_edit.setText("点击改标题")
+        ed._inline_edit.returnPressed.emit()
+        QApplication.processEvents()
+        self.assertFalse(ed._inline_active)
+        self.assertEqual(gui_state._content(dock).axes_1d.get_title(),
+                         "点击改标题")
+        # 点文字标注并改内容
+        ed.add_text_annotation(3.0, 120.0, "旧注释")
+        QApplication.processEvents()
+        ed._render_preview()
+        regions = ed._collect_text_regions(dock)
+        note = next(r for r in regions if r["kind"] == "text")
+        x0, y0, x1, y1 = note["bbox"]
+        pix = ed.preview._pix
+        scene_pt = QPointF((x0 + x1) / 2 * pix.width(),
+                           (1 - (y0 + y1) / 2) * pix.height())
+        self.assertTrue(ed._on_preview_click(scene_pt, ed.preview))
+        self.assertTrue(ed._inline_active)
+        ed._inline_edit.setText("新注释")
+        ed._inline_edit.returnPressed.emit()
+        QApplication.processEvents()
+        self.assertEqual(fs.get_style(dock)["texts"][0]["text"], "新注释")
+        # 点 X 刻度文字 → 写入自定义刻度文字
+        ed._render_preview()
+        regions = ed._collect_text_regions(dock)
+        tick = next(r for r in regions if r["kind"] == "xtick")
+        x0, y0, x1, y1 = tick["bbox"]
+        pix = ed.preview._pix
+        scene_pt = QPointF((x0 + x1) / 2 * pix.width(),
+                           (1 - (y0 + y1) / 2) * pix.height())
+        self.assertTrue(ed._on_preview_click(scene_pt, ed.preview))
+        ed._inline_edit.setText("T1")
+        ed._inline_edit.returnPressed.emit()
+        QApplication.processEvents()
+        ax = gui_state._content(dock).axes_1d
+        self.assertIn("T1", [t.get_text() for t in ax.get_xticklabels()])
+        # 点图例文字 → 改曲线显示名
+        leg_chk = ed._fields["legend_show"]
+        leg_chk.setCurrentIndex(leg_chk.findData("on"))
+        QApplication.processEvents()
+        ed._render_preview()
+        regions = ed._collect_text_regions(dock)
+        leg = next(r for r in regions if r["kind"] == "legend_label")
+        x0, y0, x1, y1 = leg["bbox"]
+        pix = ed.preview._pix
+        scene_pt = QPointF((x0 + x1) / 2 * pix.width(),
+                           (1 - (y0 + y1) / 2) * pix.height())
+        self.assertTrue(ed._on_preview_click(scene_pt, ed.preview))
+        ed._inline_edit.setText("My Curve")
+        ed._inline_edit.returnPressed.emit()
+        QApplication.processEvents()
+        ax = gui_state._content(dock).axes_1d
+        self.assertIn("My Curve",
+                      [t.get_text() for t in ax.get_legend().get_texts()])
+        # 点峰位标签 → 改自定义峰名
+        mode = ed._fields["peak_label_mode"]
+        mode.setCurrentIndex(mode.findData("both"))
+        QApplication.processEvents()
+        ed._render_preview()
+        regions = ed._collect_text_regions(dock)
+        pk = next(r for r in regions if r["kind"] == "peak_label")
+        x0, y0, x1, y1 = pk["bbox"]
+        pix = ed.preview._pix
+        scene_pt = QPointF((x0 + x1) / 2 * pix.width(),
+                           (1 - (y0 + y1) / 2) * pix.height())
+        self.assertTrue(ed._on_preview_click(scene_pt, ed.preview))
+        ed._inline_edit.setText("PeakX")
+        ed._inline_edit.returnPressed.emit()
+        QApplication.processEvents()
+        ax = gui_state._content(dock).axes_1d
+        self.assertTrue(any(t.get_text() == "PeakX" for t in ax.texts))
 
 
 if __name__ == "__main__":

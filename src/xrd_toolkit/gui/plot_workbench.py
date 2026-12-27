@@ -41,8 +41,8 @@ from xrd_toolkit.gui.plot.canvas import _data_lines
 from xrd_toolkit.gui.plot.figure_style import (
     LEGEND_LOCS, LINE_STYLES, MARKERS, PAGE_PRESETS, PAGE_UNIT_CM,
     apply_plot_style, clear_style_artists, default_style, get_style,
-    line_base_label, page_size_context, page_size_note, reset_style,
-    restore_base_line_props)
+    line_base_label, page_size_context, page_size_inches, page_size_note,
+    reset_style, restore_base_line_props)
 from xrd_toolkit.gui.panel_state import (
     PLOT_CMAP_CHOICES, _DISPLAY_DEFAULTS, _GRADIENT_FAMILY_ORDER,
     _auto_y_range, _content, _family_label, _heat_shown, _log, _panel_param)
@@ -121,6 +121,8 @@ class _FigurePreview(QGraphicsView):
         self._item = None
         self._text_item = None
         self._fit_mode = True
+        self.on_click = None
+        self._click_consumed = False
         self.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         self.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, True)
         self.setDragMode(QGraphicsView.DragMode.ScrollHandDrag)
@@ -191,7 +193,25 @@ class _FigurePreview(QGraphicsView):
         self.zoom_by(1.15 if dy > 0 else 1 / 1.15)
         event.accept()
 
+    def mousePressEvent(self, event):                # noqa: N802
+        if (event.button() == Qt.MouseButton.LeftButton
+                and callable(self.on_click)):
+            try:
+                scene_pt = self.mapToScene(event.position().toPoint())
+                consumed = bool(self.on_click(scene_pt, self))
+            except Exception:                      # noqa: BLE001
+                consumed = False
+            if consumed:
+                self._click_consumed = True
+                event.accept()
+                return
+        self._click_consumed = False
+        super().mousePressEvent(event)
+
     def mouseDoubleClickEvent(self, event):          # noqa: N802
+        if getattr(self, "_click_consumed", False):
+            event.accept()
+            return
         if self._pix is not None and not self._pix.isNull():
             self.reset_view()
             event.accept()
@@ -205,6 +225,26 @@ class _FigurePreview(QGraphicsView):
         rect = self._scene.sceneRect()
         if rect.isValid() and rect.width() > 0 and rect.height() > 0:
             self.fitInView(rect, Qt.AspectRatioMode.KeepAspectRatio)
+
+
+class _InlineLineEdit(QLineEdit):
+    """预览区就地编辑框：Enter/失焦提交，Esc 取消。"""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.on_cancel = None
+
+    def keyPressEvent(self, event):                  # noqa: N802
+        if event.key() == Qt.Key.Key_Escape:
+            cb = self.on_cancel
+            self.on_cancel = None
+            if callable(cb):
+                cb()
+            else:
+                self.hide()
+            event.accept()
+            return
+        super().keyPressEvent(event)
 
 
 class PlotWorkbench(QWidget):
@@ -226,6 +266,9 @@ class PlotWorkbench(QWidget):
         self._doc_items = {}
         self._batch_keys = []
         self._batch_tiles = {}
+        self._inline_edit = None
+        self._inline_cb = None
+        self._inline_active = False
         self._style_undo = []
         self._style_redo = []
         self._style_baseline = None
@@ -320,6 +363,8 @@ class PlotWorkbench(QWidget):
         c_lay.addLayout(phead)
         self.preview = _FigurePreview()
         self.preview.setObjectName("preview")
+        self.preview.on_click = (
+            lambda scene_pt, pv: self._on_preview_click(scene_pt, pv))
         self.preview_zoom_in_btn.clicked.connect(
             lambda: self._preview_zoom_all(1.2))
         self.preview_zoom_out_btn.clicked.connect(
@@ -795,6 +840,7 @@ class PlotWorkbench(QWidget):
         self._update_batch_label()
 
     def _show_empty_state(self) -> None:
+        self._cancel_inline_edit()
         self._style_undo = []
         self._style_redo = []
         self._style_baseline = None
@@ -861,6 +907,7 @@ class PlotWorkbench(QWidget):
         return _first_axes(content), getattr(content, "figure", None)
 
     def _select_key(self, key: str) -> None:
+        self._cancel_inline_edit()
         self._apply_timer.stop()
         self._preview_timer.stop()
         self._current_key = key
@@ -3241,7 +3288,7 @@ class PlotWorkbench(QWidget):
         scale_chk.toggled.connect(
             lambda on: self._write_snapshot({"色标": bool(on)}))
         self._fields.update({"family": family, "compare_manual": manual,
-                             "compare_mult": mult})
+                             "compare_mult": mult, "scale_note": note})
 
     def _on_manual_row_toggled(self, checked: bool) -> None:
         mult = self._fields.get("compare_mult")
@@ -3523,6 +3570,381 @@ class PlotWorkbench(QWidget):
         reason = _redraw_panel(self.window, key)
         if reason:
             self.status_label.setText(f"暂时不能重画：{reason}")
+
+    # ── 点击图上文字就地编辑（2026-12-27 用户要求）─────────────
+    def _cancel_inline_edit(self) -> None:
+        self._inline_active = False
+        self._inline_cb = None
+        edit = self._inline_edit
+        if edit is not None:
+            edit.hide()
+
+    def _commit_inline_edit(self) -> None:
+        if not self._inline_active:
+            return
+        edit = self._inline_edit
+        text = edit.text() if edit is not None else ""
+        cb = self._inline_cb
+        self._inline_active = False
+        self._inline_cb = None
+        if edit is not None:
+            edit.hide()
+        if callable(cb):
+            try:
+                cb(text)
+            except Exception as err:               # noqa: BLE001
+                self.status_label.setText(f"修改文字失败：{err}")
+
+    def _open_inline_edit(self, view_pos, current_text: str, callback) -> None:
+        self._cancel_inline_edit()
+        vp = self.preview.viewport()
+        edit = self._inline_edit
+        if edit is None or edit.parent() is not vp:
+            if edit is not None:
+                edit.deleteLater()
+            edit = _InlineLineEdit(vp)
+            edit.setObjectName("draw_inline_edit")
+            edit.setPlaceholderText("回车应用 · Esc 取消")
+            edit.returnPressed.connect(self._commit_inline_edit)
+            edit.editingFinished.connect(self._commit_inline_edit)
+            edit.on_cancel = self._cancel_inline_edit
+            theme.style(
+                edit,
+                lambda t: f"QLineEdit#draw_inline_edit {{ background: {t['SURFACE']};"
+                          f" color: {t['TEXT']}; border: 1px solid {t['ACCENT']};"
+                          " border-radius: 5px; padding: 2px 6px; }")
+            self._inline_edit = edit
+        self._inline_cb = callback
+        self._inline_active = True
+        edit.blockSignals(True)
+        edit.setText(str(current_text or ""))
+        edit.blockSignals(False)
+        width = max(170, min(420, 18 * len(str(current_text or "")) + 60))
+        height = 26
+        vw = max(1, vp.width())
+        vh = max(1, vp.height())
+        x = max(2, min(int(view_pos.x()) - 10, max(2, vw - width - 2)))
+        y = max(2, min(int(view_pos.y()) - height // 2,
+                       max(2, vh - height - 2)))
+        edit.setGeometry(x, y, min(width, max(80, vw - 4)), height)
+        edit.show()
+        edit.raise_()
+        edit.setFocus(Qt.FocusReason.OtherFocusReason)
+        edit.selectAll()
+
+    @staticmethod
+    def _hit_label(hit) -> str:
+        return {
+            "axis_text": {"title": "标题", "xlabel": "X 轴标签",
+                          "ylabel": "Y 轴标签"}.get(hit.get("which"), "文字"),
+            "xtick": "X 刻度文字", "ytick": "Y 刻度文字",
+            "legend_label": "图例文字", "text": "文字标注",
+            "ref": "参考线标签", "arrow": "箭头文字",
+            "peak_label": "峰位标签", "colorbar_label": "色标标题",
+            "scale_note": "色标说明",
+        }.get(hit.get("kind"), "文字")
+
+    def _collect_text_regions(self, dock):
+        """收集当前图上可点击编辑的文字/数字区域（图像分数坐标 0..1）。"""
+        content = _content(dock)
+        fig = getattr(content, "figure", None)
+        ax = _first_axes(content)
+        if fig is None or ax is None:
+            return []
+        style = get_style(dock)
+        target = page_size_inches(dock)
+        old_inches = tuple(fig.get_size_inches())
+        regions = []
+        try:
+            if target is not None:
+                try:
+                    fig.set_size_inches(target[0], target[1], forward=False)
+                except TypeError:
+                    fig.set_size_inches(target[0], target[1])
+            W = float(fig.bbox.width)
+            H = float(fig.bbox.height)
+            if W <= 0 or H <= 0:
+                return []
+            try:
+                from matplotlib.backends.backend_agg import RendererAgg
+                renderer = RendererAgg(max(1, int(round(W))),
+                                       max(1, int(round(H))),
+                                       float(fig.dpi))
+            except Exception:                      # noqa: BLE001
+                renderer = None
+            if renderer is None:
+                try:
+                    renderer = fig.canvas.get_renderer()
+                except Exception:                  # noqa: BLE001
+                    return []
+
+            def _add(artist, kind, text, **meta):
+                txt = str(text or "").strip()
+                if artist is None or not txt:
+                    return
+                try:
+                    bb = artist.get_window_extent(renderer)
+                except Exception:                  # noqa: BLE001
+                    return
+                if not (bb.width > 0 and bb.height > 0):
+                    return
+                x0 = max(0.0, float(bb.x0) / W)
+                x1 = min(1.0, float(bb.x1) / W)
+                y0 = max(0.0, float(bb.y0) / H)
+                y1 = min(1.0, float(bb.y1) / H)
+                if x1 <= x0 or y1 <= y0:
+                    return
+                item = {"bbox": (x0, y0, x1, y1), "kind": kind, "text": txt}
+                item.update(meta)
+                regions.append(item)
+
+            _add(ax.title, "axis_text", ax.get_title(), which="title")
+            _add(ax.xaxis.label, "axis_text", ax.get_xlabel(), which="xlabel")
+            _add(ax.yaxis.label, "axis_text", ax.get_ylabel(), which="ylabel")
+            for axis_name, get_ticks, get_labels in (
+                    ("x", ax.get_xticks, ax.get_xticklabels),
+                    ("y", ax.get_yticks, ax.get_yticklabels)):
+                try:
+                    ticks = list(get_ticks())
+                    labels = list(get_labels())
+                except Exception:                  # noqa: BLE001
+                    continue
+                if not ticks or not labels:
+                    continue
+                vals = []
+                for v in ticks:
+                    try:
+                        vals.append(float(v))
+                    except (TypeError, ValueError):
+                        vals.append(float("nan"))
+                texts = [str(lab.get_text()) for lab in labels]
+                for idx, lab in enumerate(labels):
+                    if idx >= len(vals):
+                        break
+                    txt = str(lab.get_text()).strip()
+                    if not txt:
+                        continue
+                    _add(lab, f"{axis_name}tick", txt, tick_index=idx,
+                         tick_value=vals[idx], ticks=vals, labels=texts)
+            leg = ax.get_legend()
+            if leg is not None:
+                # legend 用 best 定位时要先画一次才拿到真实文字位置
+                try:
+                    leg.draw(renderer)
+                except Exception:                  # noqa: BLE001
+                    pass
+                lines = _data_lines(ax)
+                ltexts = list(leg.get_texts())
+                if len(lines) == len(ltexts):
+                    for idx, t in enumerate(ltexts):
+                        _add(t, "legend_label", t.get_text(),
+                             legend_base=line_base_label(lines[idx], idx))
+            for attr in ("_colorbar_2d", "_heat_colorbar"):
+                cb = getattr(dock, attr, None)
+                if cb is None:
+                    continue
+                for lab in (cb.ax.yaxis.label, cb.ax.xaxis.label):
+                    if str(lab.get_text()).strip():
+                        _add(lab, "colorbar_label", lab.get_text())
+                        break
+            try:
+                from xrd_toolkit.gui.plot.compare_helpers import COLOR_SCALE_TAG
+                note = str(_panel_param(
+                    self.window, dock, "色标说明",
+                    _DISPLAY_DEFAULTS["色标说明"]) or "").strip()
+                if note:
+                    for t in ax.texts:
+                        if (str(t.get_gid() or "") == COLOR_SCALE_TAG
+                                and str(t.get_text()).strip() == note):
+                            _add(t, "scale_note", note)
+                            break
+            except Exception:                      # noqa: BLE001
+                pass
+            for t in ax.texts:
+                meta = getattr(t, "_xrd_edit", None)
+                if not isinstance(meta, tuple) or not meta:
+                    continue
+                kind = meta[0]
+                if kind == "peak":
+                    _add(t, "peak_label", t.get_text(),
+                         peak_key=str(meta[1]) if len(meta) > 1 else "")
+                else:
+                    _add(t, kind, t.get_text(),
+                         index=meta[1] if len(meta) > 1 else 0)
+            return regions
+        finally:
+            if target is not None:
+                try:
+                    fig.set_size_inches(old_inches[0], old_inches[1],
+                                        forward=False)
+                except TypeError:
+                    fig.set_size_inches(old_inches[0], old_inches[1])
+
+    def _on_preview_click(self, scene_pt, preview) -> bool:
+        """预览区单击：命中图上文字 → 就地输入框；没命中交给平移/复位。"""
+        if preview is not self.preview:
+            return False
+        dock = self._current_dock()
+        if dock is None or self._current_external() is not None:
+            return False
+        pix = preview._pix
+        if pix is None or pix.isNull():
+            return False
+        w = float(pix.width())
+        h = float(pix.height())
+        if w <= 0 or h <= 0:
+            return False
+        sx, sy = float(scene_pt.x()), float(scene_pt.y())
+        if not (0 <= sx <= w and 0 <= sy <= h):
+            return False
+        u = sx / w
+        v = 1.0 - sy / h
+        hits = []
+        for region in self._collect_text_regions(dock):
+            x0, y0, x1, y1 = region["bbox"]
+            pad = 0.006
+            if x0 - pad <= u <= x1 + pad and y0 - pad <= v <= y1 + pad:
+                hits.append(region)
+        if not hits:
+            return False
+        hit = min(hits, key=lambda r: (r["bbox"][2] - r["bbox"][0])
+                                       * (r["bbox"][3] - r["bbox"][1]))
+        view_pos = preview.mapFromScene(scene_pt)
+        self._open_inline_edit(
+            view_pos, hit["text"],
+            lambda text, h=hit, d=dock: self._apply_preview_edit(d, h, text))
+        self.status_label.setText(
+            f"正在编辑：{self._hit_label(hit)}（回车应用 · Esc 取消）")
+        return True
+
+    def _apply_preview_edit(self, dock, hit, new_text: str) -> None:
+        if dock is not self._current_dock():
+            return
+        kind = hit.get("kind")
+        text = str(new_text or "")
+        style = get_style(dock)
+        if kind == "axis_text":
+            which = hit.get("which")
+            field = self._fields.get(which)
+            if field is None:
+                return
+            self._syncing = True
+            try:
+                field.setText(text)
+            finally:
+                self._syncing = False
+            self._apply_axis_fields()
+            self.status_label.setText(f"已修改{self._hit_label(hit)}")
+            return
+        if kind in ("xtick", "ytick"):
+            axis = "x" if kind == "xtick" else "y"
+            ticks = list(hit.get("ticks") or [])
+            labels = list(hit.get("labels") or [])
+            idx = int(hit.get("tick_index", -1))
+            if not (0 <= idx < len(ticks)) or idx >= len(labels):
+                return
+            labels[idx] = text
+            style[f"{axis}_ticks"] = ticks
+            style[f"{axis}_tick_labels"] = labels
+            ft = self._fields.get(f"{axis}_ticks")
+            fl = self._fields.get(f"{axis}_tick_labels")
+            self._syncing = True
+            try:
+                if ft is not None:
+                    ft.setText(", ".join(f"{float(v):g}" for v in ticks
+                                         if v == v))
+                if fl is not None:
+                    fl.setText(", ".join(labels))
+            finally:
+                self._syncing = False
+            self._redraw_style_default()
+            self.status_label.setText(f"已修改 {axis.upper()} 刻度文字")
+            return
+        if kind == "legend_label":
+            base = hit.get("legend_base")
+            if not base:
+                return
+            series = style.setdefault("series", {})
+            entry = dict(series.get(base) or {})
+            clean = text.strip()
+            if clean:
+                entry["label"] = clean
+            else:
+                entry.pop("label", None)
+            if entry:
+                series[base] = entry
+            else:
+                series.pop(base, None)
+            self._apply_style()
+            self._load_series_fields()
+            self.status_label.setText("已修改图例文字")
+            return
+        if kind == "text":
+            idx = int(hit.get("index", -1))
+            texts = list(style.get("texts") or [])
+            if not (0 <= idx < len(texts)) or not text.strip():
+                self.status_label.setText("文字不能为空")
+                return
+            item = texts[idx]
+            self.update_text_annotation(idx, item.get("x", 0.0),
+                                        item.get("y", 0.0), text)
+            return
+        if kind == "ref":
+            idx = int(hit.get("index", -1))
+            lines = list(style.get("ref_lines") or [])
+            if not (0 <= idx < len(lines)):
+                return
+            item = lines[idx]
+            self.update_ref_line(idx, item.get("orientation", "v"),
+                                 item.get("value", 0.0), text)
+            return
+        if kind == "arrow":
+            idx = int(hit.get("index", -1))
+            arrows = list(style.get("arrows") or [])
+            if not (0 <= idx < len(arrows)):
+                return
+            item = arrows[idx]
+            self.update_arrow(idx, item.get("x0", 0.0),
+                              item.get("y0", 0.0), item.get("x1", 0.0),
+                              item.get("y1", 0.0), text,
+                              item.get("color", "#1f2937"))
+            return
+        if kind == "peak_label":
+            key = str(hit.get("peak_key") or "")
+            if not key:
+                return
+            overrides = dict(style.get("peak_label_overrides") or {})
+            entry = dict(overrides.get(key) or {})
+            entry["text"] = text.strip()
+            entry["show"] = True
+            overrides[key] = entry
+            style["peak_label_overrides"] = overrides
+            self._apply_style()
+            self._fill_peak_label_list()
+            self.status_label.setText("已修改峰位标签")
+            return
+        if kind == "colorbar_label":
+            style["colorbar_label"] = text
+            field = self._fields.get("colorbar_label")
+            if field is not None:
+                self._syncing = True
+                try:
+                    field.setText(text)
+                finally:
+                    self._syncing = False
+            self._apply_style()
+            self.status_label.setText("已修改色标标题")
+            return
+        if kind == "scale_note":
+            field = self._fields.get("scale_note")
+            if field is not None:
+                self._syncing = True
+                try:
+                    field.setText(text.strip())
+                finally:
+                    self._syncing = False
+            self._write_snapshot({"色标说明": text.strip()})
+            self.status_label.setText("已修改色标说明")
 
     def _schedule_preview(self) -> None:
         self._preview_timer.start(90)

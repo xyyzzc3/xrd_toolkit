@@ -721,11 +721,15 @@ def apply_plot_style(window, dock, ax=None) -> bool:
                                   gid=_AUX_GID_PREFIX + "style_peak_label")
                     if family:
                         txt.set_fontfamily(family)
+                    try:
+                        txt._xrd_edit = ("peak", pkey)
+                    except Exception:              # noqa: BLE001
+                        pass
                     ann.append(txt)
                 except Exception:                  # noqa: BLE001
                     continue
         # 6c) 参考线与文字标注
-        for item in style.get("ref_lines") or []:
+        for ref_idx, item in enumerate(style.get("ref_lines") or []):
             if not isinstance(item, dict):
                 continue
             try:
@@ -753,6 +757,10 @@ def apply_plot_style(window, dock, ax=None) -> bool:
                             gid=_AUX_GID_PREFIX + "style_ref_text")
                         if family:
                             txt.set_fontfamily(family)
+                        try:
+                            txt._xrd_edit = ("ref", ref_idx)
+                        except Exception:              # noqa: BLE001
+                            pass
                         ann.append(txt)
                 else:
                     line = ax.axvline(value, color=color, ls=ls, lw=lw,
@@ -767,6 +775,10 @@ def apply_plot_style(window, dock, ax=None) -> bool:
                             gid=_AUX_GID_PREFIX + "style_ref_text")
                         if family:
                             txt.set_fontfamily(family)
+                        try:
+                            txt._xrd_edit = ("ref", ref_idx)
+                        except Exception:              # noqa: BLE001
+                            pass
                         ann.append(txt)
                 try:
                     line.set_label("_nolegend_")
@@ -775,7 +787,7 @@ def apply_plot_style(window, dock, ax=None) -> bool:
                 ann.append(line)
             except Exception:                      # noqa: BLE001
                 continue
-        for item in style.get("texts") or []:
+        for text_idx, item in enumerate(style.get("texts") or []):
             if not isinstance(item, dict):
                 continue
             text = str(item.get("text") or "").strip()
@@ -799,11 +811,15 @@ def apply_plot_style(window, dock, ax=None) -> bool:
                     gid=_AUX_GID_PREFIX + "style_text")
                 if family:
                     txt.set_fontfamily(family)
+                try:
+                    txt._xrd_edit = ("text", text_idx)
+                except Exception:                  # noqa: BLE001
+                    pass
                 ann.append(txt)
             except Exception:                      # noqa: BLE001
                 continue
         # 6d) 箭头标注（可带文字；数据坐标 x0,y0 → x1,y1）
-        for item in style.get("arrows") or []:
+        for arrow_idx, item in enumerate(style.get("arrows") or []):
             if not isinstance(item, dict):
                 continue
             try:
@@ -834,6 +850,10 @@ def apply_plot_style(window, dock, ax=None) -> bool:
                         zorder=12, gid=_AUX_GID_PREFIX + "style_arrow_text")
                     if family:
                         txt.set_fontfamily(family)
+                    try:
+                        txt._xrd_edit = ("arrow", arrow_idx)
+                    except Exception:              # noqa: BLE001
+                        pass
                     ann.append(txt)
                 except Exception:                  # noqa: BLE001
                     pass
