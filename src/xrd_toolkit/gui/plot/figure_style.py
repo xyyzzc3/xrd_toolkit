@@ -79,6 +79,9 @@ def default_style() -> dict:
                                      #   "label": "", "color": "", "ls": "--",
                                      #   "lw": 0.9}, ...]
         "texts": [],                 # [{"x", "y", "text", "color", "size"}, ...]
+        "spans": [],                 # [{"orientation": "v"/"h", "lo", "hi",
+                                     #   "color", "alpha"}, ...]
+        "peak_label_mode": "off",    # off / theta / d / both（1D 峰位标注）
     }
 
 
@@ -477,10 +480,135 @@ def apply_plot_style(window, dock, ax=None) -> bool:
                         except Exception:          # noqa: BLE001
                             pass
 
-        # 6) 参考线 + 文字标注（样式档案自己的附加图元；挂 aux gid
-        #    不参与数据线快照/悬停/自动量程；重画先清再画）
+        # 6) 阴影区间 / 参考线 / 文字 / 1D 峰位标注（样式档案的附加图元；
+        #    挂 aux gid 不参与数据线快照/悬停/自动量程；重画先清再画）
         ann = []
         family = str(style.get("font_family") or "")
+        # 6a) 阴影区间（画在最底层）
+        for item in style.get("spans") or []:
+            if not isinstance(item, dict):
+                continue
+            try:
+                lo = float(item.get("lo"))
+                hi = float(item.get("hi"))
+            except (TypeError, ValueError):
+                continue
+            if lo > hi:
+                lo, hi = hi, lo
+            if hi <= lo:
+                continue
+            color = str(item.get("color") or "#3b82f6")
+            try:
+                alpha = float(item.get("alpha") if item.get("alpha")
+                              is not None else 0.16)
+            except (TypeError, ValueError):
+                alpha = 0.16
+            alpha = max(0.02, min(0.9, alpha))
+            try:
+                if str(item.get("orientation") or "v") == "h":
+                    patch = ax.axhspan(lo, hi, facecolor=color, alpha=alpha,
+                                       lw=0, zorder=0.4,
+                                       gid=_AUX_GID_PREFIX + "style_span")
+                else:
+                    patch = ax.axvspan(lo, hi, facecolor=color, alpha=alpha,
+                                       lw=0, zorder=0.4,
+                                       gid=_AUX_GID_PREFIX + "style_span")
+                ann.append(patch)
+            except Exception:                      # noqa: BLE001
+                continue
+        # 6b) 1D 峰位标注（2θ / d 值；使用 1D 寻峰参数，不要求先开显示峰位）
+        peak_mode = str(style.get("peak_label_mode") or "off")
+        if view == "1D" and peak_mode in ("theta", "d", "both"):
+            # 原有「显示峰位」的标签统一藏掉，避免两套标签叠在一起
+            try:
+                for t in ax.texts:
+                    if str(t.get_gid() or "") == (
+                            _AUX_GID_PREFIX + "peak_label"):
+                        t.set_visible(False)
+            except Exception:                      # noqa: BLE001
+                pass
+            peaks = []
+            try:
+                from xrd_toolkit.gui.peak_view import detect_peaks_for_dock
+                peaks = list(getattr(dock, "detected_peaks", None) or [])
+                if not peaks:
+                    peaks = detect_peaks_for_dock(window, dock, force=True)
+            except Exception:                      # noqa: BLE001
+                peaks = []
+            wavelength_m = None
+            try:
+                from xrd_toolkit.gui.state.processing import _collect_geometry
+                wavelength_m = float(
+                    (_collect_geometry(window) or {}).get("wavelength_m"))
+            except Exception:                      # noqa: BLE001
+                try:
+                    wavelength_m = float(window.config["geometry"][
+                        "wavelength_m"])
+                except Exception:                  # noqa: BLE001
+                    wavelength_m = None
+            curve_x = curve_y = None
+            try:
+                dlines = [ln for ln in _data_lines(ax)
+                          if len(ln.get_xdata()) > 1]
+                if dlines:
+                    cx = [float(v) for v in dlines[0].get_xdata()]
+                    cy = [float(v) for v in dlines[0].get_ydata()]
+                    xs, ys = [], []
+                    for xv, yv in zip(cx, cy):
+                        if xv == xv and yv == yv:
+                            xs.append(xv)
+                            ys.append(yv)
+                    if xs:
+                        curve_x, curve_y = xs, ys
+            except Exception:                      # noqa: BLE001
+                curve_x = curve_y = None
+            size = _safe_font_size(style.get("tick_size")) or 8.0
+            color = "#b45309"
+            for peak in peaks:
+                try:
+                    theta = float(peak.center)
+                except Exception:                  # noqa: BLE001
+                    continue
+                d_val = None
+                if wavelength_m and wavelength_m > 0:
+                    import math
+                    s_theta = math.sin(math.radians(theta / 2.0))
+                    if s_theta > 0:
+                        d_val = wavelength_m * 1e10 / (2.0 * s_theta)
+                if peak_mode == "theta":
+                    label = f"{theta:.2f}°"
+                elif peak_mode == "d":
+                    if d_val is None:
+                        continue
+                    label = f"{d_val:.3f} Å"
+                else:
+                    if d_val is None:
+                        label = f"{theta:.2f}°"
+                    else:
+                        label = f"{theta:.2f}°\n{d_val:.3f} Å"
+                y_val = None
+                if curve_x and curve_y:
+                    try:
+                        import numpy as _np
+                        y_val = float(_np.interp(theta, curve_x, curve_y))
+                    except Exception:              # noqa: BLE001
+                        y_val = None
+                if y_val is None:
+                    try:
+                        y_val = float(getattr(peak, "height", 0.0) or 0.0)
+                    except Exception:              # noqa: BLE001
+                        y_val = 0.0
+                try:
+                    txt = ax.text(theta, y_val, label, rotation=90,
+                                  fontsize=size, color=color, ha="center",
+                                  va="bottom", clip_on=True, zorder=8,
+                                  gid=_AUX_GID_PREFIX + "style_peak_label")
+                    if family:
+                        txt.set_fontfamily(family)
+                    ann.append(txt)
+                except Exception:                  # noqa: BLE001
+                    continue
+        # 6c) 参考线与文字标注
         for item in style.get("ref_lines") or []:
             if not isinstance(item, dict):
                 continue

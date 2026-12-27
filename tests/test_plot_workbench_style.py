@@ -489,5 +489,50 @@ class TestWorkbenchStyle(unittest.TestCase):
         self.assertFalse(ed.undo_btn.isEnabled())
 
 
+    def test_peak_labels_and_shaded_spans(self):
+        ed, dock, key = self._open()
+        # 峰位标注：2θ + d 值（自动用 1D 寻峰参数，不要求先开显示峰位）
+        mode = ed._fields["peak_label_mode"]
+        mode.setCurrentIndex(mode.findData("both"))
+        QApplication.processEvents()
+        ax = gui_state._content(dock).axes_1d
+        labels = [t for t in ax.texts
+                  if str(t.get_gid() or "").endswith("style_peak_label")]
+        self.assertGreaterEqual(len(labels), 1, "应标出至少一根峰")
+        self.assertTrue(any("°" in t.get_text() and "Å" in t.get_text()
+                            for t in labels))
+        # 重画后仍在
+        gui_plot_refresh._redraw_panel(self.w, key)
+        ax = gui_state._content(dock).axes_1d
+        self.assertTrue(any(str(t.get_gid() or "").endswith(
+            "style_peak_label") for t in ax.texts))
+        # 阴影区间
+        ed.add_span("v", 2.0, 3.0, color="#3b82f6", alpha=0.2)
+        QApplication.processEvents()
+        ax = gui_state._content(dock).axes_1d
+        spans = [p for p in ax.patches
+                 if str(p.get_gid() or "").endswith("style_span")]
+        self.assertEqual(len(spans), 1)
+        gui_plot_refresh._redraw_panel(self.w, key)
+        ax = gui_state._content(dock).axes_1d
+        self.assertEqual(len([p for p in ax.patches
+                              if str(p.get_gid() or "").endswith(
+                                  "style_span")]), 1)
+        # 删除一块
+        ed.remove_span(0)
+        QApplication.processEvents()
+        ax = gui_state._content(dock).axes_1d
+        self.assertEqual(len([p for p in ax.patches
+                              if str(p.get_gid() or "").endswith(
+                                  "style_span")]), 0)
+        # 恢复默认：峰位标注也清掉
+        ed._reset_current()
+        QApplication.processEvents()
+        ax = gui_state._content(dock).axes_1d
+        self.assertFalse(any(str(t.get_gid() or "").endswith(
+            "style_peak_label") for t in ax.texts))
+        self.assertEqual(fs.get_style(dock)["peak_label_mode"], "off")
+
+
 if __name__ == "__main__":
     unittest.main()

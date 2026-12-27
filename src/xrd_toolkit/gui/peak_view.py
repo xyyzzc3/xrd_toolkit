@@ -58,13 +58,15 @@ def _settings(window, dock):
             max(1, max_peaks))
 
 
-def detect_peaks_for_dock(window, dock, tth=None, intensity=None):
-    """在面板曲线上找峰；`显示峰位` 关着时返回空列表。
+def detect_peaks_for_dock(window, dock, tth=None, intensity=None,
+                          *, force: bool = False):
+    """在面板曲线上找峰；`显示峰位` 关着时返回空列表（force=True 例外）。
 
     tth/intensity 省略时用面板缓存的数据并跑一遍处理链（扣背景/
     平滑/裁剪）；绘图路径已经把处理后的曲线递进来，避免重复计算。
+    force=True 供画图工作台的峰位标注用：不要求先勾「显示峰位」。
     """
-    if not _panel_param(window, dock, "显示峰位", False):
+    if not force and not _panel_param(window, dock, "显示峰位", False):
         return []
     if tth is None or intensity is None:
         tth = getattr(dock, "last_tth", None)

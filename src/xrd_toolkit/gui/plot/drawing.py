@@ -239,10 +239,15 @@ def _draw_1d(window: QMainWindow, dock, tth, intensity) -> None:
                 yhi = max(yhi, hi_proc)
                 if not eff_log:
                     ylo = min(ylo, -0.02 * abs(yhi))
-            if _panel_param(window, dock, "显示峰位", False):
+            style = getattr(dock, "figure_style", None)
+            style_peak_labels = (isinstance(style, dict)
+                                  and str(style.get("peak_label_mode") or "off")
+                                  in ("theta", "d", "both"))
+            if (_panel_param(window, dock, "显示峰位", False)
+                    or style_peak_labels):
                 # 给峰位标签留头顶空间（2026-10-24）：自动范围已包含
                 # 最高点，这里再加 18% 给标签。否则最高的那根永远没有
-                # 标签。
+                # 标签。（2026-12-27：画图工作台的样式峰位标注也要留）
                 finite = np.asarray(ref, dtype=float)
                 finite = finite[np.isfinite(finite)]
                 if finite.size:

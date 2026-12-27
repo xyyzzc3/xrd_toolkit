@@ -729,6 +729,9 @@ class PlotWorkbench(QWidget):
 
             # 标注页 / 模板页
             self._build_annotations_groups(annot_lay, dock, ax)
+            if view == "1D":
+                self._build_peak_label_group(annot_lay, dock)
+            self._build_span_group(annot_lay, dock, ax)
             self._build_template_group(tpl_lay, dock)
 
             for page_lay in (lay, style_lay, annot_lay, tpl_lay):
@@ -1215,6 +1218,7 @@ class PlotWorkbench(QWidget):
             or (key == "minor_ticks" and value == "default")
             or (key == "grid" and value == "default")
             or (key == "legend_show" and value == "auto")
+            or (key == "peak_label_mode")
             or (key == "spine_width" and float(value or 0.0) <= 0.0))
         if needs_redraw:
             self._redraw_style_default()
@@ -1611,6 +1615,16 @@ class PlotWorkbench(QWidget):
                     continue
                 tl.addItem(f"({item.get('x')}, {item.get('y')})  "
                            f"{item.get('text', '')}")
+            sl = f.get("span_list")
+            if sl is not None:
+                sl.clear()
+                for item in style.get("spans") or []:
+                    if not isinstance(item, dict):
+                        continue
+                    orient = "h" if item.get("orientation") == "h" else "v"
+                    axis = "Y" if orient == "h" else "X"
+                    sl.addItem(f"{axis} 区间 [{item.get('lo')}, "
+                               f"{item.get('hi')}]")
         finally:
             self._syncing = False
 
@@ -1738,6 +1752,187 @@ class PlotWorkbench(QWidget):
             self.status_label.setText("先在列表里选中一条文字")
             return
         self.remove_text_annotation(row)
+
+    def _build_peak_label_group(self, lay, dock) -> None:
+        style = get_style(dock)
+        box = QGroupBox("峰位标注（1D）")
+        form = QFormLayout(box)
+        form.setLabelAlignment(Qt.AlignmentFlag.AlignLeft
+                               | Qt.AlignmentFlag.AlignVCenter)
+        mode = QComboBox()
+        mode.setObjectName("draw_peak_label_mode")
+        mode.addItem("不显示", "off")
+        mode.addItem("2θ（度）", "theta")
+        mode.addItem("2θ + d 值", "both")
+        mode.addItem("d 值（Å）", "d")
+        cur = str(style.get("peak_label_mode") or "off")
+        idx = mode.findData(cur)
+        mode.setCurrentIndex(idx if idx >= 0 else 0)
+        mode.setToolTip("用 1D 寻峰参数自动标峰；不需要先在参数坞勾选"
+                        "「显示峰位」。与原有峰位标签互斥（二选一）")
+        form.addRow("标注内容", mode)
+        hint = QLabel("自动使用当前 1D 寻峰参数；改寻峰参数或曲线后重新标峰。")
+        hint.setWordWrap(True)
+        theme.hint(hint)
+        form.addRow(hint)
+        lay.addWidget(box)
+        self._fields["peak_label_mode"] = mode
+        mode.currentIndexChanged.connect(
+            lambda _i, c=mode: self._on_style_combo(
+                "peak_label_mode", c.currentData()))
+
+    def _build_span_group(self, lay, dock, ax) -> None:
+        style = get_style(dock)
+        box = QGroupBox("阴影区间")
+        v = QVBoxLayout(box)
+        form = QFormLayout()
+        form.setLabelAlignment(Qt.AlignmentFlag.AlignLeft
+                               | Qt.AlignmentFlag.AlignVCenter)
+        try:
+            xlo, xhi = ax.get_xlim()
+            ylo, yhi = ax.get_ylim()
+        except Exception:                          # noqa: BLE001
+            xlo, xhi, ylo, yhi = 0.0, 1.0, 0.0, 1.0
+        orient = QComboBox()
+        orient.addItem("竖条带（X 区间）", "v")
+        orient.addItem("横条带（Y 区间）", "h")
+        lo = QDoubleSpinBox()
+        hi = QDoubleSpinBox()
+        for spin in (lo, hi):
+            spin.setRange(-1e9, 1e9)
+            spin.setDecimals(3)
+            spin.setSingleStep(0.1)
+            spin.setKeyboardTracking(False)
+        lo.setValue(float(xlo) + 0.3 * (float(xhi) - float(xlo)))
+        hi.setValue(float(xlo) + 0.7 * (float(xhi) - float(xlo)))
+        color = QComboBox()
+        for label, hx in (("淡蓝", "#3b82f6"), ("淡红", "#ef4444"),
+                          ("淡绿", "#10b981"), ("淡紫", "#8b5cf6"),
+                          ("灰", "#6b7280")):
+            color.addItem(label, hx)
+        alpha = QDoubleSpinBox()
+        alpha.setRange(0.02, 0.9)
+        alpha.setDecimals(2)
+        alpha.setSingleStep(0.02)
+        alpha.setKeyboardTracking(False)
+        alpha.setValue(0.16)
+        form.addRow("方向", orient)
+        form.addRow("下限", lo)
+        form.addRow("上限", hi)
+        form.addRow("颜色", color)
+        form.addRow("透明度", alpha)
+        v.addLayout(form)
+
+        def _orient_changed():
+            try:
+                a = _first_axes(_content(self._current_dock())) \
+                    if self._current_dock() is not None else None
+                if a is None:
+                    return
+                a_lo, a_hi = (a.get_ylim() if orient.currentData() == "h"
+                              else a.get_xlim())
+                self._syncing = True
+                try:
+                    lo.setValue(float(a_lo) + 0.3 * (float(a_hi) - float(a_lo)))
+                    hi.setValue(float(a_lo) + 0.7 * (float(a_hi) - float(a_lo)))
+                finally:
+                    self._syncing = False
+            except Exception:                      # noqa: BLE001
+                pass
+
+        orient.currentIndexChanged.connect(lambda _i: _orient_changed())
+        row = QHBoxLayout()
+        add_btn = QPushButton("添加阴影")
+        del_btn = QPushButton("删除选中")
+        row.addWidget(add_btn)
+        row.addWidget(del_btn)
+        v.addLayout(row)
+        span_list = QListWidget()
+        span_list.setObjectName("draw_span_list")
+        span_list.setMaximumHeight(88)
+        v.addWidget(span_list)
+        lay.addWidget(box)
+        self._fields.update({
+            "span_orient": orient, "span_lo": lo, "span_hi": hi,
+            "span_color": color, "span_alpha": alpha,
+            "span_list": span_list})
+        add_btn.clicked.connect(self._add_span_from_fields)
+        del_btn.clicked.connect(self._delete_span)
+        self._refresh_annotation_lists()
+
+    def add_span(self, orientation: str = "v", lo=None, hi=None,
+                 color: str = "#3b82f6", alpha: float = 0.16) -> None:
+        """添加一块阴影区间（测试与面板按钮共用）。"""
+        dock = self._current_dock()
+        if dock is None:
+            return
+        if lo is None or hi is None:
+            ax = _first_axes(_content(dock))
+            try:
+                a_lo, a_hi = (ax.get_ylim() if orientation == "h"
+                              else ax.get_xlim())
+                lo = float(a_lo) + 0.3 * (float(a_hi) - float(a_lo))
+                hi = float(a_lo) + 0.7 * (float(a_hi) - float(a_lo))
+            except Exception:                      # noqa: BLE001
+                lo, hi = 0.0, 1.0
+        try:
+            lo_v, hi_v = float(lo), float(hi)
+        except (TypeError, ValueError):
+            self.status_label.setText("阴影区间数值无效")
+            return
+        if lo_v > hi_v:
+            lo_v, hi_v = hi_v, lo_v
+        if hi_v <= lo_v:
+            self.status_label.setText("阴影区间无效：上限需大于下限")
+            return
+        try:
+            alpha_v = max(0.02, min(0.9, float(alpha)))
+        except (TypeError, ValueError):
+            alpha_v = 0.16
+        style = get_style(dock)
+        spans = list(style.get("spans") or [])
+        spans.append({"orientation": "h" if orientation == "h" else "v",
+                      "lo": lo_v, "hi": hi_v,
+                      "color": str(color or "#3b82f6"),
+                      "alpha": alpha_v})
+        style["spans"] = spans
+        self._apply_style()
+        self._refresh_annotation_lists()
+        self.status_label.setText("已添加阴影区间")
+
+    def remove_span(self, index: int) -> None:
+        dock = self._current_dock()
+        if dock is None:
+            return
+        style = get_style(dock)
+        spans = list(style.get("spans") or [])
+        if 0 <= index < len(spans):
+            spans.pop(index)
+            style["spans"] = spans
+            self._apply_style()
+            self._refresh_annotation_lists()
+            self.status_label.setText("已删除阴影区间")
+
+    def _add_span_from_fields(self) -> None:
+        if self._syncing:
+            return
+        f = self._fields
+        if "span_orient" not in f:
+            return
+        self.add_span(f["span_orient"].currentData() or "v",
+                      f["span_lo"].value(), f["span_hi"].value(),
+                      f["span_color"].currentData() or "#3b82f6",
+                      f["span_alpha"].value())
+
+    def _delete_span(self) -> None:
+        f = self._fields
+        if "span_list" not in f:
+            return
+        row = f["span_list"].currentRow()
+        if row < 0:
+            self.status_label.setText("先在列表里选中一块阴影区间")
+            return
+        self.remove_span(row)
 
     # ── 样式模板 ──────────────────────────────────────────────────
     def _build_template_group(self, lay, dock) -> None:
