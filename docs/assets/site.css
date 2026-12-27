@@ -624,28 +624,23 @@
   .doc p { margin: 0; color: var(--muted); font-size: 13px; }
 
   /* ---------- feedback ---------- */
-  .feedback-grid { display: grid; grid-template-columns: 1.38fr .92fr; gap: 18px; align-items: stretch; }
   .feedback-card {
-    position: relative; overflow: hidden; padding: 24px 26px;
-    border: 1px solid var(--line); border-radius: 16px;
-    background: var(--surface);
+    position: relative; overflow: hidden;
+    display: grid; grid-template-columns: 1.42fr .88fr; gap: 28px;
+    padding: 26px 28px;
+    border: 1px solid rgba(99, 102, 241, .22); border-radius: 18px;
+    background:
+      radial-gradient(520px 200px at 0% 0%, rgba(99, 102, 241, .10), transparent 70%),
+      radial-gradient(420px 180px at 100% 100%, rgba(34, 211, 238, .08), transparent 72%),
+      linear-gradient(135deg, var(--soft), var(--surface) 72%);
     box-shadow: 0 8px 22px rgba(29, 84, 150, .05);
-    transition: border-color .18s ease, box-shadow .18s ease;
   }
-  .feedback-card:hover { border-color: rgba(99, 102, 241, .32); box-shadow: var(--glow); }
-  .feedback-form-card {
-    border-color: rgba(99, 102, 241, .22);
-    background:
-      radial-gradient(460px 160px at 0% 0%, rgba(99, 102, 241, .10), transparent 70%),
-      linear-gradient(135deg, var(--soft), var(--surface) 70%);
+  .feedback-main { min-width: 0; }
+  .feedback-side {
+    display: flex; flex-direction: column; justify-content: center;
+    padding-left: 26px; border-left: 1px solid var(--line);
   }
-  .feedback-public-card {
-    display: flex; flex-direction: column;
-    background:
-      radial-gradient(420px 160px at 100% 0%, rgba(34, 211, 238, .10), transparent 72%),
-      var(--surface);
-  }
-  .feedback-card-head { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
+  .feedback-card-head { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }
   .feedback-ico {
     flex: 0 0 auto; width: 38px; height: 38px; border-radius: 11px;
     display: flex; align-items: center; justify-content: center;
@@ -660,16 +655,17 @@
   }
   .feedback-card-head h3 { margin: 0; font-size: 16px; letter-spacing: -.01em; }
   .feedback-sub { margin: 2px 0 0; color: var(--muted); font-size: 12px; }
-  .feedback-form { display: flex; flex-direction: column; gap: 4px; }
-  .feedback-form label { margin-top: 10px; font-size: 12.5px; font-weight: 650; color: var(--fg); }
-  .feedback-form label:first-child { margin-top: 0; }
+  .feedback-form { display: flex; flex-direction: column; gap: 12px; }
+  .fb-row { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .fb-field { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+  .feedback-form label { margin: 0; font-size: 12.5px; font-weight: 650; color: var(--fg); }
   .feedback-form select,
   .feedback-form input[type="text"],
   .feedback-form textarea {
     width: 100%; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px;
     background: var(--surface-2); color: var(--fg); font: inherit; font-size: 14px; line-height: 1.5;
   }
-  .feedback-form textarea { resize: vertical; min-height: 120px; }
+  .feedback-form textarea { resize: vertical; min-height: 96px; }
   .feedback-form select:focus,
   .feedback-form input[type="text"]:focus,
   .feedback-form textarea:focus {
@@ -677,7 +673,7 @@
   }
   .fb-drop {
     position: relative; display: flex; align-items: center; gap: 12px;
-    margin-top: 4px; padding: 12px 14px;
+    margin-top: 0; padding: 12px 14px;
     border: 1px dashed rgba(99, 102, 241, .45); border-radius: 11px;
     background: var(--surface); cursor: pointer;
     transition: border-color .16s ease, background .16s ease, box-shadow .16s ease;
@@ -696,7 +692,7 @@
   .fb-drop-copy { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
   .fb-drop-copy b { font-size: 12.8px; color: var(--fg); }
   .fb-drop-copy span { font-size: 11.5px; color: var(--muted); line-height: 1.5; }
-  .fb-filelist { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+  .fb-filelist { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
   .fb-filelist:empty { display: none; }
   .fb-file {
     display: flex; align-items: center; gap: 9px; padding: 6px 8px;
@@ -718,10 +714,10 @@
     font-size: 16px; line-height: 1;
   }
   .fb-file-remove:hover { background: var(--surface-2); color: var(--fg); }
-  .fb-upload-note { margin: 6px 0 0; font-size: 11.8px; color: var(--muted); line-height: 1.5; }
+  .fb-upload-note { margin: 2px 0 0; font-size: 11.8px; color: var(--muted); line-height: 1.5; }
   .fb-upload-note.is-error { color: #b42318; }
   .fb-honey { display: none; }
-  .feedback-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 14px; }
+  .feedback-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 2px; }
   .fb-btn {
     display: inline-flex; align-items: center; justify-content: center; gap: 8px;
     padding: 10px 18px; border-radius: 11px; border: 1px solid transparent;
@@ -739,17 +735,20 @@
     background: var(--surface-2); color: var(--fg); border-color: var(--line);
   }
   .fb-btn.ghost:hover { border-color: rgba(99, 102, 241, .42); box-shadow: var(--glow); }
-  .feedback-status { min-height: 1.3em; margin: 10px 0 0; font-size: 13px; line-height: 1.55; }
+  .feedback-status { min-height: 1.2em; margin: 0; font-size: 13px; line-height: 1.55; }
   .feedback-status.is-sending { color: var(--muted); }
   .feedback-status.is-success { color: #157347; }
   .feedback-status.is-error { color: #b42318; }
   .feedback-privacy {
-    margin: 12px 0 0; padding-top: 10px; border-top: 1px solid var(--line);
-    color: var(--muted); font-size: 11.8px; line-height: 1.65;
+    display: flex; align-items: flex-start; gap: 10px;
+    margin: 14px 0 0; padding: 12px 16px;
+    border: 1px solid var(--line); border-radius: 12px; background: var(--surface);
+    color: var(--muted); font-size: 11.8px; line-height: 1.7;
   }
+  .feedback-privacy svg { flex: 0 0 auto; margin-top: 3px; color: var(--link); }
   .feedback-privacy a { color: var(--link); }
   .feedback-points {
-    margin: 0 0 18px; padding: 0; list-style: none;
+    margin: 0 0 14px; padding: 0; list-style: none;
     display: flex; flex-direction: column; gap: 9px;
   }
   .feedback-points li {
@@ -767,10 +766,14 @@
     color: var(--muted); font-size: 12.5px; line-height: 1.65;
   }
   .feedback-tip b { display: block; margin-bottom: 2px; color: var(--fg); }
-  .feedback-aside-links { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: auto; }
+  .feedback-aside-links { display: flex; flex-direction: column; align-items: stretch; gap: 8px; margin-top: 0; }
+  .feedback-aside-links .fb-btn { width: 100%; }
   @media (max-width: 760px) {
-    .feedback-grid { grid-template-columns: 1fr; }
-    .feedback-card { padding: 18px; }
+    .feedback-card { grid-template-columns: 1fr; gap: 20px; padding: 18px; }
+    .feedback-side { border-left: 0; border-top: 1px solid var(--line); padding-left: 0; padding-top: 18px; }
+    .fb-row { grid-template-columns: 1fr; }
+    .feedback-aside-links { flex-direction: row; flex-wrap: wrap; }
+    .feedback-aside-links .fb-btn { width: auto; flex: 1 1 auto; }
   }
 
   /* ---------- faq ---------- */

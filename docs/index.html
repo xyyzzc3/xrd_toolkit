@@ -516,8 +516,8 @@
         <h2>问题反馈</h2>
         <p>遇到 bug、使用问题或有功能建议？留下私密留言（仅维护者可见），或到 GitHub Issues 公开提问。</p>
       </div>
-      <div class="feedback-grid reveal">
-        <div class="feedback-card feedback-form-card">
+      <div class="feedback-card reveal">
+        <div class="feedback-main">
           <div class="feedback-card-head">
             <span class="feedback-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg></span>
             <div>
@@ -542,32 +542,41 @@
             <input type="hidden" name="_subject" value="XRD Toolkit 反馈">
             <input type="hidden" name="_url" value="https://xyyzzc3.github.io/xrd_toolkit/">
 
-            <label for="fb-type">反馈类型</label>
-            <select id="fb-type" name="type" required>
-              <option value="" disabled selected>请选择反馈类型</option>
-              <option value="使用问题">使用问题</option>
-              <option value="Bug（报错 / 崩溃）">Bug（报错 / 崩溃）</option>
-              <option value="功能建议">功能建议</option>
-              <option value="文档 / 说明问题">文档 / 说明问题</option>
-              <option value="相库或数据问题">相库或数据问题</option>
-              <option value="其他">其他</option>
-            </select>
+            <div class="fb-row">
+              <div class="fb-field">
+                <label for="fb-type">反馈类型</label>
+                <select id="fb-type" name="type" required>
+                  <option value="" disabled selected>请选择反馈类型</option>
+                  <option value="使用问题">使用问题</option>
+                  <option value="Bug（报错 / 崩溃）">Bug（报错 / 崩溃）</option>
+                  <option value="功能建议">功能建议</option>
+                  <option value="文档 / 说明问题">文档 / 说明问题</option>
+                  <option value="相库或数据问题">相库或数据问题</option>
+                  <option value="其他">其他</option>
+                </select>
+              </div>
+              <div class="fb-field">
+                <label for="fb-contact">联系方式（可选）</label>
+                <input id="fb-contact" type="text" name="contact" placeholder="邮箱或其他联系方式，方便回复；不会公开">
+              </div>
+            </div>
 
-            <label for="fb-message">留言内容</label>
-            <textarea id="fb-message" name="message" required placeholder="请描述你遇到的问题、复现步骤或建议…"></textarea>
+            <div class="fb-field">
+              <label for="fb-message">留言内容</label>
+              <textarea id="fb-message" name="message" required placeholder="请描述你遇到的问题、复现步骤或建议…"></textarea>
+            </div>
 
-            <label for="fb-contact">联系方式（可选）</label>
-            <input id="fb-contact" type="text" name="contact" placeholder="邮箱或其他联系方式，方便回复；不会公开">
-
-            <label for="fb-files">附件（可选：截图或文件）</label>
-            <label class="fb-drop" id="fb-drop" for="fb-files">
-              <input class="fb-file-input" id="fb-files" type="file" name="attachment" multiple
-                     accept=".png,.jpg,.jpeg,.webp,.gif,.pdf,.txt,.log,image/png,image/jpeg,image/webp,image/gif,application/pdf,text/plain">
-              <span class="fb-drop-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M17 8l-5-5-5 5"/><path d="M12 3v12"/></svg></span>
-              <span class="fb-drop-copy"><b>点击选择或拖拽文件到这里</b><span>PNG / JPG / WebP / GIF / PDF / TXT / LOG，最多 5 个，合计 ≤ 8 MB</span></span>
-            </label>
-            <ul class="fb-filelist" id="fb-filelist" aria-live="polite"></ul>
-            <p class="fb-upload-note" id="fb-upload-note" role="status" aria-live="polite"></p>
+            <div class="fb-field">
+              <label for="fb-files">附件（可选：截图或文件）</label>
+              <label class="fb-drop" id="fb-drop" for="fb-files">
+                <input class="fb-file-input" id="fb-files" type="file" name="attachment" multiple
+                       accept=".png,.jpg,.jpeg,.webp,.gif,.pdf,.txt,.log,image/png,image/jpeg,image/webp,image/gif,application/pdf,text/plain">
+                <span class="fb-drop-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M17 8l-5-5-5 5"/><path d="M12 3v12"/></svg></span>
+                <span class="fb-drop-copy"><b>点击选择或拖拽文件到这里</b><span>PNG / JPG / WebP / GIF / PDF / TXT / LOG，最多 5 个，合计 ≤ 8 MB</span></span>
+              </label>
+              <ul class="fb-filelist" id="fb-filelist" aria-live="polite"></ul>
+              <p class="fb-upload-note" id="fb-upload-note" role="status" aria-live="polite"></p>
+            </div>
 
             <input type="text" name="_honey" class="fb-honey" tabindex="-1" autocomplete="off" aria-hidden="true">
 
@@ -575,11 +584,10 @@
               <button type="submit" class="fb-btn primary" id="fb-submit">提交反馈</button>
             </div>
             <p class="feedback-status" id="feedback-status" role="status" aria-live="polite"></p>
-            <p class="feedback-privacy">留言仅维护者可见，不在页面公开展示，仅用于回复与改进本软件，不会用于其他用途。提交内容会通过第三方表单转发服务 <a href="https://formsubmit.co/privacy.pdf" target="_blank" rel="noopener">FormSubmit（隐私政策）</a> 发送到维护者邮箱（<a href="mailto:cbian@uwaterloo.ca">cbian@uwaterloo.ca</a>）；该服务为境外第三方，数据可能经境外服务器处理。附件同样仅维护者可见、不公开展示；支持 PNG / JPG / WebP / GIF / PDF / TXT / LOG，最多 5 个、合计 ≤ 8 MB（服务端上限 10 MB）。请勿填写或上传密码、未发表数据等敏感信息。想公开交流请使用 GitHub Issues（所有人可见）。</p>
           </form>
         </div>
 
-        <aside class="feedback-card feedback-public-card">
+        <aside class="feedback-side">
           <div class="feedback-card-head">
             <span class="feedback-ico alt" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a15 15 0 0 1 0 18a15 15 0 0 1 0-18"/></svg></span>
             <div>
@@ -603,6 +611,11 @@
           </div>
         </aside>
       </div>
+
+      <p class="feedback-privacy reveal">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+        <span>留言仅维护者可见，不在页面公开展示，仅用于回复与改进本软件，不会用于其他用途。提交内容会通过第三方表单转发服务 <a href="https://formsubmit.co/privacy.pdf" target="_blank" rel="noopener">FormSubmit（隐私政策）</a> 发送到维护者邮箱（<a href="mailto:cbian@uwaterloo.ca">cbian@uwaterloo.ca</a>）；该服务为境外第三方，数据可能经境外服务器处理。附件同样仅维护者可见、不公开展示；支持 PNG / JPG / WebP / GIF / PDF / TXT / LOG，最多 5 个、合计 ≤ 8 MB（服务端上限 10 MB）。请勿填写或上传密码、未发表数据等敏感信息。想公开交流请使用 GitHub Issues（所有人可见）。</span>
+      </p>
     </div>
   </section>
 
