@@ -433,6 +433,16 @@
       status.textContent = text;
       status.className = 'feedback-status' + (cls ? ' ' + cls : '');
     };
+
+    // 带附件提交后 FormSubmit 会 302 回本页 ?feedback=sent#feedback，这里显示成功提示并清掉查询参数
+    try {
+      if (new URLSearchParams(window.location.search).get('feedback') === 'sent') {
+        setStatus(successText, 'is-success');
+        if (window.history && window.history.replaceState) {
+          window.history.replaceState(null, '', window.location.pathname + window.location.hash);
+        }
+      }
+    } catch (e) { /* 老浏览器无 URLSearchParams：忽略 */ }
     var setUploadNote = function (text, isError) {
       if (!uploadNote) { return; }
       uploadNote.textContent = text || '';
@@ -566,7 +576,35 @@
         return;
       }
 
-      // 用 FormData 提交，带附件时走 multipart/form-data
+      // FormSubmit 的 /ajax/ 端点会丢弃附件（实测邮件里只有 HTML 没有 attachment），
+      // 带附件时必须用原生 multipart 表单 POST 到 https://formsubmit.co/cbian@uwaterloo.ca。
+      if (picked.length > 0) {
+        if (!fileInput || typeof DataTransfer === 'undefined') {
+          setStatus(errorText, 'is-error');
+          return;
+        }
+        try {
+          var dt = new DataTransfer();
+          picked.forEach(function (rec) { dt.items.add(rec.file); });
+          fileInput.files = dt.files;
+        } catch (e) {
+          if (window.console && console.warn) { console.warn('cannot sync files to input:', e); }
+          setStatus(errorText, 'is-error');
+          return;
+        }
+        var nextEl = form.elements['_next'];
+        var urlEl = form.elements['_url'];
+        var subjEl = form.elements['_subject'];
+        if (nextEl) { nextEl.value = window.location.origin + window.location.pathname + '?feedback=sent#feedback'; }
+        if (urlEl) { urlEl.value = window.location.href.split('#')[0]; }
+        if (subjEl) { subjEl.value = subjectBase + ' — ' + typeVal; }
+        submit.disabled = true;
+        setStatus(sendingText, 'is-sending');
+        form.submit();
+        return;
+      }
+
+      // 纯文字：继续用 AJAX（页面内提示，体验更顺）
       var fd = new FormData();
       Array.prototype.forEach.call(form.elements, function (el) {
         if (!el.name || el.type === 'file') { return; }
