@@ -196,6 +196,9 @@ def _raise_panel(window: QMainWindow, key: str) -> None:
         dock.raise_()
         dock.activateWindow()
     _set_focus(window, key, dock.windowTitle())
+    sync = getattr(window, "sync_param_page_to_focus", None)
+    if callable(sync):
+        sync()
 
 def _group_state(states) -> Qt.CheckState:
     """一组子项的对号 → 组该显示的态。**只有两态**：全勾 = 对号，其余

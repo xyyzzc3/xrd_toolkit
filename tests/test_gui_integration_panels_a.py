@@ -42,8 +42,12 @@ class TestParamDockSplitLayout(unittest.TestCase):
             QApplication.processEvents()
             content = w.param_dock.widget()
             lay = content.layout()
-            self.assertIs(lay.itemAt(0).widget(), w.focus_label,
-                          "编辑对象名固定最上方")
+            self.assertIs(lay.itemAt(0).widget(), w.focus_row,
+                          "编辑对象行（含跟随当前图勾选）固定最上方")
+            self.assertTrue(w.focus_row.isAncestorOf(w.focus_label))
+            self.assertTrue(w.focus_row.isAncestorOf(w.follow_figure_chk))
+            self.assertTrue(w.follow_figure_chk.isChecked(),
+                            "默认跟随当前图")
             self.assertIs(lay.itemAt(1).widget(), w.geom_row,
                           "几何 + 管理几何行固定在第二行")
             self.assertIs(lay.itemAt(2).widget(), w.data_row,

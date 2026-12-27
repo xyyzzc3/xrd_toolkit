@@ -451,6 +451,10 @@ class _PanelClickTracker(QObject):
                 key = w.panel_key
                 if window.plot_docks.get(key) is w:
                     _set_focus(window, key, w.windowTitle())
+                    # 同键再点也要重新跟随当前图（_set_focus 同键早退）
+                    sync = getattr(window, "sync_param_page_to_focus", None)
+                    if callable(sync):
+                        sync()
                 break
             w = w.parentWidget()
         return False   # 不消费事件
@@ -1362,6 +1366,7 @@ def _exit_draw_mode(window: QMainWindow) -> None:
         btn.blockSignals(prev)
         btn.setText("画图")
         btn.setToolTip(_DRAW_TIP)
+    _sync_param_page_to_focus(window)
     _log(window, "退出画图工作台")
 
 
@@ -1650,7 +1655,7 @@ _ENTRANCE_TIPS = {
            "再点一次退出「1D」页（收起参数面板）"),
     "处理": ("处理参数：裁剪 / 背景扣除 / 平滑（从上到下）；[存成产物] 勾了=批量、没勾=当前这张",
            "再点一次退出「处理」页（收起参数面板）"),
-    "对比": ("对比参数：归一化 / 配色 / 堆叠",
+    "对比": ("对比 / 热图参数：归一化 / 配色 / 堆叠 / 热图颜色与范围",
            "再点一次退出「对比」页（收起参数面板）"),
     "原图": ("本页画单文件视图：2D / 剖面 / 瀑布——都直接对原图，不经过 1D 产物",
            "再点一次退出「原图」页（收起参数面板）"),
@@ -1673,6 +1678,68 @@ def _highlight_entrance(window: QMainWindow, name: str) -> None:
         off_tip, on_tip = _ENTRANCE_TIPS.get(
             key, (key, f"再点一次{_exit_text(key)}"))
         btn.setToolTip(on_tip if active else off_tip)
+
+
+# 2026-12-27 用户拍板「参数栏通用跟随」（方案 A）：把图面板视图名映射到
+# 参数坞页名。点中 / 打开哪类图，参数栏自动翻到那类图的页；顶部手动点
+# 入口仍可临时切页，再点图又回来。取消聚焦行的「跟随当前图」可固定当前页。
+_VIEW_PARAM_PAGE = {
+    "1D": "1D",
+    "2D": "原图",
+    "剖面": "原图",
+    "瀑布": "原图",
+    "对比": "对比",
+    "热图": "对比",
+}
+
+
+def _in_other_workbench(window: QMainWindow) -> bool:
+    """校准/掩膜/精修/物相/序列批处理/画图工作台开着时，参数页由工作台管。"""
+    if any(getattr(window, flag, False) for flag in (
+            "_mask_active", "_phase_active", "_refine_active",
+            "_insitu_active", "_draw_active")):
+        return True
+    calib = getattr(window, "calib_btn", None)
+    return bool(calib is not None and calib.isChecked())
+
+
+def _sync_param_page_to_focus(window: QMainWindow) -> None:
+    """按当前编辑对象（focus_panel）自动切参数栏页（方案 A）。
+
+    - 1D 面板 → 「1D」页；2D / 剖面 / 瀑布 → 「原图」页；
+      对比 / 热图 → 「对比」页（热图参数与对比同页）。
+    - 聚焦行的「跟随当前图」取消勾选时不动当前页。
+    - 工作台模式（校准 / 掩膜 / 精修 / 物相 / 序列批处理 / 画图）下
+      不抢页（各工作台自己的参数页由它们自己管）。
+    - 参数坞露着、或顶部已有入口高亮 → 同步高亮页签；否则只悄悄改
+      param_stack 的页号（开局参数坞是收起的，不主动露出也不点亮入口）。
+    """
+    chk = getattr(window, "follow_figure_chk", None)
+    if chk is not None and not chk.isChecked():
+        return
+    if _in_other_workbench(window):
+        return
+    key = getattr(window, "focus_panel", None)
+    if not key or key not in getattr(window, "plot_docks", {}):
+        return
+    view = str(key).split("|", 1)[0]
+    name = _VIEW_PARAM_PAGE.get(view)
+    pages = getattr(window, "PARAM_PAGES", {})
+    if name is None or name not in pages or name not in getattr(
+            window, "entrance_buttons", {}):
+        return
+    stack = getattr(window, "param_stack", None)
+    if stack is None:
+        return
+    page = pages[name]
+    if stack.currentIndex() != page:
+        stack.setCurrentIndex(page)
+    dock = getattr(window, "param_dock", None)
+    dock_visible = dock is not None and dock.isVisible()
+    any_checked = any(b.isChecked() for b in window.entrance_buttons.values())
+    if dock_visible or any_checked:
+        window._last_entrance = name
+        _highlight_entrance(window, name)
 
 def _calib_target_is_1d(window: QMainWindow) -> bool:
     """[校准] 该进 1D 2θ 校准还是 2D 校准工作台。
@@ -1966,7 +2033,8 @@ def create_window() -> QMainWindow:
     # 的 _sync_bar_active；panel_state 只负责回调，不反向 import）
     window._on_focus_changed = (
         lambda prev, cur: (_sync_bar_active(window, prev, cur),
-                           _sync_data_row(window)))
+                           _sync_data_row(window),
+                           _sync_param_page_to_focus(window)))
 
     _build_center(window)
     # 点任何面板窗口内任何位置都选中该面板（应用级过滤器，原因见
@@ -2002,6 +2070,13 @@ def create_window() -> QMainWindow:
     window.ensure_draw_editor = (
         lambda: _open_draw_workbench_dock(window).widget())
     window.param_dock = _build_param_dock(window)
+    # 通用跟随（2026-12-27）：参数页跟着焦点图走；取消/勾选「跟随当前图」
+    # 立即生效；手动展开参数坞时也对齐当前图的页与入口高亮。
+    window.sync_param_page_to_focus = (
+        lambda: _sync_param_page_to_focus(window))
+    if getattr(window, "follow_figure_chk", None) is not None:
+        window.follow_figure_chk.toggled.connect(
+            lambda on: _sync_param_page_to_focus(window) if on else None)
     window.log_dock = _build_log_dock(window)
     # 日志"两边缩"（用户 2026-10-07）：两个底角归左右区 → 文件栏/参数栏
     # 各贯通到底拿到全高，日志只占底部中间那一段（"夹在他俩中间"）；
@@ -2014,6 +2089,13 @@ def create_window() -> QMainWindow:
     _build_status(window)
     _build_menu(window)
     _build_toolbar(window)
+    # 用户手动点顶部 [参数] 展开坞时，也对齐当前焦点图对应的页
+    # （只认真点击 clicked，不挂 visibilityChanged——入口按钮自己会切页，
+    # 免得 [入口] 与 [参数] 两个开关打架抢 _last_entrance）。
+    if "参数" in getattr(window, "panel_toggles", {}):
+        window.panel_toggles["参数"].clicked.connect(
+            lambda checked=False: (_sync_param_page_to_focus(window)
+                                   if checked else None))
     _set_app_icon(window)
     # 用户背景照片 / 内置渐变风格（2026-12-18）：全窗毛玻璃背景
     from xrd_toolkit.gui import backdrop as gui_backdrop

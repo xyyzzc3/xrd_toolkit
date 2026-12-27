@@ -5,7 +5,7 @@
 """
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
-    QComboBox, QDockWidget, QDoubleSpinBox, QHBoxLayout, QLabel,
+    QCheckBox, QComboBox, QDockWidget, QDoubleSpinBox, QHBoxLayout, QLabel,
     QMainWindow, QPushButton, QScrollArea, QSizePolicy, QSpinBox,
     QStackedWidget, QVBoxLayout, QWidget)
 
@@ -92,7 +92,24 @@ def _build_param_dock(window: QMainWindow) -> QDockWidget:
     window.focus_label = _FocusElideLabel(FOCUS_EMPTY_TEXT,
                                      Qt.ElideMiddle)
     theme.hint(window.focus_label)
-    lay.addWidget(window.focus_label)     # 固定最上方，不随页面滚动
+    # 2026-12-27 通用参数栏（A）：编辑对象一行的右侧加「跟随当前图」。
+    # 默认勾选 = 点中/打开图面板时参数坞自动翻到该图类型对应的页；
+    # 取消勾选 = 固定在当前页，方便在「处理」页连续调同一批图。
+    window.focus_row = QWidget()
+    focus_lay = QHBoxLayout(window.focus_row)
+    focus_lay.setContentsMargins(0, 0, 0, 0)
+    focus_lay.setSpacing(4)
+    focus_lay.addWidget(window.focus_label, 1)
+    follow_chk = QCheckBox("跟随当前图")
+    follow_chk.setObjectName("follow_figure_chk")
+    follow_chk.setChecked(True)
+    follow_chk.setToolTip(
+        "勾选：点中或打开图面板时，参数栏自动切到这张图对应的页"
+        "（1D→1D 页，2D/剖面/瀑布→原图页，对比/热图→对比页）；"
+        "取消勾选则停留在当前页，方便在「处理」页连续调图。")
+    window.follow_figure_chk = follow_chk
+    focus_lay.addWidget(follow_chk)
+    lay.addWidget(window.focus_row)       # 固定最上方，不随页面滚动
 
     # 几何配置：五个入口共用的固定行，固定在坞顶（不随页面滚动）。
     # 2026-12-21 C 方案起删掉项目配置中间层：这里只留几何下拉 +
