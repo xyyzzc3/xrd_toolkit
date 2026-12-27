@@ -326,7 +326,9 @@ def _save_panel(window: QMainWindow, key: str, get_dock=None) -> None:
         opener = getattr(window, "open_draw_workbench", None)
         if callable(opener):
             on_edit = lambda k=key, op=opener: op(k)
-    options = _ask_save_options(window, on_edit=on_edit)
+    from xrd_toolkit.gui.plot.figure_style import page_size_note
+    options = _ask_save_options(window, on_edit=on_edit,
+                                size_note=page_size_note(dock))
     if options is GO_EDIT:
         return   # 已跳去画图工作台继续编辑
     if options is None:
@@ -345,7 +347,11 @@ def _save_panel(window: QMainWindow, key: str, get_dock=None) -> None:
     try:
         Path(name).parent.mkdir(parents=True, exist_ok=True)
         from xrd_toolkit.simulation import plot_style
-        plot_style.savefig_paper(figure, name, dpi=options["dpi"])
+        from xrd_toolkit.gui.plot.figure_style import page_size_context
+        extra = {"transparent": True} if options.get("transparent") else {}
+        with page_size_context(figure, dock):
+            plot_style.savefig_paper(figure, name, dpi=options["dpi"],
+                                     **extra)
     except OSError as err:
         _log(window, f"保存失败 {dock.windowTitle()} → {name}（{err}）")
         return

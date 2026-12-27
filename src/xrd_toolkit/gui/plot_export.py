@@ -40,7 +40,8 @@ from xrd_toolkit.services import masked2d, process, stage_cache
 GO_EDIT = object()
 
 
-def _ask_save_options(window: QMainWindow, *, on_edit=None):
+def _ask_save_options(window: QMainWindow, *, on_edit=None,
+                      size_note: str = ""):
     """保存图片选项弹窗：分辨率 dpi + 格式（PNG/TIF/PDF/SVG）。
 
     返回 {"dpi": int, "fmt": "png"|"tif"|"pdf"|"svg"} / None / GO_EDIT。
@@ -72,6 +73,16 @@ def _ask_save_options(window: QMainWindow, *, on_edit=None):
     fmt_combo.addItem("SVG（矢量，可进 Illustrator/Inkscape 再改）", "svg")
     fmt_combo.setCurrentIndex(2)          # 论文格式：矢量 PDF（2026-11-17）
     lay.addRow("格式", fmt_combo)
+    if size_note:
+        size_lbl = QLabel(str(size_note))
+        size_lbl.setObjectName("save_size_note")
+        lay.addRow("输出尺寸", size_lbl)
+    tr_chk = QCheckBox("透明背景（适合 PNG / TIF 叠进 PPT / 海报）")
+    tr_chk.setObjectName("save_transparent_chk")
+    tr_chk.setChecked(False)
+    tr_chk.setToolTip("默认论文白底；勾选后导出为透明背景（PNG/TIF 最常用，"
+                      "PDF/SVG 也支持透明）")
+    lay.addRow("背景", tr_chk)
     dlg._go_edit = False
     extras = ()
     if callable(on_edit):
@@ -96,7 +107,10 @@ def _ask_save_options(window: QMainWindow, *, on_edit=None):
         if callable(on_edit):
             on_edit()
         return GO_EDIT
-    return {"dpi": dpi_spin.value(), "fmt": fmt_combo.currentData()}
+    out = {"dpi": dpi_spin.value(), "fmt": fmt_combo.currentData()}
+    if tr_chk.isChecked():
+        out["transparent"] = True
+    return out
 
 
 def _resolution_note(options) -> str:
@@ -108,7 +122,7 @@ def _resolution_note(options) -> str:
 
 def save_figure_with_options(window: QMainWindow, figure, stem: str,
                              *, title: str = "保存图片", default_dir=None,
-                             on_edit=None):
+                             on_edit=None, size_note: str = ""):
     """工作台里的单张画布：分辨率/格式弹窗 → 选文件名 → savefig。
 
     与图面板的 [保存图片…] 共用同一套格式（PNG/TIF/PDF/SVG）和默认
@@ -118,7 +132,8 @@ def save_figure_with_options(window: QMainWindow, figure, stem: str,
     不给就用产物根目录。`on_edit` 提供时导出弹窗多一个
     [去画图继续编辑]（点了就调用它并中止保存）。
     """
-    options = _ask_save_options(window, on_edit=on_edit)
+    options = _ask_save_options(window, on_edit=on_edit,
+                                size_note=size_note)
     if options is GO_EDIT or options is None:
         return None
     ext = options["fmt"]
@@ -135,7 +150,8 @@ def save_figure_with_options(window: QMainWindow, figure, stem: str,
     try:
         Path(name).parent.mkdir(parents=True, exist_ok=True)
         from xrd_toolkit.simulation import plot_style
-        plot_style.savefig_paper(figure, name, dpi=options["dpi"])
+        extra = {"transparent": True} if options.get("transparent") else {}
+        plot_style.savefig_paper(figure, name, dpi=options["dpi"], **extra)
     except OSError as err:
         _log(window, f"保存失败 {Path(name).name}（{err}）")
         return None
@@ -174,7 +190,11 @@ def _save_figures(window: QMainWindow) -> bool:
         elif keys:
             edit_key = keys[0]
     on_edit = (lambda k=edit_key, op=opener: op(k)) if edit_key else None
-    options = _ask_save_options(window, on_edit=on_edit)
+    from xrd_toolkit.gui.plot.figure_style import page_size_note
+    notes = {n for n in (page_size_note(d) for d in chosen) if n}
+    size_note = next(iter(notes)) if len(notes) == 1 else ""
+    options = _ask_save_options(window, on_edit=on_edit,
+                                size_note=size_note)
     if options is GO_EDIT:
         return False
     if options is None:
@@ -198,7 +218,11 @@ def _save_figures(window: QMainWindow) -> bool:
         try:
             Path(name).parent.mkdir(parents=True, exist_ok=True)
             from xrd_toolkit.simulation import plot_style
-            plot_style.savefig_paper(_content(dock).figure, name, dpi=options["dpi"])
+            from xrd_toolkit.gui.plot.figure_style import page_size_context
+            extra = {"transparent": True} if options.get("transparent") else {}
+            with page_size_context(_content(dock).figure, dock):
+                plot_style.savefig_paper(_content(dock).figure, name,
+                                         dpi=options["dpi"], **extra)
         except OSError as err:
             _log(window, f"保存失败 {dock.windowTitle()} → {name}（{err}）")
             skipped += 1

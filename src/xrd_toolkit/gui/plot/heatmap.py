@@ -19,6 +19,7 @@ from xrd_toolkit.gui.panel_state import (
     _display_snapshot, _drop_pending_display, _heat_shown, _log,
     _panel_param, _param_box_set, _proc_curve, _refresh_pending_labels,
     _resolve_cmap, _set_focus, _stash_pending_display)
+from xrd_toolkit.gui.plot.figure_style import apply_plot_style
 from xrd_toolkit.gui.plot.compare import (
     _aggregate_snapshot, _preview_names, _raw_not_ready, _redraw_compare,
     _short_labels, _sources_mix)
@@ -565,6 +566,7 @@ def _draw_heatmap(window: QMainWindow, dock, tth, matrix, stems) -> None:
         else:
             _heat_clear_selection_artists(dock)
         _sync_heat_controls(window, dock)
+        apply_plot_style(window, dock, ax)
         content.draw()
     finally:
         window._setting_limits = prev_limits

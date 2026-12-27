@@ -22,6 +22,7 @@ from xrd_toolkit.gui.fit_view import draw_fit_overlays
 from xrd_toolkit.gui.plot.canvas import (
     _apply_text_guards, _data_lines, _restore_line_styles, _settle_scale,
     _snapshot_canvas)
+from xrd_toolkit.gui.plot.figure_style import apply_plot_style
 from xrd_toolkit.gui.plot.interaction import _connect_axis_sync, _refresh_home
 from xrd_toolkit.services import process
 from xrd_toolkit.services.stacking import row_step
@@ -283,6 +284,7 @@ def _draw_1d(window: QMainWindow, dock, tth, intensity) -> None:
         draw_fit_overlays(window, dock, ax, tth, intensity)
         if window.plot_docks.get(window.focus_panel) is dock:
             fill_peak_table(window, dock, peaks)
+        apply_plot_style(window, dock, ax)
         _content(dock).draw()
     finally:
         window._setting_limits = prev_limits
@@ -401,6 +403,7 @@ def _draw_2d(window: QMainWindow, dock, image) -> None:
             ax.plot([cx], [cy], "+", color="white", ms=10, mew=1.2)
         zoomed = _apply_plain_view(window, dock, ax)   # 摆回缩放的窗口
         _apply_text_guards(dock, ax, keep_title, keep_xlabel, keep_ylabel)
+        apply_plot_style(window, dock, ax)
         _content(dock).draw()
     finally:
         window._setting_limits = prev_limits
@@ -461,6 +464,7 @@ def _draw_profile(window: QMainWindow, dock, t, intensity) -> None:
         # 线型/线宽/标记照旧保护
         _restore_line_styles(ax, old_lines, restore_color=False)
         ax.grid(alpha=0.3)
+        apply_plot_style(window, dock, ax)
         _content(dock).draw()
     finally:
         window._setting_limits = prev_limits
@@ -633,6 +637,7 @@ def _draw_waterfall(window: QMainWindow, dock, tth, i2d, chi) -> None:
         for line, c in zip(_data_lines(ax), chi):
             line.set_label(f"{c:.0f}°")   # 重画后重贴扇区名（悬停读数）
         ax.grid(alpha=0.2)
+        apply_plot_style(window, dock, ax)
         _content(dock).draw()
     finally:
         window._setting_limits = prev_limits

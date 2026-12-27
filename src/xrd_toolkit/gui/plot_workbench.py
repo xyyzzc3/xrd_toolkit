@@ -8,24 +8,37 @@
 
 第一阶段覆盖分析区的图面板（1D / 2D / 剖面 / 瀑布 / 对比 / 热图），
 把原「外观…」对话框里的能力全部搬进来，并补上对比/热图/2D/瀑布里
-纯外观的显示项（配色、堆叠、色图、对比度、行距等）。高级 Origin
-功能（自定义画布尺寸/字体/线型/图例/标注/模板等）放后续阶段。
+纯外观的显示项（配色、堆叠、色图、对比度、行距等）。
+
+P1（2026-12-27）已加统一样式档案（plot/figure_style.py）：目标画布尺寸、
+字体与字号、X/Y 范围/刻度方向/次刻度/网格/轴线粗细、曲线批量或单条
+线宽/线型/标记/颜色/图例名、图例显示/位置/边框、色标标题，以及复制
+剪贴板、批量导出和导出弹窗的透明背景选项。标注/参考线/模板/撤销重做
+等仍在后续阶段。
 """
 from __future__ import annotations
 
 import io
+import re
+from pathlib import Path
 
 import numpy as np
 from PySide6.QtCore import Qt, QTimer
-from PySide6.QtGui import QPixmap
+from PySide6.QtGui import QColor, QPixmap
 from PySide6.QtWidgets import (
-    QCheckBox, QComboBox, QDoubleSpinBox, QFormLayout, QFrame, QGroupBox,
-    QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem,
-    QMainWindow, QMdiSubWindow, QPushButton, QScrollArea, QSizePolicy,
-    QSplitter, QVBoxLayout, QWidget)
+    QApplication, QCheckBox, QColorDialog, QComboBox, QDoubleSpinBox,
+    QFileDialog, QFormLayout, QFrame, QGroupBox, QHBoxLayout, QLabel,
+    QLineEdit, QListWidget, QListWidgetItem, QMainWindow, QMdiSubWindow,
+    QPushButton, QScrollArea, QSizePolicy, QSplitter, QVBoxLayout, QWidget)
 
+from xrd_toolkit import paths
 from xrd_toolkit.gui import theme
 from xrd_toolkit.gui.customize import _default_texts
+from xrd_toolkit.gui.plot.canvas import _data_lines
+from xrd_toolkit.gui.plot.figure_style import (
+    LEGEND_LOCS, LINE_STYLES, MARKERS, PAGE_PRESETS, PAGE_UNIT_CM,
+    apply_plot_style, default_style, get_style, line_base_label,
+    page_size_context, page_size_note, reset_style, restore_base_line_props)
 from xrd_toolkit.gui.panel_state import (
     PLOT_CMAP_CHOICES, _DISPLAY_DEFAULTS, _GRADIENT_FAMILY_ORDER,
     _auto_y_range, _content, _family_label, _heat_shown, _log, _panel_param)
@@ -118,6 +131,8 @@ class PlotWorkbench(QWidget):
         self._fields = {}
         self._docs = []
         self._external = {}
+        self._series_lines = []
+        self._page_unit = "cm"
         self._preview_timer = QTimer(self)
         self._preview_timer.setSingleShot(True)
         self._preview_timer.timeout.connect(self._render_preview)
@@ -207,6 +222,14 @@ class PlotWorkbench(QWidget):
         self.reset_btn.clicked.connect(self._reset_current)
         self.status_label = QLabel("")
         theme.hint(self.status_label)
+        self.batch_btn = QPushButton("批量导出…")
+        self.batch_btn.setObjectName("draw_batch_btn")
+        self.batch_btn.setToolTip("把当前列表里的图按同一格式/DPI 一次导出到文件夹")
+        self.batch_btn.clicked.connect(self._batch_export)
+        self.copy_btn = QPushButton("复制到剪贴板")
+        self.copy_btn.setObjectName("draw_copy_btn")
+        self.copy_btn.setToolTip("把当前图按 200 dpi 复制成图片，可直接粘贴到文档/PPT")
+        self.copy_btn.clicked.connect(self._copy_current)
         self.export_btn = QPushButton("导出图片…")
         self.export_btn.setObjectName("draw_export_btn")
         theme.style_save_button(self.export_btn)
@@ -218,6 +241,8 @@ class PlotWorkbench(QWidget):
         self.return_btn.clicked.connect(self._exit_workbench)
         bar.addWidget(self.reset_btn)
         bar.addWidget(self.status_label, 1)
+        bar.addWidget(self.batch_btn)
+        bar.addWidget(self.copy_btn)
         bar.addWidget(self.export_btn)
         bar.addWidget(self.return_btn)
         root.addLayout(bar)
@@ -266,6 +291,8 @@ class PlotWorkbench(QWidget):
             self.window.plot_docks.get(self._current_key) is not None
             or self._current_key in self._external)
         self.reset_btn.setEnabled(ok)
+        self.batch_btn.setEnabled(bool(self._docs))
+        self.copy_btn.setEnabled(ok)
         self.export_btn.setEnabled(ok)
         self.return_btn.setEnabled(True)
 
@@ -489,6 +516,10 @@ class PlotWorkbench(QWidget):
             lay.setContentsMargins(2, 2, 4, 2)
             lay.setSpacing(8)
             self._fields = {}
+            self._series_lines = []
+
+            # 画布尺寸 / 字体（统一样式档案 P1）
+            self._build_canvas_font_group(lay, dock, ax, fig)
 
             # 通用：标题/轴标签/纵轴刻度/边距（原「外观…」对话框内容）
             box = QGroupBox("标题与坐标轴")
@@ -535,6 +566,14 @@ class PlotWorkbench(QWidget):
                 "title": title, "xlabel": xlabel, "ylabel": ylabel,
                 "scale": scale, **margins, "view": view})
 
+            # 坐标轴范围 / 刻度 / 网格 / 线宽（统一样式档案 P1）
+            self._build_axes_style_group(lay, dock, ax)
+            if view in ("1D", "对比", "剖面", "瀑布"):
+                self._build_series_group(lay, dock, ax)
+                self._build_legend_group(lay, dock, ax)
+            if view in ("2D", "热图"):
+                self._build_colorbar_group(lay, dock)
+
             # 视图专属外观项
             if view == "对比":
                 self._build_compare_group(lay, dock)
@@ -568,6 +607,668 @@ class PlotWorkbench(QWidget):
             lambda _i: self._apply_axis_fields())
         for spin in margins.values():
             spin.valueChanged.connect(lambda _v: self._apply_axis_fields())
+
+    # ── 统一样式档案（P1：画布/字体/轴刻度/曲线/图例/色标）───────
+    def _apply_style(self) -> None:
+        """把当前面板的 figure_style 即时套到坐标轴并刷新预览。"""
+        if self._syncing:
+            return
+        dock = self._current_dock()
+        if dock is None:
+            return
+        try:
+            prev = getattr(self.window, "_setting_limits", False)
+            self.window._setting_limits = True
+            try:
+                apply_plot_style(self.window, dock)
+            finally:
+                self.window._setting_limits = prev
+            dock.figure_saved = False
+            self.status_label.setText("已应用外观修改")
+            self._schedule_preview()
+        except Exception as err:                   # noqa: BLE001
+            self.status_label.setText(f"外观修改失败：{err}")
+
+    def _redraw_style_default(self) -> None:
+        """把某组样式恢复成“默认”时重画该图，让 Matplotlib 默认值回来；
+        剩下的自定义样式由绘制函数的 apply_plot_style 钩子重新套上。"""
+        if self._syncing:
+            return
+        dock = self._current_dock()
+        if dock is None:
+            return
+        self._redraw_current()
+        dock.figure_saved = False
+        self.status_label.setText("已应用外观修改")
+        self._schedule_preview()
+
+    def _to_disp_cm(self, cm: float) -> float:
+        return cm / PAGE_UNIT_CM if self._page_unit == "in" else cm
+
+    def _from_disp_cm(self, value: float) -> float:
+        return value * PAGE_UNIT_CM if self._page_unit == "in" else value
+
+    def _page_suffix(self) -> str:
+        return " in" if self._page_unit == "in" else " cm"
+
+    def _build_canvas_font_group(self, lay, dock, ax, fig) -> None:
+        style = get_style(dock)
+        box = QGroupBox("画布与字体")
+        form = QFormLayout(box)
+        form.setLabelAlignment(Qt.AlignmentFlag.AlignLeft
+                               | Qt.AlignmentFlag.AlignVCenter)
+        page = QComboBox()
+        page.setObjectName("draw_page_preset")
+        page.addItem("跟随当前画布", "window")
+        for key, (label, _w) in PAGE_PRESETS.items():
+            page.addItem(label, key)
+        page.addItem("自定义", "custom")
+        cur = style.get("page_preset", "window")
+        idx = page.findData(cur)
+        page.setCurrentIndex(idx if idx >= 0 else 0)
+        page.setToolTip("导出/预览的目标画布尺寸；屏幕分析用的面板画布大小不变。"
+                        "单栏/双栏宽度按当前画布宽高比推算高度")
+        unit = QComboBox()
+        unit.addItem("厘米 (cm)", "cm")
+        unit.addItem("英寸 (in)", "in")
+        uidx = unit.findData(self._page_unit)
+        unit.setCurrentIndex(uidx if uidx >= 0 else 0)
+        base_w, base_h = fig.get_size_inches()
+        base_w_cm = float(base_w) * PAGE_UNIT_CM
+        base_h_cm = float(base_h) * PAGE_UNIT_CM
+        w_cm = style.get("page_w_cm") or base_w_cm
+        h_cm = style.get("page_h_cm") or base_h_cm
+        width_spin = QDoubleSpinBox()
+        height_spin = QDoubleSpinBox()
+        for spin, val in ((width_spin, w_cm), (height_spin, h_cm)):
+            spin.setRange(0.2, 200.0)
+            spin.setDecimals(2)
+            spin.setSingleStep(0.5)
+            spin.setKeyboardTracking(False)
+            spin.setSuffix(self._page_suffix())
+            spin.setValue(float(self._to_disp_cm(float(val))))
+        editable = cur == "custom"
+        width_spin.setEnabled(editable)
+        height_spin.setEnabled(editable)
+        form.addRow("尺寸预设", page)
+        form.addRow("宽度", width_spin)
+        form.addRow("高度", height_spin)
+        form.addRow("单位", unit)
+
+        family = QComboBox()
+        family.setObjectName("draw_font_family")
+        family.addItem("默认字体", "")
+        for fam in ("DejaVu Sans", "Arial", "Times New Roman", "Helvetica",
+                    "PingFang SC", "Microsoft YaHei"):
+            family.addItem(fam, fam)
+        fidx = family.findData(str(style.get("font_family") or ""))
+        family.setCurrentIndex(fidx if fidx >= 0 else 0)
+        form.addRow("字体", family)
+
+        size_fields = {}
+        for key, label in (("title_size", "标题字号"),
+                           ("label_size", "轴标签字号"),
+                           ("tick_size", "刻度字号"),
+                           ("legend_size", "图例字号")):
+            spin = QDoubleSpinBox()
+            spin.setRange(0.0, 48.0)
+            spin.setDecimals(1)
+            spin.setSingleStep(0.5)
+            spin.setKeyboardTracking(False)
+            spin.setSpecialValueText("默认")
+            spin.setSuffix(" pt")
+            spin.setValue(float(style.get(key) or 0.0))
+            spin.setToolTip("0 / 默认 = 保持当前图原本的字号")
+            form.addRow(label, spin)
+            size_fields[key] = spin
+        lay.addWidget(box)
+        self._fields.update({
+            "page_preset": page, "page_w": width_spin, "page_h": height_spin,
+            "page_unit": unit, "font_family": family, **size_fields})
+        page.currentIndexChanged.connect(
+            lambda _i: self._on_page_preset_changed())
+        unit.currentIndexChanged.connect(
+            lambda _i: self._on_page_unit_changed())
+        width_spin.valueChanged.connect(
+            lambda _v: self._on_page_size_changed())
+        height_spin.valueChanged.connect(
+            lambda _v: self._on_page_size_changed())
+        family.currentIndexChanged.connect(
+            lambda _i: self._on_font_family_changed())
+        for key, spin in size_fields.items():
+            spin.valueChanged.connect(
+                lambda v, k=key: self._on_font_size_changed(k, v))
+
+    def _on_page_preset_changed(self) -> None:
+        if self._syncing:
+            return
+        dock = self._current_dock()
+        if dock is None:
+            return
+        f = self._fields
+        combo = f.get("page_preset")
+        if combo is None:
+            return
+        preset = combo.currentData() or "window"
+        style = get_style(dock)
+        style["page_preset"] = preset
+        fig = self._current_figure()
+        if preset == "window":
+            style["page_w_cm"] = None
+            style["page_h_cm"] = None
+        elif preset in PAGE_PRESETS:
+            w_cm = float(PAGE_PRESETS[preset][1])
+            aspect = 0.6
+            if fig is not None:
+                try:
+                    bw, bh = fig.get_size_inches()
+                    if float(bw) > 0:
+                        aspect = float(bh) / float(bw)
+                except Exception:                  # noqa: BLE001
+                    aspect = 0.6
+            style["page_w_cm"] = round(w_cm, 3)
+            style["page_h_cm"] = round(w_cm * aspect, 3)
+        else:
+            # 自定义：还没设过就取当前画布尺寸做起点
+            if not style.get("page_w_cm") or not style.get("page_h_cm"):
+                if fig is not None:
+                    bw, bh = fig.get_size_inches()
+                    style["page_w_cm"] = round(float(bw) * PAGE_UNIT_CM, 3)
+                    style["page_h_cm"] = round(float(bh) * PAGE_UNIT_CM, 3)
+                else:
+                    style["page_w_cm"], style["page_h_cm"] = 12.7, 7.62
+        self._syncing = True
+        try:
+            editable = preset == "custom"
+            f["page_w"].setEnabled(editable)
+            f["page_h"].setEnabled(editable)
+            w_cm = style.get("page_w_cm")
+            h_cm = style.get("page_h_cm")
+            if w_cm and h_cm:
+                f["page_w"].setValue(self._to_disp_cm(float(w_cm)))
+                f["page_h"].setValue(self._to_disp_cm(float(h_cm)))
+        finally:
+            self._syncing = False
+        self._apply_style()
+
+    def _on_page_unit_changed(self) -> None:
+        if self._syncing:
+            return
+        f = self._fields
+        if "page_w" not in f or "page_unit" not in f:
+            return
+        old_unit = self._page_unit
+        w_val = float(f["page_w"].value())
+        h_val = float(f["page_h"].value())
+        w_cm = w_val * PAGE_UNIT_CM if old_unit == "in" else w_val
+        h_cm = h_val * PAGE_UNIT_CM if old_unit == "in" else h_val
+        self._page_unit = f["page_unit"].currentData() or "cm"
+        self._syncing = True
+        try:
+            suffix = self._page_suffix()
+            f["page_w"].setSuffix(suffix)
+            f["page_h"].setSuffix(suffix)
+            f["page_w"].setValue(self._to_disp_cm(w_cm))
+            f["page_h"].setValue(self._to_disp_cm(h_cm))
+        finally:
+            self._syncing = False
+
+    def _on_page_size_changed(self) -> None:
+        if self._syncing:
+            return
+        dock = self._current_dock()
+        f = self._fields
+        if dock is None or "page_preset" not in f:
+            return
+        if f["page_preset"].currentData() != "custom":
+            return
+        w_cm = self._from_disp_cm(float(f["page_w"].value()))
+        h_cm = self._from_disp_cm(float(f["page_h"].value()))
+        style = get_style(dock)
+        style["page_preset"] = "custom"
+        style["page_w_cm"] = round(w_cm, 3)
+        style["page_h_cm"] = round(h_cm, 3)
+        self._apply_style()
+
+    def _on_font_family_changed(self) -> None:
+        if self._syncing:
+            return
+        dock = self._current_dock()
+        f = self._fields
+        if dock is None or "font_family" not in f:
+            return
+        val = str(f["font_family"].currentData() or "")
+        get_style(dock)["font_family"] = val
+        if val:
+            self._apply_style()
+        else:
+            self._redraw_style_default()
+
+    def _on_font_size_changed(self, key: str, value: float) -> None:
+        if self._syncing:
+            return
+        dock = self._current_dock()
+        if dock is None:
+            return
+        v = float(value or 0.0)
+        get_style(dock)[key] = v
+        if v > 0:
+            self._apply_style()
+        else:
+            self._redraw_style_default()
+
+    def _build_axes_style_group(self, lay, dock, ax) -> None:
+        style = get_style(dock)
+        box = QGroupBox("坐标轴范围与刻度")
+        form = QFormLayout(box)
+        form.setLabelAlignment(Qt.AlignmentFlag.AlignLeft
+                               | Qt.AlignmentFlag.AlignVCenter)
+        for axis, label, cur_lim in (("x", "X 范围", ax.get_xlim()),
+                                     ("y", "Y 范围", ax.get_ylim())):
+            fixed = style.get(f"{axis}lim")
+            auto = QCheckBox("自动")
+            auto.setObjectName(f"draw_{axis}_auto")
+            auto.setChecked(fixed is None)
+            spin_lo = QDoubleSpinBox()
+            spin_hi = QDoubleSpinBox()
+            for spin in (spin_lo, spin_hi):
+                spin.setRange(-1e9, 1e9)
+                spin.setDecimals(3)
+                spin.setKeyboardTracking(False)
+                spin.setSingleStep(0.1)
+                spin.setMinimumWidth(58)
+                spin.setMaximumWidth(84)
+            vals = fixed if (isinstance(fixed, (list, tuple))
+                             and len(fixed) == 2) else cur_lim
+            try:
+                spin_lo.setValue(float(vals[0]))
+                spin_hi.setValue(float(vals[1]))
+            except (TypeError, ValueError, IndexError):
+                pass
+            spin_lo.setEnabled(fixed is not None)
+            spin_hi.setEnabled(fixed is not None)
+            row = QWidget()
+            r_lay = QHBoxLayout(row)
+            r_lay.setContentsMargins(0, 0, 0, 0)
+            r_lay.setSpacing(3)
+            r_lay.addWidget(auto)
+            r_lay.addWidget(spin_lo, 1)
+            r_lay.addWidget(QLabel("–"))
+            r_lay.addWidget(spin_hi, 1)
+            form.addRow(label, row)
+            self._fields[f"{axis}_auto"] = auto
+            self._fields[f"{axis}_lo"] = spin_lo
+            self._fields[f"{axis}_hi"] = spin_hi
+            auto.toggled.connect(
+                lambda on, a=axis: self._on_axis_auto_toggled(a, on))
+            spin_lo.valueChanged.connect(
+                lambda _v, a=axis: self._on_axis_range_changed(a))
+            spin_hi.valueChanged.connect(
+                lambda _v, a=axis: self._on_axis_range_changed(a))
+
+        tick_dir = QComboBox()
+        tick_dir.addItem("默认", "default")
+        tick_dir.addItem("朝外", "out")
+        tick_dir.addItem("朝内", "in")
+        tidx = tick_dir.findData(style.get("tick_direction", "default"))
+        tick_dir.setCurrentIndex(tidx if tidx >= 0 else 0)
+        form.addRow("刻度方向", tick_dir)
+        minor = QComboBox()
+        minor.addItem("默认", "default")
+        minor.addItem("显示", "on")
+        minor.addItem("隐藏", "off")
+        midx = minor.findData(str(style.get("minor_ticks", "default")))
+        minor.setCurrentIndex(midx if midx >= 0 else 0)
+        form.addRow("次刻度", minor)
+        grid = QComboBox()
+        grid.addItem("默认", "default")
+        grid.addItem("显示", "on")
+        grid.addItem("隐藏", "off")
+        gidx = grid.findData(str(style.get("grid", "default")))
+        grid.setCurrentIndex(gidx if gidx >= 0 else 0)
+        form.addRow("网格", grid)
+        spine = QDoubleSpinBox()
+        spine.setRange(0.0, 5.0)
+        spine.setDecimals(2)
+        spine.setSingleStep(0.1)
+        spine.setKeyboardTracking(False)
+        spine.setSpecialValueText("默认")
+        spine.setValue(float(style.get("spine_width") or 0.0))
+        form.addRow("轴线粗细", spine)
+        lay.addWidget(box)
+        self._fields.update({"tick_direction": tick_dir, "minor_ticks": minor,
+                             "grid_mode": grid, "spine_width": spine})
+        tick_dir.currentIndexChanged.connect(
+            lambda _i, c=tick_dir: self._on_style_combo(
+                "tick_direction", c.currentData()))
+        minor.currentIndexChanged.connect(
+            lambda _i, c=minor: self._on_style_combo(
+                "minor_ticks", c.currentData()))
+        grid.currentIndexChanged.connect(
+            lambda _i, c=grid: self._on_style_combo(
+                "grid", c.currentData()))
+        spine.valueChanged.connect(
+            lambda v: self._on_style_combo("spine_width", float(v or 0.0)))
+
+    def _on_axis_auto_toggled(self, axis: str, auto: bool) -> None:
+        if self._syncing:
+            return
+        dock = self._current_dock()
+        f = self._fields
+        if dock is None or f"{axis}_lo" not in f:
+            return
+        style = get_style(dock)
+        f[f"{axis}_lo"].setEnabled(not auto)
+        f[f"{axis}_hi"].setEnabled(not auto)
+        if auto:
+            style[f"{axis}lim"] = None
+            self._redraw_style_default()
+            return
+        lo = float(f[f"{axis}_lo"].value())
+        hi = float(f[f"{axis}_hi"].value())
+        if hi <= lo:
+            hi = lo + 1.0
+            self._syncing = True
+            try:
+                f[f"{axis}_hi"].setValue(hi)
+            finally:
+                self._syncing = False
+        style[f"{axis}lim"] = [lo, hi]
+        self._apply_style()
+
+    def _on_axis_range_changed(self, axis: str) -> None:
+        if self._syncing:
+            return
+        dock = self._current_dock()
+        f = self._fields
+        if dock is None or f"{axis}_lo" not in f:
+            return
+        if f[f"{axis}_auto"].isChecked():
+            return
+        lo = float(f[f"{axis}_lo"].value())
+        hi = float(f[f"{axis}_hi"].value())
+        if hi <= lo:
+            self.status_label.setText("范围无效：上限需大于下限")
+            return
+        get_style(dock)[f"{axis}lim"] = [lo, hi]
+        self._apply_style()
+
+    def _on_style_combo(self, key: str, value) -> None:
+        if self._syncing:
+            return
+        dock = self._current_dock()
+        if dock is None:
+            return
+        get_style(dock)[key] = value
+        needs_redraw = (
+            (key == "tick_direction" and value == "default")
+            or (key == "minor_ticks" and value == "default")
+            or (key == "grid" and value == "default")
+            or (key == "legend_show" and value == "auto")
+            or (key == "spine_width" and float(value or 0.0) <= 0.0))
+        if needs_redraw:
+            self._redraw_style_default()
+        else:
+            self._apply_style()
+
+    def _build_series_group(self, lay, dock, ax) -> None:
+        lines = _data_lines(ax)
+        if not lines:
+            return
+        style = get_style(dock)
+        box = QGroupBox("曲线样式")
+        form = QFormLayout(box)
+        form.setLabelAlignment(Qt.AlignmentFlag.AlignLeft
+                               | Qt.AlignmentFlag.AlignVCenter)
+        target = QComboBox()
+        target.setObjectName("draw_series_target")
+        # 曲线名可能很长：按最短内容宽度算，别把右侧 340 px 的
+        # 属性面板撑宽（否则滚动区会横向偏移、左边标签被裁掉）
+        target.setSizeAdjustPolicy(
+            QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        target.setMinimumContentsLength(8)
+        target.setSizePolicy(QSizePolicy.Policy.Ignored,
+                             QSizePolicy.Policy.Fixed)
+        target.addItem("全部曲线（统一设置）", "__all__")
+        self._series_lines = []
+        for i, line in enumerate(lines):
+            base = line_base_label(line, i)
+            disp = f"曲线 {i + 1}" if base.startswith("line:") else base
+            self._series_lines.append((base, disp))
+            short = disp if len(disp) <= 34 else disp[:31] + "…"
+            target.addItem(f"{i + 1}. {short}", base)
+        form.addRow("应用到", target)
+
+        color_btn = QPushButton("按配色")
+        reset_color_btn = QPushButton("恢复配色")
+        reset_color_btn.setToolTip("清除这条曲线的自定义颜色，跟随整体配色方案")
+        color_row = QWidget()
+        color_lay = QHBoxLayout(color_row)
+        color_lay.setContentsMargins(0, 0, 0, 0)
+        color_lay.setSpacing(4)
+        color_lay.addWidget(color_btn, 1)
+        color_lay.addWidget(reset_color_btn)
+        form.addRow("颜色", color_row)
+        label_edit = QLineEdit()
+        label_edit.setPlaceholderText("留空 = 默认显示名（单条曲线可改图例名）")
+        label_edit.setToolTip("自定义曲线在图例/悬停里的显示名；只对选中的单条曲线生效")
+        form.addRow("显示名", label_edit)
+        lw_spin = QDoubleSpinBox()
+        lw_spin.setRange(0.0, 10.0)
+        lw_spin.setDecimals(2)
+        lw_spin.setSingleStep(0.1)
+        lw_spin.setKeyboardTracking(False)
+        lw_spin.setSpecialValueText("默认")
+        lw_spin.setSuffix(" pt")
+        form.addRow("线宽", lw_spin)
+        ls_combo = QComboBox()
+        for key, label in LINE_STYLES.items():
+            ls_combo.addItem(label, key)
+        form.addRow("线型", ls_combo)
+        marker_combo = QComboBox()
+        for key, label in MARKERS.items():
+            marker_combo.addItem(label, key)
+        form.addRow("标记点", marker_combo)
+        lay.addWidget(box)
+        self._fields.update({
+            "series_target": target, "series_color_btn": color_btn,
+            "series_label": label_edit, "series_lw": lw_spin,
+            "series_ls": ls_combo, "series_marker": marker_combo})
+        self._load_series_fields()
+        target.currentIndexChanged.connect(
+            lambda _i: self._load_series_fields())
+        color_btn.clicked.connect(self._choose_series_color)
+        reset_color_btn.clicked.connect(self._clear_series_color)
+        label_edit.editingFinished.connect(self._on_series_label_edited)
+        lw_spin.valueChanged.connect(
+            lambda v: self._on_series_control_changed("lw", float(v or 0.0)))
+        ls_combo.currentIndexChanged.connect(
+            lambda _i, c=ls_combo: self._on_series_control_changed(
+                "ls", c.currentData()))
+        marker_combo.currentIndexChanged.connect(
+            lambda _i, c=marker_combo: self._on_series_control_changed(
+                "marker", c.currentData()))
+
+    def _series_target_key(self):
+        combo = self._fields.get("series_target")
+        return combo.currentData() if combo is not None else "__all__"
+
+    def _load_series_fields(self) -> None:
+        f = self._fields
+        dock = self._current_dock()
+        if dock is None or "series_target" not in f:
+            return
+        style = get_style(dock)
+        target = f["series_target"].currentData() or "__all__"
+        self._syncing = True
+        try:
+            if target == "__all__":
+                src = style.get("series_bulk") or {}
+                f["series_color_btn"].setEnabled(False)
+                f["series_color_btn"].setText("批量不改颜色")
+                f["series_label"].setEnabled(False)
+                f["series_label"].setText("")
+            else:
+                src = (style.get("series") or {}).get(target) or {}
+                f["series_color_btn"].setEnabled(True)
+                color = str(src.get("color") or "")
+                f["series_color_btn"].setText(color.upper() if color
+                                               else "按配色")
+                f["series_label"].setEnabled(True)
+                f["series_label"].setText(str(src.get("label") or ""))
+                f["series_label"].setCursorPosition(0)
+            f["series_lw"].setValue(float(src.get("lw") or 0.0))
+            idx = f["series_ls"].findData(src.get("ls", "default"))
+            f["series_ls"].setCurrentIndex(idx if idx >= 0 else 0)
+            idx = f["series_marker"].findData(src.get("marker", "default"))
+            f["series_marker"].setCurrentIndex(idx if idx >= 0 else 0)
+        finally:
+            self._syncing = False
+
+    def _on_series_control_changed(self, key: str, value) -> None:
+        if self._syncing:
+            return
+        dock = self._current_dock()
+        f = self._fields
+        if dock is None or "series_target" not in f:
+            return
+        target = f["series_target"].currentData() or "__all__"
+        style = get_style(dock)
+        if target == "__all__":
+            if key not in ("lw", "ls", "marker"):
+                return
+            bulk = style.setdefault("series_bulk", default_style()[
+                "series_bulk"])
+            bulk[key] = value
+        else:
+            series = style.setdefault("series", {})
+            entry = dict(series.get(target) or {})
+            if value in (0, 0.0, "", "default", None):
+                entry.pop(key, None)
+            else:
+                entry[key] = value
+            if entry:
+                series[target] = entry
+            else:
+                series.pop(target, None)
+        self._apply_style()
+
+    def _set_series_color(self, color: str | None) -> None:
+        """设置/清除当前选中曲线的自定义颜色（测试与取色按钮共用）。"""
+        if self._syncing:
+            return
+        dock = self._current_dock()
+        f = self._fields
+        if dock is None or "series_target" not in f:
+            return
+        target = f["series_target"].currentData() or "__all__"
+        if target == "__all__":
+            return
+        style = get_style(dock)
+        series = style.setdefault("series", {})
+        entry = dict(series.get(target) or {})
+        if color:
+            entry["color"] = str(color)
+        else:
+            entry.pop("color", None)
+        if entry:
+            series[target] = entry
+        else:
+            series.pop(target, None)
+        self._syncing = True
+        try:
+            f["series_color_btn"].setText(str(color).upper() if color
+                                           else "按配色")
+        finally:
+            self._syncing = False
+        self._apply_style()
+
+    def _choose_series_color(self) -> None:
+        f = self._fields
+        dock = self._current_dock()
+        if dock is None or f.get("series_color_btn") is None:
+            return
+        target = f["series_target"].currentData() or "__all__"
+        if target == "__all__":
+            return
+        cur = (get_style(dock).get("series") or {}).get(target, {}).get(
+            "color") or "#1f5fa8"
+        color = QColorDialog.getColor(QColor(cur), self, "选择曲线颜色")
+        if color.isValid():
+            self._set_series_color(color.name())
+
+    def _clear_series_color(self) -> None:
+        self._set_series_color(None)
+
+    def _on_series_label_edited(self) -> None:
+        if self._syncing:
+            return
+        f = self._fields
+        if "series_label" not in f:
+            return
+        text = f["series_label"].text().strip()
+        self._on_series_control_changed("label", text)
+
+    def _build_legend_group(self, lay, dock, ax) -> None:
+        style = get_style(dock)
+        box = QGroupBox("图例")
+        form = QFormLayout(box)
+        form.setLabelAlignment(Qt.AlignmentFlag.AlignLeft
+                               | Qt.AlignmentFlag.AlignVCenter)
+        show = QComboBox()
+        show.addItem("自动（沿用当前图规则）", "auto")
+        show.addItem("显示", "on")
+        show.addItem("隐藏", "off")
+        idx = show.findData(style.get("legend_show", "auto"))
+        show.setCurrentIndex(idx if idx >= 0 else 0)
+        form.addRow("显示", show)
+        loc = QComboBox()
+        for key, label in LEGEND_LOCS.items():
+            loc.addItem(label, key)
+        idx = loc.findData(style.get("legend_loc", "best"))
+        loc.setCurrentIndex(idx if idx >= 0 else 0)
+        form.addRow("位置", loc)
+        frame = QCheckBox("显示边框")
+        frame.setChecked(bool(style.get("legend_frame", True)))
+        form.addRow(frame)
+        lay.addWidget(box)
+        self._fields.update({"legend_show": show, "legend_loc": loc,
+                             "legend_frame": frame})
+        show.currentIndexChanged.connect(
+            lambda _i, c=show: self._on_style_combo(
+                "legend_show", c.currentData()))
+        loc.currentIndexChanged.connect(
+            lambda _i, c=loc: self._on_style_combo(
+                "legend_loc", c.currentData()))
+        frame.toggled.connect(
+            lambda on: self._on_style_combo("legend_frame", bool(on)))
+
+    def _build_colorbar_group(self, lay, dock) -> None:
+        style = get_style(dock)
+        box = QGroupBox("色标")
+        form = QFormLayout(box)
+        form.setLabelAlignment(Qt.AlignmentFlag.AlignLeft
+                               | Qt.AlignmentFlag.AlignVCenter)
+        edit = QLineEdit()
+        cur = style.get("colorbar_label")
+        edit.setText("" if cur is None else str(cur))
+        edit.setCursorPosition(0)
+        edit.setPlaceholderText("色标标题（清空 = 不显示标题）")
+        form.addRow("标题", edit)
+        lay.addWidget(box)
+        self._fields["colorbar_label"] = edit
+
+        def _edited():
+            if self._syncing:
+                return
+            d = self._current_dock()
+            if d is None:
+                return
+            get_style(d)["colorbar_label"] = edit.text()
+            self._apply_style()
+
+        edit.editingFinished.connect(_edited)
+        edit.returnPressed.connect(_edited)
 
     def _family_combo(self, dock) -> QComboBox:
         combo = QComboBox()
@@ -944,10 +1645,12 @@ class PlotWorkbench(QWidget):
         if fig is None:
             self.preview.clear("这张图还没有可预览的画布")
             return
+        dock = self._current_dock()
         try:
             buf = io.BytesIO()
-            fig.savefig(buf, format="png", dpi=150,
-                        facecolor="white", edgecolor="white")
+            with page_size_context(fig, dock):
+                fig.savefig(buf, format="png", dpi=180,
+                            facecolor="white", edgecolor="white")
             pix = QPixmap()
             pix.loadFromData(buf.getvalue(), "PNG")
             if pix.isNull():
@@ -1010,6 +1713,16 @@ class PlotWorkbench(QWidget):
             if name in _DISPLAY_DEFAULTS:
                 snap[name] = _DISPLAY_DEFAULTS[name]
         dock.params_snapshot = snap
+        # 统一样式档案也恢复默认（画布/字体/坐标轴/线型/图例/色标标签）
+        restore_base_line_props(ax)
+        reset_style(dock)
+        for attr in ("_colorbar_2d", "_heat_colorbar"):
+            cb = getattr(dock, attr, None)
+            if cb is not None:
+                try:
+                    cb.set_label("")
+                except Exception:                  # noqa: BLE001
+                    pass
         dock.figure_saved = False
         self._redraw_current()
         self._build_properties(dock, key)
@@ -1029,13 +1742,93 @@ class PlotWorkbench(QWidget):
         else:
             stem = str(dock.windowTitle()
                        or getattr(dock, "panel_display", "figure"))
-        saved = save_figure_with_options(
-            self.window, fig, stem, title="导出图片",
-            on_edit=lambda: self.status_label.setText("继续编辑当前图"))
+        with page_size_context(fig, dock):
+            saved = save_figure_with_options(
+                self.window, fig, stem, title="导出图片",
+                size_note=page_size_note(dock) if dock is not None else "",
+                on_edit=lambda: self.status_label.setText("继续编辑当前图"))
         if saved is not None:
             if dock is not None:
                 dock.figure_saved = True
             self.status_label.setText(f"已导出：{saved.name}")
+
+    def _batch_export(self) -> None:
+        """把工作台列表里的图按同一格式/DPI 一次导出到文件夹。"""
+        docs = [(k, self.window.plot_docks.get(k)) for k, _ in self._docs]
+        docs = [(k, d) for k, d in docs if d is not None
+                and getattr(_content(d), "figure", None) is not None]
+        if not docs:
+            self._log_and_status("没有可批量导出的图")
+            return
+        from xrd_toolkit.gui.plot_export import (
+            GO_EDIT, _ask_save_options)
+        from xrd_toolkit.simulation import plot_style
+        notes = {n for n in (page_size_note(d) for _k, d in docs) if n}
+        size_note = next(iter(notes)) if len(notes) == 1 else ""
+        options = _ask_save_options(self.window, size_note=size_note)
+        if options is None or options is GO_EDIT:
+            return
+        folder = QFileDialog.getExistingDirectory(
+            self.window, "选择批量导出文件夹", str(paths.OUTPUTS_DIR))
+        if not folder:
+            self.status_label.setText("已取消批量导出")
+            return
+        out_dir = Path(folder)
+        ext = options["fmt"]
+        extra = {"transparent": True} if options.get("transparent") else {}
+        saved = failed = 0
+        used = set()
+        for key, dock in docs:
+            if self.window.plot_docks.get(key) is not dock:
+                continue
+            content = _content(dock)
+            fig = getattr(content, "figure", None)
+            if fig is None:
+                continue
+            title = str(dock.windowTitle()
+                        or getattr(dock, "panel_display", key))
+            stem = re.sub(r'[\\/:*?"<>|]+', "_", title).strip() or "figure"
+            name = out_dir / f"{stem}.{ext}"
+            n = 2
+            while name.exists() or str(name) in used:
+                name = out_dir / f"{stem}_{n}.{ext}"
+                n += 1
+            used.add(str(name))
+            try:
+                with page_size_context(fig, dock):
+                    plot_style.savefig_paper(fig, str(name),
+                                             dpi=options["dpi"], **extra)
+                dock.figure_saved = True
+                saved += 1
+            except Exception as err:               # noqa: BLE001
+                failed += 1
+                _log(self.window, f"批量导出失败：{title}（{err}）")
+        tail = f"，失败 {failed} 张" if failed else ""
+        msg = f"批量导出完成：{saved} 张 → {folder}{tail}（{options['fmt'].upper()}，{options['dpi']} dpi）"
+        self.status_label.setText(msg)
+        _log(self.window, msg)
+
+    def _copy_current(self) -> None:
+        """当前图按 200 dpi 复制到系统剪贴板（直接粘进 Word/PPT）。"""
+        fig = self._current_figure()
+        if fig is None:
+            self._log_and_status("这张图还没有可复制的画布")
+            return
+        dock = self._current_dock()
+        try:
+            buf = io.BytesIO()
+            with page_size_context(fig, dock):
+                fig.savefig(buf, format="png", dpi=200,
+                            facecolor="white", edgecolor="white")
+            pix = QPixmap()
+            pix.loadFromData(buf.getvalue(), "PNG")
+            if pix.isNull():
+                self._log_and_status("复制失败：图片渲染为空")
+                return
+            QApplication.clipboard().setPixmap(pix)
+            self.status_label.setText("已复制当前图到剪贴板")
+        except Exception as err:                   # noqa: BLE001
+            self._log_and_status(f"复制失败：{err}")
 
     def _log_and_status(self, text: str) -> None:
         self.status_label.setText(text)

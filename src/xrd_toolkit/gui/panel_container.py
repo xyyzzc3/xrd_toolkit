@@ -32,6 +32,8 @@ _PANEL_ATTRS = (
     # Customize 对话框保护记账（重画不覆盖用户改动，见 _draw_1d）
     "_title_ours", "_title_display", "_xlabel_ours", "_ylabel_ours",
     "_yscale_ours", "_yscale_param",
+    # 画图工作台统一样式档案（字体/画布/线型/图例/轴刻度等，2026-12-27）
+    "figure_style",
 )
 
 def _copy_panel_attrs(src, dst) -> None:

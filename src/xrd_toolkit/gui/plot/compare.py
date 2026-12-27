@@ -29,6 +29,7 @@ from xrd_toolkit.gui.plot.compare_helpers import (
     _color_rank_by_number, _compare_title, _draw_compare_color_scale,
     _draw_compare_legend, _preview_names, _raw_not_ready, _short_labels,
     _sources_mix, _strip_common, _trailing_key)
+from xrd_toolkit.gui.plot.figure_style import apply_plot_style
 
 def _redraw_compare(window: QMainWindow, key: str) -> None:
     """用面板已有的曲线数据按该面板自己的 1D 显示参数重画整张对比图。
@@ -217,6 +218,7 @@ def _redraw_compare(window: QMainWindow, key: str) -> None:
                 str(_panel_param(window, dock, "色标位置",
                                  _DISPLAY_DEFAULTS["色标位置"])))
         ax.grid(alpha=0.3)
+        apply_plot_style(window, dock, ax)
         _content(dock).draw()
     finally:
         window._setting_limits = prev_limits

@@ -1,0 +1,346 @@
+"""画图工作台 P1：统一样式档案（画布/字体/轴/曲线/图例/色标/导出）。"""
+import os
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+ROOT = Path(__file__).resolve().parents[1]
+sys.path[:0] = [str(ROOT / "src"), str(ROOT), str(ROOT / "tests")]
+
+import numpy as np  # noqa: E402
+from PySide6.QtWidgets import (  # noqa: E402
+    QApplication, QCheckBox, QDialog, QFileDialog, QLabel)
+from matplotlib.figure import Figure  # noqa: E402
+
+from tests import _gui_integration_support as _support  # noqa: E402
+from tests._gui_integration_support import (  # noqa: E402
+    _prime_1d, _wait_until, create_window)
+from xrd_toolkit.gui import panel_state as gui_state  # noqa: E402
+from xrd_toolkit.gui import plot_export as gui_plot_export  # noqa: E402
+from xrd_toolkit.gui.plot import figure_style as fs  # noqa: E402
+from xrd_toolkit.gui.plot import refresh as gui_plot_refresh  # noqa: E402
+
+
+def setUpModule():
+    _support.setUpModule()
+
+
+def _curves(path_str, geom, npt):
+    x = np.linspace(0.5, 8.5, 200)
+    base = 1.0 if path_str.endswith("fake_a.tif") else (
+        2.0 if path_str.endswith("fake_b.tif") else 3.0)
+    y = 10.0 + base * 150.0 * np.exp(
+        -0.5 * ((x - (2.0 + base * 0.7)) / 0.25) ** 2)
+    return x, y
+
+
+class TestWorkbenchStyle(unittest.TestCase):
+    FILES = ["data/fake_a.tif", "data/fake_b.tif", "data/fake_c.tif"]
+
+    def setUp(self):
+        self._old_root = _support.stage_cache.CACHE_ROOT
+        self.w = create_window()
+        self.w.resize(1450, 880)
+        self.w.show()
+        QApplication.processEvents()
+        _prime_1d(self.w, self.FILES, stub=_curves)
+        self.assertTrue(_wait_until(
+            lambda: all(f"1D|{p}" in self.w.plot_docks
+                        for p in self.FILES), timeout_ms=10000))
+        QApplication.processEvents()
+
+    def tearDown(self):
+        if getattr(self.w, "draw_editor", None) is not None:
+            for attr in ("_apply_timer", "_preview_timer"):
+                timer = getattr(self.w.draw_editor, attr, None)
+                if timer is not None and timer.isActive():
+                    timer.stop()
+        self.w.hide()
+        self.w.close()
+        QApplication.processEvents()
+        _support.stage_cache.point_root(self._old_root)
+
+    def _open(self, key=None):
+        key = key or next(k for k in self.w.plot_docks if k.startswith("1D"))
+        self.w.open_draw_workbench(key)
+        QApplication.processEvents()
+        return self.w.draw_editor, self.w.plot_docks[key], key
+
+    def _open_compare_heat(self):
+        self.w.compare_btn.click()
+        self.w.heat_btn.click()
+        ok = _wait_until(
+            lambda: any(k.startswith("对比") for k in self.w.plot_docks)
+            and any(k.startswith("热图")
+                    and getattr(d, "heat_data", None) is not None
+                    for k, d in self.w.plot_docks.items()), timeout_ms=10000)
+        self.assertTrue(ok)
+        QApplication.processEvents()
+
+    def test_canvas_page_size_fonts_preview_and_panel_export(self):
+        ed, dock, key = self._open()
+        content = gui_state._content(dock)
+        fig = content.figure
+        ax = content.axes_1d
+        # 自定义画布尺寸（4×3 英寸），预览按目标尺寸渲染且不改屏幕 figure 尺寸
+        preset = ed._fields["page_preset"]
+        preset.setCurrentIndex(preset.findData("custom"))
+        QApplication.processEvents()
+        unit = ed._fields["page_unit"]
+        unit.setCurrentIndex(unit.findData("in"))
+        QApplication.processEvents()
+        self.assertIn("in", ed._fields["page_w"].suffix())
+        ed._fields["page_w"].setValue(4.0)
+        ed._fields["page_h"].setValue(3.0)
+        QApplication.processEvents()
+        self.assertEqual(fs.get_style(dock)["page_preset"], "custom")
+        self.assertAlmostEqual(fs.page_size_inches(dock)[0], 4.0, places=3)
+        self.assertAlmostEqual(fs.page_size_inches(dock)[1], 3.0, places=3)
+        before_inches = tuple(round(float(v), 3)
+                              for v in fig.get_size_inches())
+        ed._render_preview()
+        self.assertIsNotNone(ed.preview._pix)
+        self.assertEqual(ed.preview._pix.width(), 4 * 180)
+        self.assertEqual(ed.preview._pix.height(), 3 * 180)
+        self.assertEqual(tuple(round(float(v), 3)
+                               for v in fig.get_size_inches()),
+                         before_inches, "预览不能改屏幕画布尺寸")
+        # 实际导出（面板保存）也用目标尺寸，并在保存后恢复
+        seen = {}
+
+        def fake_save(figure, name, dpi=300, **kw):
+            seen["inches"] = tuple(float(v)
+                                   for v in figure.get_size_inches())
+            seen["dpi"] = dpi
+            Path(name).write_bytes(b"")
+
+        from xrd_toolkit.simulation import plot_style
+        from xrd_toolkit.gui.plot import panel_build
+        with mock.patch.object(plot_style, "savefig_paper",
+                               side_effect=fake_save), \
+             mock.patch.object(panel_build, "_ask_save_options",
+                               return_value={"dpi": 300, "fmt": "png"}), \
+             mock.patch.object(QFileDialog, "getSaveFileName",
+                               return_value=("/tmp/wb_style_out", "PNG")):
+            panel_build._save_panel(self.w, key)
+        self.assertAlmostEqual(seen["inches"][0], 4.0, places=3)
+        self.assertAlmostEqual(seen["inches"][1], 3.0, places=3)
+        self.assertEqual(seen["dpi"], 300)
+        self.assertEqual(tuple(round(float(v), 3)
+                               for v in fig.get_size_inches()),
+                         before_inches, "导出后恢复屏幕尺寸")
+        # 字体族 + 各字号
+        fam = ed._fields["font_family"]
+        fam.setCurrentIndex(fam.findData("DejaVu Sans"))
+        ed._fields["title_size"].setValue(14.0)
+        ed._fields["label_size"].setValue(12.0)
+        ed._fields["tick_size"].setValue(9.0)
+        ed._fields["legend_size"].setValue(8.0)
+        QApplication.processEvents()
+        self.assertEqual(ax.title.get_fontsize(), 14.0)
+        self.assertEqual(ax.xaxis.label.get_fontsize(), 12.0)
+        self.assertEqual(ax.get_xticklabels()[0].get_fontsize(), 9.0)
+        self.assertEqual(str(ax.title.get_fontfamily()[0]), "DejaVu Sans")
+        # 重画后保留
+        gui_plot_refresh._redraw_panel(self.w, key)
+        ax = gui_state._content(dock).axes_1d
+        self.assertEqual(ax.title.get_fontsize(), 14.0)
+        self.assertEqual(str(ax.title.get_fontfamily()[0]), "DejaVu Sans")
+        # 恢复默认
+        ed._reset_current()
+        QApplication.processEvents()
+        ax = gui_state._content(dock).axes_1d
+        self.assertNotEqual(ax.title.get_fontsize(), 14.0)
+        self.assertEqual(fs.get_style(dock)["page_preset"], "window")
+
+    def test_axes_range_ticks_grid_spine_and_reset(self):
+        ed, dock, key = self._open()
+        ax = gui_state._content(dock).axes_1d
+        ed._fields["x_auto"].setChecked(False)
+        ed._fields["x_lo"].setValue(2.0)
+        ed._fields["x_hi"].setValue(5.0)
+        ed._fields["y_auto"].setChecked(False)
+        ed._fields["y_lo"].setValue(-10.0)
+        ed._fields["y_hi"].setValue(100.0)
+        td = ed._fields["tick_direction"]
+        td.setCurrentIndex(td.findData("in"))
+        mt = ed._fields["minor_ticks"]
+        mt.setCurrentIndex(mt.findData("on"))
+        gr = ed._fields["grid_mode"]
+        gr.setCurrentIndex(gr.findData("on"))
+        ed._fields["spine_width"].setValue(1.5)
+        QApplication.processEvents()
+        self.assertAlmostEqual(ax.get_xlim()[0], 2.0, places=3)
+        self.assertAlmostEqual(ax.get_xlim()[1], 5.0, places=3)
+        self.assertAlmostEqual(ax.get_ylim()[0], -10.0, places=3)
+        self.assertAlmostEqual(ax.get_ylim()[1], 100.0, places=3)
+        self.assertEqual(ax.xaxis.get_major_ticks()[0].tick1line.get_markersize()
+                         > 0, True)
+        self.assertTrue(any(t.get_visible() for t in ax.get_xgridlines()))
+        self.assertAlmostEqual(ax.spines["left"].get_linewidth(), 1.5)
+        # 重画保留
+        gui_plot_refresh._redraw_panel(self.w, key)
+        ax = gui_state._content(dock).axes_1d
+        self.assertAlmostEqual(ax.get_xlim()[0], 2.0, places=3)
+        self.assertAlmostEqual(ax.spines["left"].get_linewidth(), 1.5)
+        # 取消自动的 X 范围再勾回自动 → 回到数据窗口
+        ed._fields["x_auto"].setChecked(True)
+        QApplication.processEvents()
+        ax = gui_state._content(dock).axes_1d
+        self.assertNotAlmostEqual(ax.get_xlim()[0], 2.0, places=3)
+        # 恢复默认
+        ed._reset_current()
+        QApplication.processEvents()
+        ax = gui_state._content(dock).axes_1d
+        self.assertNotAlmostEqual(ax.get_ylim()[1], 100.0, places=3)
+        self.assertEqual(fs.get_style(dock)["xlim"], None)
+
+    def test_series_bulk_and_single_overrides_legend(self):
+        self._open_compare_heat()
+        key = "对比"
+        ed, dock, _ = self._open(key)
+        ax = gui_state._content(dock).axes_1d
+        ed._fields["series_lw"].setValue(1.5)
+        QApplication.processEvents()
+        self.assertTrue(all(abs(ln.get_linewidth() - 1.5) < 1e-6
+                            for ln in ax.lines))
+        # 单条：颜色 + 线型 + 标记 + 图例名
+        target = ed._fields["series_target"]
+        target.setCurrentIndex(2)             # 第 2 条曲线
+        QApplication.processEvents()
+        ed._set_series_color("#00aa00")
+        ed._fields["series_label"].setText("My Sample")
+        ed._fields["series_label"].editingFinished.emit()
+        ls = ed._fields["series_ls"]
+        ls.setCurrentIndex(ls.findData("--"))
+        mk = ed._fields["series_marker"]
+        mk.setCurrentIndex(mk.findData("o"))
+        QApplication.processEvents()
+        self.assertEqual(ax.lines[1].get_color(), "#00aa00")
+        self.assertEqual(ax.lines[1].get_label(), "My Sample")
+        self.assertEqual(ax.lines[1].get_linestyle(), "--")
+        self.assertEqual(ax.lines[1].get_marker(), "o")
+        # 图例：显示 + 位置 + 无边框
+        show = ed._fields["legend_show"]
+        show.setCurrentIndex(show.findData("on"))
+        loc = ed._fields["legend_loc"]
+        loc.setCurrentIndex(loc.findData("upper left"))
+        ed._fields["legend_frame"].setChecked(False)
+        QApplication.processEvents()
+        leg = ax.get_legend()
+        self.assertIsNotNone(leg)
+        self.assertFalse(leg.get_frame_on())
+        # 重画（改色系）后都还在
+        fam = ed._fields["family"]
+        fam.setCurrentIndex(fam.findData("子刊粉紫"))
+        QApplication.processEvents()
+        ax = gui_state._content(dock).axes_1d
+        self.assertEqual(ax.lines[1].get_color(), "#00aa00")
+        self.assertEqual(ax.lines[1].get_label(), "My Sample")
+        self.assertEqual(ax.lines[1].get_linestyle(), "--")
+        self.assertTrue(all(abs(ln.get_linewidth() - 1.5) < 1e-6
+                            for ln in ax.lines))
+        leg = ax.get_legend()
+        self.assertIsNotNone(leg)
+        self.assertFalse(leg.get_frame_on())
+        # 图例隐藏
+        show = ed._fields["legend_show"]
+        show.setCurrentIndex(show.findData("off"))
+        QApplication.processEvents()
+        self.assertIsNone(gui_state._content(dock).axes_1d.get_legend())
+        # 恢复默认
+        ed._reset_current()
+        QApplication.processEvents()
+        ax = gui_state._content(dock).axes_1d
+        self.assertTrue(all(abs(ln.get_linewidth() - 0.8) < 1e-6
+                            for ln in ax.lines))
+
+    def test_colorbar_label_copy_and_export_size_note(self):
+        self._open_compare_heat()
+        hkey = "热图"
+        ed, dock, _ = self._open(hkey)
+        edit = ed._fields["colorbar_label"]
+        edit.setText("Counts")
+        edit.editingFinished.emit()
+        QApplication.processEvents()
+        cb = getattr(dock, "_heat_colorbar", None)
+        self.assertIsNotNone(cb)
+        self.assertEqual(cb.ax.get_ylabel(), "Counts")
+        gui_plot_refresh._redraw_panel(self.w, hkey)
+        self.assertEqual(dock._heat_colorbar.ax.get_ylabel(), "Counts")
+        # 页面尺寸 + 导出弹窗尺寸说明
+        preset = ed._fields["page_preset"]
+        preset.setCurrentIndex(preset.findData("custom"))
+        QApplication.processEvents()
+        ed._fields["page_w"].setValue(10.0)
+        ed._fields["page_h"].setValue(8.0)
+        QApplication.processEvents()
+        seen = {}
+
+        def fake_exec(dlg):
+            lbl = dlg.findChild(QLabel, "save_size_note")
+            seen["size"] = lbl.text() if lbl is not None else None
+            return QDialog.Rejected
+
+        with mock.patch.object(QDialog, "exec", fake_exec):
+            ed._export_current()
+        self.assertEqual(seen["size"], "10.0 × 8.0 cm")
+        # 复制到剪贴板
+        ed._copy_current()
+        QApplication.processEvents()
+        self.assertEqual(ed.status_label.text(), "已复制当前图到剪贴板")
+        self.assertFalse(QApplication.clipboard().pixmap().isNull())
+        # 恢复默认清掉色标标题
+        ed._reset_current()
+        QApplication.processEvents()
+        cb = getattr(dock, "_heat_colorbar", None)
+        self.assertIsNotNone(cb)
+        self.assertEqual(cb.ax.get_ylabel(), "")
+
+
+    def test_transparent_option_and_batch_export(self):
+        from PySide6.QtWidgets import QCheckBox
+        # 导出弹窗新增透明背景（默认关，返回 dict 不多 key；勾选才带）
+        seen = {}
+
+        def fake_exec(dlg):
+            chk = dlg.findChild(QCheckBox, "save_transparent_chk")
+            self.assertIsNotNone(chk)
+            chk.setChecked(True)
+            seen["checked"] = chk.isChecked()
+            return QDialog.Accepted
+
+        with mock.patch.object(QDialog, "exec", fake_exec):
+            opts = gui_plot_export._ask_save_options(self.w)
+        self.assertTrue(seen["checked"])
+        self.assertTrue(opts.get("transparent"))
+        self.assertEqual(opts["fmt"], "pdf")
+        # 批量导出到文件夹
+        ed, dock, key = self._open()
+        tmp = tempfile.mkdtemp(prefix="wb_batch_")
+        written = []
+
+        def fake_save(fig, path, dpi=300, **kw):
+            written.append((Path(path).name, kw))
+            Path(path).write_bytes(b"x")
+
+        from xrd_toolkit.simulation import plot_style
+        with mock.patch.object(
+                gui_plot_export, "_ask_save_options",
+                return_value={"dpi": 150, "fmt": "png"}), \
+             mock.patch.object(QFileDialog, "getExistingDirectory",
+                               return_value=tmp), \
+             mock.patch.object(plot_style, "savefig_paper",
+                               side_effect=fake_save):
+            ed._batch_export()
+        self.assertEqual(len(written), len(ed._docs))
+        self.assertTrue(all(name.endswith(".png") for name, _ in written))
+        self.assertIn("批量导出完成", ed.status_label.text())
+        self.assertTrue(all((Path(tmp) / n).exists() for n, _ in written))
+
+
+if __name__ == "__main__":
+    unittest.main()

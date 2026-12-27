@@ -25,9 +25,19 @@ def _snapshot_canvas(ax):
     标记), ...])。曲线只收有数据的（悬停圆点是空数据假线，不算），
     背景扣除的辅助线也不收——快照与回填都按线号索引，收进来会错位。
     """
-    lines = [(line.get_label(), line.get_color(), line.get_linestyle(),
-              line.get_linewidth(), line.get_marker())
-             for line in _data_lines(ax) if len(line.get_xdata()) > 0]
+    lines = []
+    for line in _data_lines(ax):
+        if len(line.get_xdata()) == 0:
+            continue
+        # 2026-12-27 样式档案：快照记「套样式之前的基线」，重画时
+        # _restore_line_styles 恢复基线、再由 apply_plot_style 重套样式；
+        # 否则会把样式后的线宽/颜色当成"用户基线"越套越深（恢复默认也回不去）
+        label = getattr(line, "_xrd_base_text", line.get_label())
+        color = getattr(line, "_xrd_base_color", line.get_color())
+        ls = getattr(line, "_xrd_base_ls", line.get_linestyle())
+        lw = getattr(line, "_xrd_base_lw", line.get_linewidth())
+        marker = getattr(line, "_xrd_base_marker", line.get_marker())
+        lines.append((label, color, ls, lw, marker))
     return (ax.get_title(), ax.get_xlabel(), ax.get_ylabel(),
             ax.get_yscale(), lines)
 

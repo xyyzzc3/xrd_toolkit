@@ -1,0 +1,466 @@
+"""图的统一样式档案（画图工作台 P1，2026-12-27）。
+
+画图工作台第一阶段只把原「外观」字段散存在面板快照/坐标轴里；这一层
+把画布尺寸、字体、坐标轴刻度/范围、曲线线型/线宽/颜色/标记、图例、色标
+标签收成一份 per-figure 的样式字典挂在 `dock.figure_style`（弹出/收回随
+`_PANEL_ATTRS` 搬家）。绘制函数在画完数据后调用 `apply_plot_style` 套用；
+工作台改样式时即时套到当前坐标轴，导出/预览按样式里的目标画布尺寸临时
+缩放 figure（不改变屏幕画布尺寸）。
+
+默认样式是空/跟随：没动过工作台样式的图，`apply_plot_style` 直接返回，
+不改变任何旧行为。
+"""
+from __future__ import annotations
+
+from contextlib import contextmanager
+from copy import deepcopy
+
+from xrd_toolkit.gui.plot.canvas import _data_lines
+
+# 页面预设（宽度 cm；高度按当前 figure 宽高比推算，自定义可手动填）
+PAGE_PRESETS = {
+    "single": ("单栏 8.5 cm", 8.5),
+    "double": ("双栏 17 cm", 17.0),
+}
+PAGE_UNIT_CM = 2.54          # 1 inch = 2.54 cm
+
+LEGEND_LOCS = {
+    "best": "自动（best）",
+    "upper right": "右上",
+    "upper left": "左上",
+    "lower right": "右下",
+    "lower left": "左下",
+    "center right": "右侧居中",
+}
+
+LINE_STYLES = {
+    "default": "默认",
+    "-": "实线",
+    "--": "虚线",
+    ":": "点线",
+    "-.": "点划线",
+}
+MARKERS = {
+    "default": "默认",
+    "none": "无",
+    "o": "圆点",
+    "s": "方块",
+    "^": "上三角",
+    "v": "下三角",
+    "D": "菱形",
+    "x": "叉号",
+}
+
+
+def default_style() -> dict:
+    """返回全新一份默认样式（不要共享可变对象）。"""
+    return {
+        "page_preset": "window",     # window / single / double / custom
+        "page_w_cm": None,
+        "page_h_cm": None,
+        "font_family": "",           # "" = 默认字体（沿用 rcParams）
+        "title_size": 0.0,           # 0 = 默认
+        "label_size": 0.0,
+        "tick_size": 0.0,
+        "legend_size": 0.0,
+        "xlim": None,                # None = 自动/沿用数据窗口；[lo, hi] = 固定
+        "ylim": None,
+        "tick_direction": "default",  # default / out / in
+        "minor_ticks": "default",     # default / on / off
+        "grid": "default",            # default / on / off
+        "spine_width": 0.0,
+        "series_bulk": {"lw": 0.0, "ls": "default", "marker": "default"},
+        "series": {},                # base_label -> {color/lw/ls/marker/label}
+        "legend_show": "auto",       # auto / on / off
+        "legend_loc": "best",
+        "legend_frame": True,
+        "colorbar_label": None,      # None = 没改过；"" = 清空
+    }
+
+
+def get_style(dock) -> dict:
+    """取面板的样式档案（缺字段补默认值；不存在就建一份默认的）。"""
+    style = getattr(dock, "figure_style", None)
+    if not isinstance(style, dict):
+        style = default_style()
+        dock.figure_style = style
+        return style
+    base = default_style()
+    for key, value in base.items():
+        if key not in style or style[key] is None and key not in (
+                "page_w_cm", "page_h_cm", "xlim", "ylim", "colorbar_label"):
+            style[key] = value
+    # 嵌套字典补齐（防旧样式缺键）
+    bulk = style.get("series_bulk")
+    if not isinstance(bulk, dict):
+        bulk = base["series_bulk"]
+        style["series_bulk"] = bulk
+    else:
+        for k, v in base["series_bulk"].items():
+            bulk.setdefault(k, v)
+    if not isinstance(style.get("series"), dict):
+        style["series"] = {}
+    return style
+
+
+def style_is_default(style) -> bool:
+    """当前样式是否完全等于默认（没改过任何项）。"""
+    base = default_style()
+    if not isinstance(style, dict):
+        return True
+    for key, value in base.items():
+        if style.get(key) != value:
+            return False
+    return True
+
+
+def reset_style(dock) -> None:
+    """恢复默认样式（直接清掉属性，绘制函数就当没改过）。"""
+    if hasattr(dock, "figure_style"):
+        try:
+            delattr(dock, "figure_style")
+        except Exception:                          # noqa: BLE001
+            pass
+
+
+def page_size_inches(dock):
+    """样式里显式指定的画布尺寸（英寸）；None = 跟随当前窗口画布。"""
+    style = getattr(dock, "figure_style", None)
+    if not isinstance(style, dict):
+        return None
+    w = style.get("page_w_cm")
+    h = style.get("page_h_cm")
+    try:
+        w = float(w)
+        h = float(h)
+    except (TypeError, ValueError):
+        return None
+    if w <= 0 or h <= 0:
+        return None
+    return w / PAGE_UNIT_CM, h / PAGE_UNIT_CM
+
+
+def page_size_note(dock) -> str:
+    """导出弹窗里显示的尺寸说明；没设过目标尺寸返回空串。"""
+    size = page_size_inches(dock)
+    if size is None:
+        return ""
+    return f"{size[0] * PAGE_UNIT_CM:.1f} × {size[1] * PAGE_UNIT_CM:.1f} cm"
+
+
+def _set_fig_inches(fig, w: float, h: float) -> None:
+    try:
+        fig.set_size_inches(w, h, forward=False)
+    except TypeError:                              # 老 matplotlib 无 forward
+        fig.set_size_inches(w, h)
+
+
+@contextmanager
+def page_size_context(fig, dock):
+    """预览/导出时按样式目标尺寸临时缩放 figure，退出时恢复。
+
+    屏幕上的 Qt 画布尺寸与 figure 尺寸绑在一起；直接改会跳窗口。
+    这里 forward=False 只改 figure 的英寸尺寸，savefig 用它出目标尺寸。
+    """
+    size = page_size_inches(dock) if dock is not None else None
+    if size is None or fig is None:
+        yield
+        return
+    old = tuple(fig.get_size_inches())
+    try:
+        _set_fig_inches(fig, size[0], size[1])
+        yield
+    finally:
+        _set_fig_inches(fig, old[0], old[1])
+
+
+def line_base_label(line, index: int = 0) -> str:
+    """曲线的稳定身份（第一次套样式前的原始 label）。"""
+    base = getattr(line, "_xrd_base_label", None)
+    if base is None:
+        base = str(line.get_label() or "")
+        if base.startswith("_"):
+            base = f"line:{index}"
+        try:
+            line._xrd_base_label = base
+        except Exception:                          # noqa: BLE001
+            pass
+    return base
+
+
+def restore_base_line_props(ax) -> None:
+    """把样式改过的曲线属性还原到样式套用前的基线（工作台恢复默认用）。"""
+    for i, line in enumerate(_data_lines(ax)):
+        if not hasattr(line, "_xrd_base_lw"):
+            continue
+        try:
+            line.set_linewidth(line._xrd_base_lw)
+            line.set_linestyle(line._xrd_base_ls)
+            line.set_marker(line._xrd_base_marker)
+            line.set_color(line._xrd_base_color)
+            if getattr(line, "_xrd_base_text", None) is not None:
+                line.set_label(line._xrd_base_text)
+        except Exception:                          # noqa: BLE001
+            pass
+
+
+def _safe_font_size(value):
+    try:
+        v = float(value or 0)
+    except (TypeError, ValueError):
+        return None
+    return v if v > 0 else None
+
+
+def _apply_fonts(ax, style: dict) -> None:
+    family = str(style.get("font_family") or "")
+    if family:
+        fig = ax.figure
+        for a in getattr(fig, "axes", ()):
+            for text in (a.title, a.xaxis.label, a.yaxis.label, *a.texts):
+                try:
+                    text.set_fontfamily(family)
+                except Exception:                  # noqa: BLE001
+                    pass
+            for tick in (a.get_xticklabels() + a.get_yticklabels()):
+                try:
+                    tick.set_fontfamily(family)
+                except Exception:                  # noqa: BLE001
+                    pass
+            leg = a.get_legend()
+            if leg is not None:
+                for text in leg.get_texts():
+                    try:
+                        text.set_fontfamily(family)
+                    except Exception:              # noqa: BLE001
+                        pass
+    title_size = _safe_font_size(style.get("title_size"))
+    label_size = _safe_font_size(style.get("label_size"))
+    tick_size = _safe_font_size(style.get("tick_size"))
+    legend_size = _safe_font_size(style.get("legend_size"))
+    if title_size is not None:
+        ax.title.set_fontsize(title_size)
+    if label_size is not None:
+        ax.xaxis.label.set_fontsize(label_size)
+        ax.yaxis.label.set_fontsize(label_size)
+    if tick_size is not None:
+        for tick in (ax.get_xticklabels() + ax.get_yticklabels()):
+            tick.set_fontsize(tick_size)
+    leg = ax.get_legend()
+    if leg is not None and legend_size is not None:
+        for text in leg.get_texts():
+            text.set_fontsize(legend_size)
+
+
+def apply_plot_style(window, dock, ax=None) -> bool:
+    """把 dock.figure_style 套到当前坐标轴；返回是否真的改了东西。
+
+    在每次绘制函数画完数据后调用（重画不丢样式）；画图工作台改控件时
+    也直接调它做即时预览。只动显示层，不碰数据/快照参数。
+    """
+    style = getattr(dock, "figure_style", None)
+    if not isinstance(style, dict):
+        return False
+    from xrd_toolkit.gui.panel_state import _content
+    content = _content(dock)
+    fig = getattr(content, "figure", None)
+    if ax is None:
+        for attr in ("axes_1d", "axes_2d", "axes_profile",
+                     "axes_waterfall", "axes_heat"):
+            ax = getattr(content, attr, None)
+            if ax is not None:
+                break
+    if ax is None or fig is None:
+        return False
+    view = str(getattr(dock, "panel_key", "") or "").split("|", 1)[0]
+    prev_limits = getattr(window, "_setting_limits", False)
+    window._setting_limits = True
+    try:
+        # 1) 坐标轴范围 / 刻度 / 网格 / 轴线粗细
+        xr = style.get("xlim")
+        if isinstance(xr, (list, tuple)) and len(xr) == 2:
+            try:
+                lo, hi = float(xr[0]), float(xr[1])
+                if lo < hi:
+                    ax.set_xlim(lo, hi)
+            except (TypeError, ValueError):
+                pass
+        yr = style.get("ylim")
+        if isinstance(yr, (list, tuple)) and len(yr) == 2:
+            try:
+                lo, hi = float(yr[0]), float(yr[1])
+                if lo < hi:
+                    if ax.get_yscale() == "log":
+                        lo = max(lo, 1e-12)
+                    if lo < hi:
+                        ax.set_ylim(lo, hi)
+            except (TypeError, ValueError):
+                pass
+        td = str(style.get("tick_direction") or "default")
+        if td in ("in", "out"):
+            ax.tick_params(axis="both", which="both", direction=td)
+        mt = style.get("minor_ticks", "default")
+        if mt is True or mt == "on":
+            ax.minorticks_on()
+        elif mt is False or mt == "off":
+            ax.minorticks_off()
+        grid = str(style.get("grid") or "default")
+        if grid == "on":
+            ax.grid(True, alpha=0.3, linestyle=":")
+        elif grid == "off":
+            ax.grid(False)
+        sw = _safe_font_size(style.get("spine_width"))
+        if sw is not None:
+            for spine in ax.spines.values():
+                spine.set_linewidth(sw)
+
+        # 2) 曲线样式（只对曲线类视图；2D/热图没有数据曲线）
+        if view in ("1D", "对比", "剖面", "瀑布"):
+            bulk = style.get("series_bulk") or {}
+            overrides = style.get("series") or {}
+            lines = _data_lines(ax)
+            for i, ln in enumerate(lines):
+                base = line_base_label(ln, i)
+                if not hasattr(ln, "_xrd_base_lw"):
+                    ln._xrd_base_lw = ln.get_linewidth()
+                    ln._xrd_base_ls = ln.get_linestyle()
+                    ln._xrd_base_marker = ln.get_marker()
+                    ln._xrd_base_color = ln.get_color()
+                    ln._xrd_base_text = base
+                ov = overrides.get(base) if isinstance(
+                    overrides, dict) else None
+                if not isinstance(ov, dict):
+                    ov = {}
+                lw = ov.get("lw") if ov.get("lw") is not None else bulk.get("lw")
+                ls = ov.get("ls") if ov.get("ls") not in (None, "default") \
+                    else bulk.get("ls")
+                mk = ov.get("marker") if ov.get("marker") not in (
+                    None, "default") else bulk.get("marker")
+                if isinstance(lw, (int, float)) and float(lw) > 0:
+                    ln.set_linewidth(float(lw))
+                else:
+                    ln.set_linewidth(ln._xrd_base_lw)
+                if ls and ls != "default":
+                    ln.set_linestyle(ls)
+                else:
+                    ln.set_linestyle(ln._xrd_base_ls)
+                if mk and mk != "default":
+                    ln.set_marker("" if mk == "none" else mk)
+                else:
+                    ln.set_marker(ln._xrd_base_marker)
+                color = ov.get("color") if isinstance(ov, dict) else ""
+                if color:
+                    try:
+                        ln.set_color(str(color))
+                    except Exception:              # noqa: BLE001
+                        pass
+                else:
+                    try:
+                        ln.set_color(ln._xrd_base_color)
+                    except Exception:              # noqa: BLE001
+                        pass
+                label = ov.get("label") if isinstance(ov, dict) else ""
+                if label:
+                    ln.set_label(str(label))
+                elif getattr(ln, "_xrd_base_text", None) is not None:
+                    ln.set_label(ln._xrd_base_text)
+
+        # 3) 图例：显示/隐藏/位置/边框（字号在字体段统一套）
+        leg = ax.get_legend()
+        legend_show = str(style.get("legend_show") or "auto")
+        if legend_show == "off":
+            if leg is not None:
+                leg.remove()
+                leg = None
+        elif legend_show == "on" and leg is None:
+            lines = _data_lines(ax)
+            labels = []
+            for i, ln in enumerate(lines):
+                base = line_base_label(ln, i)
+                if not base or base.startswith("line:"):
+                    base = f"Curve {i + 1}"
+                labels.append(base)
+            if labels:
+                leg = ax.legend(labels=labels)
+        if leg is not None:
+            loc = str(style.get("legend_loc") or "best")
+            if loc in LEGEND_LOCS:
+                try:
+                    leg.set_loc(loc)
+                except Exception:                  # noqa: BLE001
+                    pass
+            try:
+                leg.set_frame_on(bool(style.get("legend_frame", True)))
+            except Exception:                      # noqa: BLE001
+                pass
+            # 自定义显示名已套到线上：同步进现有图例文字。图例条目与
+            # 数据曲线同序时按序号映射（对比图例用的是剥前缀后的短名，
+            # 不能直接拿长 label 去比）；不匹配时再退回 handle 标签匹配。
+            overrides = style.get("series") or {}
+            try:
+                labels_now = [ln.get_label() for ln in _data_lines(ax)]
+                texts = leg.get_texts()
+                base_texts = getattr(leg, "_xrd_base_texts", None)
+                if base_texts is None or len(base_texts) != len(texts):
+                    base_texts = [t.get_text() for t in texts]
+                    try:
+                        leg._xrd_base_texts = base_texts
+                    except Exception:              # noqa: BLE001
+                        pass
+                lines = _data_lines(ax)
+                if len(lines) == len(texts):
+                    for i, text in enumerate(texts):
+                        base = line_base_label(lines[i], i)
+                        ov = (overrides.get(base)
+                              if isinstance(overrides, dict) else None)
+                        custom = (str(ov.get("label"))
+                                  if isinstance(ov, dict) and ov.get("label")
+                                  else "")
+                        text.set_text(custom or base_texts[i])
+                elif isinstance(overrides, dict) and overrides:
+                    for i, (ln, text) in enumerate(zip(lines, texts)):
+                        ov = overrides.get(line_base_label(ln, i))
+                        if isinstance(ov, dict) and ov.get("label"):
+                            text.set_text(str(ov["label"]))
+            except Exception:                      # noqa: BLE001
+                pass
+
+        # 4) 字体 / 字号（最后套，避免刻度/图例重建覆盖）
+        _apply_fonts(ax, style)
+
+        # 5) 色标标签（2D / 热图；文字为空时清空）
+        cb_label = style.get("colorbar_label")
+        if cb_label is not None:
+            for attr in ("_colorbar_2d", "_heat_colorbar"):
+                cb = getattr(dock, attr, None)
+                if cb is None:
+                    continue
+                try:
+                    cb.set_label(str(cb_label))
+                except Exception:                  # noqa: BLE001
+                    pass
+                label_size = _safe_font_size(style.get("label_size"))
+                tick_size = _safe_font_size(style.get("tick_size"))
+                if label_size is not None:
+                    try:
+                        cb.ax.yaxis.label.set_fontsize(label_size)
+                        cb.ax.xaxis.label.set_fontsize(label_size)
+                    except Exception:              # noqa: BLE001
+                        pass
+                if tick_size is not None:
+                    for tick in (cb.ax.get_xticklabels()
+                                 + cb.ax.get_yticklabels()):
+                        try:
+                            tick.set_fontsize(tick_size)
+                        except Exception:          # noqa: BLE001
+                            pass
+                family = str(style.get("font_family") or "")
+                if family:
+                    for text in (cb.ax.yaxis.label, cb.ax.xaxis.label):
+                        try:
+                            text.set_fontfamily(family)
+                        except Exception:          # noqa: BLE001
+                            pass
+        return True
+    finally:
+        window._setting_limits = prev_limits
