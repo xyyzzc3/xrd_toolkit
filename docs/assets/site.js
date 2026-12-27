@@ -402,7 +402,7 @@
     setTimeout(function () { loadSlide(1); }, 1200);
   })();
 
-  // 问题反馈表单：AJAX 提交到 FormSubmit（仅维护者可见）；失败时提示用邮件兜底
+  // 问题反馈表单：附件 + AJAX 提交到 FormSubmit（仅维护者可见）；失败时提示用邮件兜底
   (function () {
     var form = document.getElementById('feedback-form');
     if (!form) { return; }
@@ -414,27 +414,176 @@
     var errorText = form.getAttribute('data-error') || 'Could not send.';
     var activationText = form.getAttribute('data-activation') || errorText;
     var subjectBase = form.getAttribute('data-subject') || 'XRD Toolkit feedback';
+    var msgType = form.getAttribute('data-upload-type') || 'Unsupported file type.';
+    var msgCount = form.getAttribute('data-upload-count') || 'Too many files.';
+    var msgSize = form.getAttribute('data-upload-size') || 'Files are too large.';
+
+    // 附件限制：最多 5 个、合计 8 MB（FormSubmit 服务端上限 10 MB）；类型白名单与隐私说明一致
+    var MAX_FILES = 5;
+    var MAX_BYTES = 8 * 1024 * 1024;
+    var ALLOWED = ['png', 'jpg', 'jpeg', 'webp', 'gif', 'pdf', 'txt', 'log'];
+    var IMAGE_EXT = ['png', 'jpg', 'jpeg', 'webp', 'gif'];
+    var picked = [];
+    var fileInput = document.getElementById('fb-files');
+    var drop = document.getElementById('fb-drop');
+    var fileList = document.getElementById('fb-filelist');
+    var uploadNote = document.getElementById('fb-upload-note');
 
     var setStatus = function (text, cls) {
       status.textContent = text;
       status.className = 'feedback-status' + (cls ? ' ' + cls : '');
     };
+    var setUploadNote = function (text, isError) {
+      if (!uploadNote) { return; }
+      uploadNote.textContent = text || '';
+      uploadNote.className = 'fb-upload-note' + (isError ? ' is-error' : '');
+    };
+    var extOf = function (name) {
+      var s = String(name || '');
+      var i = s.lastIndexOf('.');
+      return i < 0 ? '' : s.slice(i + 1).toLowerCase();
+    };
+    var fmtSize = function (b) {
+      if (b >= 1048576) { return (b / 1048576).toFixed(1) + ' MB'; }
+      if (b >= 1024) { return Math.round(b / 1024) + ' KB'; }
+      return b + ' B';
+    };
+    var totalPicked = function () {
+      return picked.reduce(function (sum, rec) { return sum + rec.file.size; }, 0);
+    };
+
+    var renderFiles = function () {
+      if (!fileList) { return; }
+      while (fileList.firstChild) { fileList.removeChild(fileList.firstChild); }
+      picked.forEach(function (rec, idx) {
+        var li = document.createElement('li');
+        li.className = 'fb-file';
+        if (rec.url) {
+          var img = document.createElement('img');
+          img.className = 'fb-file-thumb';
+          img.src = rec.url;
+          img.alt = '';
+          li.appendChild(img);
+        } else {
+          var badge = document.createElement('span');
+          badge.className = 'fb-file-thumb';
+          badge.textContent = (extOf(rec.file.name) || 'file').slice(0, 4);
+          li.appendChild(badge);
+        }
+        var meta = document.createElement('span');
+        meta.className = 'fb-file-meta';
+        var nm = document.createElement('span');
+        nm.className = 'fb-file-name';
+        nm.textContent = rec.file.name;
+        var sz = document.createElement('span');
+        sz.className = 'fb-file-size';
+        sz.textContent = fmtSize(rec.file.size);
+        meta.appendChild(nm);
+        meta.appendChild(sz);
+        li.appendChild(meta);
+        var rm = document.createElement('button');
+        rm.type = 'button';
+        rm.className = 'fb-file-remove';
+        rm.textContent = '×';
+        rm.setAttribute('aria-label', (document.documentElement.lang || '').indexOf('zh') === 0
+          ? ('移除 ' + rec.file.name) : ('Remove ' + rec.file.name));
+        rm.addEventListener('click', function () {
+          if (rec.url) { URL.revokeObjectURL(rec.url); }
+          picked.splice(idx, 1);
+          renderFiles();
+          setUploadNote('', false);
+        });
+        li.appendChild(rm);
+        fileList.appendChild(li);
+      });
+    };
+
+    var addFiles = function (incoming) {
+      var files = Array.prototype.slice.call(incoming || []);
+      if (!files.length) { return; }
+      var total = totalPicked();
+      var valid = [];
+      var err = '';
+      for (var i = 0; i < files.length; i++) {
+        var f = files[i];
+        var ext = extOf(f.name);
+        if (ALLOWED.indexOf(ext) < 0) { err = msgType; break; }
+        if (picked.length + valid.length >= MAX_FILES) { err = msgCount; break; }
+        if (total + f.size > MAX_BYTES) { err = msgSize; break; }
+        total += f.size;
+        valid.push(f);
+      }
+      if (err) { setUploadNote(err, true); return; }
+      valid.forEach(function (f) {
+        var isImg = IMAGE_EXT.indexOf(extOf(f.name)) >= 0;
+        picked.push({ file: f, url: isImg ? URL.createObjectURL(f) : null });
+      });
+      renderFiles();
+      setUploadNote('', false);
+    };
+
+    var clearFiles = function () {
+      picked.forEach(function (rec) { if (rec.url) { URL.revokeObjectURL(rec.url); } });
+      picked = [];
+      renderFiles();
+      setUploadNote('', false);
+    };
+
+    if (fileInput) {
+      fileInput.addEventListener('change', function () {
+        addFiles(fileInput.files);
+        fileInput.value = '';
+      });
+    }
+    if (drop) {
+      ['dragenter', 'dragover'].forEach(function (evt) {
+        drop.addEventListener(evt, function (e) {
+          e.preventDefault(); e.stopPropagation();
+          drop.classList.add('is-dragover');
+        });
+      });
+      ['dragleave', 'dragend'].forEach(function (evt) {
+        drop.addEventListener(evt, function (e) {
+          e.preventDefault(); e.stopPropagation();
+          drop.classList.remove('is-dragover');
+        });
+      });
+      drop.addEventListener('drop', function (e) {
+        e.preventDefault(); e.stopPropagation();
+        drop.classList.remove('is-dragover');
+        if (e.dataTransfer && e.dataTransfer.files) { addFiles(e.dataTransfer.files); }
+      });
+    }
 
     form.addEventListener('submit', function (event) {
       event.preventDefault();
-      var payload = {};
-      var fd = new FormData(form);
-      fd.forEach(function (value, key) { payload[key] = value; });
-      payload.message = String(payload.message || '').trim();
-      payload.contact = String(payload.contact || '').trim();
-      if (!payload.type || !payload.message) {
+      var typeEl = form.elements['type'];
+      var msgEl = form.elements['message'];
+      var typeVal = typeEl ? typeEl.value : '';
+      var msgVal = msgEl ? String(msgEl.value || '').trim() : '';
+      if (!typeVal || !msgVal) {
         setStatus(errorText, 'is-error');
         return;
       }
-      payload._subject = subjectBase + ' — ' + payload.type;
-      payload._template = 'table';
-      payload._captcha = 'false';
-      payload.page = window.location.href;
+
+      // 用 FormData 提交，带附件时走 multipart/form-data
+      var fd = new FormData();
+      Array.prototype.forEach.call(form.elements, function (el) {
+        if (!el.name || el.type === 'file') { return; }
+        if (el.type === 'checkbox' || el.type === 'radio') {
+          if (el.checked) { fd.append(el.name, el.value); }
+          return;
+        }
+        fd.append(el.name, el.value);
+      });
+      fd.set('message', msgVal);
+      fd.set('contact', String(fd.get('contact') || '').trim());
+      fd.set('_subject', subjectBase + ' — ' + typeVal);
+      fd.set('_template', 'table');
+      fd.set('_captcha', 'false');
+      fd.set('_url', window.location.href.split('#')[0]);
+      fd.set('page', window.location.href);
+      picked.forEach(function (rec) { fd.append('attachment', rec.file, rec.file.name); });
 
       if (!endpoint) { form.submit(); return; }
 
@@ -442,8 +591,8 @@
       setStatus(sendingText, 'is-sending');
       fetch(endpoint, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
-        body: JSON.stringify(payload)
+        headers: { 'Accept': 'application/json' },
+        body: fd
       }).then(function (res) {
         return res.json().catch(function () { return { success: res.ok }; });
       }).then(function (data) {
@@ -458,6 +607,7 @@
           throw new Error(msg || 'submit failed');
         }
         form.reset();
+        clearFiles();
         setStatus(successText, 'is-success');
       }).catch(function (err) {
         if (window.console && console.warn) { console.warn('feedback submit failed:', err); }
