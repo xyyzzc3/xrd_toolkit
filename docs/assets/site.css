@@ -198,20 +198,6 @@
   @keyframes gradShift { 0%, 100% { background-position: 0% 50%; } 50% { background-position: 100% 50%; } }
   .hero-lead { margin: 22px 0 0; font-size: clamp(17px, 2vw, 21px); color: #e6edf7; max-width: 560px; line-height: 1.6; }
   .hero-lead-en { margin: 12px 0 0; font-size: 14.5px; color: #93a6bf; max-width: 560px; }
-  .hero-update {
-    display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap;
-    margin-top: 16px; padding: 8px 14px; border-radius: 999px;
-    border: 1px solid rgba(56, 189, 248, .32);
-    background: rgba(56, 189, 248, .10);
-    color: #d3e4fb; font-size: 12.5px; line-height: 1.45;
-    transition: background .18s ease, border-color .18s ease, color .18s ease;
-  }
-  .hero-update:hover {
-    text-decoration: none; color: #fff;
-    background: rgba(56, 189, 248, .18); border-color: rgba(125, 211, 252, .60);
-  }
-  .hero-update .arrow { color: #7dd3fc; font-weight: 700; }
-  .hero-update .dot { width: 7px; height: 7px; box-shadow: 0 0 0 3px rgba(46, 204, 143, .18); }
   .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 32px; }
   .btn {
     display: inline-flex; align-items: center; justify-content: center; gap: 9px;
