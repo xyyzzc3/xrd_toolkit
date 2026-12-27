@@ -627,5 +627,94 @@ class TestWorkbenchStyle(unittest.TestCase):
                              for a in getattr(ax, "child_axes", [])))
 
 
+    def test_custom_ticks_labels_and_editable_annotations(self):
+        ed, dock, key = self._open()
+        ax = gui_state._content(dock).axes_1d
+        ed._fields["x_ticks"].setText("2, 4, 6")
+        ed._fields["x_ticks"].editingFinished.emit()
+        ed._fields["x_tick_labels"].setText("low, mid, high")
+        ed._fields["x_tick_labels"].editingFinished.emit()
+        QApplication.processEvents()
+        ax = gui_state._content(dock).axes_1d
+        self.assertEqual(list(ax.get_xticks()), [2.0, 4.0, 6.0])
+        self.assertEqual([t.get_text() for t in ax.get_xticklabels()][:3],
+                         ["low", "mid", "high"])
+        ed._fields["y_ticks"].setText("100, 200")
+        ed._fields["y_ticks"].editingFinished.emit()
+        QApplication.processEvents()
+        self.assertEqual(list(gui_state._content(dock).axes_1d.get_yticks()),
+                         [100.0, 200.0])
+        # 清空刻度 → 回自动刻度
+        ed._fields["x_ticks"].setText("")
+        ed._fields["x_ticks"].editingFinished.emit()
+        ed._fields["x_tick_labels"].setText("")
+        ed._fields["x_tick_labels"].editingFinished.emit()
+        QApplication.processEvents()
+        self.assertNotEqual(
+            list(gui_state._content(dock).axes_1d.get_xticks()), [2.0, 4.0, 6.0])
+
+        # 参考线 / 文字 / 阴影 / 箭头：添加后可选中改数值和文字
+        ed.add_ref_line("v", 2.5, "old label")
+        ed.add_text_annotation(3.0, 200.0, "old text")
+        ed.add_span("v", 2.0, 3.0)
+        ed.add_arrow(2.0, 100.0, 4.0, 300.0, "arrow A")
+        QApplication.processEvents()
+        ed._fields["ref_list"].setCurrentRow(0)
+        QApplication.processEvents()
+        self.assertEqual(ed._fields["ref_label"].text(), "old label")
+        ed._fields["ref_value"].setValue(3.5)
+        ed._fields["ref_label"].setText("new label")
+        ed._update_ref_line_from_fields()
+        st = fs.get_style(dock)
+        self.assertEqual(st["ref_lines"][0]["value"], 3.5)
+        self.assertEqual(st["ref_lines"][0]["label"], "new label")
+        ed._fields["text_list"].setCurrentRow(0)
+        QApplication.processEvents()
+        ed._fields["text_text"].setText("new text")
+        ed._update_text_from_fields()
+        self.assertEqual(fs.get_style(dock)["texts"][0]["text"], "new text")
+        ed._fields["span_list"].setCurrentRow(0)
+        QApplication.processEvents()
+        ed._fields["span_hi"].setValue(4.0)
+        ed._update_span_from_fields()
+        self.assertEqual(fs.get_style(dock)["spans"][0]["hi"], 4.0)
+        ed._fields["arrow_list"].setCurrentRow(0)
+        QApplication.processEvents()
+        ed._fields["arrow_text"].setText("arrow B")
+        ed._update_arrow_from_fields()
+        st = fs.get_style(dock)
+        self.assertEqual(st["arrows"][0]["text"], "arrow B")
+        ax = gui_state._content(dock).axes_1d
+        self.assertTrue(any(str(getattr(t, "get_gid", lambda: "")() or "")
+                            .endswith("style_arrow_text")
+                            and t.get_text() == "arrow B"
+                            for t in ax.texts))
+
+    def test_peak_label_text_edit_and_hide(self):
+        ed, dock, key = self._open()
+        mode = ed._fields["peak_label_mode"]
+        mode.setCurrentIndex(mode.findData("both"))
+        QApplication.processEvents()
+        plist = ed._fields["peak_label_list"]
+        self.assertGreaterEqual(plist.count(), 1)
+        item = plist.item(0)
+        item.setText("Custom 001")
+        QApplication.processEvents()
+        ax = gui_state._content(dock).axes_1d
+        self.assertTrue(any(t.get_text() == "Custom 001" for t in ax.texts))
+        item.setCheckState(Qt.CheckState.Unchecked)
+        QApplication.processEvents()
+        ax = gui_state._content(dock).axes_1d
+        self.assertFalse(any(t.get_text() == "Custom 001" for t in ax.texts))
+        # 重画后保留自定义文字/隐藏状态
+        gui_plot_refresh._redraw_panel(self.w, key)
+        ax = gui_state._content(dock).axes_1d
+        self.assertFalse(any(t.get_text() == "Custom 001" for t in ax.texts))
+        item.setCheckState(Qt.CheckState.Checked)
+        QApplication.processEvents()
+        ax = gui_state._content(dock).axes_1d
+        self.assertTrue(any(t.get_text() == "Custom 001" for t in ax.texts))
+
+
 if __name__ == "__main__":
     unittest.main()

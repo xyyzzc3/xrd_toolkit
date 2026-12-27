@@ -1120,6 +1120,7 @@ class PlotWorkbench(QWidget):
             if view == "1D":
                 self._build_peak_label_group(annot_lay, dock)
             self._build_span_group(annot_lay, dock, ax)
+            self._build_arrow_group(annot_lay, dock, ax)
             self._build_template_group(tpl_lay, dock)
 
             for page_lay in (lay, style_lay, annot_lay, tpl_lay):
@@ -1605,6 +1606,24 @@ class PlotWorkbench(QWidget):
             self._fields["top_d_axis"] = d_chk
             d_chk.toggled.connect(
                 lambda on: self._on_style_combo("top_d_axis", bool(on)))
+        # 手填刻度位置 / 刻度文字（所有数字/文字都可改）
+        tick_edits = {}
+        for key, label, ph in (
+                ("x_ticks", "X 刻度", "自动；可填 2, 4, 6, 8"),
+                ("x_tick_labels", "X 刻度文字", "留空=用数字；如 20, 40, 60"),
+                ("y_ticks", "Y 刻度", "自动；可填 100, 200, 300"),
+                ("y_tick_labels", "Y 刻度文字", "留空=用数字；可填自定义文字")):
+            ed = QLineEdit()
+            vals = style.get(key)
+            if isinstance(vals, (list, tuple)):
+                ed.setText(", ".join(str(v) for v in vals))
+            ed.setPlaceholderText(ph)
+            ed.setToolTip("填逗号分隔的数字/文字；留空 = 自动刻度")
+            form.addRow(label, ed)
+            tick_edits[key] = ed
+        self._fields.update(tick_edits)
+        for edit in tick_edits.values():
+            edit.editingFinished.connect(self._apply_tick_fields)
         tick_dir.currentIndexChanged.connect(
             lambda _i, c=tick_dir: self._on_style_combo(
                 "tick_direction", c.currentData()))
@@ -1678,6 +1697,56 @@ class PlotWorkbench(QWidget):
             self._redraw_style_default()
         else:
             self._apply_style()
+
+    @staticmethod
+    def _parse_ticks(text: str, *, numeric: bool = True):
+        """逗号/中文逗号/分号/空白分隔的刻度输入 → list 或 None。"""
+        raw = str(text or "").strip()
+        if not raw:
+            return None
+        parts = [p.strip() for p in re.split(r"[,，;；]+", raw) if p.strip()]
+        if not parts:
+            return None
+        if not numeric:
+            return parts
+        out = []
+        for p in parts:
+            try:
+                v = float(p)
+            except ValueError:
+                continue
+            if v == v:
+                out.append(v)
+        return out or None
+
+    def _apply_tick_fields(self) -> None:
+        if self._syncing:
+            return
+        dock = self._current_dock()
+        f = self._fields
+        if dock is None or "x_ticks" not in f:
+            return
+        st = get_style(dock)
+        st["x_ticks"] = self._parse_ticks(f["x_ticks"].text())
+        st["x_tick_labels"] = self._parse_ticks(
+            f["x_tick_labels"].text(), numeric=False)
+        st["y_ticks"] = self._parse_ticks(f["y_ticks"].text())
+        st["y_tick_labels"] = self._parse_ticks(
+            f["y_tick_labels"].text(), numeric=False)
+        self._redraw_style_default()
+
+    def _apply_colorbar_tick_fields(self) -> None:
+        if self._syncing:
+            return
+        dock = self._current_dock()
+        f = self._fields
+        if dock is None or "colorbar_ticks" not in f:
+            return
+        st = get_style(dock)
+        st["colorbar_ticks"] = self._parse_ticks(f["colorbar_ticks"].text())
+        st["colorbar_tick_labels"] = self._parse_ticks(
+            f["colorbar_tick_labels"].text(), numeric=False)
+        self._redraw_style_default()
 
     def _build_series_group(self, lay, dock, ax) -> None:
         lines = _data_lines(ax)
@@ -1923,8 +1992,25 @@ class PlotWorkbench(QWidget):
         edit.setCursorPosition(0)
         edit.setPlaceholderText("色标标题（清空 = 不显示标题）")
         form.addRow("标题", edit)
+        cb_ticks = QLineEdit()
+        vals = style.get("colorbar_ticks")
+        if isinstance(vals, (list, tuple)):
+            cb_ticks.setText(", ".join(str(v) for v in vals))
+        cb_ticks.setPlaceholderText("自动；可填 0, 100, 200")
+        cb_ticks.setToolTip("色标上的刻度数字（逗号分隔）；留空 = 自动")
+        form.addRow("刻度", cb_ticks)
+        cb_labels = QLineEdit()
+        vals = style.get("colorbar_tick_labels")
+        if isinstance(vals, (list, tuple)):
+            cb_labels.setText(", ".join(str(v) for v in vals))
+        cb_labels.setPlaceholderText("留空=用数值；可填自定义文字")
+        form.addRow("刻度文字", cb_labels)
         lay.addWidget(box)
         self._fields["colorbar_label"] = edit
+        self._fields["colorbar_ticks"] = cb_ticks
+        self._fields["colorbar_tick_labels"] = cb_labels
+        cb_ticks.editingFinished.connect(self._apply_colorbar_tick_fields)
+        cb_labels.editingFinished.connect(self._apply_colorbar_tick_fields)
 
         def _edited():
             if self._syncing:
@@ -1989,15 +2075,18 @@ class PlotWorkbench(QWidget):
 
         orient.currentIndexChanged.connect(lambda _i: _orient_changed())
         add_row = QHBoxLayout()
-        add_btn = QPushButton("添加参考线")
+        add_btn = QPushButton("添加")
+        upd_btn = QPushButton("更新选中")
         del_btn = QPushButton("删除选中")
         add_row.addWidget(add_btn)
+        add_row.addWidget(upd_btn)
         add_row.addWidget(del_btn)
         v.addLayout(add_row)
         ref_list = QListWidget()
         ref_list.setObjectName("draw_ref_list")
         ref_list.setMaximumHeight(96)
         v.addWidget(ref_list)
+        ref_list.itemSelectionChanged.connect(self._load_ref_fields_from_selection)
         lay.addWidget(box)
 
         # 文字标注
@@ -2021,15 +2110,19 @@ class PlotWorkbench(QWidget):
         form2.addRow("文字", ttext)
         v2.addLayout(form2)
         row2 = QHBoxLayout()
-        add_t_btn = QPushButton("添加文字")
+        add_t_btn = QPushButton("添加")
+        upd_t_btn = QPushButton("更新选中")
         del_t_btn = QPushButton("删除选中")
         row2.addWidget(add_t_btn)
+        row2.addWidget(upd_t_btn)
         row2.addWidget(del_t_btn)
         v2.addLayout(row2)
         text_list = QListWidget()
         text_list.setObjectName("draw_text_list")
         text_list.setMaximumHeight(96)
         v2.addWidget(text_list)
+        text_list.itemSelectionChanged.connect(
+            self._load_text_fields_from_selection)
         lay.addWidget(box2)
 
         self._fields.update({
@@ -2037,8 +2130,10 @@ class PlotWorkbench(QWidget):
             "ref_list": ref_list, "text_x": tx, "text_y": ty,
             "text_text": ttext, "text_list": text_list})
         add_btn.clicked.connect(self._add_ref_line_from_fields)
+        upd_btn.clicked.connect(self._update_ref_line_from_fields)
         del_btn.clicked.connect(self._delete_ref_line)
         add_t_btn.clicked.connect(self._add_text_from_fields)
+        upd_t_btn.clicked.connect(self._update_text_from_fields)
         del_t_btn.clicked.connect(self._delete_text)
         self._refresh_annotation_lists()
 
@@ -2079,6 +2174,17 @@ class PlotWorkbench(QWidget):
                     axis = "Y" if orient == "h" else "X"
                     sl.addItem(f"{axis} 区间 [{item.get('lo')}, "
                                f"{item.get('hi')}]")
+            al = f.get("arrow_list")
+            if al is not None:
+                al.clear()
+                for item in style.get("arrows") or []:
+                    if not isinstance(item, dict):
+                        continue
+                    txt = (f"({item.get('x0')}, {item.get('y0')}) → "
+                           f"({item.get('x1')}, {item.get('y1')})")
+                    if str(item.get("text") or "").strip():
+                        txt += f"  ·  {item['text']}"
+                    al.addItem(txt)
         finally:
             self._syncing = False
 
@@ -2148,6 +2254,127 @@ class PlotWorkbench(QWidget):
             return
         self.remove_ref_line(row)
 
+    def _load_ref_fields_from_selection(self) -> None:
+        if self._syncing:
+            return
+        f = self._fields
+        dock = self._current_dock()
+        if dock is None or "ref_list" not in f:
+            return
+        row = f["ref_list"].currentRow()
+        lines = list(get_style(dock).get("ref_lines") or [])
+        if not (0 <= row < len(lines)) or not isinstance(lines[row], dict):
+            return
+        item = lines[row]
+        self._syncing = True
+        try:
+            idx = f["ref_orient"].findData(
+                "h" if item.get("orientation") == "h" else "v")
+            f["ref_orient"].setCurrentIndex(max(0, idx))
+            try:
+                f["ref_value"].setValue(float(item.get("value", 0.0)))
+            except (TypeError, ValueError):
+                pass
+            f["ref_label"].setText(str(item.get("label") or ""))
+        finally:
+            self._syncing = False
+
+    def update_ref_line(self, index: int, orientation: str = "v",
+                        value=None, label: str = "") -> None:
+        dock = self._current_dock()
+        if dock is None:
+            return
+        style = get_style(dock)
+        lines = list(style.get("ref_lines") or [])
+        if not (0 <= index < len(lines)):
+            return
+        try:
+            val = float(value)
+        except (TypeError, ValueError):
+            self.status_label.setText("参考线数值无效")
+            return
+        old = lines[index] if isinstance(lines[index], dict) else {}
+        new = dict(old)
+        new.update({"orientation": "h" if orientation == "h" else "v",
+                    "value": val, "label": str(label or "").strip()})
+        lines[index] = new
+        style["ref_lines"] = lines
+        self._apply_style()
+        self._refresh_annotation_lists()
+        self.status_label.setText("已更新参考线")
+
+    def _update_ref_line_from_fields(self) -> None:
+        f = self._fields
+        if "ref_list" not in f:
+            return
+        row = f["ref_list"].currentRow()
+        if row < 0:
+            self.status_label.setText("先在列表里选中一条参考线")
+            return
+        self.update_ref_line(row, f["ref_orient"].currentData() or "v",
+                             f["ref_value"].value(), f["ref_label"].text())
+
+    def _load_text_fields_from_selection(self) -> None:
+        if self._syncing:
+            return
+        f = self._fields
+        dock = self._current_dock()
+        if dock is None or "text_list" not in f:
+            return
+        row = f["text_list"].currentRow()
+        texts = list(get_style(dock).get("texts") or [])
+        if not (0 <= row < len(texts)) or not isinstance(texts[row], dict):
+            return
+        item = texts[row]
+        self._syncing = True
+        try:
+            try:
+                f["text_x"].setValue(float(item.get("x", 0.0)))
+                f["text_y"].setValue(float(item.get("y", 0.0)))
+            except (TypeError, ValueError):
+                pass
+            f["text_text"].setText(str(item.get("text") or ""))
+        finally:
+            self._syncing = False
+
+    def update_text_annotation(self, index: int, x, y, text: str) -> None:
+        dock = self._current_dock()
+        if dock is None:
+            return
+        content = str(text or "").strip()
+        if not content:
+            self.status_label.setText("文字内容不能为空")
+            return
+        try:
+            xv, yv = float(x), float(y)
+        except (TypeError, ValueError):
+            self.status_label.setText("文字坐标无效")
+            return
+        style = get_style(dock)
+        texts = list(style.get("texts") or [])
+        if not (0 <= index < len(texts)):
+            return
+        old = texts[index] if isinstance(texts[index], dict) else {}
+        new = dict(old)
+        new.update({"x": xv, "y": yv, "text": content})
+        texts[index] = new
+        style["texts"] = texts
+        self._apply_style()
+        self._refresh_annotation_lists()
+        self.status_label.setText("已更新文字标注")
+
+    def _update_text_from_fields(self) -> None:
+        f = self._fields
+        if "text_list" not in f:
+            return
+        row = f["text_list"].currentRow()
+        if row < 0:
+            self.status_label.setText("先在列表里选中一条文字")
+            return
+        self.update_text_annotation(row, f["text_x"].value(),
+                                    f["text_y"].value(),
+                                    f["text_text"].text())
+
     def add_text_annotation(self, x, y, text: str) -> None:
         """添加一条图内文字标注（数据坐标）。"""
         dock = self._current_dock()
@@ -2210,7 +2437,8 @@ class PlotWorkbench(QWidget):
     def _build_peak_label_group(self, lay, dock) -> None:
         style = get_style(dock)
         box = QGroupBox("峰位标注（1D）")
-        form = QFormLayout(box)
+        v = QVBoxLayout(box)
+        form = QFormLayout()
         form.setLabelAlignment(Qt.AlignmentFlag.AlignLeft
                                | Qt.AlignmentFlag.AlignVCenter)
         mode = QComboBox()
@@ -2225,15 +2453,131 @@ class PlotWorkbench(QWidget):
         mode.setToolTip("用 1D 寻峰参数自动标峰；不需要先在参数坞勾选"
                         "「显示峰位」。与原有峰位标签互斥（二选一）")
         form.addRow("标注内容", mode)
-        hint = QLabel("自动使用当前 1D 寻峰参数；改寻峰参数或曲线后重新标峰。")
+        hint = QLabel("自动使用当前 1D 寻峰参数；下方可双击改标签文字、"
+                      "取消勾选隐藏单个峰。")
         hint.setWordWrap(True)
         theme.hint(hint)
         form.addRow(hint)
+        v.addLayout(form)
+        row = QHBoxLayout()
+        refresh_btn = QPushButton("刷新峰列表")
+        row.addWidget(refresh_btn)
+        row.addStretch(1)
+        v.addLayout(row)
+        peak_list = QListWidget()
+        peak_list.setObjectName("draw_peak_list")
+        peak_list.setMaximumHeight(124)
+        peak_list.setToolTip("双击文字可编辑；取消勾选=隐藏该峰标签")
+        v.addWidget(peak_list)
         lay.addWidget(box)
         self._fields["peak_label_mode"] = mode
+        self._fields["peak_label_list"] = peak_list
         mode.currentIndexChanged.connect(
-            lambda _i, c=mode: self._on_style_combo(
-                "peak_label_mode", c.currentData()))
+            lambda _i, c=mode: self._on_peak_mode_changed(c))
+        refresh_btn.clicked.connect(self._fill_peak_label_list)
+        peak_list.itemChanged.connect(self._on_peak_item_changed)
+        self._fill_peak_label_list()
+
+    def _peak_wavelength(self):
+        try:
+            from xrd_toolkit.gui.state.processing import _collect_geometry
+            return float(
+                (_collect_geometry(self.window) or {}).get("wavelength_m"))
+        except Exception:                          # noqa: BLE001
+            try:
+                return float(self.window.config["geometry"]["wavelength_m"])
+            except Exception:                      # noqa: BLE001
+                return None
+
+    def _auto_peak_label(self, theta: float, d_val, mode: str) -> str:
+        if mode == "theta":
+            return f"{theta:.2f}°"
+        if mode == "d":
+            return f"{d_val:.3f} Å" if d_val is not None else f"{theta:.2f}°"
+        if d_val is None:
+            return f"{theta:.2f}°"
+        return f"{theta:.2f}°\n{d_val:.3f} Å"
+
+    def _fill_peak_label_list(self) -> None:
+        dock = self._current_dock()
+        f = self._fields
+        listw = f.get("peak_label_list")
+        if dock is None or listw is None:
+            return
+        peaks = []
+        try:
+            from xrd_toolkit.gui.peak_view import detect_peaks_for_dock
+            peaks = list(getattr(dock, "detected_peaks", None) or [])
+            if not peaks:
+                peaks = detect_peaks_for_dock(self.window, dock, force=True)
+        except Exception:                          # noqa: BLE001
+            peaks = []
+        wavelength = self._peak_wavelength()
+        style = get_style(dock)
+        mode = str(style.get("peak_label_mode") or "off")
+        disp_mode = "both" if mode == "off" else mode
+        overrides = style.get("peak_label_overrides") or {}
+        self._syncing = True
+        try:
+            listw.clear()
+            for peak in peaks:
+                try:
+                    theta = float(peak.center)
+                except Exception:                  # noqa: BLE001
+                    continue
+                d_val = None
+                if wavelength and wavelength > 0:
+                    import math
+                    s_theta = math.sin(math.radians(theta / 2.0))
+                    if s_theta > 0:
+                        d_val = wavelength * 1e10 / (2.0 * s_theta)
+                auto = self._auto_peak_label(theta, d_val, disp_mode)
+                key = f"{theta:.3f}"
+                ov = overrides.get(key) if isinstance(overrides, dict) else None
+                text = auto
+                show = True
+                if isinstance(ov, dict):
+                    if str(ov.get("text") or "").strip():
+                        text = str(ov["text"])
+                    show = ov.get("show") is not False
+                it = QListWidgetItem(text)
+                it.setFlags(it.flags()
+                            | Qt.ItemFlag.ItemIsEditable
+                            | Qt.ItemFlag.ItemIsUserCheckable)
+                it.setCheckState(Qt.CheckState.Checked if show
+                                 else Qt.CheckState.Unchecked)
+                it.setData(Qt.ItemDataRole.UserRole, key)
+                it.setToolTip("双击修改标签文字；取消勾选 = 隐藏该峰标签")
+                listw.addItem(it)
+        finally:
+            self._syncing = False
+
+    def _on_peak_mode_changed(self, combo) -> None:
+        if self._syncing:
+            return
+        self._on_style_combo("peak_label_mode",
+                             combo.currentData() if combo is not None
+                             else "off")
+        self._fill_peak_label_list()
+
+    def _on_peak_item_changed(self, item) -> None:
+        if self._syncing:
+            return
+        dock = self._current_dock()
+        if dock is None:
+            return
+        key = item.data(Qt.ItemDataRole.UserRole)
+        if not key:
+            return
+        style = get_style(dock)
+        overrides = dict(style.get("peak_label_overrides") or {})
+        overrides[str(key)] = {
+            "text": item.text().strip(),
+            "show": item.checkState() == Qt.CheckState.Checked,
+        }
+        style["peak_label_overrides"] = overrides
+        self._apply_style()
+        self.status_label.setText("已更新峰位标签")
 
     def _build_span_group(self, lay, dock, ax) -> None:
         style = get_style(dock)
@@ -2296,21 +2640,26 @@ class PlotWorkbench(QWidget):
 
         orient.currentIndexChanged.connect(lambda _i: _orient_changed())
         row = QHBoxLayout()
-        add_btn = QPushButton("添加阴影")
+        add_btn = QPushButton("添加")
+        upd_btn = QPushButton("更新选中")
         del_btn = QPushButton("删除选中")
         row.addWidget(add_btn)
+        row.addWidget(upd_btn)
         row.addWidget(del_btn)
         v.addLayout(row)
         span_list = QListWidget()
         span_list.setObjectName("draw_span_list")
         span_list.setMaximumHeight(88)
         v.addWidget(span_list)
+        span_list.itemSelectionChanged.connect(
+            self._load_span_fields_from_selection)
         lay.addWidget(box)
         self._fields.update({
             "span_orient": orient, "span_lo": lo, "span_hi": hi,
             "span_color": color, "span_alpha": alpha,
             "span_list": span_list})
         add_btn.clicked.connect(self._add_span_from_fields)
+        upd_btn.clicked.connect(self._update_span_from_fields)
         del_btn.clicked.connect(self._delete_span)
         self._refresh_annotation_lists()
 
@@ -2387,6 +2736,271 @@ class PlotWorkbench(QWidget):
             self.status_label.setText("先在列表里选中一块阴影区间")
             return
         self.remove_span(row)
+
+    def _load_span_fields_from_selection(self) -> None:
+        if self._syncing:
+            return
+        f = self._fields
+        dock = self._current_dock()
+        if dock is None or "span_list" not in f:
+            return
+        row = f["span_list"].currentRow()
+        spans = list(get_style(dock).get("spans") or [])
+        if not (0 <= row < len(spans)) or not isinstance(spans[row], dict):
+            return
+        item = spans[row]
+        self._syncing = True
+        try:
+            idx = f["span_orient"].findData(
+                "h" if item.get("orientation") == "h" else "v")
+            f["span_orient"].setCurrentIndex(max(0, idx))
+            try:
+                f["span_lo"].setValue(float(item.get("lo", 0.0)))
+                f["span_hi"].setValue(float(item.get("hi", 1.0)))
+                if item.get("alpha") is not None:
+                    f["span_alpha"].setValue(float(item["alpha"]))
+            except (TypeError, ValueError):
+                pass
+            cidx = f["span_color"].findData(str(item.get("color") or ""))
+            if cidx >= 0:
+                f["span_color"].setCurrentIndex(cidx)
+        finally:
+            self._syncing = False
+
+    def update_span(self, index: int, orientation: str = "v", lo=None,
+                    hi=None, color: str = "#3b82f6",
+                    alpha: float = 0.16) -> None:
+        dock = self._current_dock()
+        if dock is None:
+            return
+        style = get_style(dock)
+        spans = list(style.get("spans") or [])
+        if not (0 <= index < len(spans)):
+            return
+        try:
+            lo_v, hi_v = float(lo), float(hi)
+        except (TypeError, ValueError):
+            self.status_label.setText("阴影区间数值无效")
+            return
+        if lo_v > hi_v:
+            lo_v, hi_v = hi_v, lo_v
+        if hi_v <= lo_v:
+            self.status_label.setText("阴影区间无效：上限需大于下限")
+            return
+        try:
+            alpha_v = max(0.02, min(0.9, float(alpha)))
+        except (TypeError, ValueError):
+            alpha_v = 0.16
+        old = spans[index] if isinstance(spans[index], dict) else {}
+        new = dict(old)
+        new.update({"orientation": "h" if orientation == "h" else "v",
+                    "lo": lo_v, "hi": hi_v,
+                    "color": str(color or "#3b82f6"), "alpha": alpha_v})
+        spans[index] = new
+        style["spans"] = spans
+        self._apply_style()
+        self._refresh_annotation_lists()
+        self.status_label.setText("已更新阴影区间")
+
+    def _update_span_from_fields(self) -> None:
+        f = self._fields
+        if "span_list" not in f:
+            return
+        row = f["span_list"].currentRow()
+        if row < 0:
+            self.status_label.setText("先在列表里选中一块阴影区间")
+            return
+        self.update_span(row, f["span_orient"].currentData() or "v",
+                         f["span_lo"].value(), f["span_hi"].value(),
+                         f["span_color"].currentData() or "#3b82f6",
+                         f["span_alpha"].value())
+
+    # ── 箭头标注 ──────────────────────────────────────────────────
+    def _build_arrow_group(self, lay, dock, ax) -> None:
+        try:
+            xlo, xhi = ax.get_xlim()
+            ylo, yhi = ax.get_ylim()
+            x0 = float(xlo) + 0.35 * (float(xhi) - float(xlo))
+            x1 = float(xlo) + 0.65 * (float(xhi) - float(xlo))
+            y0 = float(ylo) + 0.45 * (float(yhi) - float(ylo))
+            y1 = float(ylo) + 0.75 * (float(yhi) - float(ylo))
+        except Exception:                          # noqa: BLE001
+            x0, y0, x1, y1 = 0.35, 0.45, 0.65, 0.75
+        box = QGroupBox("箭头标注")
+        v = QVBoxLayout(box)
+        form = QFormLayout()
+        form.setLabelAlignment(Qt.AlignmentFlag.AlignLeft
+                               | Qt.AlignmentFlag.AlignVCenter)
+        spins = {}
+        for key, label, val in (("arrow_x0", "起点 X", x0),
+                                ("arrow_y0", "起点 Y", y0),
+                                ("arrow_x1", "终点 X", x1),
+                                ("arrow_y1", "终点 Y", y1)):
+            spin = QDoubleSpinBox()
+            spin.setRange(-1e9, 1e9)
+            spin.setDecimals(3)
+            spin.setSingleStep(0.1)
+            spin.setKeyboardTracking(False)
+            spin.setValue(float(val))
+            form.addRow(label, spin)
+            spins[key] = spin
+        text = QLineEdit()
+        text.setPlaceholderText("可选：箭头旁文字")
+        color = QComboBox()
+        for label, hx in (("深灰", "#1f2937"), ("红", "#c0392b"),
+                          ("蓝", "#1f5fa8"), ("绿", "#2a9d8f"),
+                          ("紫", "#7c3aed")):
+            color.addItem(label, hx)
+        form.addRow("文字", text)
+        form.addRow("颜色", color)
+        v.addLayout(form)
+        row = QHBoxLayout()
+        add_btn = QPushButton("添加")
+        upd_btn = QPushButton("更新选中")
+        del_btn = QPushButton("删除选中")
+        row.addWidget(add_btn)
+        row.addWidget(upd_btn)
+        row.addWidget(del_btn)
+        v.addLayout(row)
+        arrow_list = QListWidget()
+        arrow_list.setObjectName("draw_arrow_list")
+        arrow_list.setMaximumHeight(88)
+        v.addWidget(arrow_list)
+        lay.addWidget(box)
+        self._fields.update(spins)
+        self._fields.update({"arrow_text": text, "arrow_color": color,
+                             "arrow_list": arrow_list})
+        add_btn.clicked.connect(self._add_arrow_from_fields)
+        upd_btn.clicked.connect(self._update_arrow_from_fields)
+        del_btn.clicked.connect(self._delete_arrow)
+        arrow_list.itemSelectionChanged.connect(
+            self._load_arrow_fields_from_selection)
+        self._refresh_annotation_lists()
+
+    def add_arrow(self, x0, y0, x1, y1, text: str = "",
+                  color: str = "#1f2937") -> None:
+        dock = self._current_dock()
+        if dock is None:
+            return
+        try:
+            vals = [float(x0), float(y0), float(x1), float(y1)]
+        except (TypeError, ValueError):
+            self.status_label.setText("箭头坐标无效")
+            return
+        style = get_style(dock)
+        arrows = list(style.get("arrows") or [])
+        arrows.append({"x0": vals[0], "y0": vals[1],
+                       "x1": vals[2], "y1": vals[3],
+                       "text": str(text or "").strip(),
+                       "color": str(color or "#1f2937")})
+        style["arrows"] = arrows
+        self._apply_style()
+        self._refresh_annotation_lists()
+        self.status_label.setText("已添加箭头标注")
+
+    def update_arrow(self, index: int, x0, y0, x1, y1, text: str = "",
+                     color: str = "#1f2937") -> None:
+        dock = self._current_dock()
+        if dock is None:
+            return
+        style = get_style(dock)
+        arrows = list(style.get("arrows") or [])
+        if not (0 <= index < len(arrows)):
+            return
+        try:
+            vals = [float(x0), float(y0), float(x1), float(y1)]
+        except (TypeError, ValueError):
+            self.status_label.setText("箭头坐标无效")
+            return
+        old = arrows[index] if isinstance(arrows[index], dict) else {}
+        new = dict(old)
+        new.update({"x0": vals[0], "y0": vals[1],
+                    "x1": vals[2], "y1": vals[3],
+                    "text": str(text or "").strip(),
+                    "color": str(color or "#1f2937")})
+        arrows[index] = new
+        style["arrows"] = arrows
+        self._apply_style()
+        self._refresh_annotation_lists()
+        self.status_label.setText("已更新箭头标注")
+
+    def remove_arrow(self, index: int) -> None:
+        dock = self._current_dock()
+        if dock is None:
+            return
+        style = get_style(dock)
+        arrows = list(style.get("arrows") or [])
+        if 0 <= index < len(arrows):
+            arrows.pop(index)
+            style["arrows"] = arrows
+            self._apply_style()
+            self._refresh_annotation_lists()
+            self.status_label.setText("已删除箭头标注")
+
+    def _add_arrow_from_fields(self) -> None:
+        if self._syncing:
+            return
+        f = self._fields
+        if "arrow_x0" not in f:
+            return
+        self.add_arrow(f["arrow_x0"].value(), f["arrow_y0"].value(),
+                       f["arrow_x1"].value(), f["arrow_y1"].value(),
+                       f["arrow_text"].text(),
+                       f["arrow_color"].currentData() or "#1f2937")
+        self._syncing = True
+        try:
+            f["arrow_text"].setText("")
+        finally:
+            self._syncing = False
+
+    def _update_arrow_from_fields(self) -> None:
+        f = self._fields
+        if "arrow_list" not in f:
+            return
+        row = f["arrow_list"].currentRow()
+        if row < 0:
+            self.status_label.setText("先在列表里选中一条箭头")
+            return
+        self.update_arrow(row, f["arrow_x0"].value(), f["arrow_y0"].value(),
+                          f["arrow_x1"].value(), f["arrow_y1"].value(),
+                          f["arrow_text"].text(),
+                          f["arrow_color"].currentData() or "#1f2937")
+
+    def _delete_arrow(self) -> None:
+        f = self._fields
+        if "arrow_list" not in f:
+            return
+        row = f["arrow_list"].currentRow()
+        if row < 0:
+            self.status_label.setText("先在列表里选中一条箭头")
+            return
+        self.remove_arrow(row)
+
+    def _load_arrow_fields_from_selection(self) -> None:
+        if self._syncing:
+            return
+        f = self._fields
+        dock = self._current_dock()
+        if dock is None or "arrow_list" not in f:
+            return
+        row = f["arrow_list"].currentRow()
+        arrows = list(get_style(dock).get("arrows") or [])
+        if not (0 <= row < len(arrows)) or not isinstance(arrows[row], dict):
+            return
+        item = arrows[row]
+        self._syncing = True
+        try:
+            for key in ("x0", "y0", "x1", "y1"):
+                try:
+                    f[f"arrow_{key}"].setValue(float(item.get(key, 0.0)))
+                except (TypeError, ValueError):
+                    pass
+            f["arrow_text"].setText(str(item.get("text") or ""))
+            idx = f["arrow_color"].findData(str(item.get("color") or ""))
+            if idx >= 0:
+                f["arrow_color"].setCurrentIndex(idx)
+        finally:
+            self._syncing = False
 
     # ── 样式模板 ──────────────────────────────────────────────────
     def _build_template_group(self, lay, dock) -> None:

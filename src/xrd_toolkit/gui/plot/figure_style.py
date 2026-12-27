@@ -82,7 +82,15 @@ def default_style() -> dict:
         "spans": [],                 # [{"orientation": "v"/"h", "lo", "hi",
                                      #   "color", "alpha"}, ...]
         "peak_label_mode": "off",    # off / theta / d / both（1D 峰位标注）
+        "peak_label_overrides": {},  # 峰位 key（2θ 三位小数）→ {text, show}
         "top_d_axis": False,         # 1D 顶部 d 值副轴（Å）
+        "x_ticks": None,             # 手填主刻度位置（数字列表）；None=自动
+        "y_ticks": None,
+        "x_tick_labels": None,       # 对应刻度文字（列表）；None/数量不符=默认数字
+        "y_tick_labels": None,
+        "colorbar_ticks": None,
+        "colorbar_tick_labels": None,
+        "arrows": [],                # [{"x0","y0","x1","y1","text","color"}]
     }
 
 
@@ -332,6 +340,29 @@ def apply_plot_style(window, dock, ax=None) -> bool:
         if sw is not None:
             for spine in ax.spines.values():
                 spine.set_linewidth(sw)
+        # 手填刻度位置 / 刻度文字（用户：图上所有数字都要可编辑）
+        for axis_name, set_ticks, set_labels in (
+                ("x", ax.set_xticks, ax.set_xticklabels),
+                ("y", ax.set_yticks, ax.set_yticklabels)):
+            vals = style.get(f"{axis_name}_ticks")
+            good = []
+            if isinstance(vals, (list, tuple)):
+                for v in vals:
+                    try:
+                        fv = float(v)
+                    except (TypeError, ValueError):
+                        continue
+                    if fv == fv:
+                        good.append(fv)
+            if good:
+                try:
+                    set_ticks(good)
+                    labels = style.get(f"{axis_name}_tick_labels")
+                    if (isinstance(labels, (list, tuple))
+                            and len(labels) == len(good)):
+                        set_labels([str(x) for x in labels])
+                except Exception:                  # noqa: BLE001
+                    pass
 
         # 2) 曲线样式（只对曲线类视图；2D/热图没有数据曲线）
         if view in ("1D", "对比", "剖面", "瀑布"):
@@ -447,39 +478,59 @@ def apply_plot_style(window, dock, ax=None) -> bool:
         # 4) 字体 / 字号（最后套，避免刻度/图例重建覆盖）
         _apply_fonts(ax, style)
 
-        # 5) 色标标签（2D / 热图；文字为空时清空）
+        # 5) 色标标签 / 色标刻度（2D / 热图；文字为空时清空）
         cb_label = style.get("colorbar_label")
-        if cb_label is not None:
-            for attr in ("_colorbar_2d", "_heat_colorbar"):
-                cb = getattr(dock, attr, None)
-                if cb is None:
-                    continue
+        cb_ticks = style.get("colorbar_ticks")
+        cb_tick_labels = style.get("colorbar_tick_labels")
+        for attr in ("_colorbar_2d", "_heat_colorbar"):
+            cb = getattr(dock, attr, None)
+            if cb is None:
+                continue
+            if cb_label is not None:
                 try:
                     cb.set_label(str(cb_label))
                 except Exception:                  # noqa: BLE001
                     pass
-                label_size = _safe_font_size(style.get("label_size"))
-                tick_size = _safe_font_size(style.get("tick_size"))
-                if label_size is not None:
+            if isinstance(cb_ticks, (list, tuple)) and cb_ticks:
+                vals = []
+                for v in cb_ticks:
                     try:
-                        cb.ax.yaxis.label.set_fontsize(label_size)
-                        cb.ax.xaxis.label.set_fontsize(label_size)
+                        fv = float(v)
+                    except (TypeError, ValueError):
+                        continue
+                    if fv == fv:
+                        vals.append(fv)
+                if vals:
+                    try:
+                        cb.set_ticks(vals)
+                        if (isinstance(cb_tick_labels, (list, tuple))
+                                and len(cb_tick_labels) == len(vals)):
+                            cb.set_ticklabels(
+                                [str(x) for x in cb_tick_labels])
                     except Exception:              # noqa: BLE001
                         pass
-                if tick_size is not None:
-                    for tick in (cb.ax.get_xticklabels()
-                                 + cb.ax.get_yticklabels()):
-                        try:
-                            tick.set_fontsize(tick_size)
-                        except Exception:          # noqa: BLE001
-                            pass
-                family = str(style.get("font_family") or "")
-                if family:
-                    for text in (cb.ax.yaxis.label, cb.ax.xaxis.label):
-                        try:
-                            text.set_fontfamily(family)
-                        except Exception:          # noqa: BLE001
-                            pass
+            label_size = _safe_font_size(style.get("label_size"))
+            tick_size = _safe_font_size(style.get("tick_size"))
+            if label_size is not None:
+                try:
+                    cb.ax.yaxis.label.set_fontsize(label_size)
+                    cb.ax.xaxis.label.set_fontsize(label_size)
+                except Exception:                  # noqa: BLE001
+                    pass
+            if tick_size is not None:
+                for tick in (cb.ax.get_xticklabels()
+                             + cb.ax.get_yticklabels()):
+                    try:
+                        tick.set_fontsize(tick_size)
+                    except Exception:              # noqa: BLE001
+                        pass
+            family = str(style.get("font_family") or "")
+            if family:
+                for text in (cb.ax.yaxis.label, cb.ax.xaxis.label):
+                    try:
+                        text.set_fontfamily(family)
+                    except Exception:              # noqa: BLE001
+                        pass
 
         # 6) 阴影区间 / 参考线 / 文字 / 1D 峰位标注（样式档案的附加图元；
         #    挂 aux gid 不参与数据线快照/悬停/自动量程；重画先清再画）
@@ -619,6 +670,7 @@ def apply_plot_style(window, dock, ax=None) -> bool:
                 curve_x = curve_y = None
             size = _safe_font_size(style.get("tick_size")) or 8.0
             color = "#b45309"
+            overrides = style.get("peak_label_overrides") or {}
             for peak in peaks:
                 try:
                     theta = float(peak.center)
@@ -641,6 +693,15 @@ def apply_plot_style(window, dock, ax=None) -> bool:
                         label = f"{theta:.2f}°"
                     else:
                         label = f"{theta:.2f}°\n{d_val:.3f} Å"
+                pkey = f"{theta:.3f}"
+                ov = (overrides.get(pkey)
+                      if isinstance(overrides, dict) else None)
+                if isinstance(ov, dict):
+                    if ov.get("show") is False:
+                        continue
+                    custom = str(ov.get("text") or "")
+                    if custom.strip():
+                        label = custom
                 y_val = None
                 if curve_x and curve_y:
                     try:
@@ -741,6 +802,41 @@ def apply_plot_style(window, dock, ax=None) -> bool:
                 ann.append(txt)
             except Exception:                      # noqa: BLE001
                 continue
+        # 6d) 箭头标注（可带文字；数据坐标 x0,y0 → x1,y1）
+        for item in style.get("arrows") or []:
+            if not isinstance(item, dict):
+                continue
+            try:
+                x0 = float(item.get("x0"))
+                y0 = float(item.get("y0"))
+                x1 = float(item.get("x1"))
+                y1 = float(item.get("y1"))
+            except (TypeError, ValueError):
+                continue
+            color = str(item.get("color") or "#1f2937")
+            try:
+                arrow = ax.annotate(
+                    "", xy=(x1, y1), xytext=(x0, y0),
+                    arrowprops=dict(arrowstyle="->", color=color, lw=1.2,
+                                    shrinkA=0, shrinkB=0),
+                    zorder=11, gid=_AUX_GID_PREFIX + "style_arrow")
+                ann.append(arrow)
+            except Exception:                      # noqa: BLE001
+                continue
+            maybe = str(item.get("text") or "").strip()
+            if maybe:
+                try:
+                    size = _safe_font_size(style.get("label_size")) or 9.0
+                    txt = ax.text(
+                        x1, y1, maybe, color=color, fontsize=size,
+                        ha=str(item.get("ha") or "left"),
+                        va=str(item.get("va") or "bottom"),
+                        zorder=12, gid=_AUX_GID_PREFIX + "style_arrow_text")
+                    if family:
+                        txt.set_fontfamily(family)
+                    ann.append(txt)
+                except Exception:                  # noqa: BLE001
+                    pass
         dock._style_ann_artists = ann
         return True
     finally:
