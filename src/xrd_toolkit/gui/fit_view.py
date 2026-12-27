@@ -26,7 +26,7 @@ from xrd_toolkit.simulation.peakfit import (
     fit_joint_peaks, fit_single_peak, gaussian, lorentzian, pseudo_voigt,
     split_pearson7)
 
-FIT_COLOR = "#CC79A7"          # Okabe–Ito 紫红：与曲线蓝、峰标橙都分得开
+FIT_COLOR = "#CC79A7"          # 经典色板紫红：与曲线蓝、峰标橙都分得开
 FIT_KEYS = ("拟合线型", "拟合半窗 (°)", "拟合背景", "拟合Kα2",
             "拟合全部叠加")
 # 5 列挤在 320 px 里，带单位的表头会被裁（实测 "FWHM (°)" 只剩 "WHM"）；

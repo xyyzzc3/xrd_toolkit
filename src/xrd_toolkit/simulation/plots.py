@@ -359,8 +359,24 @@ def draw_fit(fig, result, title, zoom=None, exclude_ranges=None,
     ax.set_title(f"{title}\n$R_{{wp}}$ = {result.rwp:.2f}%   "
                  f"$R_p$ = {result.rp:.2f}%",
                  fontsize=10.5, pad=9)
-    ax.legend(loc="upper right", fontsize=8.5, frameon=True,
-              framealpha=0.9, edgecolor="0.85")
+    # 图例：Observed / Calculated / Background / Difference / 相（顶部居中）
+    try:
+        from matplotlib.lines import Line2D
+        handles, labels = ax.get_legend_handles_labels()
+        handles.append(Line2D([], [], color=_MAIN_COLOR, lw=0.8))
+        labels.append("Difference")
+        for lab, _pos, color in rows:
+            handles.append(Line2D([], [], linestyle="none", marker="|",
+                                  markersize=6, color=color))
+            labels.append(str(lab))
+        ax.legend(handles, labels, loc="upper center",
+                  bbox_to_anchor=(0.5, 0.995),
+                  ncol=(1 if len(labels) <= 5 else 2),
+                  title="Phases & Data", fontsize=8.0, title_fontsize=8.0,
+                  frameon=True, framealpha=0.9, edgecolor="0.85")
+    except Exception:                              # noqa: BLE001
+        ax.legend(loc="upper right", fontsize=8.5, frameon=True,
+                  framealpha=0.9, edgecolor="0.85")
     ax.grid(alpha=0.18, linestyle=":")
     ax.tick_params(labelsize=9)
     ax.set_xlim(xlo, xhi)

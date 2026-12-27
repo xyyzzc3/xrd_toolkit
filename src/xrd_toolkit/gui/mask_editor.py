@@ -12,7 +12,7 @@ panel_layout._widen_param_dock_for_task），日志坞继续收起；工作台
      页顶部的「图像」下拉可以换图（与文件栏双击互为镜像）；文件栏
      保留（勾选 = 批量范围）；
   2. 手动画：画笔、橡皮、矩形；或点 [孤立坏点（局部）]。
-     [整环离群（实验性）] 与 GSAS-II 的自动斑点掩膜（spot mask）同一思路，
+     [整环离群（实验性）] 与常见分析软件的自动斑点掩膜（spot mask）同一思路，
      真实环可能被误标，只作参考（见 services/mask.py）；
   3. [保存掩膜工程…] 写 .mask.npz（mask + 来源分层 + 元数据，可再打开
      继续改）；[打开掩膜…] 读回来（也能读 .npy/.edf）；[导出通用掩膜…]
@@ -455,7 +455,7 @@ class MaskWorkbench(QWidget):
         gl.addWidget(self.btn_hot)
         self.btn_radial = QPushButton("整环离群（实验性，勿遮真实环）")
         self.btn_radial.setToolTip(
-            "按径向环带找离群像素（与 GSAS-II 的自动斑点掩膜（spot mask）同一思路）；"
+            "按径向环带找离群像素（与常见分析软件的自动斑点掩膜（spot mask）同一思路）；"
             "真实衍射环的强弧段/织构（如强织构基片）会被误标，只作参考")
         self.btn_radial.clicked.connect(self._auto_radial)
         gl.addWidget(self.btn_radial)
@@ -1897,7 +1897,7 @@ class MaskWorkbench(QWidget):
             return
         ans = QMessageBox.question(
             self, "整环离群（实验性）",
-            "该方法按径向环带检测离群像素（与 GSAS-II 的自动斑点掩膜（spot mask）\n"
+            "该方法按径向环带检测离群像素（与常见分析软件的自动斑点掩膜（spot mask）\n"
             "思路相同）；真实衍射环的强弧段/织构（如强织构基片）会被误标\n"
             "（当前数据实测约 18k px）。\n\n"
             "请勿用于遮挡真实衍射峰；运行后请用 [查看改动] 和 1D 预览逐处确认，\n"

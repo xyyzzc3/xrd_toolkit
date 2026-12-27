@@ -53,9 +53,10 @@ from xrd_toolkit.gui.plot.colors import (
     _CLASSIC_DARK_PER_ROUND, _CLASSIC_FAMILY, _CLASSIC_LIGHT_CAP,
     _GRADIENT_DARK_MIX, _GRADIENT_FAMILIES, _GRADIENT_FAMILY_ORDER,
     _GRADIENT_LIGHT_MIX, _RAINBOW_FAMILY, _RAINBOW_SINGLE_POS,
-    PLOT_CMAP_CHOICES, _SUBJOURNAL_CMAP_NAME, _SUBJOURNAL_COLORS,
-    _SUBJOURNAL_DARK_FLOOR, _SUBJOURNAL_DARK_PER_ROUND, _SUBJOURNAL_FAMILY,
-    _family_label, _gradient_color, _mix_hex, _resolve_cmap)
+    PLOT_CMAP_CHOICES, _PASTEL_CMAP_NAME, _PASTEL_COLORS,
+    _PASTEL_DARK_FLOOR, _PASTEL_DARK_PER_ROUND, _PASTEL_FAMILY,
+    _family_label, _gradient_color, _mix_hex, _normalize_palette,
+    _resolve_cmap)
 # 基础层（2026-10-21 从本文件原样搬出；再导出）
 from xrd_toolkit.gui.state.base import (
     _content, _log, _panel_param, _param_box_set, _set_widget_value,

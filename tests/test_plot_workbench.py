@@ -142,7 +142,7 @@ class TestPlotWorkbench(unittest.TestCase):
                                places=3)
         # 改配色触发重画：标题/边距/刻度不被重画冲掉
         fam = ed._fields.get("family")
-        fam.setCurrentIndex(fam.findData("子刊粉紫"))
+        fam.setCurrentIndex(fam.findData("浅色淡粉紫"))
         QApplication.processEvents()
         ax = gui_state._content(dock).axes_1d
         self.assertEqual(ax.get_title(), "我的标题")
@@ -151,7 +151,7 @@ class TestPlotWorkbench(unittest.TestCase):
             content.figure.subplotpars.left, 0.2, places=3)
         self.assertEqual(ax.lines[0].get_color(), "#8866B8")
         self.assertEqual(
-            dock.params_snapshot.get("渐变色系"), "子刊粉紫")
+            dock.params_snapshot.get("渐变色系"), "浅色淡粉紫")
         # 预览有图
         ed._render_preview()
         self.assertIsNotNone(ed.preview._pix)
@@ -170,9 +170,9 @@ class TestPlotWorkbench(unittest.TestCase):
         self._select(ckey)
         dock = self.w.plot_docks[ckey]
         fam = ed._fields["family"]
-        fam.setCurrentIndex(fam.findData("子刊粉紫"))
+        fam.setCurrentIndex(fam.findData("浅色淡粉紫"))
         QApplication.processEvents()
-        self.assertEqual(dock.params_snapshot.get("渐变色系"), "子刊粉紫")
+        self.assertEqual(dock.params_snapshot.get("渐变色系"), "浅色淡粉紫")
         ax = gui_state._content(dock).axes_1d
         colors = [ln.get_color() for ln in ax.lines]
         self.assertIn("#8866B8", colors)
@@ -187,16 +187,16 @@ class TestPlotWorkbench(unittest.TestCase):
         names_chk.setChecked(True)
         QApplication.processEvents()
         self.assertTrue(dock.params_snapshot.get("显示数据名"))
-        # 热图：换色图 = 子刊粉紫连续色图
+        # 热图：换色图 = 浅色淡粉紫连续色图
         hkey = next(k for k in self.w.plot_docks if k.startswith("热图"))
         self._select(hkey)
         hdock = self.w.plot_docks[hkey]
         cmap = ed._fields["heat_cmap"]
-        cmap.setCurrentIndex(cmap.findData("子刊粉紫"))
+        cmap.setCurrentIndex(cmap.findData("浅色淡粉紫"))
         QApplication.processEvents()
-        self.assertEqual(hdock.params_snapshot.get("热图色图"), "子刊粉紫")
+        self.assertEqual(hdock.params_snapshot.get("热图色图"), "浅色淡粉紫")
         hax = gui_state._content(hdock).axes_heat
-        self.assertEqual(hax.images[0].get_cmap().name, "subjournal_pink")
+        self.assertEqual(hax.images[0].get_cmap().name, "soft_pink_purple")
         checks = ed.findChildren(QCheckBox)
         names = next(c for c in checks if c.text() == "显示行名")
         names.setChecked(True)

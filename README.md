@@ -113,7 +113,7 @@ page in place. Schemes save/load as JSON; each phase has its own B, size,
 strain, initial cell, cell bounds and colour. The batch runs with two-start
 robust fitting, seed re-locking and anomaly flags; 81 frames take about
 3.5 minutes on the development machine. The report section draws its summary
-and peak-window figures from the active scheme, and a GSAS-II cross-check
+and peak-window figures from the active scheme, and a cross-check
 (`scripts/gsas2_insitu_crosscheck.py`) compares cells and fraction trends.
 Details: [manual §11](docs/使用说明.html) and
 [docs/NOTES.md](docs/NOTES.md) (`#lmfp-in-situ-three-phase-batch`).

@@ -21,7 +21,7 @@ from xrd_toolkit.gui.state.config import _AUX_GID_PREFIX
 from xrd_toolkit.gui.state.processing import _proc_curve
 from xrd_toolkit.services.peak_finding import find_peaks_1d
 
-PEAK_COLOR = "#E69F00"          # Okabe–Ito 橙：与曲线蓝、背景绿都分得开
+PEAK_COLOR = "#E69F00"          # 经典色板橙色：与曲线蓝、背景绿都分得开
 PEAK_KEYS = ("寻峰显著度", "寻峰最小峰距 (°)", "寻峰最小 FWHM (°)",
              "寻峰最多根数", "显示峰位")
 TABLE_COLUMNS = ("2θ (°)", "d (Å)", "FWHM (°)", "面积")
@@ -149,7 +149,7 @@ def _place_labels(ax, items):
     if not texts:
         return []
     # 标签只放在峰顶上方 6 px，同一高度放不下就跳过——不做纵向错层，
-    # 所以没有长引线（用户 2026-10-24 讨论后定，与 HighScore/Jade 的
+    # 所以没有长引线（用户 2026-10-24 讨论后定，与常见寻峰标注软件的
     # "只标放得下的峰"一致）。
     placed = []
     out = []

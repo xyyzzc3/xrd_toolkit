@@ -584,7 +584,7 @@ def _cell_free(structure, free):
 def _quality_line(result, processed):
     """结果行的拟合优度（2026-11-18：按市场标准口径）。
 
-    Rietveld 软件的通行做法（GSAS-II / FullProf / HighScore）是同时给
+    Rietveld 类精修软件的通行做法是同时给
     Rwp、Rp 和 GoF（约化 χ² = (Rwp/Rexp)²，越接近 1 越贴合计数噪声）。
     处理产物用等权权重、没有背景模型，χ² 不再是统计量，所以只报
     Rwp/Rp 并注明相对——不给一个看着像 GoF 其实没意义的数字。
@@ -4341,6 +4341,27 @@ class RefineWorkbench(QWidget):
                     residual = lines[1]
                     residual.set_color(_col("diff_color", "#1f5fa8"))
                     residual.set_linewidth(_flt("diff_lw", 0.8, 0.2, 6.0))
+            # 两端范围虚线（参考标准精修图；默认开，可关）
+            if bool(cfg.get("range_guides", True)):
+                try:
+                    for ln in list(main.get_lines()):
+                        if str(ln.get_gid() or "") == "fit_range_guide":
+                            ln.remove()
+                except Exception:              # noqa: BLE001
+                    pass
+                try:
+                    tth_arr = np.asarray(result.tth, dtype=float)
+                    good = tth_arr[np.isfinite(tth_arr)]
+                    if good.size:
+                        xlo, xhi = float(good.min()), float(good.max())
+                        main.axvline(xlo, color="#2e7d5b", ls="--",
+                                     lw=0.8, alpha=0.8, zorder=1,
+                                     gid="fit_range_guide")
+                        main.axvline(xhi, color="#8c2f2f", ls="--",
+                                     lw=0.8, alpha=0.8, zorder=1,
+                                     gid="fit_range_guide")
+                except Exception:              # noqa: BLE001
+                    pass
             bragg_lw = _flt("bragg_lw", 0.85, 0.2, 6.0)
             if len(axes) >= 3:
                 axb = axes[2]

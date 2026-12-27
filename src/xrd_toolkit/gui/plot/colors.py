@@ -35,7 +35,7 @@ _RAINBOW_FAMILY = "彩虹"
 _RAINBOW_SINGLE_POS = 0.5    # 单曲线（1D/剖面/只有一条对比）取中段青绿
 
 # 第七个色系「经典色」（2026-10-15 用户："对比图添加论文中常用颜色"）：
-# Okabe–Ito 8 色——期刊图表规范最常点名的那套（色盲友好），顺序按
+# 色盲友好的八色固定配色（经典色），顺序按
 # 相邻对比度排过（预览图给用户看过就是这个顺序）。它不是渐变、也
 # 不是"彩虹"那种顺序色，是**固定串色**：前 8 条一色一条，互不重复；
 # 超过 8 条**每轮整体压暗一档**（×0.75^轮，见 _PAPER_DARK_*）——不与
@@ -49,41 +49,51 @@ _CLASSIC_DARK_FLOOR = 0.15     # 压暗到底线就不再深（再深全成黑�
 _CLASSIC_DARK_BRIGHT_FLOOR = 0.22   # 亮度低于它 = 压不动了（黑色那格）
 _CLASSIC_LIGHT_CAP = 0.5            # 压不动的改往白提亮，混白 50% 封顶
 
-# 第八个色系「子刊粉紫」（2026-12-27 用户确认）：淡粉紫 / Nature 子刊浅色
+# 第八个色系「浅色淡粉紫」（2026-12-27 用户确认）：淡粉紫 / 浅色柔和
 # 风。固定串色（8 色，序按相邻可辨性排过：深雾紫→淡薰衣草→雾湖蓝→蜜桃杏
 # →豆沙玫瑰→鼠尾草绿→蓝灰→珊瑚粉），单条曲线取第一档深雾紫；超过 8 条
 # 每轮压暗一档（与经典色同思路，但压暗幅度更轻，保留粉紫的柔和感）。
-_SUBJOURNAL_FAMILY = "子刊粉紫"
-_SUBJOURNAL_COLORS = (
+# 旧版存档里可能仍是旧名，读取时统一归一到新名。
+_PASTEL_FAMILY = "浅色淡粉紫"
+_LEGACY_PALETTE_ALIASES = {"子刊粉紫": _PASTEL_FAMILY}
+_PASTEL_COLORS = (
     "#8866B8", "#C0A9E0", "#5E9FB0", "#E8A67E",
     "#D5697F", "#8FB996", "#4C6C9A", "#F38A7E")
-_SUBJOURNAL_DARK_PER_ROUND = 0.82
-_SUBJOURNAL_DARK_FLOOR = 0.48
+_PASTEL_DARK_PER_ROUND = 0.82
+_PASTEL_DARK_FLOOR = 0.48
 
-# 2D / 热图的连续色图选项（含新增「子刊粉紫」；默认仍 magma）
-_SUBJOURNAL_CMAP_NAME = "子刊粉紫"
-_SUBJOURNAL_CMAP_STOPS = (
+# 2D / 热图的连续色图选项（含新增「浅色淡粉紫」；默认仍 magma）
+_PASTEL_CMAP_NAME = "浅色淡粉紫"
+_PASTEL_CMAP_STOPS = (
     "#FCF8F7", "#F5E9EE", "#E8DAF1", "#C7B8E6",
     "#D08FAE", "#D5697F", "#984A6D", "#5A2B4D")
 PLOT_CMAP_CHOICES = ("magma", "viridis", "plasma", "inferno", "gray",
-                     _SUBJOURNAL_CMAP_NAME)
+                     _PASTEL_CMAP_NAME)
 
 # UI 下拉按这个顺序列色系（app.py 参数坞 / customize.py「外观」共用）
 _GRADIENT_FAMILY_ORDER = (*_GRADIENT_FAMILIES, _RAINBOW_FAMILY,
-                          _CLASSIC_FAMILY, _SUBJOURNAL_FAMILY)
+                          _CLASSIC_FAMILY, _PASTEL_FAMILY)
+
+def _normalize_palette(name):
+    """把旧版存档里的配色名归一成当前通用名。"""
+    text = str(name or "")
+    return _LEGACY_PALETTE_ALIASES.get(text, text)
+
 
 def _family_label(name: str) -> str:
-    """色系下拉的显示名。固定串色（经典色 / 子刊粉紫）直接用名字；
+    """色系下拉的显示名。固定串色（经典色 / 浅色淡粉紫）直接用名字；
     其余照旧"X色渐变"（含彩虹）。"""
-    return name if name in (_CLASSIC_FAMILY, _SUBJOURNAL_FAMILY) \
+    name = _normalize_palette(name)
+    return name if name in (_CLASSIC_FAMILY, _PASTEL_FAMILY) \
         else f"{name}色渐变"
 
 def _resolve_cmap(name):
-    """色图下拉值 -> matplotlib 可用的色图（「子刊粉紫」现建渐变）。"""
-    if name == _SUBJOURNAL_CMAP_NAME:
+    """色图下拉值 -> matplotlib 可用的色图（「浅色淡粉紫」现建渐变）。"""
+    name = _normalize_palette(name)
+    if name == _PASTEL_CMAP_NAME:
         from matplotlib.colors import LinearSegmentedColormap
         return LinearSegmentedColormap.from_list(
-            "subjournal_pink", _SUBJOURNAL_CMAP_STOPS)
+            "soft_pink_purple", _PASTEL_CMAP_STOPS)
     return name
 
 def _mix_hex(a: str, b: str, t: float) -> str:
@@ -101,7 +111,7 @@ def _gradient_color(family: str, i: int, n: int) -> str:
     （一头一尾见 _GRADIENT_DARK_MIX / _GRADIENT_LIGHT_MIX）——第 1 条最深、
     最后一条最浅。「彩虹」：与瀑布同款——viridis 全段等距（i 从 0 到 n-1
     恰好走 linspace(0, 1, n) 那几档），顺序 = 序号、不循环，平铺压线时比
-    单色系多一个色相辨认通道。「经典色」：Okabe–Ito 8 色固定串色（按
+    单色系多一个色相辨认通道。「经典色」：色盲友好的八色固定串色（按
     序号一色一条，见 _CLASSIC_COLORS），超过 8 条每轮整体压暗一档
     （_CLASSIC_DARK_PER_ROUND）——不与上一轮同色、顺序仍读得出。
 
@@ -109,6 +119,7 @@ def _gradient_color(family: str, i: int, n: int) -> str:
     用基色本身（1D/剖面拿它当"这条曲线的颜色"），彩虹取中段，经典色取
     色 1。i 越界夹回范围（防御）；未知色系兜底蓝。
     """
+    family = _normalize_palette(family)
     if family == _RAINBOW_FAMILY:
         # 延迟导入：panel_state 是最底层共享层，模块级不拉 matplotlib
         from matplotlib import colormaps
@@ -133,15 +144,15 @@ def _gradient_color(family: str, i: int, n: int) -> str:
             else:
                 color = _mix_hex(color, "#000000", 1.0 - factor)
         return color
-    if family == _SUBJOURNAL_FAMILY:
+    if family == _PASTEL_FAMILY:
         if n <= 1:
-            return _SUBJOURNAL_COLORS[0]
+            return _PASTEL_COLORS[0]
         i = min(max(i, 0), n - 1)
-        color = _SUBJOURNAL_COLORS[i % len(_SUBJOURNAL_COLORS)]
-        rnd = i // len(_SUBJOURNAL_COLORS)
+        color = _PASTEL_COLORS[i % len(_PASTEL_COLORS)]
+        rnd = i // len(_PASTEL_COLORS)
         if rnd:
-            factor = max(_SUBJOURNAL_DARK_FLOOR,
-                         _SUBJOURNAL_DARK_PER_ROUND ** rnd)
+            factor = max(_PASTEL_DARK_FLOOR,
+                         _PASTEL_DARK_PER_ROUND ** rnd)
             color = _mix_hex(color, "#000000", 1.0 - factor)
         return color
     base = _GRADIENT_FAMILIES.get(family) or _GRADIENT_FAMILIES["蓝"]

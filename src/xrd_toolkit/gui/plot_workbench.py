@@ -48,24 +48,25 @@ from xrd_toolkit.gui.plot.figure_style import (
     reset_style, restore_base_line_props)
 from xrd_toolkit.gui.panel_state import (
     PLOT_CMAP_CHOICES, _DISPLAY_DEFAULTS, _GRADIENT_FAMILY_ORDER,
-    _auto_y_range, _content, _family_label, _heat_shown, _log, _panel_param)
+    _auto_y_range, _content, _family_label, _heat_shown, _log,
+    _normalize_palette, _panel_param)
 
 _PUBLICATION_TEMPLATES = {
-    "内置 · Nature 风格": {
+    "内置 · 简洁无框风格": {
         "font_family": "Arial", "title_size": 10.0, "label_size": 9.0,
         "tick_size": 8.0, "legend_size": 8.0,
         "tick_direction": "out", "minor_ticks": False, "grid": "off",
         "spine_width": 0.8, "spine_top": False, "spine_right": False,
         "spine_left": True, "spine_bottom": True, "legend_frame": False,
     },
-    "内置 · Science 风格": {
+    "内置 · 经典方框风格": {
         "font_family": "Helvetica", "title_size": 10.0,
         "label_size": 9.0, "tick_size": 8.0, "legend_size": 8.0,
         "tick_direction": "in", "minor_ticks": False, "grid": "off",
         "spine_width": 0.8, "spine_top": True, "spine_right": True,
         "spine_left": True, "spine_bottom": True, "legend_frame": False,
     },
-    "内置 · 子刊细线风格": {
+    "内置 · 细线留白风格": {
         "font_family": "Arial", "title_size": 10.0, "label_size": 9.0,
         "tick_size": 8.0, "legend_size": 8.0,
         "tick_direction": "out", "minor_ticks": False, "grid": "off",
@@ -565,7 +566,7 @@ class PlotWorkbench(QWidget):
         theme.style(rcap, lambda t: f"color: {t['SECTION_TEXT']};"
                                     " font-weight: 600;")
         r_lay.addWidget(rcap)
-        # 属性分四页（按 Origin/常见属性面板思路）：基本 / 样式 / 标注 / 模板。
+        # 属性分四页（按常见属性面板思路）：基本 / 样式 / 标注 / 模板。
         # 不把所有控件堆在一列长滚动里；每页内部各自滚动。
         self.props_tabs = QTabWidget()
         self.props_tabs.setObjectName("draw_prop_tabs")
@@ -1465,7 +1466,7 @@ class PlotWorkbench(QWidget):
         try:
             self._fields = {}
             self._series_lines = []
-            # 四个属性页（Origin / 常见属性面板思路）：不做一列长滚动
+            # 四个属性页（常见属性面板思路）：不做一列长滚动
             lay = self._new_prop_tab(
                 "基本", "画布尺寸、字体、标题、坐标轴范围与刻度")
             style_lay = self._new_prop_tab(
@@ -2549,7 +2550,7 @@ class PlotWorkbench(QWidget):
         style = get_style(dock)
         cfg = style.get("phase") if isinstance(style.get("phase"), dict) \
             else {}
-        box = QGroupBox("物相图外观（Origin 风格）")
+        box = QGroupBox("物相图外观（参考棒线样式）")
         form = QFormLayout(box)
         form.setLabelAlignment(Qt.AlignmentFlag.AlignLeft
                                | Qt.AlignmentFlag.AlignVCenter)
@@ -2578,28 +2579,42 @@ class PlotWorkbench(QWidget):
         stick_off = _spin(-1.0, 1.0, 2, 0.05, ("stick_offset", 0.0))
         stick_lw = _spin(0.2, 6.0, 2, 0.1, ("stick_lw", 1.0))
         stick_a = _spin(0.1, 1.0, 2, 0.05, ("stick_alpha", 0.9))
-        show_hkl = QCheckBox("在棒线上标晶面指数 (hkl)")
+        show_hkl = QCheckBox("标晶面指数 (hkl)（带竖直引得线）")
         show_hkl.setChecked(bool(cfg.get("show_hkl", False)))
         hkl_gap = _spin(0.02, 1.0, 2, 0.01, ("hkl_gap", 0.10))
         hkl_font = _spin(4.0, 14.0, 1, 0.5, ("hkl_font", 6.5))
+        mode = QComboBox()
+        mode.setSizeAdjustPolicy(
+            QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        mode.setMinimumContentsLength(8)
+        mode.setSizePolicy(QSizePolicy.Policy.Ignored,
+                           QSizePolicy.Policy.Fixed)
+        mode.addItem("叠加参考棒线（单条曲线）", "overlay")
+        mode.addItem("上下堆叠样品曲线（参考图样式）", "stack")
+        midx = mode.findData(str(cfg.get("mode") or "overlay"))
+        mode.setCurrentIndex(midx if midx >= 0 else 0)
+        stack_step = _spin(0.5, 3.5, 2, 0.1, ("stack_step", 1.0))
+        form.addRow("显示方式", mode)
+        form.addRow("堆叠行距", stack_step)
         form.addRow("观测线颜色", obs_color)
-        form.addRow("观测线宽", obs_lw)
-        form.addRow("棒线高度（占图高）", stick_h)
+        form.addRow("观测线线宽", obs_lw)
+        form.addRow("棒线高度（占单行）", stick_h)
         form.addRow("棒线整体偏移", stick_off)
         form.addRow("棒线线宽", stick_lw)
         form.addRow("棒线透明度", stick_a)
         form.addRow(show_hkl)
-        form.addRow("hkl 最小间距 (°)", hkl_gap)
+        form.addRow("hkl 强度阈值（相对）", hkl_gap)
         form.addRow("hkl 字号", hkl_font)
         lay.addWidget(box)
         self._fields.update({
+            "phase_mode": mode, "phase_stack_step": stack_step,
             "phase_obs_color": obs_color, "phase_obs_lw": obs_lw,
             "phase_stick_h": stick_h, "phase_stick_off": stick_off,
             "phase_stick_lw": stick_lw, "phase_stick_alpha": stick_a,
             "phase_show_hkl": show_hkl, "phase_hkl_gap": hkl_gap,
             "phase_hkl_font": hkl_font})
         for w in (obs_color, obs_lw, stick_h, stick_off, stick_lw,
-                  stick_a, show_hkl, hkl_gap, hkl_font):
+                  stick_a, show_hkl, hkl_gap, hkl_font, stack_step):
             if isinstance(w, QComboBox):
                 w.currentIndexChanged.connect(
                     lambda _i: self._on_phase_style_changed())
@@ -2609,6 +2624,62 @@ class PlotWorkbench(QWidget):
             else:
                 w.valueChanged.connect(
                     lambda _v: self._on_phase_style_changed())
+        mode.currentIndexChanged.connect(
+            lambda _i: self._on_phase_style_changed())
+
+        # 堆叠样品曲线：勾选要堆叠的曲线、双击改样品标注（顺序=从上到下）
+        pe = getattr(self.window, "phase_editor", None)
+        combo = getattr(pe, "curve_combo", None)
+        s_items = []
+        if combo is not None:
+            try:
+                for i in range(combo.count()):
+                    s_items.append((combo.itemData(i), combo.itemText(i)))
+            except Exception:                      # noqa: BLE001
+                s_items = []
+        if s_items:
+            sb = QGroupBox("堆叠样品曲线（列表顺序 = 从上到下）")
+            sv = QVBoxLayout(sb)
+            sh = QLabel("勾选要出现在堆叠图里的 1D 曲线；双击文字可改样品标注"
+                        "（如 111 / 222 / 样品名）。")
+            sh.setWordWrap(True)
+            theme.hint(sh)
+            sv.addWidget(sh)
+            slist = QListWidget()
+            slist.setObjectName("draw_phase_stack_list")
+            slist.setMaximumHeight(120)
+            slist.setToolTip("勾选要堆叠的曲线；双击改样品标注")
+            sv.addWidget(slist)
+            lay.addWidget(sb)
+            self._fields["phase_stack_list"] = slist
+            cfg_keys = cfg.get("stack_keys") if isinstance(
+                cfg.get("stack_keys"), list) else None
+            cfg_labels = cfg.get("stack_labels") if isinstance(
+                cfg.get("stack_labels"), dict) else {}
+            try:
+                cur_key = combo.currentData()
+            except Exception:                      # noqa: BLE001
+                cur_key = None
+            self._syncing = True
+            try:
+                for key, title in s_items:
+                    lab = str(cfg_labels.get(str(key)) or title)
+                    it = QListWidgetItem(lab)
+                    it.setFlags(it.flags()
+                                | Qt.ItemFlag.ItemIsEditable
+                                | Qt.ItemFlag.ItemIsUserCheckable)
+                    if cfg_keys is None:
+                        checked = (key == cur_key)
+                    else:
+                        checked = key in cfg_keys
+                    it.setCheckState(Qt.CheckState.Checked if checked
+                                     else Qt.CheckState.Unchecked)
+                    it.setData(Qt.ItemDataRole.UserRole, key)
+                    it.setToolTip(title)
+                    slist.addItem(it)
+            finally:
+                self._syncing = False
+            slist.itemChanged.connect(self._on_phase_stack_list_changed)
 
         # 各相标签 / 颜色 / 显示 / 偏移
         rows = self._phase_rows_for_ui()
@@ -2680,6 +2751,8 @@ class PlotWorkbench(QWidget):
             return
         cfg = self._phase_style_cfg(dock)
         cfg.update({
+            "mode": f["phase_mode"].currentData() or "overlay",
+            "stack_step": float(f["phase_stack_step"].value()),
             "obs_color": f["phase_obs_color"].currentData() or "#333333",
             "obs_lw": float(f["phase_obs_lw"].value()),
             "stick_height": float(f["phase_stick_h"].value()),
@@ -2690,6 +2763,27 @@ class PlotWorkbench(QWidget):
             "hkl_gap": float(f["phase_hkl_gap"].value()),
             "hkl_font": float(f["phase_hkl_font"].value()),
         })
+        self._apply_style()
+
+    def _on_phase_stack_list_changed(self, _item=None) -> None:
+        if self._syncing:
+            return
+        dock = self._current_dock()
+        f = self._fields
+        listw = f.get("phase_stack_list")
+        if dock is None or listw is None:
+            return
+        cfg = self._phase_style_cfg(dock)
+        keys = []
+        labels = {}
+        for i in range(listw.count()):
+            it = listw.item(i)
+            key = it.data(Qt.ItemDataRole.UserRole)
+            labels[str(key)] = it.text().strip()
+            if it.checkState() == Qt.CheckState.Checked:
+                keys.append(key)
+        cfg["stack_keys"] = keys
+        cfg["stack_labels"] = labels
         self._apply_style()
 
     def _on_phase_list_changed(self, item) -> None:
@@ -2812,6 +2906,8 @@ class PlotWorkbench(QWidget):
         show_hkl = QCheckBox("布拉格行标晶面指数 (hkl)")
         show_hkl.setChecked(bool(cfg.get("show_hkl", False)))
         hkl_font = _spin(4.0, 14.0, 1, 0.5, "hkl_font", 6.5)
+        range_guides = QCheckBox("两端数据范围虚线")
+        range_guides.setChecked(bool(cfg.get("range_guides", True)))
         form.addRow("观测点颜色", obs_c)
         form.addRow("观测点大小", obs_ms)
         form.addRow("观测点透明度", obs_a)
@@ -2824,6 +2920,7 @@ class PlotWorkbench(QWidget):
         form.addRow("Bragg 刻度线宽", bragg_lw)
         form.addRow(show_hkl)
         form.addRow("hkl 字号", hkl_font)
+        form.addRow(range_guides)
         lay.addWidget(box)
         self._fields.update({
             "fit_obs_color": obs_c, "fit_obs_ms": obs_ms,
@@ -2831,9 +2928,11 @@ class PlotWorkbench(QWidget):
             "fit_calc_lw": calc_lw, "fit_bg_color": bg_c,
             "fit_bg_lw": bg_lw, "fit_diff_color": diff_c,
             "fit_diff_lw": diff_lw, "fit_bragg_lw": bragg_lw,
-            "fit_show_hkl": show_hkl, "fit_hkl_font": hkl_font})
+            "fit_show_hkl": show_hkl, "fit_hkl_font": hkl_font,
+            "fit_range_guides": range_guides})
         for w in (obs_c, obs_ms, obs_a, calc_c, calc_lw, bg_c, bg_lw,
-                  diff_c, diff_lw, bragg_lw, show_hkl, hkl_font):
+                  diff_c, diff_lw, bragg_lw, show_hkl, hkl_font,
+                  range_guides):
             if isinstance(w, QComboBox):
                 w.currentIndexChanged.connect(
                     lambda _i: self._on_fit_style_changed())
@@ -2869,6 +2968,7 @@ class PlotWorkbench(QWidget):
             "bragg_lw": float(f["fit_bragg_lw"].value()),
             "show_hkl": bool(f["fit_show_hkl"].isChecked()),
             "hkl_font": float(f["fit_hkl_font"].value()),
+            "range_guides": bool(f["fit_range_guides"].isChecked()),
         })
         self._apply_style()
 
@@ -4793,10 +4893,11 @@ class PlotWorkbench(QWidget):
         combo = QComboBox()
         for name in _GRADIENT_FAMILY_ORDER:
             combo.addItem(_family_label(name), name)
-        cur = _panel_param(self.window, dock, "渐变色系", "蓝")
+        cur = _normalize_palette(
+            _panel_param(self.window, dock, "渐变色系", "蓝"))
         idx = combo.findData(cur)
         combo.setCurrentIndex(idx if idx >= 0 else 0)
-        combo.setToolTip("曲线配色；选「子刊粉紫」使用淡粉紫 Nature 子刊风色板")
+        combo.setToolTip("曲线配色；选「浅色淡粉紫」使用柔和的 8 色淡粉紫配色")
         return combo
 
     def _build_family_group(self, lay, dock, title: str) -> None:
@@ -4895,7 +4996,8 @@ class PlotWorkbench(QWidget):
         cmap = QComboBox()
         for data in PLOT_CMAP_CHOICES:
             cmap.addItem(data, data)
-        cur = _panel_param(self.window, dock, "热图色图", "magma")
+        cur = _normalize_palette(
+            _panel_param(self.window, dock, "热图色图", "magma"))
         idx = cmap.findData(cur)
         cmap.setCurrentIndex(idx if idx >= 0 else 0)
         form.addRow("色图", cmap)
@@ -4988,7 +5090,8 @@ class PlotWorkbench(QWidget):
         cmap = QComboBox()
         for data in PLOT_CMAP_CHOICES:
             cmap.addItem(data, data)
-        cur = _panel_param(self.window, dock, "2D 色图", "magma")
+        cur = _normalize_palette(
+            _panel_param(self.window, dock, "2D 色图", "magma"))
         idx = cmap.findData(cur)
         cmap.setCurrentIndex(idx if idx >= 0 else 0)
         form.addRow("色图", cmap)

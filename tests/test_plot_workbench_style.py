@@ -238,7 +238,7 @@ class TestWorkbenchStyle(unittest.TestCase):
         self.assertFalse(leg.get_frame_on())
         # 重画（改色系）后都还在
         fam = ed._fields["family"]
-        fam.setCurrentIndex(fam.findData("子刊粉紫"))
+        fam.setCurrentIndex(fam.findData("浅色淡粉紫"))
         QApplication.processEvents()
         ax = gui_state._content(dock).axes_1d
         self.assertEqual(ax.lines[1].get_color(), "#00aa00")
@@ -584,11 +584,11 @@ class TestWorkbenchStyle(unittest.TestCase):
             self.assertEqual(fs.get_style(d)["title_size"], 13.0)
         # 显示参数（色系）也批量写快照
         fam = ed._fields["family"]
-        fam.setCurrentIndex(fam.findData("子刊粉紫"))
+        fam.setCurrentIndex(fam.findData("浅色淡粉紫"))
         QApplication.processEvents()
         for f in self.FILES:
             d = self.w.plot_docks[f"1D|{f}"]
-            self.assertEqual(d.params_snapshot.get("渐变色系"), "子刊粉紫")
+            self.assertEqual(d.params_snapshot.get("渐变色系"), "浅色淡粉紫")
             ax = gui_state._content(d).axes_1d
             self.assertEqual(ax.lines[0].get_color(), "#8866B8")
         # 不同类型不能一起选：试图加选热图会被拒绝并退回原选择
@@ -1234,7 +1234,7 @@ class TestWorkbenchStyle(unittest.TestCase):
         from matplotlib.figure import Figure
         from xrd_toolkit.gui.plot_workbench import open_external_figure
 
-        # 物相图：专用 Origin 风格控件
+        # 物相图：专用参考棒线样式控件
         pfig = Figure(figsize=(4, 3))
         pax = pfig.add_subplot(111)
         pax.plot([1, 2, 3], [1, 2, 1])
@@ -1243,8 +1243,13 @@ class TestWorkbenchStyle(unittest.TestCase):
             score=0.95, coverage=0.9, purity=0.9, scale=1.0,
             zero_deg=0.0, tth=np.array([1.5, 2.5]),
             intensity=np.array([1.0, 0.6]))
+        from PySide6.QtWidgets import QComboBox
+        pcombo = QComboBox()
+        pcombo.addItem("Sample A", "1D|a")
+        pcombo.addItem("Sample B", "1D|b")
+        pcombo.setCurrentIndex(0)
         self.w.phase_editor = SimpleNamespace(
-            rows=[row], _selected_rows=lambda: [row])
+            rows=[row], _selected_rows=lambda: [row], curve_combo=pcombo)
         popts = {}
         open_external_figure(
             self.w, "external:phase", "物相筛选图", lambda: pfig,
@@ -1270,6 +1275,20 @@ class TestWorkbenchStyle(unittest.TestCase):
         entry = fs.get_style(ed._current_dock())["phase"]["phases"][key]
         self.assertEqual(entry["label"], "LMFP (PDF 01)")
         self.assertFalse(entry["show"])
+        # 堆叠模式 + 堆叠样品列表（勾选、双击改样品标注）
+        mode = ed._fields["phase_mode"]
+        mode.setCurrentIndex(mode.findData("stack"))
+        QApplication.processEvents()
+        self.assertEqual(fs.get_style(ed._current_dock())["phase"]["mode"],
+                         "stack")
+        slist = ed._fields["phase_stack_list"]
+        self.assertEqual(slist.count(), 2)
+        slist.item(1).setCheckState(Qt.CheckState.Checked)
+        slist.item(1).setText("222")
+        QApplication.processEvents()
+        pc2 = fs.get_style(ed._current_dock())["phase"]
+        self.assertEqual(list(pc2["stack_keys"]), ["1D|a", "1D|b"])
+        self.assertEqual(pc2["stack_labels"]["1D|b"], "222")
 
         # 精修图：专用控件 + 实际画图样式/ hkl 标注
         rfig = Figure(figsize=(4, 3))
@@ -1313,6 +1332,14 @@ class TestWorkbenchStyle(unittest.TestCase):
         self.assertAlmostEqual(main_lines["Calculated"].get_linewidth(),
                                2.4, places=2)
         self.assertEqual(ff.axes[1].get_lines()[1].get_color(), "#aa00aa")
+        guides = [ln for ln in ff.axes[0].get_lines()
+                  if str(ln.get_gid() or "") == "fit_range_guide"]
+        self.assertEqual(len(guides), 2)
+        leg = ff.axes[0].get_legend()
+        self.assertIsNotNone(leg)
+        leg_texts = [t.get_text() for t in leg.get_texts()]
+        self.assertIn("Difference", leg_texts)
+        self.assertIn("Main", leg_texts)
         hkl_texts = [t.get_text() for t in ff.axes[2].texts]
         self.assertIn("(100)", hkl_texts)
         self.assertIn("(200)", hkl_texts)
@@ -1378,11 +1405,11 @@ class TestWorkbenchStyle(unittest.TestCase):
         gui_plot_refresh._redraw_panel(self.w, key)
         ax = gui_state._content(dock).axes_1d
         self.assertFalse(ax.spines["top"].get_visible())
-        # 内置 Nature 风格：无上/右框、无网格、朝外刻度、Arial 8pt
+        # 内置简洁无框风格：无上/右框、无网格、朝外刻度、Arial 8pt
         combo = ed._fields["template_combo"]
-        nat = combo.findData("内置 · Nature 风格")
+        nat = combo.findData("内置 · 简洁无框风格")
         self.assertGreaterEqual(nat, 0)
-        self.assertTrue(ed._apply_template("内置 · Nature 风格"))
+        self.assertTrue(ed._apply_template("内置 · 简洁无框风格"))
         QApplication.processEvents()
         st = fs.get_style(dock)
         self.assertEqual(st["font_family"], "Arial")
@@ -1392,15 +1419,15 @@ class TestWorkbenchStyle(unittest.TestCase):
         self.assertFalse(st["legend_frame"])
         ax = gui_state._content(dock).axes_1d
         self.assertFalse(ax.spines["top"].get_visible())
-        # 内置 Science 风格：四边框、朝内刻度
-        self.assertTrue(ed._apply_template("内置 · Science 风格"))
+        # 内置经典方框风格：四边框、朝内刻度
+        self.assertTrue(ed._apply_template("内置 · 经典方框风格"))
         QApplication.processEvents()
         st = fs.get_style(dock)
         self.assertEqual(st["tick_direction"], "in")
         self.assertTrue(st["spine_top"])
         self.assertTrue(gui_state._content(dock).axes_1d.spines["top"].get_visible())
         # 内置模板不可删除
-        self.assertFalse(ed._delete_template("内置 · Nature 风格"))
+        self.assertFalse(ed._delete_template("内置 · 简洁无框风格"))
 
 
 if __name__ == "__main__":

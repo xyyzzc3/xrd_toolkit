@@ -2201,6 +2201,176 @@ class PhaseWorkbench(QWidget):
         except Exception:                          # noqa: BLE001
             return []
 
+    def _stack_label_for(self, key, cfg):
+        labels = cfg.get("stack_labels") if isinstance(
+            cfg.get("stack_labels"), dict) else {}
+        lab = labels.get(str(key))
+        if lab:
+            return str(lab)
+        try:
+            idx = self.curve_combo.findData(key)
+            if idx >= 0:
+                return self.curve_combo.itemText(idx)
+        except Exception:                          # noqa: BLE001
+            pass
+        return "Sample"
+
+    def _draw_stacked(self, ax, tth, y, rows, cfg, _num, obs_color, obs_lw,
+                      height, stick_lw, stick_alpha, hkl_thr, hkl_font,
+                      show_hkl):
+        """参考图式上下堆叠：多条样品曲线 + 底部参考卡片棒线 + hkl 引线。"""
+        keys = cfg.get("stack_keys") if isinstance(
+            cfg.get("stack_keys"), list) else []
+        cur_key = None
+        try:
+            cur_key = self.curve_combo.currentData()
+        except Exception:                          # noqa: BLE001
+            cur_key = None
+        if not keys:
+            keys = [cur_key]
+        curves = []
+        seen = set()
+        for key in keys:
+            skey = str(key)
+            if skey in seen:
+                continue
+            seen.add(skey)
+            if key == cur_key or (key is None and not curves):
+                cth = np.asarray(tth, dtype=float)
+                cy = np.asarray(y, dtype=float)
+            else:
+                try:
+                    got = self._curve_for_key(key)
+                except Exception:                  # noqa: BLE001
+                    got = None
+                if got is None:
+                    continue
+                cth = np.asarray(got[0], dtype=float)
+                cy = np.asarray(got[1], dtype=float)
+            if cth.size < 2 or cy.size != cth.size:
+                continue
+            good = np.isfinite(cth) & np.isfinite(cy)
+            if not np.any(good):
+                continue
+            curves.append((skey, self._stack_label_for(key, cfg),
+                           cth[good], cy[good]))
+        if not curves:
+            curves = [("current", "Sample", np.asarray(tth, dtype=float),
+                       np.asarray(y, dtype=float))]
+        step = _num("stack_step", 1.0, 0.5, 3.5)
+        curve_scale = 0.82 * step
+        palette = ("#2a9d8f", "#1f5fa8", "#c0392b", "#333333",
+                   "#e08a1e", "#8e5aa8", "#1f6f8b", "#b05c9e")
+        n_curves = len(curves)
+        bases = [(n_curves - 1 - i) * step for i in range(n_curves)]
+        top_tth = top_scaled = None
+        xlo_all, xhi_all = 1e30, -1e30
+        for i, (skey, label, cth, cy) in enumerate(curves):
+            if i == 0:
+                top_tth, top_scaled = cth, None
+            ymin = float(np.nanmin(cy))
+            ymax = float(np.nanmax(cy))
+            span_y = ymax - ymin
+            if not np.isfinite(span_y) or span_y <= 0:
+                span_y = 1.0
+            scaled = bases[i] + (cy - ymin) / span_y * curve_scale
+            if i == 0:
+                top_scaled = scaled
+            color = (obs_color if (i == 0 and cfg.get("obs_color"))
+                     else palette[i % len(palette)])
+            ax.plot(cth, scaled, "-", lw=obs_lw, color=color, zorder=3 + i)
+            xlo_all = min(xlo_all, float(np.nanmin(cth)))
+            xhi_all = max(xhi_all, float(np.nanmax(cth)))
+            if label:
+                ax.text(xlo_all + 0.02 * max(xhi_all - xlo_all, 1e-9),
+                        bases[i] + 0.16 * step, label,
+                        fontsize=9.0, color="#333333", ha="left",
+                        va="bottom", zorder=8)
+        xlo, xhi = xlo_all, xhi_all
+        span_x = max(xhi - xlo, 1e-9)
+        lam = float(getattr(self, "_last_wavelength", None) or 1.5406)
+        phases_cfg = cfg.get("phases") if isinstance(cfg.get("phases"),
+                                                       dict) else {}
+        label_gap = max(0.12, 0.012 * span_x)
+        stick_amp = height * step * 0.6
+        row_h = max(stick_amp + 0.16 * step, 0.42 * step)
+        visible_rows = []
+        for i, row in enumerate(rows):
+            pkey = str(row.path)
+            pc = phases_cfg.get(pkey) if isinstance(
+                phases_cfg.get(pkey), dict) else {}
+            if pc.get("show") is False:
+                continue
+            default_color = _PHASE_COLORS[i % len(_PHASE_COLORS)]
+            color = str(pc.get("color") or default_color)
+            default_label = (
+                f"{row.path.stem} Bragg (refined cell)"
+                if row.refined_tth is not None
+                else f"{row.path.stem} Bragg positions")
+            label = str(pc.get("label") or default_label)
+            visible_rows.append((row, color, label, pc))
+        bottom_base = -0.18 * step
+        y_bottom = bottom_base
+        for k, (row, color, label, pc) in enumerate(visible_rows):
+            if row.refined_tth is not None:
+                raw_t = np.asarray(row.refined_tth, dtype=float)
+                raw_i = np.asarray(row.refined_intensity, dtype=float)
+            else:
+                self._align_row_zero(row)
+                raw_t = np.asarray(row.tth, dtype=float)
+                raw_i = np.asarray(row.intensity, dtype=float)
+            keep = raw_i >= 0.02
+            st = raw_t[keep]
+            si = raw_i[keep]
+            inr = (st >= xlo) & (st <= xhi)
+            st, si = st[inr], si[inr]
+            base = bottom_base - k * row_h
+            ax.vlines(st, base, base + si * stick_amp,
+                      color=color, lw=max(stick_lw, 0.9), alpha=stick_alpha,
+                      zorder=2)
+            if label:
+                ax.text(xhi - 0.015 * span_x, base + 0.42 * stick_amp, label,
+                        fontsize=9.0, color=color, fontweight="bold",
+                        ha="right", va="center", zorder=9)
+            y_bottom = min(y_bottom, base)
+        # 顶部曲线的 hkl 标注 + 竖直引得线
+        if show_hkl and top_tth is not None and top_scaled is not None:
+            order = np.argsort(top_tth)
+            tx = top_tth[order]
+            ty = top_scaled[order]
+            for row, color, _label, _pc in visible_rows:
+                for xv, _iv, lab in self._hkl_sticks_for_row(
+                        row, xlo, xhi, lam, hkl_thr, label_gap):
+                    try:
+                        ypeak = float(np.interp(xv, tx, ty))
+                    except Exception:              # noqa: BLE001
+                        continue
+                    y_line = ypeak + 0.08 * step
+                    y_txt = ypeak + 0.095 * step
+                    ax.plot([xv, xv], [ypeak, y_line], "-", color=color,
+                            lw=0.8, zorder=9)
+                    ax.text(xv, y_txt, lab, rotation=90,
+                            fontsize=hkl_font, color=color, ha="center",
+                            va="bottom", clip_on=False, zorder=10)
+        y_top = (n_curves - 1) * step + curve_scale + 0.30 * step
+        ax.set_xlim(xlo, xhi)
+        ax.set_ylim(y_bottom - 0.05 * step, y_top)
+        ax.set_yticks([])
+        ax.set_title("")
+        ax.set_xlabel("2θ (degree)", fontsize=8)
+        ax.set_ylabel("Intensity (a.u.)", fontsize=8)
+        ax.tick_params(labelsize=7)
+        ax.grid(False)
+        for side in ("top", "right"):
+            try:
+                ax.spines[side].set_visible(False)
+            except Exception:                      # noqa: BLE001
+                pass
+        apply_figure_appearance(self.fig, self._appearance)
+        self.fig.subplots_adjust(left=0.12, right=0.98, top=0.95, bottom=0.12)
+        self._zoom.after_redraw()
+        self.canvas.draw_idle()
+
     def _draw(self, curve, rows):
         tth, y = curve
         self.fig.clear()
@@ -2236,6 +2406,11 @@ class PhaseWorkbench(QWidget):
         show_hkl = bool(cfg.get("show_hkl", False))
         phases_cfg = cfg.get("phases") if isinstance(cfg.get("phases"),
                                                        dict) else {}
+        if str(cfg.get("mode") or "overlay") == "stack":
+            self._draw_stacked(ax, tth, y, rows, cfg, _num, obs_color,
+                               obs_lw, height, stick_lw, stick_alpha,
+                               hkl_gap, hkl_font, show_hkl)
+            return
 
         ax.plot(tth, y, "-", lw=obs_lw, color=obs_color, label="Observed",
                 zorder=2)
@@ -2301,8 +2476,8 @@ class PhaseWorkbench(QWidget):
             ax.set_title(f"{len(rows)} candidate phases overlaid", fontsize=10)
         else:
             ax.set_title("Observed pattern", fontsize=10)
-        ax.set_xlabel("2θ (°)", fontsize=8)
-        ax.set_ylabel("Intensity (counts)", fontsize=8)
+        ax.set_xlabel("2θ (degree)", fontsize=8)
+        ax.set_ylabel("Intensity (a.u.)", fontsize=8)
         ax.tick_params(labelsize=7)
         ax.grid(alpha=0.25, linestyle=":")
         ax.legend(fontsize=8, loc="best")

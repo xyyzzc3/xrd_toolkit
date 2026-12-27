@@ -247,7 +247,7 @@ def _dash_pen(color: QColor, width: float, *, pattern=(4.0, 3.0)):
 
 
 def _atom_world_radius(atom) -> float:
-    """VESTA 风格球棍模型的视觉球半径（比原子半径略收小）。"""
+    """柔和球棍模型的视觉球半径（比原子半径略收小）。"""
     r = max(float(atom.get("radius", 0.8)), 0.2)
     return 0.40 * (r ** 0.85)
 
@@ -1038,7 +1038,7 @@ class _PainterCanvas(QWidget):
     def _draw_sphere(painter, center: QPointF, radius: float,
                      color: QColor, alpha_occ: float, near: float,
                      palette=None):
-        """VESTA 风格柔和球体：径向渐变高光 + 轻边缘，不用粗黑描边。"""
+        """柔和球棍风格球体：径向渐变高光 + 轻边缘，不用粗黑描边。"""
         palette = palette or {}
         far_tint = palette.get("far_tint", QColor("#FFFFFF"))
         r = max(float(radius), 1.0)
