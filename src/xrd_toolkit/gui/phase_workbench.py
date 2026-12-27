@@ -1254,9 +1254,9 @@ class PhaseWorkbench(QWidget):
             "把当前候选叠加图存成 PNG/TIF/PDF/SVG；矢量格式可再编辑")
         self.save_fig_btn.clicked.connect(self._save_figure)
         left_lay.addWidget(self.save_fig_btn)
-        self.appearance_btn = QPushButton("图外观…")
+        self.appearance_btn = QPushButton("画图工作台…")
         self.appearance_btn.setToolTip(
-            "改标题/轴标签/Y 轴对数/网格/范围；重画和保存都保留")
+            "跳到画图工作台改标题/轴标签/Y 轴对数/网格/范围，并从那里导出")
         self.appearance_btn.setEnabled(False)
         self.appearance_btn.clicked.connect(self._edit_appearance)
         left_lay.addWidget(self.appearance_btn)
@@ -2192,14 +2192,20 @@ class PhaseWorkbench(QWidget):
         self.canvas.draw_idle()
 
     def _edit_appearance(self):
+        """[画图工作台…]：跳到画图工作台编辑物相筛选图的外观。"""
         if self.curve is None:
             return
-        opts = edit_figure_appearance(self, self.fig, self._appearance)
-        if opts is None:
-            return
-        self._appearance = opts
-        self._draw_selected()
-        self._set_status("图外观已应用（保存图片也用这套外观）")
+        from xrd_toolkit.gui.plot_workbench import open_external_figure
+
+        def _apply(opts):
+            self._appearance = dict(opts or {})
+            self._draw_selected()
+            self._set_status("图外观已应用（导出也用这套外观）")
+
+        open_external_figure(
+            self.main, "external:phase", "物相筛选图",
+            lambda: self.fig, lambda: dict(self._appearance), _apply,
+            view_label="物相工作台图")
 
     # ── 候选表复制 ──────────────────────────────────────────
     def _table_tsv(self, selected_only=False):
@@ -2636,7 +2642,7 @@ class PhaseWorkbench(QWidget):
         stamp = time.strftime("%Y%m%d-%H%M%S")
         saved = save_figure_with_options(
             self.main, self.fig, f"phase_screen_{stamp}",
-            title="保存筛相图")
+            title="保存筛相图", on_edit=self._edit_appearance)
         if saved is not None:
             self._set_status(f"已保存 {saved.name}")
 

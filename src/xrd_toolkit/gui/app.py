@@ -677,7 +677,8 @@ _MASK_TIP = ("掩膜工作台：画掩膜/自动检测 beamstop/模块缝/坏点
 
 # 所有工作台按钮（校准 + 四个中央工作台）：同一时刻只许亮一个。
 # 新增工作台只要把按钮命名成 <name>_btn 并进这张表。
-_WORKBENCH_BUTTONS = ("calib", "mask", "refine", "phase", "insitu")
+_WORKBENCH_BUTTONS = ("calib", "mask", "refine", "phase", "insitu",
+                      "draw")
 
 
 def _exit_other_workbenches(window: QMainWindow, keep, *,
@@ -745,6 +746,18 @@ def _open_entry_in_workbench(window: QMainWindow, item) -> bool:
         _log(window, "序列批处理是按帧批量：先勾选帧，"
                      "再点 [用勾选的帧]")
         return True
+    if getattr(window, "_draw_active", False):
+        editor = getattr(window, "draw_editor", None)
+        if editor is not None:
+            path = str(src.path)
+            for key, dock in list(window.plot_docks.items()):
+                if (str(getattr(dock, "panel_file", "") or "") == path
+                        or str(getattr(dock, "panel_display", "")) ==
+                        str(src.display)):
+                    editor.refresh_documents(select_key=key)
+                    return True
+            _log(window, "画图工作台：从左侧图列表选择要修改的图")
+            return True
     return False
 
 
@@ -1219,6 +1232,124 @@ def _on_insitu_mode(window: QMainWindow, on: bool) -> None:
         _exit_insitu_mode(window)
 
 
+_DRAW_TIP = ("画图工作台：选一张图 → 修改标题/坐标轴/配色/外观 → 导出图片；"
+             "所有图面板的改图入口统一跳到这里")
+
+
+def _open_draw_workbench_dock(window: QMainWindow):
+    """创建/取得画图工作台的中央子窗口（内容常驻，关闭只隐藏）。"""
+    from xrd_toolkit.gui.plot_workbench import PlotWorkbench, DrawSubWindow
+    if getattr(window, "draw_editor", None) is None:
+        window.draw_editor = PlotWorkbench(window)
+    dock = getattr(window, "draw_dock", None)
+    if dock is None:
+        dock = DrawSubWindow(window)
+        dock.setObjectName("draw_workbench")
+        dock.setWidget(window.draw_editor)
+        window.mdi.addSubWindow(dock)
+        brand_subwindow(dock)
+        window.draw_dock = dock
+        dock.setWindowTitle("画图工作台")
+        area = window.mdi.viewport().size()
+        dock.resize(max(720, area.width() - 40),
+                    max(520, area.height() - 40))
+        dock.move(12, 12)
+    return dock
+
+
+def _open_draw_workbench(window: QMainWindow, select_key=None) -> None:
+    """打开/前置画图工作台；select_key 指定先选中哪张图。"""
+    if select_key is not None:
+        window._draw_pending_key = select_key
+    if getattr(window, "_draw_active", False):
+        dock = _open_draw_workbench_dock(window)
+        pending = getattr(window, "_draw_pending_key", None)
+        window._draw_pending_key = None
+        window.draw_editor.refresh_documents(select_key=pending)
+        _show_workbench_window(dock)
+        return
+    btn = getattr(window, "draw_btn", None)
+    if btn is not None and not btn.isChecked():
+        btn.setChecked(True)          # 触发 _on_draw_mode → 进入工作台
+    else:
+        _enter_draw_mode(window)
+
+
+def _enter_draw_mode(window: QMainWindow) -> None:
+    """进入画图工作台：收起参数/日志坞，中央换成工作台（互斥）。"""
+    if getattr(window, "_draw_active", False):
+        return
+    _exit_other_workbenches(window, "draw")
+    window._draw_active = True
+    window._draw_prev_entrance = getattr(window, "_last_entrance", None)
+    window._draw_dock_saved = {
+        name: window._dock_intent.get(name, False)
+        for name in ("文件", "参数", "日志")}
+    # 画图工作台自带图列表，文件栏默认收起，把宽度让给预览；
+    # 顶部 [文件] 开关仍可随时展开（同参数/日志）。
+    window._dock_intent["文件"] = False
+    window._dock_intent["参数"] = False
+    window._dock_intent["日志"] = False
+    _resync_docks(window)
+    _highlight_entrance(window, None)
+    window.mode_label.setText("画图模式")
+    _set_bottom_strip_visible(window, False)
+    _remember_plot_layout(window)
+    dock = _open_draw_workbench_dock(window)
+    pending = getattr(window, "_draw_pending_key", None)
+    window._draw_pending_key = None
+    window.draw_editor.refresh_documents(select_key=pending)
+    _show_workbench_window(dock)
+    btn = getattr(window, "draw_btn", None)
+    if btn is not None:
+        btn.setText("退出画图")
+        btn.setToolTip("退出画图工作台，回到分析模式")
+    _log(window, "进入画图工作台")
+
+
+def _exit_draw_mode(window: QMainWindow) -> None:
+    """退出画图工作台：隐藏子窗口（保留编辑状态）+ 恢复分析界面。"""
+    if not getattr(window, "_draw_active", False):
+        return
+    window._draw_active = False
+    set_workbench_open(window, None)
+    editor = getattr(window, "draw_editor", None)
+    if editor is not None:
+        for attr in ("_apply_timer", "_preview_timer"):
+            timer = getattr(editor, attr, None)
+            if timer is not None and timer.isActive():
+                timer.stop()
+    dock = getattr(window, "draw_dock", None)
+    if dock is not None:
+        dock.hide()
+    saved = getattr(window, "_draw_dock_saved", None) or {}
+    for name, want in saved.items():
+        window._dock_intent[name] = want
+    window._draw_dock_saved = None
+    _resync_docks(window)
+    _restore_workspace_after_workbench(window)
+    prev = getattr(window, "_draw_prev_entrance", None)
+    if prev is not None:
+        _highlight_entrance(window, prev)
+    window.mode_label.setText("分析模式")
+    _set_bottom_strip_visible(window, True)
+    btn = getattr(window, "draw_btn", None)
+    if btn is not None:
+        prev = btn.blockSignals(True)
+        btn.setChecked(False)
+        btn.blockSignals(prev)
+        btn.setText("画图")
+        btn.setToolTip(_DRAW_TIP)
+    _log(window, "退出画图工作台")
+
+
+def _on_draw_mode(window: QMainWindow, on: bool) -> None:
+    if on:
+        _enter_draw_mode(window)
+    else:
+        _exit_draw_mode(window)
+
+
 def _toolbar_sep(tb) -> None:
     """工具栏分组分隔：留白 + 上下渐隐的竖发丝线（QToolBar::separator
     在毛玻璃自绘模式下不会被画出来，所以用真正的子控件）。"""
@@ -1338,6 +1469,16 @@ def _build_toolbar(window: QMainWindow) -> None:
     # 序列批处理汇成一份自包含 HTML（2026-11-08；v1.1 加精修/批处理）。
     # 普通动作按钮，不进工作台模式——它只读当前结果，不改变任何面板状态。
     _toolbar_sep(tb)
+    window._draw_active = False
+    window._draw_prev_entrance = None
+    window._draw_dock_saved = None
+    btn_draw = QPushButton("画图")
+    btn_draw.setObjectName("draw_btn")
+    btn_draw.setCheckable(True)
+    btn_draw.setToolTip(_DRAW_TIP)
+    btn_draw.toggled.connect(lambda on: _on_draw_mode(window, on))
+    tb.addWidget(btn_draw)
+    window.draw_btn = btn_draw
     btn_report = QPushButton("报告")
     btn_report.setObjectName("report_btn")
     btn_report.setToolTip(
@@ -1769,6 +1910,9 @@ def create_window() -> QMainWindow:
     window.phase_dock = None
     window.insitu_editor = None
     window.insitu_dock = None
+    window.draw_editor = None
+    window.draw_dock = None
+    window._draw_pending_key = None
     # LaB₆ 仪器基线（2026-11-05 起落盘，2026-12-07 起多份命名基线）：
     # 精修工作台保存时写 JSON，启动时读回当前选中的那一份。W-H 页和
     # 精修工作台都读这份窗口属性；文件不存在/损坏时返回 None，按
@@ -1829,6 +1973,11 @@ def create_window() -> QMainWindow:
     # 几何类型自动判断。
     window.open_entry_in_workbench = (
         lambda item: _open_entry_in_workbench(window, item))
+    window.open_draw_workbench = (
+        lambda select_key=None: _open_draw_workbench(window, select_key))
+    window.exit_draw_workbench = lambda: _exit_draw_mode(window)
+    window.ensure_draw_editor = (
+        lambda: _open_draw_workbench_dock(window).widget())
     window.param_dock = _build_param_dock(window)
     window.log_dock = _build_log_dock(window)
     # 日志"两边缩"（用户 2026-10-07）：两个底角归左右区 → 文件栏/参数栏

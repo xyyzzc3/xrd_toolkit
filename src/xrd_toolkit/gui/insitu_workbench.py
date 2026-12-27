@@ -849,9 +849,10 @@ class InSituWorkbench(QWidget):
         self.stop_btn.setToolTip("当前帧算完后停，已完成的帧保留")
         self.stop_btn.clicked.connect(self._stop_run)
         left_lay.addWidget(self.stop_btn)
-        self.appearance_btn = QPushButton("图外观…")
+        self.appearance_btn = QPushButton("画图工作台…")
         self.appearance_btn.setToolTip(
-            "改当前标签页的标题/轴标签/Y 轴对数/网格/范围；重画和保存都保留")
+            "跳到画图工作台改当前标签页的标题/轴标签/Y 轴对数/网格/范围，"
+            "并从那里导出")
         self.appearance_btn.clicked.connect(self._edit_appearance)
         left_lay.addWidget(self.appearance_btn)
         self.save_btn = QPushButton("保存当前图…")
@@ -1830,14 +1831,25 @@ class InSituWorkbench(QWidget):
                 self.structure_fig][max(0, min(4, index))]
 
     def _edit_appearance(self):
+        """[画图工作台…]：跳到画图工作台编辑当前视图的图外观。"""
+        from xrd_toolkit.gui.plot_workbench import open_external_figure
         index = max(0, min(4, self.view_tabs.currentIndex()))
-        opts = edit_figure_appearance(
-            self, self._active_fig(), self._appearances[index])
-        if opts is None:
-            return
-        self._appearances[index] = opts
-        self._refresh_active_view()
-        self._set_status("图外观已应用（保存当前图也用这套外观）")
+        tab = self.view_tabs.tabText(index) or f"视图 {index + 1}"
+
+        def _fig(i=index):
+            return [self.fig, self.summary_fig, self.fit_fig,
+                    self.mi_fig, self.structure_fig][i]
+
+        def _apply(opts, i=index):
+            self._appearances[i] = dict(opts or {})
+            self._refresh_active_view()
+            self._set_status("图外观已应用（导出当前图也用这套外观）")
+
+        open_external_figure(
+            self.main, f"external:insitu:{index}",
+            f"序列批处理 · {tab}", _fig,
+            lambda i=index: dict(self._appearances[i]), _apply,
+            view_label="序列批处理工作台图")
 
     def _refresh_active_view(self):
         index = self.view_tabs.currentIndex()
@@ -2179,7 +2191,7 @@ class InSituWorkbench(QWidget):
         stamp = time.strftime("%Y%m%d-%H%M%S")
         saved = save_figure_with_options(
             self.main, fig, f"{name}_{stamp}", title="保存当前图",
-            default_dir=self.outdir)
+            default_dir=self.outdir, on_edit=self._edit_appearance)
         if saved is not None:
             self._set_status(f"已保存 {saved.name}")
 

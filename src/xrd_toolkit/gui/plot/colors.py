@@ -49,14 +49,42 @@ _CLASSIC_DARK_FLOOR = 0.15     # 压暗到底线就不再深（再深全成黑�
 _CLASSIC_DARK_BRIGHT_FLOOR = 0.22   # 亮度低于它 = 压不动了（黑色那格）
 _CLASSIC_LIGHT_CAP = 0.5            # 压不动的改往白提亮，混白 50% 封顶
 
+# 第八个色系「子刊粉紫」（2026-12-27 用户确认）：淡粉紫 / Nature 子刊浅色
+# 风。固定串色（8 色，序按相邻可辨性排过：深雾紫→淡薰衣草→雾湖蓝→蜜桃杏
+# →豆沙玫瑰→鼠尾草绿→蓝灰→珊瑚粉），单条曲线取第一档深雾紫；超过 8 条
+# 每轮压暗一档（与经典色同思路，但压暗幅度更轻，保留粉紫的柔和感）。
+_SUBJOURNAL_FAMILY = "子刊粉紫"
+_SUBJOURNAL_COLORS = (
+    "#8866B8", "#C0A9E0", "#5E9FB0", "#E8A67E",
+    "#D5697F", "#8FB996", "#4C6C9A", "#F38A7E")
+_SUBJOURNAL_DARK_PER_ROUND = 0.82
+_SUBJOURNAL_DARK_FLOOR = 0.48
+
+# 2D / 热图的连续色图选项（含新增「子刊粉紫」；默认仍 magma）
+_SUBJOURNAL_CMAP_NAME = "子刊粉紫"
+_SUBJOURNAL_CMAP_STOPS = (
+    "#FCF8F7", "#F5E9EE", "#E8DAF1", "#C7B8E6",
+    "#D08FAE", "#D5697F", "#984A6D", "#5A2B4D")
+PLOT_CMAP_CHOICES = ("magma", "viridis", "plasma", "inferno", "gray",
+                     _SUBJOURNAL_CMAP_NAME)
+
 # UI 下拉按这个顺序列色系（app.py 参数坞 / customize.py「外观」共用）
 _GRADIENT_FAMILY_ORDER = (*_GRADIENT_FAMILIES, _RAINBOW_FAMILY,
-                          _CLASSIC_FAMILY)
+                          _CLASSIC_FAMILY, _SUBJOURNAL_FAMILY)
 
 def _family_label(name: str) -> str:
-    """色系下拉的显示名。"经典色"不是渐变（固定串色 + 压暗轮换），
-    直接用名字；其余照旧"X色渐变"（含彩虹）。"""
-    return name if name == _CLASSIC_FAMILY else f"{name}色渐变"
+    """色系下拉的显示名。固定串色（经典色 / 子刊粉紫）直接用名字；
+    其余照旧"X色渐变"（含彩虹）。"""
+    return name if name in (_CLASSIC_FAMILY, _SUBJOURNAL_FAMILY) \
+        else f"{name}色渐变"
+
+def _resolve_cmap(name):
+    """色图下拉值 -> matplotlib 可用的色图（「子刊粉紫」现建渐变）。"""
+    if name == _SUBJOURNAL_CMAP_NAME:
+        from matplotlib.colors import LinearSegmentedColormap
+        return LinearSegmentedColormap.from_list(
+            "subjournal_pink", _SUBJOURNAL_CMAP_STOPS)
+    return name
 
 def _mix_hex(a: str, b: str, t: float) -> str:
     """两个 #rrggbb 按 t 线性混合（0 = 全 a，1 = 全 b）。"""
@@ -104,6 +132,17 @@ def _gradient_color(family: str, i: int, n: int) -> str:
                                  min(1.0 - factor, _CLASSIC_LIGHT_CAP))
             else:
                 color = _mix_hex(color, "#000000", 1.0 - factor)
+        return color
+    if family == _SUBJOURNAL_FAMILY:
+        if n <= 1:
+            return _SUBJOURNAL_COLORS[0]
+        i = min(max(i, 0), n - 1)
+        color = _SUBJOURNAL_COLORS[i % len(_SUBJOURNAL_COLORS)]
+        rnd = i // len(_SUBJOURNAL_COLORS)
+        if rnd:
+            factor = max(_SUBJOURNAL_DARK_FLOOR,
+                         _SUBJOURNAL_DARK_PER_ROUND ** rnd)
+            color = _mix_hex(color, "#000000", 1.0 - factor)
         return color
     base = _GRADIENT_FAMILIES.get(family) or _GRADIENT_FAMILIES["蓝"]
     if n <= 1:

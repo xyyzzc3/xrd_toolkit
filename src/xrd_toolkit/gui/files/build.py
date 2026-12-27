@@ -46,6 +46,7 @@ def _workbench_active(window: QMainWindow) -> bool:
         or getattr(window, "_phase_active", False)
         or getattr(window, "_refine_active", False)
         or getattr(window, "_insitu_active", False)
+        or getattr(window, "_draw_active", False)
         or (getattr(window, "calib_btn", None) is not None
             and window.calib_btn.isChecked()))
 

@@ -21,7 +21,7 @@ from PySide6.QtWidgets import (QFileDialog, QHBoxLayout, QLabel, QMainWindow,
                                QToolButton, QVBoxLayout, QWidget)
 
 from xrd_toolkit import paths
-from xrd_toolkit.gui.customize import _default_texts, _open_customize_dialog
+from xrd_toolkit.gui.customize import _default_texts
 from xrd_toolkit.gui.panel_state import (_AUX_GID_PREFIX, _content,
                                             _log, _param_box_set,
                                             _panel_param, CALIB_HOVER_KEY)
@@ -30,7 +30,8 @@ from xrd_toolkit.gui.panels import (_apply_area_zoom, _apply_panel_chrome,
                                     _PanelBarFilter, _PanelResizeFilter,
                                     _panel_extra, _PlotSubWindow, _settle,
                                     _toggle_pop_out)
-from xrd_toolkit.gui.plot_export import _ask_save_options, _resolution_note
+from xrd_toolkit.gui.plot_export import (
+    GO_EDIT, _ask_save_options, _resolution_note)
 from xrd_toolkit.gui import dialog_style, theme
 from xrd_toolkit.gui.theme import (
     ACCENT_SOFT, BORDER_STRONG, SURFACE, SURFACE_ALT, TEXT)
@@ -109,9 +110,9 @@ class _SlimToolbar(QWidget):
     """
 
     # (键, 文本, 悬停提示, 图标名)；放大镜/复原用 theme.nav_icon 统一细线
-    # 矢量图标（2026-12-23 用户要求所有图一套图标），外观/保存仍用原图标。
-    # 键名沿用 mpl 工具清单里的回调名（edit_parameters / save_figure），
-    # 既有调用点与测试不用改。
+    # 矢量图标（2026-12-23 用户要求所有图一套图标），画图/保存仍用原图标。
+    # 2026-12-27：原「外观…」入口统一换成「画图」——跳到画图工作台改图；
+    # 保存图片保留，导出弹窗里也能点「去画图继续编辑」。
     ACTION_SPECS = (
         ("home", "复原",
          "复原默认视野（回到这张图最初的视野；只动视野，不动设置）", "home"),
@@ -120,7 +121,8 @@ class _SlimToolbar(QWidget):
          "<b>未点亮</b> = 滚轮滚动绘图区、左键拖 = 平移；"
          "中键或 ⌥/Shift + 左键拖也可平移；"
          "调好后用 [保存图片…] 存下的就是当前画面", "zoom_to_rect"),
-        ("edit_parameters", "外观…", "编辑标题、坐标轴与曲线属性",
+        ("plot_workbench", "画图",
+         "把这张图送到画图工作台：改标题/坐标轴/配色/外观，并从那里导出",
          "qt4_editor_options"),
         ("save_figure", "保存图片…", "把这张图另存为图片", "filesave"),
     )
@@ -144,7 +146,7 @@ class _SlimToolbar(QWidget):
         self._icon_paths = {}
         for name, text, tip, icon in self.ACTION_SPECS:
             path = str(icon_dir / f"{icon}.png")
-            if name in ("edit_parameters",):
+            if name in ("plot_workbench",):
                 self._icon_paths[name] = path
             action = QAction(self._icon_for(name, path), text, self)
             action.setToolTip(tip)
@@ -159,16 +161,20 @@ class _SlimToolbar(QWidget):
         # **按面板自己的"家"**回（用户 2026-09-24 要求"回到最初的样子，
         # 而不是上次画的位置"）
         self._actions["home"].triggered.connect(self._reset_view)
-        self._actions["edit_parameters"].triggered.connect(
-            self._open_customize)
+        self._actions["plot_workbench"].triggered.connect(
+            self._open_workbench)
         self._actions["save_figure"].triggered.connect(self.save_figure)
         # 旧父类在它的 __init__ 里把这一笔挂在画布上（调用点按
         # canvas.toolbar / _content(dock).toolbar 取），自己挂
         canvas.toolbar = self
 
-    def _open_customize(self):
-        if self._window is not None and self._panel_key is not None:
-            _open_customize_dialog(self._window, self._panel_key)
+    def _open_workbench(self):
+        """[画图]：跳到画图工作台并选中这张图。"""
+        if self._window is None or self._panel_key is None:
+            return
+        opener = getattr(self._window, "open_draw_workbench", None)
+        if callable(opener):
+            opener(self._panel_key)
 
     def _on_theme_changed(self):
         """换主题时重染自绘标题栏上的四个图标。"""
@@ -314,7 +320,15 @@ def _save_panel(window: QMainWindow, key: str, get_dock=None) -> None:
     if figure is None:
         _log(window, "该面板还没有可保存的图")
         return
-    options = _ask_save_options(window)
+    # 导出弹窗里的「去画图继续编辑」：只对 plot_docks 里的常规图面板显示
+    on_edit = None
+    if key in window.plot_docks:
+        opener = getattr(window, "open_draw_workbench", None)
+        if callable(opener):
+            on_edit = lambda k=key, op=opener: op(k)
+    options = _ask_save_options(window, on_edit=on_edit)
+    if options is GO_EDIT:
+        return   # 已跳去画图工作台继续编辑
     if options is None:
         return   # 选项弹窗取消：不动已保存记账
     ext = options["fmt"]
@@ -466,7 +480,7 @@ def _build_slim_bar(window: QMainWindow, key: str, content) -> QWidget:
     row.addStretch(1)
     toolbar = getattr(content, "toolbar", None)
     if toolbar is not None:
-        for name in ("home", "zoom", "edit_parameters", "save_figure"):
+        for name in ("home", "zoom", "plot_workbench", "save_figure"):
             action = toolbar._actions.get(name)
             if action is None:
                 continue

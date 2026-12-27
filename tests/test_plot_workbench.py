@@ -1,0 +1,292 @@
+"""画图工作台（2026-12-27 第一阶段）。
+
+用户拍板：
+  * 图面板的「外观…」入口统一成跳转到画图工作台；
+  * 导出入口保留，导出弹窗里加「去画图继续编辑」；
+  * 工作台里选图、改外观（即时生效）、恢复默认、导出；
+  * 非破坏性编辑，退出后图保持修改后的样子。
+"""
+import os
+import sys
+import unittest
+from pathlib import Path
+from unittest import mock
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+ROOT = Path(__file__).resolve().parents[1]
+sys.path[:0] = [str(ROOT / "src"), str(ROOT), str(ROOT / "tests")]
+
+import numpy as np  # noqa: E402
+from PySide6.QtWidgets import (  # noqa: E402
+    QApplication, QCheckBox, QDialog, QPushButton)
+
+from tests import _gui_integration_support as _support  # noqa: E402
+from tests._gui_integration_support import (  # noqa: E402
+    _prime_1d, _wait_until, create_window)
+from xrd_toolkit.gui import panel_state as gui_state  # noqa: E402
+from xrd_toolkit.gui import plot_export  # noqa: E402
+
+
+def setUpModule():
+    _support.setUpModule()
+
+
+def _curves(path_str, geom, npt):
+    x = np.linspace(0.5, 8.5, 240)
+    base = 1.0 if path_str.endswith("fake_a.tif") else (
+        2.0 if path_str.endswith("fake_b.tif") else 3.0)
+    y = 10.0 + base * 150.0 * np.exp(
+        -0.5 * ((x - (2.0 + base * 0.7)) / 0.25) ** 2)
+    return x, y
+
+
+class TestPlotWorkbench(unittest.TestCase):
+    FILES = ["data/fake_a.tif", "data/fake_b.tif", "data/fake_c.tif"]
+
+    def setUp(self):
+        self._old_root = _support.stage_cache.CACHE_ROOT
+        self.w = create_window()
+        self.w.resize(1400, 880)
+        self.w.show()
+        QApplication.processEvents()
+        _prime_1d(self.w, self.FILES, stub=_curves)
+        self.w.compare_btn.click()
+        self.w.heat_btn.click()
+        ok = _wait_until(
+            lambda: any(k.startswith("对比") for k in self.w.plot_docks)
+            and any(k.startswith("热图")
+                    and getattr(d, "heat_data", None) is not None
+                    for k, d in self.w.plot_docks.items()), timeout_ms=10000)
+        self.assertTrue(ok, "对比/热图没算完")
+        QApplication.processEvents()
+        self.editor = None
+
+    def tearDown(self):
+        if self.editor is not None:
+            for attr in ("_apply_timer", "_preview_timer"):
+                timer = getattr(self.editor, attr, None)
+                if timer is not None and timer.isActive():
+                    timer.stop()
+        self.w.hide()
+        self.w.close()
+        QApplication.processEvents()
+        _support.stage_cache.point_root(self._old_root)
+
+    def _open_editor(self, select_key=None):
+        self.w.open_draw_workbench(select_key)
+        QApplication.processEvents()
+        self.editor = self.w.draw_editor
+        self.assertTrue(self.w._draw_active)
+        self.assertTrue(self.w.draw_btn.isChecked())
+        return self.editor
+
+    def _select(self, key):
+        if self.editor is None:
+            self._open_editor(key)
+            return
+        self.editor.refresh_documents(select_key=key)
+        QApplication.processEvents()
+
+    def test_toolbar_and_panel_entries_open_workbench(self):
+        key = next(k for k in self.w.plot_docks if k.startswith("1D"))
+        content = gui_state._content(self.w.plot_docks[key])
+        self.assertNotIn("edit_parameters", content.toolbar._actions)
+        self.assertIn("plot_workbench", content.toolbar._actions)
+        self.assertIn("save_figure", content.toolbar._actions)
+        # 图面板按钮 → 工作台并选中这张图
+        content.toolbar._actions["plot_workbench"].trigger()
+        QApplication.processEvents()
+        ed = self.w.draw_editor
+        self.editor = ed
+        self.assertTrue(self.w._draw_active)
+        self.assertEqual(ed._current_key, key)
+        self.assertEqual(ed.list.count(), len(self.w.plot_docks))
+        self.assertTrue(any(k.startswith("对比") for k, _ in ed._docs))
+        # 返回分析 → 退出、按钮复位、原图仍在
+        ed.return_btn.click()
+        QApplication.processEvents()
+        self.assertFalse(self.w._draw_active)
+        self.assertFalse(self.w.draw_btn.isChecked())
+        self.assertEqual(self.w.draw_btn.text(), "画图")
+        self.assertIn(key, self.w.plot_docks)
+        # 顶部 [画图] 入口也能进
+        self.w.draw_btn.click()
+        QApplication.processEvents()
+        self.assertTrue(self.w._draw_active)
+        self.assertIn(key, self.w.plot_docks)
+
+    def test_title_axis_margins_apply_and_survive_redraw(self):
+        key = next(k for k in self.w.plot_docks if k.startswith("1D"))
+        ed = self._open_editor(key)
+        dock = self.w.plot_docks[key]
+        content = gui_state._content(dock)
+        ax = content.axes_1d
+        ed._fields["title"].setText("我的标题")
+        ed._fields["xlabel"].setText("角度")
+        ed._fields["ylabel"].setText("计数")
+        idx = ed._fields["scale"].findData("log")
+        ed._fields["scale"].setCurrentIndex(idx)
+        ed._fields["left"].setValue(0.2)
+        ed._apply_axis_fields()
+        QApplication.processEvents()
+        self.assertEqual(ax.get_title(), "我的标题")
+        self.assertEqual(ax.get_xlabel(), "角度")
+        self.assertEqual(ax.get_ylabel(), "计数")
+        self.assertEqual(ax.get_yscale(), "log")
+        self.assertAlmostEqual(content.figure.subplotpars.left, 0.2,
+                               places=3)
+        # 改配色触发重画：标题/边距/刻度不被重画冲掉
+        fam = ed._fields.get("family")
+        fam.setCurrentIndex(fam.findData("子刊粉紫"))
+        QApplication.processEvents()
+        ax = gui_state._content(dock).axes_1d
+        self.assertEqual(ax.get_title(), "我的标题")
+        self.assertEqual(ax.get_yscale(), "log")
+        self.assertAlmostEqual(
+            content.figure.subplotpars.left, 0.2, places=3)
+        self.assertEqual(ax.lines[0].get_color(), "#8866B8")
+        self.assertEqual(
+            dock.params_snapshot.get("渐变色系"), "子刊粉紫")
+        # 预览有图
+        ed._render_preview()
+        self.assertIsNotNone(ed.preview._pix)
+        self.assertFalse(ed.preview._pix.isNull())
+        # 恢复默认：标题/配色回默认
+        ed._reset_current()
+        QApplication.processEvents()
+        ax = gui_state._content(dock).axes_1d
+        self.assertIn("full azimuthal", ax.get_title())
+        self.assertEqual(dock.params_snapshot.get("渐变色系"), "蓝")
+        self.assertEqual(ax.lines[0].get_color(), "#2a78d6")
+
+    def test_compare_and_heatmap_appearance_controls(self):
+        ed = self._open_editor()
+        ckey = next(k for k in self.w.plot_docks if k.startswith("对比"))
+        self._select(ckey)
+        dock = self.w.plot_docks[ckey]
+        fam = ed._fields["family"]
+        fam.setCurrentIndex(fam.findData("子刊粉紫"))
+        QApplication.processEvents()
+        self.assertEqual(dock.params_snapshot.get("渐变色系"), "子刊粉紫")
+        ax = gui_state._content(dock).axes_1d
+        colors = [ln.get_color() for ln in ax.lines]
+        self.assertIn("#8866B8", colors)
+        # 堆叠显示 checkbox
+        checks = ed.props_scroll.findChildren(QCheckBox)
+        stack_chk = next(c for c in checks if c.text() == "堆叠显示")
+        stack_chk.setChecked(True)
+        QApplication.processEvents()
+        self.assertTrue(dock.params_snapshot.get("对比堆叠"))
+        checks = ed.props_scroll.findChildren(QCheckBox)
+        names_chk = next(c for c in checks if c.text() == "显示数据名")
+        names_chk.setChecked(True)
+        QApplication.processEvents()
+        self.assertTrue(dock.params_snapshot.get("显示数据名"))
+        # 热图：换色图 = 子刊粉紫连续色图
+        hkey = next(k for k in self.w.plot_docks if k.startswith("热图"))
+        self._select(hkey)
+        hdock = self.w.plot_docks[hkey]
+        cmap = ed._fields["heat_cmap"]
+        cmap.setCurrentIndex(cmap.findData("子刊粉紫"))
+        QApplication.processEvents()
+        self.assertEqual(hdock.params_snapshot.get("热图色图"), "子刊粉紫")
+        hax = gui_state._content(hdock).axes_heat
+        self.assertEqual(hax.images[0].get_cmap().name, "subjournal_pink")
+        checks = ed.props_scroll.findChildren(QCheckBox)
+        names = next(c for c in checks if c.text() == "显示行名")
+        names.setChecked(True)
+        QApplication.processEvents()
+        self.assertTrue(hdock.params_snapshot.get("热图显示数据名"))
+
+    def test_export_dialog_has_go_edit_button(self):
+        called = []
+
+        def fake_exec(dlg):
+            btn = dlg.findChild(QPushButton, "save_go_edit_btn")
+            self.assertIsNotNone(btn, "导出弹窗应有 去画图继续编辑")
+            btn.click()
+            return dlg.result()
+
+        with mock.patch.object(QDialog, "exec", fake_exec):
+            res = plot_export._ask_save_options(
+                self.w, on_edit=lambda: called.append(True))
+        self.assertIs(res, plot_export.GO_EDIT)
+        self.assertEqual(called, [True])
+        # 没给 on_edit 时不显示该按钮（老调用点不受影响）
+        def fake_exec_cancel(dlg):
+            self.assertIsNone(dlg.findChild(QPushButton,
+                                            "save_go_edit_btn"))
+            return QDialog.Rejected
+
+        with mock.patch.object(QDialog, "exec", fake_exec_cancel):
+            self.assertIsNone(plot_export._ask_save_options(self.w))
+
+    def test_external_workbench_figure_can_be_edited(self):
+        """精修/物相/原位等外部工作台图也能在画图工作台里改外观。"""
+        from matplotlib.figure import Figure
+        from xrd_toolkit.gui.plot_workbench import open_external_figure
+        fig = Figure(figsize=(4, 3))
+        ax = fig.add_subplot(111)
+        ax.plot([0, 1], [1, 2])
+        ax.set_title("旧标题")
+        opts = {}
+
+        def apply(o):
+            opts.clear()
+            opts.update(o or {})
+            ax.set_title(o.get("title") or "默认标题")
+            ax.set_xlabel(o.get("xlabel") or "")
+            ax.set_ylabel(o.get("ylabel") or "")
+            if o.get("xmin") is not None or o.get("xmax") is not None:
+                cur = ax.get_xlim()
+                ax.set_xlim(cur[0] if o.get("xmin") is None else o["xmin"],
+                            cur[1] if o.get("xmax") is None else o["xmax"])
+            ax.set_yscale("log" if o.get("ylog") else "linear")
+            ax.grid(bool(o.get("grid")), alpha=0.2, linestyle=":")
+
+        open_external_figure(
+            self.w, "external:test", "测试外部图", lambda: fig,
+            lambda: dict(opts), apply, view_label="测试工作台图")
+        QApplication.processEvents()
+        ed = self.w.draw_editor
+        self.editor = ed
+        self.assertTrue(self.w._draw_active)
+        self.assertEqual(ed._current_key, "external:test")
+        self.assertEqual(ed._fields["title"].text(), "旧标题")
+        ed._fields["title"].setText("新标题")
+        ed._fields["xlabel"].setText("2θ (°)")
+        ed._fields["xmax"].setText("5")
+        ed._fields["grid"].setChecked(True)
+        ed._apply_axis_fields()
+        QApplication.processEvents()
+        self.assertEqual(ax.get_title(), "新标题")
+        self.assertEqual(ax.get_xlabel(), "2θ (°)")
+        self.assertEqual(ax.get_xlim()[1], 5.0)
+        self.assertEqual(opts.get("title"), "新标题")
+        self.assertTrue(opts.get("grid"))
+        ed._render_preview()
+        self.assertIsNotNone(ed.preview._pix)
+        ed.return_btn.click()
+        QApplication.processEvents()
+        self.assertFalse(self.w._draw_active)
+
+    def test_panel_save_go_edit_opens_workbench(self):
+        key = next(k for k in self.w.plot_docks if k.startswith("1D"))
+        content = gui_state._content(self.w.plot_docks[key])
+
+        def fake_exec(dlg):
+            btn = dlg.findChild(QPushButton, "save_go_edit_btn")
+            btn.click()
+            return dlg.result()
+
+        with mock.patch.object(QDialog, "exec", fake_exec):
+            content.toolbar.save_figure()
+        QApplication.processEvents()
+        self.editor = self.w.draw_editor
+        self.assertTrue(self.w._draw_active)
+        self.assertEqual(self.editor._current_key, key)
+        self.assertFalse(self.w.plot_docks[key].figure_saved)
+
+
+if __name__ == "__main__":
+    unittest.main()

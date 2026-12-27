@@ -35,11 +35,17 @@ from xrd_toolkit.services import export as data_export
 from xrd_toolkit.services import masked2d, process, stage_cache
 
 
-def _ask_save_options(window: QMainWindow):
+# 「去画图继续编辑」的返回哨兵：调用方见到它就知道弹窗已转去工作台，
+# 不再继续选文件名/保存（也不用假装是“取消”）。
+GO_EDIT = object()
+
+
+def _ask_save_options(window: QMainWindow, *, on_edit=None):
     """保存图片选项弹窗：分辨率 dpi + 格式（PNG/TIF/PDF/SVG）。
 
-    返回 {"dpi": int, "fmt": "png"|"tif"|"pdf"|"svg"} 或 None
-    （取消 = 整个保存流程中止，不继续弹文件名框）。fmt 既是
+    返回 {"dpi": int, "fmt": "png"|"tif"|"pdf"|"svg"} / None / GO_EDIT。
+    None = 取消（整个保存流程中止，不继续弹文件名框）；GO_EDIT = 用户点了
+    左下角 [去画图继续编辑]（若提供 on_edit 回调，已调用它）。fmt 既是
     currentData 也是扩展名，文件名框的过滤器与自动补后缀都从它来。
     默认 = **PDF（矢量，论文格式）**，2026-11-17 用户："所有导出的图
     默认都是论文格式"；位图仍默认 300 dpi（印刷起步值），图大了再往上加。
@@ -66,11 +72,30 @@ def _ask_save_options(window: QMainWindow):
     fmt_combo.addItem("SVG（矢量，可进 Illustrator/Inkscape 再改）", "svg")
     fmt_combo.setCurrentIndex(2)          # 论文格式：矢量 PDF（2026-11-17）
     lay.addRow("格式", fmt_combo)
+    dlg._go_edit = False
+    extras = ()
+    if callable(on_edit):
+        edit_btn = QPushButton("去画图继续编辑")
+        edit_btn.setObjectName("save_go_edit_btn")
+        edit_btn.setToolTip("不在这里保存：打开画图工作台，继续修改外观后再导出")
+        edit_btn.setAutoDefault(False)
+        edit_btn.setDefault(False)
+
+        def _choose_edit():
+            dlg._go_edit = True
+            dlg.accept()
+
+        edit_btn.clicked.connect(_choose_edit)
+        extras = (edit_btn,)
     ok, _cancel = dialog_style.footer(dlg, lay, accept_text="确定",
-                                      cancel_text="取消")
+                                      cancel_text="取消", extra_buttons=extras)
     ok.setObjectName("save_opt_ok_btn")
     if dlg.exec() != QDialog.Accepted:
         return None
+    if getattr(dlg, "_go_edit", False):
+        if callable(on_edit):
+            on_edit()
+        return GO_EDIT
     return {"dpi": dpi_spin.value(), "fmt": fmt_combo.currentData()}
 
 
@@ -82,17 +107,19 @@ def _resolution_note(options) -> str:
 
 
 def save_figure_with_options(window: QMainWindow, figure, stem: str,
-                             *, title: str = "保存图片", default_dir=None):
+                             *, title: str = "保存图片", default_dir=None,
+                             on_edit=None):
     """工作台里的单张画布：分辨率/格式弹窗 → 选文件名 → savefig。
 
     与图面板的 [保存图片…] 共用同一套格式（PNG/TIF/PDF/SVG）和默认
     300 dpi。工作台的画布不在 `plot_docks` 里，没有"已保存"记账，
-    这里只把当前画面存对；返回保存路径（取消/失败 = None）。
+    这里只把当前画面存对；返回保存路径（取消/失败/转去画图 = None）。
     `default_dir` = 文件名框的起始目录（如原位工作台的输出目录）；
-    不给就用产物根目录。
+    不给就用产物根目录。`on_edit` 提供时导出弹窗多一个
+    [去画图继续编辑]（点了就调用它并中止保存）。
     """
-    options = _ask_save_options(window)
-    if options is None:
+    options = _ask_save_options(window, on_edit=on_edit)
+    if options is GO_EDIT or options is None:
         return None
     ext = options["fmt"]
     base = Path(default_dir) if default_dir is not None else paths.OUTPUTS_DIR
@@ -135,7 +162,21 @@ def _save_figures(window: QMainWindow) -> bool:
     if not chosen:
         _log(window, "未勾选任何要保存的图")
         return False
-    options = _ask_save_options(window)
+    # 导出弹窗里的「去画图继续编辑」：优先打开当前焦点图，否则第一张选中的
+    edit_key = None
+    opener = getattr(window, "open_draw_workbench", None)
+    if callable(opener):
+        focus = getattr(window, "focus_panel", None)
+        keys = [k for k, d in window.plot_docks.items()
+                if any(d is c for c in chosen)]
+        if focus in keys:
+            edit_key = focus
+        elif keys:
+            edit_key = keys[0]
+    on_edit = (lambda k=edit_key, op=opener: op(k)) if edit_key else None
+    options = _ask_save_options(window, on_edit=on_edit)
+    if options is GO_EDIT:
+        return False
     if options is None:
         _log(window, "已取消保存")
         return False

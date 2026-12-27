@@ -360,8 +360,8 @@ class TestZoomToolbar(unittest.TestCase):
                                   gui_plot_panels._SlimToolbar)
             self.assertEqual(
                 list(widget.toolbar._actions),
-                ["home", "zoom", "edit_parameters", "save_figure"],
-                "工具栏应精简为 Home/Zoom/Customize/Save 四个 action")
+                ["home", "zoom", "plot_workbench", "save_figure"],
+                "工具栏应精简为 复原/放大镜/画图/保存 四个 action")
             # 砍掉的按钮不该有 action（抓手/前进/后退/子图）
             for gone in ("pan", "back", "forward", "configure_subplots"):
                 self.assertNotIn(gone, widget.toolbar._actions,
@@ -1089,20 +1089,17 @@ class TestCustomizeDialog(unittest.TestCase):
             w.hide()
             w.close()
 
-    def test_toolbar_customize_button_opens_our_dialog(self):
-        """工具栏 [Customize] 已从 mpl 子图配置器改接自绘对话框。"""
+    def test_toolbar_plot_button_opens_workbench(self):
+        """工具栏 [画图] 跳到画图工作台并选中这张图（取代旧外观对话框）。"""
         w = create_window()
         try:
             w.show()
             w.resize(1400, 900)
             self._open_one(w)
             content = gui_panel_state._content(_dock(w, "1D", "data/fake_b.tif"))
-            # patch 目标 = 调用点所在模块 panel_build（_SlimToolbar 在
-            # 那里查全局名）；gui_panels 是 panels.py，不是这个模块
-            with mock.patch.object(gui_plot_panel_build,
-                                   "_open_customize_dialog") as m:
-                content.toolbar._actions["edit_parameters"].trigger()
-            m.assert_called_once_with(w, "1D|data/fake_b.tif")
+            with mock.patch.object(w, "open_draw_workbench") as m:
+                content.toolbar._actions["plot_workbench"].trigger()
+            m.assert_called_once_with("1D|data/fake_b.tif")
         finally:
             w.hide()
             w.close()

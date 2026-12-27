@@ -6,8 +6,8 @@ from PySide6.QtWidgets import (
     QCheckBox, QComboBox, QDoubleSpinBox, QHBoxLayout, QPushButton, QWidget)
 
 from xrd_toolkit.gui.panel_state import (
-    DATA_PARAM_DEFAULTS, _apply_auto_heatlim, _family_label,
-    _GRADIENT_FAMILY_ORDER)
+    DATA_PARAM_DEFAULTS, PLOT_CMAP_CHOICES, _apply_auto_heatlim,
+    _family_label, _GRADIENT_FAMILY_ORDER)
 from xrd_toolkit.gui.param_dock.widgets import add_caption, add_range
 from xrd_toolkit.gui.plot_compare import (
     _plot_compare, _plot_heatmap, _refresh_compare, _refresh_compare_family,
@@ -71,8 +71,9 @@ def build_compare_page(window, form_cmp):
     curve_palette.setToolTip("对比曲线配色：单色系按文件名尾号从深到浅"
                              "（第 1 条最深、最后一条最浅）；彩虹是瀑布同款"
                              "顺序色（深紫→黄），不循环；经典色是期刊常用的"
-                             " Okabe–Ito 八色（色盲友好），超过八条每轮压暗"
-                             "一档。逐图的色系在面板标题栏的 [外观…] 里换")
+                             " Okabe–Ito 八色（色盲友好）；子刊粉紫是淡粉紫"
+                             " 8 色 Nature 子刊风。超过八条每轮压暗一档。"
+                             "逐图的色系在画图工作台里换")
     window.params["渐变色系"] = curve_palette
     form_cmp.addRow(curve_palette)
 
@@ -148,8 +149,8 @@ def build_compare_page(window, form_cmp):
     scale_chk = QCheckBox("显示色标")
     scale_chk.setToolTip("对比图的颜色刻度（左端 = 颜色最深、右端 = 最浅，"
                          "颜色按文件名尾号排序）。默认不显示；勾选后绘制。"
-                         "色标所在角落与下方说明文字可在面板标题栏的 "
-                         "[外观…] 中修改。勾选后立即重画")
+                         "色标所在角落与下方说明文字可在画图工作台里修改。"
+                         "勾选后立即重画")
     window.params["色标"] = scale_chk
     form_cmp.addRow(scale_chk)
     scale_chk.toggled.connect(lambda _on: _refresh_compare(window))
@@ -204,10 +205,8 @@ def build_heatmap_section(window, form_cmp):
     form_cmp.addRow("热图模式", heat_mode)
 
     heat_cmap = QComboBox()
-    for text, data in (("magma", "magma"), ("viridis", "viridis"),
-                       ("plasma", "plasma"), ("inferno", "inferno"),
-                       ("gray", "gray")):
-        heat_cmap.addItem(text, data)
+    for data in PLOT_CMAP_CHOICES:
+        heat_cmap.addItem(data, data)
     heat_cmap.setToolTip("热图颜色映射（颜色表示强度）；改完立刻重画")
     window.params["热图色图"] = heat_cmap
     heat_cmap.currentIndexChanged.connect(lambda _i: _refresh_heat(window))

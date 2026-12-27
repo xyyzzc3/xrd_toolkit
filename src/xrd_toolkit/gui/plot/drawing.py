@@ -16,7 +16,7 @@ from xrd_toolkit.gui.image_utils import downsample_max
 from xrd_toolkit.gui.panel_state import (
     _AUX_GID_PREFIX, _auto_contrast_values, _auto_y_range, _content,
     _gradient_color, _panel_param, _param_box_set, _proc_curve, _proc_params,
-    _proc_settings)
+    _proc_settings, _resolve_cmap)
 from xrd_toolkit.gui.peak_view import draw_peak_markers, fill_peak_table
 from xrd_toolkit.gui.fit_view import draw_fit_overlays
 from xrd_toolkit.gui.plot.canvas import (
@@ -361,9 +361,10 @@ def _draw_2d(window: QMainWindow, dock, image) -> None:
             if vmax <= vmin:
                 vmax = vmin * 10.0   # 手填区间不合法时兜底（防 LogNorm 报错）
         # 色图按面板快照（Customize 里改；缺省 magma——与 CLI 一致）
-        im = ax.imshow(data, cmap=_panel_param(window, dock, "2D 色图", "magma"),
-                       norm=LogNorm(vmin=vmin, vmax=vmax),
-                       origin="lower")
+        im = ax.imshow(
+            data,
+            cmap=_resolve_cmap(_panel_param(window, dock, "2D 色图", "magma")),
+            norm=LogNorm(vmin=vmin, vmax=vmax), origin="lower")
         # 掩膜 2D 产物自带的 mask：半透明红叠在原图上（2026-10-27）。
         # 大图先做「块内有任一被遮」降采样——隔点取样会漏掉奇坐标上的
         # 孤立坏点；extent 要乘回 ds，块心才对得上原像素中心。

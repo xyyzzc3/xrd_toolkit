@@ -21,8 +21,8 @@ from PySide6.QtWidgets import (
 
 from xrd_toolkit.gui import dialog_style
 from xrd_toolkit.gui.panel_state import (
-    _content, _DISPLAY_DEFAULTS, _family_label, _GRADIENT_FAMILY_ORDER, _log,
-    _panel_param, _set_widget_value)
+    PLOT_CMAP_CHOICES, _content, _DISPLAY_DEFAULTS, _family_label,
+    _GRADIENT_FAMILY_ORDER, _log, _panel_param, _set_widget_value)
 
 # 各视图画布上坐标轴的属性名（plot_views 的 builder 按视图挂其一）
 _AXES_ATTRS = ("axes_1d", "axes_2d", "axes_profile", "axes_waterfall",
@@ -149,7 +149,7 @@ def _build_customize_dialog(window: QMainWindow, dock, ax, fig) -> QDialog:
         cmap_form.setLabelAlignment(label_align)
         cmap_form.setFormAlignment(form_align)
         cmap = QComboBox()
-        for data in ("magma", "viridis", "plasma", "inferno", "gray"):
+        for data in PLOT_CMAP_CHOICES:
             cmap.addItem(data, data)
         cur = _panel_param(window, dock, "2D 色图", "magma")
         idx = cmap.findData(cur)
@@ -208,7 +208,8 @@ def _build_customize_dialog(window: QMainWindow, dock, ax, fig) -> QDialog:
         family.setToolTip("对比曲线按文件名尾号渐变：单色系由深到浅（编号"
                           "最小的最深、最大的最浅）；彩虹是瀑布同款"
                           "（深紫→黄），不循环；经典色是 Okabe–Ito 八色"
-                          "（色盲友好），超过八条每轮压暗一档")
+                          "（色盲友好）；子刊粉紫是淡粉紫 8 色 Nature "
+                          "子刊风；超过八条每轮压暗一档")
         color_form.addRow("色系", family)
         # 色标说明（2026-10-15 用户："自行更改描述方式"，紧跟着"现在的
         # 描述也不准确"——顺序口径当天晚些裁定为"文件名尾号"）：

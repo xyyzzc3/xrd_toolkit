@@ -1937,9 +1937,9 @@ class RefineWorkbench(QWidget):
         self.history_btn.setEnabled(False)
         self.history_btn.clicked.connect(self._show_history_dialog)
         left_lay.addWidget(self.history_btn)
-        self.appearance_btn = QPushButton("图外观…")
+        self.appearance_btn = QPushButton("画图工作台…")
         self.appearance_btn.setToolTip(
-            "改标题/轴标签/Y 轴对数/网格/范围；重画和保存都保留")
+            "跳到画图工作台改标题/轴标签/Y 轴对数/网格/范围，并从那里导出")
         self.appearance_btn.setEnabled(False)
         self.appearance_btn.clicked.connect(self._edit_appearance)
         left_lay.addWidget(self.appearance_btn)
@@ -4310,20 +4310,26 @@ class RefineWorkbench(QWidget):
         self.canvas.draw_idle()
 
     def _edit_appearance(self):
-        opts = edit_figure_appearance(self, self.fig, self._appearance)
-        if opts is None:
-            return
-        self._appearance = opts
-        mode = "log" if opts.get("ylog") else "linear"
-        index = self.yscale_combo.findData(mode)
-        self.yscale_combo.blockSignals(True)
-        self.yscale_combo.setCurrentIndex(max(0, index))
-        self.yscale_combo.blockSignals(False)
-        if self.result is not None:
-            self._draw(self.result)
-        else:
-            self._draw_observed()
-        self._set_status("图外观已应用（保存图片也用这套外观）")
+        """[画图工作台…]：跳到画图工作台编辑这张精修图的外观。"""
+        from xrd_toolkit.gui.plot_workbench import open_external_figure
+
+        def _apply(opts):
+            self._appearance = dict(opts or {})
+            mode = "log" if opts.get("ylog") else "linear"
+            index = self.yscale_combo.findData(mode)
+            self.yscale_combo.blockSignals(True)
+            self.yscale_combo.setCurrentIndex(max(0, index))
+            self.yscale_combo.blockSignals(False)
+            if self.result is not None:
+                self._draw(self.result)
+            else:
+                self._draw_observed()
+            self._set_status("图外观已应用（导出也用这套外观）")
+
+        open_external_figure(
+            self.main, "external:refine", "精修图",
+            lambda: self.fig, lambda: dict(self._appearance), _apply,
+            view_label="精修工作台图")
 
     def _fill_params(self, result):
         skip = {"scale", "size_mix", "strain_mix"}
@@ -4404,7 +4410,8 @@ class RefineWorkbench(QWidget):
             return
         stamp = time.strftime("%Y%m%d-%H%M%S")
         saved = save_figure_with_options(
-            self.main, self.fig, f"refine_{stamp}", title="保存精修图")
+            self.main, self.fig, f"refine_{stamp}", title="保存精修图",
+            on_edit=self._edit_appearance)
         if saved is not None:
             self._set_status(f"已保存 {saved.name}")
 

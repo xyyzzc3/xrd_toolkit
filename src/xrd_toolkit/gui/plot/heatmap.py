@@ -18,7 +18,7 @@ from xrd_toolkit.gui.panel_state import (
     _apply_auto_heatlim, _AUX_GID_PREFIX, _auto_y_range, _content,
     _display_snapshot, _drop_pending_display, _heat_shown, _log,
     _panel_param, _param_box_set, _proc_curve, _refresh_pending_labels,
-    _set_focus, _stash_pending_display)
+    _resolve_cmap, _set_focus, _stash_pending_display)
 from xrd_toolkit.gui.plot.compare import (
     _aggregate_snapshot, _preview_names, _raw_not_ready, _redraw_compare,
     _short_labels, _sources_mix)
@@ -505,9 +505,10 @@ def _draw_heatmap(window: QMainWindow, dock, tth, matrix, stems) -> None:
         norm = LogNorm(vmin=vmin, vmax=vmax) if log_c \
             else Normalize(vmin=vmin, vmax=vmax)
         n = matrix.shape[0]
-        im = ax.imshow(shown, aspect="auto", origin="lower", cmap=cmap,
-                       norm=norm, extent=[float(tth[0]), float(tth[-1]),
-                                          -0.5, n - 0.5])
+        im = ax.imshow(shown, aspect="auto", origin="lower",
+                       cmap=_resolve_cmap(cmap), norm=norm,
+                       extent=[float(tth[0]), float(tth[-1]),
+                               -0.5, n - 0.5])
         if _panel_param(window, dock, "热图显示数据名", False):
             ax.set_yticks(range(n))
             ax.set_yticklabels(_short_labels(stems, ax), fontsize=7)
