@@ -19,7 +19,11 @@ def setUpModule():
 
 
 class TestCompareStackAndHeatLink(unittest.TestCase):
-    """任务六·对比增强：瀑布式堆叠显示 + 热图行点击联动对比面板。"""
+    """任务六·对比增强：瀑布式堆叠显示等。
+
+    原「热图行点击切换对比曲线」已按用户拍板删除；热图点击现在改为
+    选中行 + 右侧伴随 1D 曲线，见 tests/test_heatmap_replay.py。
+    """
 
     def _plot_compare(self, w):
         """勾 fake_a + fake_b：先各出过 1D（栅栏前置）再点 [对比]，
@@ -217,74 +221,6 @@ class TestCompareStackAndHeatLink(unittest.TestCase):
             w.findChild(QPushButton, "reset_image_btn").click()
             self.assertFalse(w.params["对比堆叠"].isChecked())
             self.assertEqual(gui_state._DISPLAY_DEFAULTS["对比堆叠"], False)
-        finally:
-            w.close()
-
-    def test_heat_row_click_toggles_compare_curve(self):
-        """热图行点击 = 该样品在对比面板隐藏/显示切换（颜色序号不乱）。"""
-        w = create_window()
-        try:
-            key, ax = self._plot_compare(w)
-            dock = w.plot_docks[key]
-            # 给面板挂 heat_files（行→文件），行 1 = fake_b.tif
-            dock.heat_files = [gui_sources.make_source(
-                "data/fake_a.tif", "fake_a.tif"),
-                               gui_sources.make_source(
-                                                   "data/fake_b.tif", "fake_b.tif")]
-            gui_plot_compare._heat_row_press(w, key, self._synthetic_event(ax, 1))
-            gui_plot_compare._heat_row_release(w, key, self._synthetic_event(ax, 1))
-            self.assertEqual(dock.compare_hidden, {"fake_b.tif"})
-            self.assertEqual([l.get_label() for l in ax.lines],
-                             ["fake_a.tif"])
-            self.assertIn("对比面板隐藏该曲线", w.log_text.toPlainText())
-            # 再点一次 → 恢复，颜色序号不变（fake_b 仍是渐变第 2 条）
-            gui_plot_compare._heat_row_press(w, key, self._synthetic_event(ax, 1))
-            gui_plot_compare._heat_row_release(w, key, self._synthetic_event(ax, 1))
-            self.assertEqual(dock.compare_hidden, set())
-            self.assertEqual(len(ax.lines), 2)
-            self.assertEqual(ax.lines[1].get_color(), "#9fc2ed")
-        finally:
-            w.close()
-
-    def test_heat_drag_is_not_a_click(self):
-        """按下后拖走（>5 px）→ 平移手势，不切换。"""
-        w = create_window()
-        try:
-            key, ax = self._plot_compare(w)
-            dock = w.plot_docks[key]
-            dock.heat_files = [gui_sources.make_source(
-                "data/fake_a.tif", "fake_a.tif"),
-                               gui_sources.make_source(
-                                                   "data/fake_b.tif", "fake_b.tif")]
-            gui_plot_compare._heat_row_press(w, key,
-                                      self._synthetic_event(ax, 1, x=50, y=50))
-            gui_plot_compare._heat_row_release(w, key,
-                                        self._synthetic_event(ax, 1,
-                                                              x=200, y=200))
-            self.assertFalse(hasattr(dock, "compare_hidden"))
-            self.assertEqual(len(ax.lines), 2)
-        finally:
-            w.close()
-
-    def test_heat_click_no_compare_panel_only_logs(self):
-        """没有含该文件的对比面板 → 只提示，不炸。"""
-        w = create_window()
-        try:
-            with mock.patch.object(gui_plot_spawn, "_compute_integration",
-                                   side_effect=_fake_compute):
-                add_checked(w, ["data/fake_b.tif"])
-                _open_view(w, "1D")
-                self.assertTrue(_wait_until(
-                    lambda: len(_axes(w, "1D", "data/fake_b.tif").lines) > 0))
-            dock1 = _dock(w, "1D", "data/fake_b.tif")
-            dock1.heat_files = [gui_sources.make_source(
-                "data/fake_b.tif", "fake_b.tif")]
-            ax1 = gui_panel_state._content(dock1).axes_1d
-            gui_plot_compare._heat_row_press(w, "1D|data/fake_b.tif",
-                                      self._synthetic_event(ax1, 0))
-            gui_plot_compare._heat_row_release(w, "1D|data/fake_b.tif",
-                                        self._synthetic_event(ax1, 0))
-            self.assertIn("没有含该文件的对比面板", w.log_text.toPlainText())
         finally:
             w.close()
 

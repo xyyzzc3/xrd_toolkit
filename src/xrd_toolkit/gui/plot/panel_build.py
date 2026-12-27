@@ -17,8 +17,8 @@ from matplotlib.figure import Figure
 from PySide6.QtCore import QSize, Qt
 from PySide6.QtGui import QAction, QColor, QIcon, QPainter
 from PySide6.QtWidgets import (QFileDialog, QHBoxLayout, QLabel, QMainWindow,
-                               QMdiSubWindow, QPushButton, QToolButton,
-                               QVBoxLayout, QWidget)
+                               QMdiSubWindow, QPushButton, QSizePolicy,
+                               QToolButton, QVBoxLayout, QWidget)
 
 from xrd_toolkit import paths
 from xrd_toolkit.gui.customize import _default_texts, _open_customize_dialog
@@ -516,7 +516,8 @@ def _sync_bar_active(window: QMainWindow, prev: str, cur: str) -> None:
         bar.update()
 
 def _build_canvas_panel(window: QMainWindow, key: str, ax_attr: str,
-                        hover: bool, sync: str) -> QWidget:
+                        hover: bool, sync: str,
+                        split_curve: bool = False) -> QWidget:
     """面板内容骨架（1D/2D/剖面/瀑布共用）：画布 + 精简工具栏 +
     弹出按钮 + 手势。
 
@@ -536,8 +537,21 @@ def _build_canvas_panel(window: QMainWindow, key: str, ax_attr: str,
     """
     fig = Figure(figsize=(5, 3), tight_layout=True)
     canvas = FigureCanvasQTAgg(fig)
-    ax = fig.add_subplot(111)
+    ax_curve = None
+    if split_curve:
+        # 热图面板：左热图 + 右伴随 1D 曲线（2026-12-27 用户需求）
+        gs = fig.add_gridspec(1, 2, width_ratios=(2.05, 1.0), wspace=0.30)
+        ax = fig.add_subplot(gs[0, 0])
+        ax_curve = fig.add_subplot(gs[0, 1])
+        ax_curve.set_xlabel("2θ (°)", fontsize=8)
+        ax_curve.set_ylabel("Intensity (counts)", fontsize=8)
+        ax_curve.tick_params(labelsize=7)
+        ax_curve.grid(alpha=0.2, linestyle=":")
+    else:
+        ax = fig.add_subplot(111)
     setattr(canvas, ax_attr, ax)
+    if ax_curve is not None:
+        setattr(canvas, "axes_heat_curve", ax_curve)
     toolbar = _SlimToolbar(canvas, canvas, window, key)
     # 容器 = 自绘标题栏 + 画布竖排（工具栏藏起来不出高度，见
     # _build_slim_bar）。把画布原有属性挂到容器上（坐标轴 / figure
@@ -555,6 +569,9 @@ def _build_canvas_panel(window: QMainWindow, key: str, ax_attr: str,
     box.setContentsMargins(1, 1, 1, 1)
     box.setSpacing(0)
     setattr(widget, ax_attr, ax)
+    if ax_curve is not None:
+        # 只在热图面板挂；其他视图不建第二个轴
+        widget.axes_heat_curve = ax_curve
     widget.figure = fig
     widget.canvas = canvas
     widget.toolbar = toolbar
@@ -714,17 +731,23 @@ def _build_heat_widget(window: QMainWindow, key: str) -> QWidget:
     （任务六：热图与多曲线叠加配合使用）。"""
     # 行点击的处理在 plot_compare（热图的数据与交互都在那边），面板壳
     # 在本模块——模块级导入会成环，函数内延迟导入（同 _build_1d_widget）
-    from xrd_toolkit.gui.plot_compare import (_heat_row_press,
-                                              _heat_row_release)
+    from xrd_toolkit.gui.plot_compare import (
+        _heat_row_press, _heat_row_release, build_heat_controls)
     # sync="xy"：热图的 x 就是 2θ（与 1D/对比同口径），y 是样品行——
     # 缩放了就得写回快照，否则任何一次重画都会按数据自动缩放、把缩放顶掉。
     # 用户 2026-09-28："热图和对比图的画框放大还是有bug"，热图这边的原因是
     # 这里原本 sync=""（范围从不写回）+ _draw_heatmap 里也没有"按快照摆回
     # 视图"的那几行，两处一起补上。
     widget = _build_canvas_panel(window, key, "axes_heat", hover=False,
-                                 sync="xy")
+                                 sync="xy", split_curve=True)
+    # 播放/步进/速度控件放在标题栏下方、画布上方（只热图面板有）
+    controls = build_heat_controls(window, key, widget)
+    layout = widget.layout()
+    if layout is not None:
+        layout.insertWidget(2, controls)   # 0=标题栏，1=隐藏工具条，2=画布
     canvas = getattr(widget, "canvas", None)
     if canvas is not None:
+        canvas.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
         canvas.mpl_connect(
             "button_press_event",
             lambda event: _heat_row_press(window, key, event))

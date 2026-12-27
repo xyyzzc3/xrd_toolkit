@@ -1,0 +1,210 @@
+"""热图点击行显示伴随 1D 曲线 + 自动回放（2026-12-27）。
+
+用户拍板：
+  * 删除旧的「点击热图行切换对比面板曲线」；
+  * 伴随 1D 曲线放热图右侧；
+  * 默认选中第 0 行；慢 1.0s / 中 0.5s / 快 0.25s（默认中）；
+  * 播到末行停止，末行再点从第 0 行重播；
+  * 播放控件在热图面板标题栏下方；行顺序 origin=lower 从下往上扫。
+"""
+import os
+import sys
+import unittest
+from pathlib import Path
+from types import SimpleNamespace
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+ROOT = Path(__file__).resolve().parents[1]
+sys.path[:0] = [str(ROOT / "src"), str(ROOT), str(ROOT / "tests")]
+
+import numpy as np  # noqa: E402
+from PySide6.QtWidgets import QApplication  # noqa: E402
+
+from tests import _gui_integration_support as _support  # noqa: E402
+from tests._gui_integration_support import (  # noqa: E402
+    _prime_1d, _wait_until, create_window)
+from xrd_toolkit.gui import panel_state as gui_state  # noqa: E402
+from xrd_toolkit.gui import plot_compare as gui_plot_compare  # noqa: E402
+
+
+def setUpModule():
+    _support.setUpModule()
+
+
+def _curves(path_str, geom, npt):
+    x = np.linspace(0.5, 8.5, 120)
+    base = 1.0 if path_str.endswith("fake_a.tif") else (
+        2.0 if path_str.endswith("fake_b.tif") else 3.0)
+    y = 10.0 + base * 150.0 * np.exp(
+        -0.5 * ((x - (2.0 + base * 0.7)) / 0.25) ** 2)
+    return x, y
+
+
+class TestHeatmapReplay(unittest.TestCase):
+    FILES = ["data/fake_a.tif", "data/fake_b.tif", "data/fake_c.tif"]
+
+    def setUp(self):
+        self._old_root = _support.stage_cache.CACHE_ROOT
+        self.w = create_window()
+        self.w.show()
+        QApplication.processEvents()
+        _prime_1d(self.w, self.FILES, stub=_curves)
+        self.w.heat_btn.click()
+        ok = _wait_until(
+            lambda: any(
+                k.startswith("热图")
+                and getattr(d, "heat_data", None) is not None
+                for k, d in self.w.plot_docks.items()), timeout_ms=10000)
+        self.assertTrue(ok, "热图没算完")
+        QApplication.processEvents()
+        self.key = next(k for k in self.w.plot_docks
+                        if k.startswith("热图"))
+        self.dock = self.w.plot_docks[self.key]
+        self.content = gui_state._content(self.dock)
+
+    def tearDown(self):
+        timer = getattr(
+            getattr(self.content, "heat_controls", None), "_heat_timer", None)
+        if timer is not None and timer.isActive():
+            timer.stop()
+        self.w.hide()
+        self.w.close()
+        QApplication.processEvents()
+        _support.stage_cache.point_root(self._old_root)
+
+    def _event(self, ax, row, x=80, y=120, dx=0, dy=0):
+        return (SimpleNamespace(inaxes=ax, button=1, xdata=1.0,
+                                ydata=float(row), x=x, y=y),
+                SimpleNamespace(inaxes=ax, button=1, xdata=1.0,
+                                ydata=float(row), x=x + dx, y=y + dy))
+
+    def test_defaults_companion_axis_and_controls(self):
+        self.assertTrue(hasattr(self.content, "axes_heat_curve"))
+        self.assertEqual(len(self.content.figure.axes), 3,
+                         "热图轴 + 伴随 1D 轴 + 颜色条")
+        self.assertEqual(self.dock.heat_selected, 0, "默认选中第 0 行")
+        self.assertEqual(len(self.dock.heat_rows), 3)
+        cax = self.content.axes_heat_curve
+        self.assertEqual(len(cax.lines), 1)
+        stem, tth, y = self.dock.heat_rows[0]
+        np.testing.assert_allclose(cax.lines[0].get_ydata(), y)
+        self.assertIn(stem, cax.get_title())
+        self.assertIn("1/3", cax.get_title())
+        controls = self.content.heat_controls
+        self.assertEqual(controls.heat_counter_label.text(), "行 1/3")
+        self.assertEqual(controls.heat_play_btn.text(), "▶ 播放")
+        self.assertEqual(controls.heat_speed_combo.currentData(), 500)
+        self.assertFalse(controls.heat_prev_btn.isEnabled())
+        self.assertTrue(controls.heat_next_btn.isEnabled())
+        # 选中行高亮存在
+        self.assertTrue(getattr(self.dock, "_heat_sel_artists", None))
+
+    def test_click_row_selects_curve_and_drag_does_not(self):
+        ax = self.content.axes_heat
+        p, r = self._event(ax, 1)
+        gui_plot_compare._heat_row_press(self.w, self.key, p)
+        gui_plot_compare._heat_row_release(self.w, self.key, r)
+        QApplication.processEvents()
+        self.assertEqual(self.dock.heat_selected, 1)
+        cax = self.content.axes_heat_curve
+        np.testing.assert_allclose(
+            cax.lines[0].get_ydata(), self.dock.heat_rows[1][2])
+        self.assertIn("2/3", cax.get_title())
+        self.assertEqual(
+            self.content.heat_controls.heat_counter_label.text(), "行 2/3")
+        self.assertIn("热图选中：第 2/3 行", self.w.log_text.toPlainText())
+        # 拖动超过 5px 算平移，不改变选中行
+        p2, r2 = self._event(ax, 2, x=80, y=120, dx=20, dy=20)
+        gui_plot_compare._heat_row_press(self.w, self.key, p2)
+        gui_plot_compare._heat_row_release(self.w, self.key, r2)
+        self.assertEqual(self.dock.heat_selected, 1)
+        # 点在伴随 1D 轴上不算热图行点击
+        cax = self.content.axes_heat_curve
+        p3, r3 = self._event(cax, 2)
+        gui_plot_compare._heat_row_press(self.w, self.key, p3)
+        gui_plot_compare._heat_row_release(self.w, self.key, r3)
+        self.assertEqual(self.dock.heat_selected, 1)
+
+    def test_old_compare_toggle_is_removed(self):
+        # 有对比面板时，点击热图行只改选中行，不再动 compare_hidden
+        self.w.compare_btn.click()
+        self.assertTrue(_wait_until(
+            lambda: any(k.startswith("对比") for k in self.w.plot_docks)))
+        ax = self.content.axes_heat
+        p, r = self._event(ax, 1)
+        gui_plot_compare._heat_row_press(self.w, self.key, p)
+        gui_plot_compare._heat_row_release(self.w, self.key, r)
+        QApplication.processEvents()
+        for k, d in self.w.plot_docks.items():
+            if k.startswith("对比"):
+                self.assertFalse(getattr(d, "compare_hidden", set()))
+        self.assertNotIn("对比面板隐藏该曲线", self.w.log_text.toPlainText())
+
+    def test_playback_speed_pause_end_and_replay(self):
+        controls = self.content.heat_controls
+        timer = controls._heat_timer
+        # 中速 0.5s
+        controls.heat_play_btn.click()
+        QApplication.processEvents()
+        self.assertTrue(timer.isActive())
+        self.assertEqual(timer.interval(), 500)
+        self.assertEqual(controls.heat_play_btn.text(), "⏸ 暂停")
+        # 中 -> 快 间隔 250
+        controls.heat_speed_combo.setCurrentIndex(2)
+        QApplication.processEvents()
+        self.assertEqual(timer.interval(), 250)
+        # 暂停
+        controls.heat_play_btn.click()
+        QApplication.processEvents()
+        self.assertFalse(timer.isActive())
+        self.assertEqual(controls.heat_play_btn.text(), "▶ 播放")
+        # 手动下一行/上一行
+        controls.heat_next_btn.click()
+        QApplication.processEvents()
+        self.assertEqual(self.dock.heat_selected, 1)
+        controls.heat_prev_btn.click()
+        QApplication.processEvents()
+        self.assertEqual(self.dock.heat_selected, 0)
+        # 从 0 开始手动 tick 到末行：第 1 次到 1，第 2 次到 2 并自动停
+        controls.heat_play_btn.click()
+        QApplication.processEvents()
+        self.assertTrue(timer.isActive())
+        gui_plot_compare._heat_play_tick(self.w, self.key)
+        self.assertEqual(self.dock.heat_selected, 1)
+        self.assertTrue(timer.isActive())
+        gui_plot_compare._heat_play_tick(self.w, self.key)
+        self.assertEqual(self.dock.heat_selected, 2)
+        self.assertFalse(timer.isActive(), "播到末行应自动停止")
+        self.assertEqual(controls.heat_play_btn.text(), "▶ 播放")
+        # 末行再点播放 → 立刻回到第 0 行并开始
+        controls.heat_play_btn.click()
+        QApplication.processEvents()
+        self.assertEqual(self.dock.heat_selected, 0, "末行再点从第 0 行重播")
+        self.assertTrue(timer.isActive())
+        timer.stop()
+
+    def test_redraw_keeps_selection_and_rebuild_resets(self):
+        controls = self.content.heat_controls
+        gui_plot_compare._heat_select_row(self.w, self.key, 1)
+        QApplication.processEvents()
+        # 改色图重画：选中行、伴随曲线、高亮保留
+        combo = self.w.params["热图色图"]
+        combo.setCurrentIndex(combo.findData("viridis"))
+        QApplication.processEvents()
+        self.assertEqual(self.dock.heat_selected, 1)
+        cax = self.content.axes_heat_curve
+        np.testing.assert_allclose(
+            cax.lines[0].get_ydata(), self.dock.heat_rows[1][2])
+        self.assertTrue(getattr(self.dock, "_heat_sel_artists", None))
+        # 播放中重新出热图：停止播放并重置到第 0 行
+        controls.heat_play_btn.click()
+        QApplication.processEvents()
+        self.w.heat_btn.click()
+        QApplication.processEvents()
+        self.assertFalse(controls._heat_timer.isActive())
+        self.assertEqual(self.dock.heat_selected, 0)
+        self.assertEqual(controls.heat_counter_label.text(), "行 1/3")
+
+
+if __name__ == "__main__":
+    unittest.main()

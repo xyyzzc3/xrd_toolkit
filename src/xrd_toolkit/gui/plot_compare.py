@@ -50,6 +50,9 @@ from xrd_toolkit.gui.plot.compare import (
 # gui_plot_compare 取用）
 from xrd_toolkit.gui.plot.heatmap import (
     _apply_view_boxes, _assemble_heatmap, _draw_heatmap, _finish_heatmap,
-    _heat_data, _heat_row_press, _heat_row_release, _plot_heatmap,
-    _refresh_heat, _refresh_heat_view, _refresh_heatmap_view, _run_heatmap)
+    _heat_data, _heat_pause_playback, _heat_play_tick, _heat_play_toggle,
+    _heat_row_press, _heat_row_release, _heat_select_row,
+    _heat_speed_changed, _heat_step_row, _plot_heatmap, _refresh_heat,
+    _refresh_heat_view, _refresh_heatmap_view, _run_heatmap,
+    build_heat_controls)
 

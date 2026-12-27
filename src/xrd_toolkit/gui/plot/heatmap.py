@@ -7,13 +7,18 @@ from pathlib import Path
 
 import numpy as np
 from matplotlib.colors import LogNorm, Normalize
-from PySide6.QtWidgets import QMainWindow
+from PySide6.QtCore import Qt, QTimer
+from PySide6.QtWidgets import (
+    QComboBox, QHBoxLayout, QLabel, QMainWindow, QPushButton, QSizePolicy,
+    QWidget)
 
 from xrd_toolkit.gui import sources as gui_sources
+from xrd_toolkit.gui import theme
 from xrd_toolkit.gui.panel_state import (
-    _apply_auto_heatlim, _auto_y_range, _content, _display_snapshot,
-    _drop_pending_display, _heat_shown, _log, _panel_param, _param_box_set,
-    _proc_curve, _refresh_pending_labels, _set_focus, _stash_pending_display)
+    _apply_auto_heatlim, _AUX_GID_PREFIX, _auto_y_range, _content,
+    _display_snapshot, _drop_pending_display, _heat_shown, _log,
+    _panel_param, _param_box_set, _proc_curve, _refresh_pending_labels,
+    _set_focus, _stash_pending_display)
 from xrd_toolkit.gui.plot.compare import (
     _aggregate_snapshot, _preview_names, _raw_not_ready, _redraw_compare,
     _short_labels, _sources_mix)
@@ -48,33 +53,312 @@ def _assemble_heatmap(results):
         rows.append(vi)
     return x, np.vstack(rows), [r[0] for r in results], interp
 
-def _heat_row_press(window: QMainWindow, key: str, event) -> None:
-    """热图按下：记候选行（没拖动才算"点击"，松手再决定）。
+def _heat_controls(dock):
+    content = _content(dock)
+    return getattr(content, "heat_controls", None)
 
-    左键拖 = 平移（通用手势），点按 = 行联动——按下先记账，松手
-    时挪动超过阈值就算平移，不算点击。
-    """
+
+def _heat_timer(dock):
+    ctrls = _heat_controls(dock)
+    return getattr(ctrls, "_heat_timer", None) if ctrls is not None else None
+
+
+def _heat_speed_ms(dock) -> int:
+    ctrls = _heat_controls(dock)
+    combo = getattr(ctrls, "heat_speed_combo", None) if ctrls else None
+    try:
+        return int(combo.currentData()) if combo is not None else 500
+    except (TypeError, ValueError):
+        return 500
+
+
+def _sync_heat_controls(window: QMainWindow, dock) -> None:
+    """同步播放条：行号、按钮可用性、播放/暂停文字。"""
+    if dock is None:
+        return
+    ctrls = _heat_controls(dock)
+    if ctrls is None:
+        return
+    rows = getattr(dock, "heat_rows", None) or []
+    sel = getattr(dock, "heat_selected", None)
+    n = len(rows)
+    timer = getattr(ctrls, "_heat_timer", None)
+    playing = bool(timer is not None and timer.isActive())
+    play = getattr(ctrls, "heat_play_btn", None)
+    prev = getattr(ctrls, "heat_prev_btn", None)
+    nxt = getattr(ctrls, "heat_next_btn", None)
+    lab = getattr(ctrls, "heat_counter_label", None)
+    if play is not None:
+        play.setEnabled(bool(n))
+        play.setText("⏸ 暂停" if playing else "▶ 播放")
+    if prev is not None:
+        prev.setEnabled(bool(n) and sel is not None and sel > 0)
+    if nxt is not None:
+        nxt.setEnabled(bool(n) and (sel is None or sel < n - 1))
+    if lab is not None:
+        lab.setText(f"行 {sel + 1}/{n}" if (n and sel is not None)
+                    else f"行 0/{n}")
+
+
+def build_heat_controls(window: QMainWindow, key: str, content) -> QWidget:
+    """热图面板的播放条（标题栏下方）：播放/暂停、上一行/下一行、速度、行号。"""
+    controls = QWidget(content)
+    controls.setObjectName("heatControls")
+    controls.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+    controls.setSizePolicy(QSizePolicy.Policy.Expanding,
+                           QSizePolicy.Policy.Fixed)
+    lay = QHBoxLayout(controls)
+    lay.setContentsMargins(6, 2, 6, 2)
+    lay.setSpacing(4)
+    play_btn = QPushButton("▶ 播放")
+    play_btn.setObjectName("heat_play_btn")
+    play_btn.setToolTip("从当前行开始逐行播放到末行；到末行后再点从第 0 行重播")
+    prev_btn = QPushButton("◀ 上一行")
+    prev_btn.setObjectName("heat_prev_btn")
+    prev_btn.setToolTip("回到上一行")
+    next_btn = QPushButton("下一行 ▶")
+    next_btn.setObjectName("heat_next_btn")
+    next_btn.setToolTip("前进到下一行")
+    speed_label = QLabel("速度")
+    theme.hint(speed_label)
+    speed_combo = QComboBox()
+    speed_combo.setObjectName("heat_speed_combo")
+    speed_combo.addItem("慢", 1000)
+    speed_combo.addItem("中", 500)
+    speed_combo.addItem("快", 250)
+    speed_combo.setCurrentIndex(1)
+    speed_combo.setToolTip("每行停留时间：慢 1.0 秒 / 中 0.5 秒 / 快 0.25 秒")
+    counter = QLabel("行 0/0")
+    counter.setObjectName("heat_row_label")
+    theme.hint(counter)
+    lay.addWidget(play_btn)
+    lay.addWidget(prev_btn)
+    lay.addWidget(next_btn)
+    lay.addSpacing(4)
+    lay.addWidget(speed_label)
+    lay.addWidget(speed_combo)
+    lay.addStretch(1)
+    lay.addWidget(counter)
+    controls.heat_play_btn = play_btn
+    controls.heat_prev_btn = prev_btn
+    controls.heat_next_btn = next_btn
+    controls.heat_speed_combo = speed_combo
+    controls.heat_counter_label = counter
+    for btn in (play_btn, prev_btn, next_btn):
+        btn.setEnabled(False)
+    timer = QTimer(controls)
+    timer.timeout.connect(lambda: _heat_play_tick(window, key))
+    controls._heat_timer = timer
+    play_btn.clicked.connect(lambda: _heat_play_toggle(window, key))
+    prev_btn.clicked.connect(lambda: _heat_step_row(window, key, -1))
+    next_btn.clicked.connect(lambda: _heat_step_row(window, key, 1))
+    speed_combo.currentIndexChanged.connect(
+        lambda _i: _heat_speed_changed(window, key))
+    content.heat_controls = controls
+    theme.style(controls, lambda t: (
+        "QWidget#heatControls { background: " + t["SURFACE"] + ";"
+        " border-bottom: 1px solid " + t["BORDER"] + "; }"))
+    return controls
+
+
+def _heat_clear_selection_artists(dock) -> None:
+    for art in getattr(dock, "_heat_sel_artists", ()) or ():
+        try:
+            art.remove()
+        except Exception:                              # noqa: BLE001
+            pass
+    dock._heat_sel_artists = []
+
+
+def _heat_update_selection_artists(dock, ax=None) -> None:
+    """在热图上画选中行高亮（横带 + 亮线）。重画/选行都可调用。"""
+    content = _content(dock)
+    if ax is None:
+        ax = getattr(content, "axes_heat", None)
+    _heat_clear_selection_artists(dock)
+    rows = getattr(dock, "heat_rows", None) or []
+    sel = getattr(dock, "heat_selected", None)
+    if ax is None or sel is None or not (0 <= sel < len(rows)):
+        return
+    try:
+        band = ax.axhspan(sel - 0.5, sel + 0.5, facecolor="#38bdf8",
+                          alpha=0.12, lw=0, zorder=5)
+        line = ax.axhline(sel, color="#38bdf8", lw=1.4, alpha=0.95,
+                          zorder=6)
+        line.set_gid(_AUX_GID_PREFIX + "heat_selection")
+        dock._heat_sel_artists = [band, line]
+    except Exception:                                  # noqa: BLE001
+        dock._heat_sel_artists = []
+
+
+def _heat_sync_curve_xlim(window: QMainWindow, dock) -> None:
+    """热图 x 范围变了 → 右侧伴随 1D 图同步同一段 2θ。"""
+    content = _content(dock)
+    cax = getattr(content, "axes_heat_curve", None)
+    ax = getattr(content, "axes_heat", None)
+    if cax is None or ax is None:
+        return
+    try:
+        lo, hi = ax.get_xlim()
+        clo, chi = cax.get_xlim()
+        if abs(clo - lo) > 1e-12 or abs(chi - hi) > 1e-12:
+            cax.set_xlim(lo, hi)
+    except Exception:                                  # noqa: BLE001
+        pass
+
+
+def _heat_draw_companion(window: QMainWindow, dock) -> None:
+    """右侧伴随 1D 曲线：画当前选中行（与热图同一份处理后曲线）。"""
+    content = _content(dock)
+    ax = getattr(content, "axes_heat_curve", None)
+    if ax is None:
+        return
+    rows = getattr(dock, "heat_rows", None) or []
+    sel = getattr(dock, "heat_selected", None)
+    ax.clear()
+    ax.grid(alpha=0.2, linestyle=":")
+    ax.tick_params(labelsize=7)
+    ax.set_xlabel("2θ (°)", fontsize=8)
+    ax.set_ylabel("Intensity (counts)", fontsize=8)
+    if sel is not None and 0 <= sel < len(rows):
+        stem, tth, y = rows[sel]
+        ax.plot(tth, y, "-", lw=1.0, color="#1f5fa8")
+        ax.set_title(f"{stem}  ·  {sel + 1}/{len(rows)}", fontsize=8.5)
+        heat_ax = getattr(content, "axes_heat", None)
+        if heat_ax is not None:
+            try:
+                ax.set_xlim(heat_ax.get_xlim())
+            except Exception:                          # noqa: BLE001
+                pass
+    else:
+        ax.text(0.5, 0.5, "Click a heatmap row\nto view its 1D curve",
+                ha="center", va="center", transform=ax.transAxes,
+                color="#666666", fontsize=8.5)
+        ax.set_xticks([])
+        ax.set_yticks([])
+        ax.set_title("1D profile", fontsize=9)
+
+
+def _heat_select_row(window: QMainWindow, key: str, row: int,
+                     *, log: bool = False) -> None:
+    """选中热图一行：更新高亮 + 右侧 1D 曲线 + 播放条，不重算数据。"""
+    dock = window.plot_docks.get(key)
+    if dock is None:
+        return
+    rows = getattr(dock, "heat_rows", None) or []
+    if not rows:
+        return
+    row = max(0, min(int(row), len(rows) - 1))
+    dock.heat_selected = row
+    _heat_update_selection_artists(dock)
+    _heat_draw_companion(window, dock)
+    _sync_heat_controls(window, dock)
+    canvas = getattr(_content(dock), "canvas", None)
+    if canvas is not None:
+        canvas.draw_idle()
+    if log:
+        _log(window, f"热图选中：第 {row + 1}/{len(rows)} 行 · {rows[row][0]}")
+
+
+def _heat_pause_playback(window: QMainWindow, key: str) -> None:
+    dock = window.plot_docks.get(key)
+    if dock is None:
+        return
+    timer = _heat_timer(dock)
+    if timer is not None and timer.isActive():
+        timer.stop()
+    _sync_heat_controls(window, dock)
+
+
+def _heat_play_toggle(window: QMainWindow, key: str) -> None:
+    dock = window.plot_docks.get(key)
+    if dock is None:
+        return
+    rows = getattr(dock, "heat_rows", None) or []
+    timer = _heat_timer(dock)
+    if timer is None or not rows:
+        return
+    if timer.isActive():
+        _heat_pause_playback(window, key)
+        return
+    sel = getattr(dock, "heat_selected", None)
+    # 末行再点播放 → 从第 0 行重播；未选行也从 0 开始
+    if sel is None or sel >= len(rows) - 1:
+        _heat_select_row(window, key, 0, log=False)
+    if len(rows) <= 1:
+        _sync_heat_controls(window, dock)
+        return
+    timer.setInterval(_heat_speed_ms(dock))
+    timer.start()
+    _sync_heat_controls(window, dock)
+
+
+def _heat_play_tick(window: QMainWindow, key: str) -> None:
+    dock = window.plot_docks.get(key)
+    if dock is None:
+        return
+    rows = getattr(dock, "heat_rows", None) or []
+    if not rows:
+        _heat_pause_playback(window, key)
+        return
+    sel = getattr(dock, "heat_selected", None)
+    nxt = 0 if sel is None else sel + 1
+    if nxt >= len(rows):
+        _heat_pause_playback(window, key)
+        return
+    _heat_select_row(window, key, nxt, log=False)
+    if nxt >= len(rows) - 1:
+        _heat_pause_playback(window, key)
+
+
+def _heat_step_row(window: QMainWindow, key: str, delta: int) -> None:
+    dock = window.plot_docks.get(key)
+    if dock is None:
+        return
+    rows = getattr(dock, "heat_rows", None) or []
+    if not rows:
+        return
+    _heat_pause_playback(window, key)
+    sel = getattr(dock, "heat_selected", None)
+    if sel is None:
+        new = 0
+    else:
+        new = max(0, min(len(rows) - 1, sel + delta))
+    _heat_select_row(window, key, new, log=False)
+
+
+def _heat_speed_changed(window: QMainWindow, key: str) -> None:
+    dock = window.plot_docks.get(key)
+    if dock is None:
+        return
+    timer = _heat_timer(dock)
+    if timer is not None and timer.isActive():
+        timer.setInterval(_heat_speed_ms(dock))
+
+
+def _heat_row_press(window: QMainWindow, key: str, event) -> None:
+    """热图按下：只在热图坐标轴内、记候选行（拖动 >5px 算平移）。"""
     if event.inaxes is None or event.button != 1:
         return
     dock = window.plot_docks.get(key)
     if dock is None:
         return
+    heat_ax = getattr(_content(dock), "axes_heat", None)
+    if heat_ax is None or event.inaxes is not heat_ax:
+        return
+    rows = getattr(dock, "heat_rows", None) or []
+    n = len(rows)
+    if not n:
+        return
     y = event.ydata
-    n = len(getattr(dock, "heat_files", ()))
     row = int(round(y))
     if not (0 <= row < n) or abs(y - row) > 0.5:
         return   # 点在行缝/图外：不算
     dock._heat_press = (event.x, event.y, row)
 
-def _heat_row_release(window: QMainWindow, key: str, event) -> None:
-    """热图松手：按下点没怎么挪（阈值 5 px）→ 行联动——该行样品在
-    所有含它的对比面板里隐藏/显示切换（再点恢复）；挪多了 = 平移，
-    不动。
 
-    隐藏集合挂在对比面板 dock.compare_hidden 上（显示名），画图/
-    图例/自动纵轴同口径少掉这条曲线（见 _compare_shown_curves）；
-    颜色序号不重排（颜色跟着文件走）。
-    """
+def _heat_row_release(window: QMainWindow, key: str, event) -> None:
+    """热图松开：短按 = 选中该行并在右侧显示对应 1D 曲线；拖动 = 平移。"""
     dock = window.plot_docks.get(key)
     if dock is None:
         return
@@ -85,28 +369,9 @@ def _heat_row_release(window: QMainWindow, key: str, event) -> None:
     x0, y0, row = info
     if (event.x - x0) ** 2 + (event.y - y0) ** 2 > 5 ** 2:
         return   # 拖过了 = 平移手势，不是点击
-    display = dock.heat_files[row].display
-    targets = []
-    for ckey, cdock in window.plot_docks.items():
-        if not ckey.startswith("对比"):
-            continue
-        if any(s.display == display for s in
-               getattr(cdock, "compare_files", ())):
-            targets.append((ckey, cdock))
-    if not targets:
-        _log(window, f"热图点击 {display}：没有含该文件的对比面板")
-        return
-    for ckey, cdock in targets:
-        hidden = set(getattr(cdock, "compare_hidden", None) or ())
-        if display in hidden:
-            hidden.discard(display)
-            _log(window, f"热图点击 {display}：对比面板重新显示该曲线")
-        else:
-            hidden.add(display)
-            _log(window, f"热图点击 {display}：对比面板隐藏该曲线"
-                         f"（再点该行恢复）")
-        cdock.compare_hidden = hidden
-        _redraw_compare(window, ckey)
+    _heat_pause_playback(window, key)
+    _heat_select_row(window, key, row, log=True)
+
 
 def _draw_heatmap(window: QMainWindow, dock, tth, matrix, stems) -> None:
     """在热图面板画出强度热图（只允许主线程调用）。
@@ -125,6 +390,7 @@ def _draw_heatmap(window: QMainWindow, dock, tth, matrix, stems) -> None:
     prev_limits = getattr(window, "_setting_limits", False)   # save/restore（同 _draw_1d）
     window._setting_limits = True
     try:
+        _heat_clear_selection_artists(dock)
         ax.clear()
         cmap = _panel_param(window, dock, "热图色图", "magma")
         mode = _panel_param(window, dock, "热图归一化", "off")
@@ -192,6 +458,13 @@ def _draw_heatmap(window: QMainWindow, dock, tth, matrix, stems) -> None:
             cb.update_normal(im)
         dock._heat_colorbar.ax.tick_params(labelsize=7)
         _apply_text_guards(dock, ax, keep_title, keep_xlabel, keep_ylabel)
+        rows = getattr(dock, "heat_rows", None) or []
+        sel = getattr(dock, "heat_selected", None)
+        if sel is not None and not (0 <= sel < len(rows)):
+            dock.heat_selected = None
+        _heat_update_selection_artists(dock, ax)
+        _heat_draw_companion(window, dock)
+        _sync_heat_controls(window, dock)
         _content(dock).draw()
     finally:
         window._setting_limits = prev_limits
@@ -199,19 +472,19 @@ def _draw_heatmap(window: QMainWindow, dock, tth, matrix, stems) -> None:
     # 重连"范围 → 快照"的写回，否则热图上的缩放/平移**永远写不进快照**，
     # 任何一次重画都按数据自动缩放把它顶掉（1D/对比都重连了，热图漏了）
     _connect_axis_sync(window, dock.panel_key, ax)
+    try:
+        ax.callbacks.connect(
+            "xlim_changed",
+            lambda _ax, w=window, d=dock: _heat_sync_curve_xlim(w, d))
+    except Exception:                                  # noqa: BLE001
+        pass
     if zoomed:
         dock._view_from_gesture = True   # 缩放的窗口不是"家"（同 _draw_1d）
     _refresh_home(dock, ax)
     dock.figure_saved = False
 
-def _heat_data(window: QMainWindow, dock):
-    """热图面板的 (tth, matrix, stems, interp)——逐行按各文件自己的参数
-    扣背景后再对齐成矩阵。
-
-    顺序对齐：dock.heat_results 与 dock.heat_files 同序（失败项是 None
-    占位），所以用**原始下标**取路径，压缩掉 None 之后再取会错位。
-    空扫/锚点都按文件走，所以同一张热图里每个样品用的是它自己的基线。
-    """
+def _heat_row_curves(window: QMainWindow, dock):
+    """按热图绘制行顺序返回 [(stem, tth, processed_intensity), ...]。"""
     rows = []
     files = getattr(dock, "heat_files", ()) or ()
     for i, r in enumerate(getattr(dock, "heat_results", ()) or ()):
@@ -224,7 +497,25 @@ def _heat_data(window: QMainWindow, dock):
             continue
         _, sub, _ = _proc_curve(window, dock, src.path, tth, intensity)
         rows.append((stem, tth, sub))
-    return _assemble_heatmap(rows)
+    return rows
+
+
+def _heat_data(window: QMainWindow, dock):
+    """热图面板的 (tth, matrix, stems, interp)——逐行按各文件自己的参数
+    扣背景后再对齐成矩阵；同时把与绘制行对齐的曲线存到 dock.heat_rows，
+    供点击行/回放的右侧 1D 图直接取用（不重算）。
+
+    顺序对齐：dock.heat_results 与 dock.heat_files 同序（失败项是 None
+    占位），所以用**原始下标**取路径，压缩掉 None 之后再取会错位。
+    空扫/锚点都按文件走，所以同一张热图里每个样品用的是它自己的基线。
+    """
+    rows = _heat_row_curves(window, dock)
+    data = _assemble_heatmap(rows)
+    if data is None:
+        dock.heat_rows = []
+        return None
+    dock.heat_rows = rows
+    return data
 
 def _finish_heatmap(window: QMainWindow, key: str) -> None:
     """热图全部数据到齐（含失败）：对齐成矩阵 → 整图画出 → 成为编辑
@@ -235,8 +526,12 @@ def _finish_heatmap(window: QMainWindow, key: str) -> None:
     data = _heat_data(window, dock)
     dock.heat_data = data
     if data is None:
+        dock.heat_selected = None
+        _heat_pause_playback(window, key)
         _log(window, "热图失败：没有一条曲线画得出来，面板留空")
         return
+    rows = getattr(dock, "heat_rows", None) or []
+    dock.heat_selected = 0 if rows else None
     tth, matrix, stems, interp = data
     n_blank = int((~np.isfinite(np.asarray(matrix, dtype=float))).sum())
     if n_blank:
@@ -446,14 +741,19 @@ def _plot_heatmap(window: QMainWindow) -> None:
         dock.heat_files = files   # 面板绑定这组文件（重算用）
         dock.heat_results = []
         dock.heat_data = None
+        dock.heat_rows = []
+        dock.heat_selected = None
         # 新面板：显示参数从默认起步；数据参数不进快照（见 _aggregate_snapshot）
         dock.params_snapshot = _aggregate_snapshot(window, None)
         _log(window, f"打开热图面板：{len(files)} 个文件拼一张强度图"
                      f"（{_sources_mix(files)}）")
     else:
         # 复用面板：按当前勾选重绑（旧的 heat_data 由 _run_heatmap 清掉重画）
+        _heat_pause_playback(window, key)
         dock.heat_files = files
         dock.heat_data = None
+        dock.heat_rows = []
+        dock.heat_selected = None
         _log(window, f"热图面板按当前勾选重建：{len(files)} 个文件"
                      f"（{_sources_mix(files)}）")
     dock.setVisible(True)
