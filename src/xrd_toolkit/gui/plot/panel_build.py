@@ -516,8 +516,7 @@ def _sync_bar_active(window: QMainWindow, prev: str, cur: str) -> None:
         bar.update()
 
 def _build_canvas_panel(window: QMainWindow, key: str, ax_attr: str,
-                        hover: bool, sync: str,
-                        split_curve: bool = False) -> QWidget:
+                        hover: bool, sync: str) -> QWidget:
     """面板内容骨架（1D/2D/剖面/瀑布共用）：画布 + 精简工具栏 +
     弹出按钮 + 手势。
 
@@ -537,26 +536,8 @@ def _build_canvas_panel(window: QMainWindow, key: str, ax_attr: str,
     """
     fig = Figure(figsize=(5, 3), tight_layout=True)
     canvas = FigureCanvasQTAgg(fig)
-    ax_curve = None
-    ax_cbar = None
-    if split_curve:
-        # 热图面板：左热图 + 中间颜色条 + 右伴随 1D 曲线。两图横轴都是 2θ，
-        # 用等宽三列（1 : 颜色条 : 1）保证两张图等宽等高、2θ 对齐。
-        gs = fig.add_gridspec(
-            1, 5, width_ratios=(1.0, 0.035, 0.055, 0.30, 1.0), wspace=0.0)
-        ax = fig.add_subplot(gs[0, 0])
-        ax_cbar = fig.add_subplot(gs[0, 2])
-        ax_curve = fig.add_subplot(gs[0, 4])
-        ax_curve.set_xlabel("2θ (°)", fontsize=8)
-        ax_curve.set_ylabel("Intensity (counts)", fontsize=8)
-        ax_curve.tick_params(labelsize=7)
-        ax_curve.grid(alpha=0.2, linestyle=":")
-    else:
-        ax = fig.add_subplot(111)
+    ax = fig.add_subplot(111)
     setattr(canvas, ax_attr, ax)
-    if ax_curve is not None:
-        setattr(canvas, "axes_heat_curve", ax_curve)
-        setattr(canvas, "axes_heat_cbar", ax_cbar)
     toolbar = _SlimToolbar(canvas, canvas, window, key)
     # 容器 = 自绘标题栏 + 画布竖排（工具栏藏起来不出高度，见
     # _build_slim_bar）。把画布原有属性挂到容器上（坐标轴 / figure
@@ -574,10 +555,6 @@ def _build_canvas_panel(window: QMainWindow, key: str, ax_attr: str,
     box.setContentsMargins(1, 1, 1, 1)
     box.setSpacing(0)
     setattr(widget, ax_attr, ax)
-    if ax_curve is not None:
-        # 只在热图面板挂；其他视图不建第二个轴
-        widget.axes_heat_curve = ax_curve
-        widget.axes_heat_cbar = ax_cbar
     widget.figure = fig
     widget.canvas = canvas
     widget.toolbar = toolbar
@@ -731,10 +708,13 @@ def _open_plot_panel(window: QMainWindow, name: str, key: str,
     return sub
 
 def _build_heat_widget(window: QMainWindow, key: str) -> QWidget:
-    """热图面板内容：同 1D 骨架，无悬停取点、无范围写回（y 轴 =
-    样品序号，不是强度；缩放/平移仍是通用的，只看图）。额外挂
-    行点击联动：点某行 = 该样品在含它的对比面板里隐藏/显示切换
-    （任务六：热图与多曲线叠加配合使用）。"""
+    """热图面板内容：同 1D 骨架，无悬停取点（y 轴 = 样品序号，不是强度；
+    缩放/平移仍是通用的，只看图）。
+
+    默认是原来的单张全宽热图；参数坞把「热图模式」切到回放模式后，
+    plot/heatmap 会把坐标轴重建为"热图 + 右侧等宽 1D 曲线"，并显示
+    播放条。额外挂行点击联动（仅回放模式下生效）：点某行 = 选中该行
+    并在右侧显示对应 1D 曲线。"""
     # 行点击的处理在 plot_compare（热图的数据与交互都在那边），面板壳
     # 在本模块——模块级导入会成环，函数内延迟导入（同 _build_1d_widget）
     from xrd_toolkit.gui.plot_compare import (
@@ -745,12 +725,17 @@ def _build_heat_widget(window: QMainWindow, key: str) -> QWidget:
     # 这里原本 sync=""（范围从不写回）+ _draw_heatmap 里也没有"按快照摆回
     # 视图"的那几行，两处一起补上。
     widget = _build_canvas_panel(window, key, "axes_heat", hover=False,
-                                 sync="xy", split_curve=True)
-    # 播放/步进/速度控件放在标题栏下方、画布上方（只热图面板有）
+                                 sync="xy")
+    # 热图默认「普通热图」= 原来的单张全宽热图；回放模式才切成"热图 + 右侧
+    # 等宽伴随 1D 曲线"的布局（切换在参数坞「热图显示」→ 热图模式，
+    # 布局由 plot/heatmap._heat_apply_layout 按需重建）。播放控件先建好、
+    # 默认隐藏，回放模式下才显示在标题栏下方。
     controls = build_heat_controls(window, key, widget)
+    controls.hide()
     layout = widget.layout()
     if layout is not None:
         layout.insertWidget(2, controls)   # 0=标题栏，1=隐藏工具条，2=画布
+    widget._heat_layout_mode = "normal"
     canvas = getattr(widget, "canvas", None)
     if canvas is not None:
         canvas.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)

@@ -58,6 +58,44 @@ def _heat_controls(dock):
     return getattr(content, "heat_controls", None)
 
 
+def _heat_apply_layout(content, mode: str):
+    """按热图显示模式重建坐标轴（清图后调用）。
+
+    normal = 原来的单张全宽热图（1 个轴 + 普通 colorbar）；replay =
+    左热图 + 独立颜色条列 + 右侧等宽伴随 1D 曲线（两图 2θ 对齐）。
+    """
+    fig = content.figure
+    fig.clear()
+    canvas = getattr(content, "canvas", None)
+    if mode == "replay":
+        gs = fig.add_gridspec(
+            1, 5, width_ratios=(1.0, 0.035, 0.055, 0.30, 1.0), wspace=0.0)
+        ax = fig.add_subplot(gs[0, 0])
+        cax = fig.add_subplot(gs[0, 2])
+        ax_curve = fig.add_subplot(gs[0, 4])
+        ax_curve.set_xlabel("2θ (°)", fontsize=8)
+        ax_curve.set_ylabel("Intensity (counts)", fontsize=8)
+        ax_curve.tick_params(labelsize=7)
+        ax_curve.grid(alpha=0.2, linestyle=":")
+        attrs = {"axes_heat": ax, "axes_heat_cbar": cax,
+                 "axes_heat_curve": ax_curve}
+    else:
+        ax = fig.add_subplot(111)
+        attrs = {"axes_heat": ax}
+    for obj in (content, canvas):
+        if obj is None:
+            continue
+        for name in ("axes_heat", "axes_heat_cbar", "axes_heat_curve"):
+            if name in attrs:
+                setattr(obj, name, attrs[name])
+            elif hasattr(obj, name):
+                try:
+                    delattr(obj, name)
+                except AttributeError:
+                    pass
+    return ax
+
+
 def _heat_timer(dock):
     ctrls = _heat_controls(dock)
     return getattr(ctrls, "_heat_timer", None) if ctrls is not None else None
@@ -272,8 +310,9 @@ def _heat_select_row(window: QMainWindow, key: str, row: int,
         return
     row = max(0, min(int(row), len(rows) - 1))
     dock.heat_selected = row
-    _heat_update_selection_artists(dock)
-    _heat_draw_companion(window, dock)
+    if getattr(_content(dock), "_heat_layout_mode", "normal") == "replay":
+        _heat_update_selection_artists(dock)
+        _heat_draw_companion(window, dock)
     _sync_heat_controls(window, dock)
     canvas = getattr(_content(dock), "canvas", None)
     if canvas is not None:
@@ -299,6 +338,8 @@ def _heat_play_toggle(window: QMainWindow, key: str) -> None:
     rows = getattr(dock, "heat_rows", None) or []
     timer = _heat_timer(dock)
     if timer is None or not rows:
+        return
+    if getattr(_content(dock), "_heat_layout_mode", "normal") != "replay":
         return
     if timer.isActive():
         _heat_pause_playback(window, key)
@@ -391,6 +432,8 @@ def _heat_row_release(window: QMainWindow, key: str, event) -> None:
     x0, y0, row = info
     if (event.x - x0) ** 2 + (event.y - y0) ** 2 > 5 ** 2:
         return   # 拖过了 = 平移手势，不是点击
+    if getattr(_content(dock), "_heat_layout_mode", "normal") != "replay":
+        return   # 普通热图保持原来的用法：点行不切换/不显示伴随曲线
     _heat_pause_playback(window, key)
     _heat_select_row(window, key, row, log=True)
 
@@ -406,9 +449,34 @@ def _draw_heatmap(window: QMainWindow, dock, tth, matrix, stems) -> None:
     套路；手动 = 手填上下限）。颜色条同 2D：重画先拆旧的（ax.clear
     不清 colorbar）。
     """
-    ax = _content(dock).axes_heat
+    content = _content(dock)
+    heat_mode = str(_panel_param(window, dock, "热图模式", "normal") or "normal")
+    if heat_mode not in ("normal", "replay"):
+        heat_mode = "normal"
+    old_ax = getattr(content, "axes_heat", None)
+    layout_changed = (getattr(content, "_heat_layout_mode", None) != heat_mode
+                      or old_ax is None)
+    old_texts = None
+    if layout_changed:
+        if old_ax is not None:
+            old_texts = (old_ax.get_title(), old_ax.get_xlabel(),
+                         old_ax.get_ylabel())
+        _heat_clear_selection_artists(dock)
+        _heat_apply_layout(content, heat_mode)
+        dock._heat_colorbar = None
+        content._heat_layout_mode = heat_mode
+    controls = getattr(content, "heat_controls", None)
+    if controls is not None:
+        controls.setVisible(heat_mode == "replay")
+    if heat_mode == "normal":
+        timer = _heat_timer(dock)
+        if timer is not None and timer.isActive():
+            timer.stop()
+    ax = content.axes_heat
     keep_title, keep_xlabel, keep_ylabel, keep_scale, old_lines = \
         _snapshot_canvas(ax)
+    if old_texts is not None:
+        keep_title, keep_xlabel, keep_ylabel = old_texts
     prev_limits = getattr(window, "_setting_limits", False)   # save/restore（同 _draw_1d）
     window._setting_limits = True
     try:
@@ -490,22 +558,26 @@ def _draw_heatmap(window: QMainWindow, dock, tth, matrix, stems) -> None:
         sel = getattr(dock, "heat_selected", None)
         if sel is not None and not (0 <= sel < len(rows)):
             dock.heat_selected = None
-        _heat_update_selection_artists(dock, ax)
-        _heat_draw_companion(window, dock)
+        if heat_mode == "replay":
+            _heat_update_selection_artists(dock, ax)
+            _heat_draw_companion(window, dock)
+        else:
+            _heat_clear_selection_artists(dock)
         _sync_heat_controls(window, dock)
-        _content(dock).draw()
+        content.draw()
     finally:
         window._setting_limits = prev_limits
     # ax.clear() 会把坐标轴的回调注册表整个清空（mpl 3.11 起）→ 画完必须
     # 重连"范围 → 快照"的写回，否则热图上的缩放/平移**永远写不进快照**，
     # 任何一次重画都按数据自动缩放把它顶掉（1D/对比都重连了，热图漏了）
     _connect_axis_sync(window, dock.panel_key, ax)
-    try:
-        ax.callbacks.connect(
-            "xlim_changed",
-            lambda _ax, w=window, d=dock: _heat_sync_curve_xlim(w, d))
-    except Exception:                                  # noqa: BLE001
-        pass
+    if heat_mode == "replay":
+        try:
+            ax.callbacks.connect(
+                "xlim_changed",
+                lambda _ax, w=window, d=dock: _heat_sync_curve_xlim(w, d))
+        except Exception:                              # noqa: BLE001
+            pass
     if zoomed:
         dock._view_from_gesture = True   # 缩放的窗口不是"家"（同 _draw_1d）
     _refresh_home(dock, ax)
@@ -616,7 +688,7 @@ def _run_heatmap(window: QMainWindow, key: str) -> None:
     _finish_heatmap(window, key)
 
 def _refresh_heat(window: QMainWindow) -> None:
-    """热图显示参数（色图/归一化/对数/范围）改了 → **所有**热图面板就地重画。
+    """热图显示参数（模式/色图/归一化/对数/范围）改了 → **所有**热图面板就地重画。
 
     用户 2026-09-27："热图一画出来就改不了颜色什么的，没法调整"——原先
     这几个控件谁都没接：改完只有再点一次 [出热图] 才可能生效，而那个按钮
@@ -633,7 +705,7 @@ def _refresh_heat(window: QMainWindow) -> None:
     if getattr(window, "_param_replaying", False) \
             or getattr(window, "_param_box_sync", False):
         return   # 回放 / 程序回填不是用户改动
-    keys = ("热图色图", "热图归一化", "热图对数", "热图自动范围",
+    keys = ("热图模式", "热图色图", "热图归一化", "热图对数", "热图自动范围",
             "热图下限", "热图上限")
     touched = 0
     handled = 0

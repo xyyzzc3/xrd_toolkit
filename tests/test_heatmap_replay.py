@@ -72,13 +72,67 @@ class TestHeatmapReplay(unittest.TestCase):
         QApplication.processEvents()
         _support.stage_cache.point_root(self._old_root)
 
+    def _enter_replay(self):
+        combo = self.w.params["热图模式"]
+        combo.setCurrentIndex(combo.findData("replay"))
+        QApplication.processEvents()
+        self.assertTrue(hasattr(self.content, "axes_heat_curve"),
+                        "切到回放模式后应重建出右侧伴随 1D 轴")
+
     def _event(self, ax, row, x=80, y=120, dx=0, dy=0):
         return (SimpleNamespace(inaxes=ax, button=1, xdata=1.0,
                                 ydata=float(row), x=x, y=y),
                 SimpleNamespace(inaxes=ax, button=1, xdata=1.0,
                                 ydata=float(row), x=x + dx, y=y + dy))
 
+    def test_default_is_standalone_heatmap(self):
+        combo = self.w.params["热图模式"]
+        self.assertEqual(combo.currentData(), "normal")
+        self.assertFalse(hasattr(self.content, "axes_heat_curve"))
+        self.assertEqual(len(self.content.figure.axes), 2,
+                         "普通热图 = 热图轴 + 颜色条")
+        self.assertFalse(self.content.heat_controls.isVisible())
+        self.assertFalse(getattr(self.dock, "_heat_sel_artists", None))
+        # 普通热图里点行不显示伴随曲线/不选中（保持原来的单图用法）
+        ax = self.content.axes_heat
+        p, r = self._event(ax, 1)
+        gui_plot_compare._heat_row_press(self.w, self.key, p)
+        gui_plot_compare._heat_row_release(self.w, self.key, r)
+        QApplication.processEvents()
+        self.assertEqual(self.dock.heat_selected, 0)
+        self.assertNotIn("热图选中：第 2/3 行", self.w.log_text.toPlainText())
+
+    def test_switch_normal_replay_and_back(self):
+        self.assertEqual(len(self.content.figure.axes), 2)
+        self._enter_replay()
+        self.assertEqual(len(self.content.figure.axes), 3,
+                         "热图轴 + 伴随 1D 轴 + 颜色条")
+        self.assertTrue(self.content.heat_controls.isVisible())
+        cax = self.content.axes_heat_curve
+        self.assertEqual(len(cax.lines), 1)
+        self.assertIn("1/3", cax.get_title())
+        self.assertTrue(getattr(self.dock, "_heat_sel_artists", None))
+        # 切回普通热图：恢复单张全宽、隐藏播放条、停播放、去掉高亮
+        self.content.heat_controls.heat_play_btn.click()
+        QApplication.processEvents()
+        timer = self.content.heat_controls._heat_timer
+        self.assertTrue(timer.isActive())
+        combo = self.w.params["热图模式"]
+        combo.setCurrentIndex(combo.findData("normal"))
+        QApplication.processEvents()
+        self.assertFalse(timer.isActive(), "切回普通热图应停止播放")
+        self.assertFalse(self.content.heat_controls.isVisible())
+        self.assertFalse(hasattr(self.content, "axes_heat_curve"))
+        self.assertEqual(len(self.content.figure.axes), 2)
+        self.assertFalse(getattr(self.dock, "_heat_sel_artists", None))
+        # 数据仍在；再切回回放模式可继续用
+        self.assertIsNotNone(self.dock.heat_data)
+        self._enter_replay()
+        self.assertTrue(self.content.heat_controls.isVisible())
+        self.assertTrue(self.content.axes_heat_curve.lines)
+
     def test_defaults_companion_axis_and_controls(self):
+        self._enter_replay()
         self.assertTrue(hasattr(self.content, "axes_heat_curve"))
         self.assertEqual(len(self.content.figure.axes), 3,
                          "热图轴 + 伴随 1D 轴 + 颜色条")
@@ -118,6 +172,7 @@ class TestHeatmapReplay(unittest.TestCase):
                                places=4)
 
     def test_click_row_selects_curve_and_drag_does_not(self):
+        self._enter_replay()
         ax = self.content.axes_heat
         p, r = self._event(ax, 1)
         gui_plot_compare._heat_row_press(self.w, self.key, p)
@@ -144,6 +199,7 @@ class TestHeatmapReplay(unittest.TestCase):
         self.assertEqual(self.dock.heat_selected, 1)
 
     def test_old_compare_toggle_is_removed(self):
+        self._enter_replay()
         # 有对比面板时，点击热图行只改选中行，不再动 compare_hidden
         self.w.compare_btn.click()
         self.assertTrue(_wait_until(
@@ -159,6 +215,7 @@ class TestHeatmapReplay(unittest.TestCase):
         self.assertNotIn("对比面板隐藏该曲线", self.w.log_text.toPlainText())
 
     def test_playback_speed_pause_end_and_replay(self):
+        self._enter_replay()
         controls = self.content.heat_controls
         timer = controls._heat_timer
         # 中速 0.5s
@@ -202,6 +259,7 @@ class TestHeatmapReplay(unittest.TestCase):
         timer.stop()
 
     def test_redraw_keeps_selection_and_rebuild_resets(self):
+        self._enter_replay()
         controls = self.content.heat_controls
         gui_plot_compare._heat_select_row(self.w, self.key, 1)
         QApplication.processEvents()
@@ -223,6 +281,58 @@ class TestHeatmapReplay(unittest.TestCase):
         self.assertEqual(self.dock.heat_selected, 0)
         self.assertEqual(controls.heat_counter_label.text(), "行 1/3")
 
+
+
+class TestHeatmapPendingReplayMode(unittest.TestCase):
+    """出热图前先在参数坞选回放模式 → 第一张热图直接按回放布局画出。"""
+
+    FILES = ["data/fake_a.tif", "data/fake_b.tif", "data/fake_c.tif"]
+
+    def setUp(self):
+        self._old_root = _support.stage_cache.CACHE_ROOT
+        self.w = create_window()
+        self.w.show()
+        QApplication.processEvents()
+        _prime_1d(self.w, self.FILES, stub=_curves)
+        combo = self.w.params["热图模式"]
+        combo.setCurrentIndex(combo.findData("replay"))
+        QApplication.processEvents()
+        self.w.heat_btn.click()
+        ok = _wait_until(
+            lambda: any(
+                k.startswith("热图")
+                and getattr(d, "heat_data", None) is not None
+                for k, d in self.w.plot_docks.items()), timeout_ms=10000)
+        self.assertTrue(ok, "热图没算完")
+        QApplication.processEvents()
+        self.key = next(k for k in self.w.plot_docks
+                        if k.startswith("热图"))
+        self.dock = self.w.plot_docks[self.key]
+        self.content = gui_state._content(self.dock)
+
+    def tearDown(self):
+        timer = getattr(
+            getattr(self.content, "heat_controls", None), "_heat_timer", None)
+        if timer is not None and timer.isActive():
+            timer.stop()
+        self.w.hide()
+        self.w.close()
+        QApplication.processEvents()
+        _support.stage_cache.point_root(self._old_root)
+
+    def test_first_heatmap_uses_selected_replay_mode(self):
+        self.assertEqual(self.w.params["热图模式"].currentData(), "replay")
+        self.assertTrue(hasattr(self.content, "axes_heat_curve"))
+        self.assertEqual(len(self.content.figure.axes), 3)
+        self.assertTrue(self.content.heat_controls.isVisible())
+        cax = self.content.axes_heat_curve
+        self.assertEqual(len(cax.lines), 1)
+        self.assertIn("1/3", cax.get_title())
+        self.content.canvas.draw()
+        hp = self.content.axes_heat.get_position()
+        cp = cax.get_position()
+        self.assertAlmostEqual(hp.width, cp.width, places=5)
+        self.assertAlmostEqual(hp.height, cp.height, places=5)
 
 if __name__ == "__main__":
     unittest.main()

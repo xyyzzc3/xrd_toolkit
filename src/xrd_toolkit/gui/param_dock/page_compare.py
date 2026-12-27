@@ -189,6 +189,20 @@ def build_heatmap_section(window, form_cmp):
     # 1%/99.9% 分位（含归一化后的口径，见 _heat_shown）
     add_caption(form_cmp, "热图显示")
 
+    # 热图模式：默认「普通热图」= 之前那张单张全宽热图；「回放模式」才
+    # 显示右侧等宽伴随 1D 曲线 + 播放控制条（点行/播放时跟随切换）。
+    # 即改即画：_refresh_heat 会按快照就地重建坐标轴后再画。
+    heat_mode = QComboBox()
+    heat_mode.addItem("普通热图（单独显示）", "normal")
+    heat_mode.addItem("回放模式（右侧 1D + 播放）", "replay")
+    heat_mode.setCurrentIndex(0)
+    heat_mode.setToolTip("普通热图 = 和以前一样的单张热图；回放模式 = "
+                         "右侧显示选中行的 1D 曲线，标题栏下方出现播放条，"
+                         "可从第一行自动播放到最后一行。改完立即切换")
+    window.params["热图模式"] = heat_mode
+    heat_mode.currentIndexChanged.connect(lambda _i: _refresh_heat(window))
+    form_cmp.addRow("热图模式", heat_mode)
+
     heat_cmap = QComboBox()
     for text, data in (("magma", "magma"), ("viridis", "viridis"),
                        ("plasma", "plasma"), ("inferno", "inferno"),
