@@ -101,12 +101,11 @@ class TestPlotWorkbench(unittest.TestCase):
         self.editor = ed
         self.assertTrue(self.w._draw_active)
         self.assertEqual(ed._current_key, key)
-        items = [ed.list.item(i) for i in range(ed.list.count())]
-        selectable = [it for it in items
-                      if it.data(Qt.ItemDataRole.UserRole)]
-        self.assertEqual(len(selectable), len(self.w.plot_docks))
-        self.assertTrue(any("默认就在的" in it.text() for it in items),
-                        "列表应有默认就在的分组标题")
+        self.assertEqual(len(ed._doc_items), len(self.w.plot_docks))
+        groups = [ed.list.topLevelItem(i).text(0)
+                  for i in range(ed.list.topLevelItemCount())]
+        self.assertTrue(any("生成图" in g for g in groups),
+                        "列表应有「生成图」分组标题")
         self.assertTrue(any(k.startswith("对比") for k, _ in ed._docs))
         # 返回分析 → 退出、按钮复位、原图仍在
         ed.return_btn.click()

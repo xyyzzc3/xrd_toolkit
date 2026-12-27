@@ -488,11 +488,12 @@ class TestWorkbenchStyle(unittest.TestCase):
         self.assertEqual(ed.props_tabs.count(), 1)
         self.assertEqual(ed.props_tabs.tabText(0), "图外观")
         self.assertFalse(ed.undo_btn.isEnabled())
-        items = [ed.list.item(i) for i in range(ed.list.count())]
-        self.assertTrue(any("自己转过来的" in it.text() for it in items),
-                        "外部图应归到「自己转过来的」分组")
-        self.assertTrue(any(it.data(Qt.ItemDataRole.UserRole)
-                            == "external:tabs" for it in items))
+        groups = [ed.list.topLevelItem(i).text(0)
+                  for i in range(ed.list.topLevelItemCount())]
+        self.assertTrue(groups[0].startswith("转入图"),
+                        "转入图分组应排在最前")
+        self.assertTrue(groups[1].startswith("生成图"))
+        self.assertIsNotNone(ed._find_item("external:tabs"))
 
 
     def test_peak_labels_and_shaded_spans(self):
@@ -549,6 +550,12 @@ class TestWorkbenchStyle(unittest.TestCase):
         QApplication.processEvents()
         self.assertEqual(len(ed._valid_selection_keys), 3)
         self.assertIn("批量编辑：3 张同类图", ed.batch_label.text())
+        # 中心区同时显示 3 张批量图（而不是只显示一张）
+        self.assertIs(ed.preview_stack.currentWidget(), ed.batch_scroll)
+        self.assertEqual(len(ed._batch_tiles), 3)
+        self.assertTrue(all(pv._pix is not None and not pv._pix.isNull()
+                            for _t, pv, _l in ed._batch_tiles.values()))
+        self.assertIn("批量编辑 · 3 张 1D 图", ed.preview_title.text())
         # 改字号：3 张 1D 一起变
         ed._fields["title_size"].setValue(13.0)
         QApplication.processEvents()
@@ -591,6 +598,8 @@ class TestWorkbenchStyle(unittest.TestCase):
         QApplication.processEvents()
         self.assertEqual(ed._valid_selection_keys, [key])
         self.assertEqual(ed.batch_label.text(), "")
+        self.assertIs(ed.preview_stack.currentWidget(), ed.preview)
+        self.assertEqual(ed._batch_tiles, {})
 
 
     def test_top_d_axis_toggle_and_persist(self):

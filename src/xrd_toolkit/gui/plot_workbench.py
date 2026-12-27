@@ -24,15 +24,15 @@ from copy import deepcopy
 from pathlib import Path
 
 import numpy as np
-from PySide6.QtCore import Qt, QTimer
+from PySide6.QtCore import QSize, Qt, QTimer
 from PySide6.QtGui import QColor, QKeySequence, QPainter, QPixmap, QShortcut
 from PySide6.QtWidgets import (
     QAbstractItemView, QApplication, QCheckBox, QColorDialog, QComboBox,
-    QDoubleSpinBox,
-    QFileDialog, QFormLayout, QFrame, QGraphicsScene, QGraphicsView,
-    QGroupBox, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QListWidget,
-    QListWidgetItem, QMainWindow, QMdiSubWindow, QPushButton, QScrollArea,
-    QSizePolicy, QSplitter, QTabWidget, QVBoxLayout, QWidget)
+    QDoubleSpinBox, QFileDialog, QFormLayout, QFrame, QGraphicsScene,
+    QGraphicsView, QGridLayout, QGroupBox, QHBoxLayout, QInputDialog, QLabel,
+    QLineEdit, QListWidget, QListWidgetItem, QMainWindow, QMdiSubWindow,
+    QPushButton, QScrollArea, QSizePolicy, QSplitter, QStackedWidget,
+    QTabWidget, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
 
 from xrd_toolkit import paths
 from xrd_toolkit.gui import theme
@@ -71,6 +71,42 @@ def _first_axes(content):
         if ax is not None:
             return ax
     return None
+
+
+class _FigureTree(QTreeWidget):
+    """画图工作台的图列表（类比文件坞的树形风格，2026-12-27 用户要求）。
+
+    顶层两个分组：已转入图（优先显示）、已生成图；子项单选/多选都在这棵
+    树上。组节点只当折叠标题（不参与多选），子项支持 Ctrl/⌘、Shift 多选。
+    """
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setHeaderHidden(True)
+        self.setUniformRowHeights(True)
+        self.setTextElideMode(Qt.TextElideMode.ElideMiddle)
+        self.setSelectionMode(
+            QAbstractItemView.SelectionMode.ExtendedSelection)
+        self.setHorizontalScrollBarPolicy(
+            Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.setIndentation(12)
+        self.setRootIsDecorated(True)
+        self.setAnimated(True)
+        self.setMinimumSize(120, 160)
+        theme.style(
+            self,
+            lambda t: (
+                "QTreeWidget#draw_figure_list {"
+                f" background: {t['SURFACE']};"
+                f" border: 1px solid {t['BORDER']};"
+                " border-radius: 6px;"
+                f" color: {t['TEXT']}; }}"
+                "QTreeWidget#draw_figure_list::item { padding: 2px 2px; }"
+                "QTreeWidget#draw_figure_list::item:selected {"
+                f" background: {t['SELECT']}; color: {t['SELECT_TEXT']}; }}"))
+
+    def minimumSizeHint(self):                       # noqa: N802
+        return QSize(100, 160)
 
 
 class _FigurePreview(QGraphicsView):
@@ -187,6 +223,9 @@ class PlotWorkbench(QWidget):
         self._valid_selection_keys = []
         self._doc_types = {}
         self._doc_groups = {}
+        self._doc_items = {}
+        self._batch_keys = []
+        self._batch_tiles = {}
         self._style_undo = []
         self._style_redo = []
         self._style_baseline = None
@@ -217,18 +256,14 @@ class PlotWorkbench(QWidget):
         theme.style(cap, lambda t: f"color: {t['SECTION_TEXT']};"
                                    " font-weight: 600;")
         left_lay.addWidget(cap)
-        hint = QLabel("上面默认列出当前打开的图；从精修/物相/原位转过来的"
-                      "图列在下面。按住 Ctrl/⌘ 或 Shift 可多选同类型图批量修改"
-                      "（不同类型不能一起选）。")
+        hint = QLabel("转入图：从精修 / 物相 / 序列批处理转入的图（优先）；"
+                      "生成图：当前会话已生成的图面板。按住 Ctrl/⌘ 或 Shift 可"
+                      "多选同类型图批量修改，不同类型不能同时选择。")
         hint.setWordWrap(True)
         theme.hint(hint)
         left_lay.addWidget(hint)
-        self.list = QListWidget()
+        self.list = _FigureTree()
         self.list.setObjectName("draw_figure_list")
-        self.list.setSelectionMode(
-            QAbstractItemView.SelectionMode.ExtendedSelection)
-        self.list.setHorizontalScrollBarPolicy(
-            Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.list.setToolTip("点选要修改的图；多选同类型图可批量修改样式")
         self.list.itemSelectionChanged.connect(self._on_selection_changed)
         left_lay.addWidget(self.list, 1)
@@ -286,11 +321,25 @@ class PlotWorkbench(QWidget):
         self.preview = _FigurePreview()
         self.preview.setObjectName("preview")
         self.preview_zoom_in_btn.clicked.connect(
-            lambda: self.preview.zoom_by(1.2))
+            lambda: self._preview_zoom_all(1.2))
         self.preview_zoom_out_btn.clicked.connect(
-            lambda: self.preview.zoom_by(1 / 1.2))
-        self.preview_fit_btn.clicked.connect(self.preview.reset_view)
-        c_lay.addWidget(self.preview, 1)
+            lambda: self._preview_zoom_all(1 / 1.2))
+        self.preview_fit_btn.clicked.connect(self._preview_fit_all)
+        self.preview_stack = QStackedWidget()
+        self.preview_stack.setObjectName("draw_preview_stack")
+        self.preview_stack.addWidget(self.preview)
+        self.batch_scroll = QScrollArea()
+        self.batch_scroll.setWidgetResizable(True)
+        self.batch_scroll.setFrameShape(QFrame.Shape.NoFrame)
+        self.batch_scroll.setHorizontalScrollBarPolicy(
+            Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.batch_host = QWidget()
+        self.batch_grid = QGridLayout(self.batch_host)
+        self.batch_grid.setContentsMargins(4, 4, 4, 4)
+        self.batch_grid.setSpacing(8)
+        self.batch_scroll.setWidget(self.batch_host)
+        self.preview_stack.addWidget(self.batch_scroll)
+        c_lay.addWidget(self.preview_stack, 1)
         split.addWidget(center)
 
         # 右：属性
@@ -387,32 +436,24 @@ class PlotWorkbench(QWidget):
         return str(key).split("|", 1)[0] if key in self.window.plot_docks else None
 
     def _find_item(self, key: str):
-        for row in range(self.list.count()):
-            it = self.list.item(row)
-            if it is not None and it.data(Qt.ItemDataRole.UserRole) == key:
-                return it
-        return None
+        return getattr(self, "_doc_items", {}).get(key)
 
     def _restore_selection(self, keys) -> None:
         want = set(keys or [])
         self.list.blockSignals(True)
         self.list.clearSelection()
         chosen = None
-        for row in range(self.list.count()):
-            it = self.list.item(row)
-            if (it is not None
-                    and it.data(Qt.ItemDataRole.UserRole) in want):
-                if it.data(Qt.ItemDataRole.UserRole) == self._current_key:
+        for key, it in self._doc_items.items():
+            if key in want:
+                if key == self._current_key:
                     chosen = it
                 elif chosen is None:
                     chosen = it
         if chosen is not None:
             # setCurrentItem 会改选中项：先设当前项，再把整批 wanted 选上
             self.list.setCurrentItem(chosen)
-        for row in range(self.list.count()):
-            it = self.list.item(row)
-            if (it is not None
-                    and it.data(Qt.ItemDataRole.UserRole) in want):
+        for key, it in self._doc_items.items():
+            if key in want:
                 it.setSelected(True)
         self.list.blockSignals(False)
 
@@ -566,7 +607,8 @@ class PlotWorkbench(QWidget):
             external_docs.append((key, str(doc.get("title") or key)))
             self._doc_types[key] = f"external:{key}"
             self._doc_groups[key] = "sent"
-        docs = panel_docs + external_docs
+        # 转入图优先排在上面，生成图在下面
+        docs = external_docs + panel_docs
         self._docs = docs
         target = select_key or self._current_key
         keys = [k for k, _ in docs]
@@ -577,44 +619,49 @@ class PlotWorkbench(QWidget):
         self._syncing = True
         self.list.blockSignals(True)
         self.list.clear()
-        muted = QColor(theme.tokens()["MUTED"])
+        self._doc_items = {}
+        group_color = QColor(theme.tokens()["SECTION_TEXT"])
 
-        def _header(text: str) -> None:
-            hdr = QListWidgetItem(text)
-            hdr.setFlags(Qt.ItemFlag.NoItemFlags)
-            hdr.setForeground(muted)
-            hdr.setData(Qt.ItemDataRole.UserRole, None)
-            self.list.addItem(hdr)
+        def _group(title: str, count: int, tip: str):
+            node = QTreeWidgetItem([f"{title} ({count})"])
+            node.setFlags(Qt.ItemFlag.ItemIsEnabled)
+            node.setData(0, Qt.ItemDataRole.UserRole, None)
+            font = node.font(0)
+            font.setBold(True)
+            node.setFont(0, font)
+            node.setForeground(0, group_color)
+            node.setToolTip(0, tip)
+            self.list.addTopLevelItem(node)
+            return node
 
-        def _item(key: str, title: str) -> None:
-            it = QListWidgetItem(title)
-            it.setData(Qt.ItemDataRole.UserRole, key)
+        def _item(parent, key: str, title: str) -> None:
+            it = QTreeWidgetItem([title])
+            it.setData(0, Qt.ItemDataRole.UserRole, key)
             if self._doc_groups.get(key) == "sent":
-                it.setToolTip(f"自己转过来的（其他工作台） · {key}")
+                it.setToolTip(0, f"转入图（其他工作台） · {key}")
             else:
                 it.setToolTip(
-                    f"默认就在的（当前打开的图） · 类型："
-                    f"{self._doc_types.get(key, '')} · {key}")
-            self.list.addItem(it)
+                    0, f"生成图（当前会话） · 类型："
+                       f"{self._doc_types.get(key, '')} · {key}")
+            parent.addChild(it)
+            self._doc_items[key] = it
 
-        if panel_docs:
-            _header(f"── 默认就在的（已打开 {len(panel_docs)}）──")
-            for key, title in panel_docs:
-                _item(key, title)
-        if external_docs:
-            _header(f"── 自己转过来的（{len(external_docs)}）──")
-            for key, title in external_docs:
-                _item(key, title)
+        ext_group = _group(
+            "转入图", len(external_docs),
+            "从精修 / 物相 / 序列批处理转入的图（优先显示）")
+        gen_group = _group(
+            "生成图", len(panel_docs),
+            "当前会话已生成的图面板")
+        for key, title in external_docs:
+            _item(ext_group, key, title)
+        for key, title in panel_docs:
+            _item(gen_group, key, title)
+        self.list.expandAll()
         self.list.blockSignals(False)
         self._syncing = False
         if target in keys:
-            self.list.blockSignals(True)
-            it = self._find_item(target)
-            if it is not None:
-                self.list.setCurrentItem(it)
-                it.setSelected(True)
-            self.list.blockSignals(False)
             self._valid_selection_keys = [target]
+            self._restore_selection([target])
             self._select_key(target)
         else:
             self._current_key = None
@@ -626,7 +673,7 @@ class PlotWorkbench(QWidget):
     def _selected_keys(self):
         keys = []
         for it in self.list.selectedItems():
-            key = it.data(Qt.ItemDataRole.UserRole)
+            key = it.data(0, Qt.ItemDataRole.UserRole)
             if key and key not in keys:
                 keys.append(str(key))
         return keys
@@ -646,13 +693,14 @@ class PlotWorkbench(QWidget):
             return
         self._valid_selection_keys = list(keys)
         cur = self.list.currentItem()
-        cur_key = (cur.data(Qt.ItemDataRole.UserRole)
+        cur_key = (cur.data(0, Qt.ItemDataRole.UserRole)
                    if cur is not None else None)
         primary = cur_key if cur_key in keys else keys[0]
         if primary != self._current_key:
             self._select_key(primary)
         else:
             self._update_batch_label()
+            self._render_preview()
 
     def _select_all_same_type(self) -> None:
         key = self._current_key
@@ -665,6 +713,7 @@ class PlotWorkbench(QWidget):
         self._valid_selection_keys = keys
         self._restore_selection(keys)
         self._update_batch_label()
+        self._render_preview()
         self.status_label.setText(
             f"已选中 {len(keys)} 张同类型图（{typ}），可批量修改样式")
 
@@ -674,6 +723,7 @@ class PlotWorkbench(QWidget):
         self._valid_selection_keys = [self._current_key]
         self._restore_selection([self._current_key])
         self._update_batch_label()
+        self._render_preview()
 
     def _update_batch_label(self) -> None:
         keys = [k for k in getattr(self, "_valid_selection_keys", ())
@@ -684,8 +734,29 @@ class PlotWorkbench(QWidget):
                 f"批量编辑：{len(keys)} 张同类图（{typ}）——改动会同时应用")
             self.batch_label.setToolTip(
                 "当前多选的图都是同一类型；右侧样式/显示改动会同步到全部选中图")
+            self.preview_title.setText(f"批量编辑 · {len(keys)} 张 {typ} 图")
+            self.preview_sub.setText(
+                "中间同时显示全部选中的图；右侧改动会同步应用到它们"
+                "（可滚轮缩放/拖动，上方按钮同步缩放）")
         else:
             self.batch_label.setText("")
+            ext = self._current_external()
+            if ext is not None:
+                self.preview_title.setText(
+                    str(ext.get("title") or self._current_key or ""))
+                self.preview_sub.setText(
+                    f"{ext.get('view_label', '工作台图')} · 右侧修改即时生效")
+            else:
+                dock = self._current_dock()
+                if dock is not None and self._current_key is not None:
+                    view = str(self._current_key).split("|", 1)[0]
+                    title = (dock.windowTitle()
+                             or getattr(dock, "panel_display", "")
+                             or self._current_key)
+                    self.preview_title.setText(str(title))
+                    self.preview_sub.setText(
+                        f"{_VIEW_NAMES.get(view, view)} · 右侧修改即时生效；"
+                        "退出后仍保留 · 预览可滚轮缩放/拖动/双击复位")
         only_btn = getattr(self, "select_only_btn", None)
         if only_btn is not None:
             only_btn.setEnabled(len(keys) > 1)
@@ -736,16 +807,6 @@ class PlotWorkbench(QWidget):
             "先在分析界面出图（1D / 2D / 剖面 / 瀑布 / 对比 / 热图），\n"
             "再回到画图工作台选图、修改和导出。")
         self.status_label.setText("")
-
-    def _on_row_changed(self, row: int) -> None:
-        if self._syncing or row < 0:
-            return
-        item = self.list.item(row)
-        if item is None:
-            return
-        key = item.data(Qt.ItemDataRole.UserRole)
-        if key and key != self._current_key:
-            self._select_key(str(key))
 
     def _current_dock(self):
         if self._current_key is None:
@@ -2852,20 +2913,112 @@ class PlotWorkbench(QWidget):
     def _schedule_preview(self) -> None:
         self._preview_timer.start(90)
 
+    def _preview_targets(self):
+        if self.preview_stack.currentWidget() is self.batch_scroll:
+            return [pv for _tile, pv, _lbl in self._batch_tiles.values()]
+        return [self.preview]
+
+    def _preview_zoom_all(self, factor: float) -> None:
+        for pv in self._preview_targets():
+            pv.zoom_by(factor)
+
+    def _preview_fit_all(self) -> None:
+        for pv in self._preview_targets():
+            pv.reset_view()
+
+    @staticmethod
+    def _figure_pixmap(fig, dock, dpi: int) -> QPixmap:
+        buf = io.BytesIO()
+        with page_size_context(fig, dock):
+            fig.savefig(buf, format="png", dpi=dpi,
+                        facecolor="white", edgecolor="white")
+        pix = QPixmap()
+        pix.loadFromData(buf.getvalue(), "PNG")
+        return pix
+
+    def _clear_batch_tiles(self) -> None:
+        while self.batch_grid.count():
+            item = self.batch_grid.takeAt(0)
+            w = item.widget()
+            if w is not None:
+                w.deleteLater()
+        self._batch_tiles = {}
+        self._batch_keys = []
+
+    def _sync_batch_tiles(self, pairs) -> None:
+        keys = [k for k, _ in pairs]
+        if keys == self._batch_keys and self._batch_tiles:
+            return
+        self._clear_batch_tiles()
+        self._batch_keys = list(keys)
+        n = len(pairs)
+        cols = 2 if n <= 4 else 3
+        for idx, (key, dock) in enumerate(pairs):
+            tile = QWidget()
+            tile.setObjectName("batchPreviewTile")
+            v = QVBoxLayout(tile)
+            v.setContentsMargins(2, 2, 2, 2)
+            v.setSpacing(4)
+            title = str(dock.windowTitle()
+                        or getattr(dock, "panel_display", key))
+            lbl = QLabel(title)
+            lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            lbl.setToolTip(key)
+            lbl.setSizePolicy(QSizePolicy.Policy.Ignored,
+                              QSizePolicy.Policy.Fixed)
+            theme.style(
+                lbl,
+                lambda t: f"color: {t['TEXT']}; font-weight: 600;")
+            pv = _FigurePreview()
+            pv.setMinimumSize(260, 200)
+            v.addWidget(lbl)
+            v.addWidget(pv, 1)
+            row, col = divmod(idx, cols)
+            self.batch_grid.addWidget(tile, row, col)
+            self._batch_tiles[key] = (tile, pv, lbl)
+        for c in range(cols):
+            self.batch_grid.setColumnStretch(c, 1)
+        rows = max(1, (n + cols - 1) // cols)
+        for r in range(rows):
+            self.batch_grid.setRowStretch(r, 1)
+
+    def _render_batch_previews(self, pairs) -> None:
+        """批量选择时中心区同时显示这几张同类型图（不是只显示一张）。"""
+        self._sync_batch_tiles(pairs)
+        for key, dock in pairs:
+            entry = self._batch_tiles.get(key)
+            if entry is None:
+                continue
+            _tile, pv, _lbl = entry
+            fig = getattr(_content(dock), "figure", None)
+            if fig is None:
+                pv.clear("这张图还没有可预览的画布")
+                continue
+            try:
+                pix = self._figure_pixmap(fig, dock, 130)
+                if pix.isNull():
+                    pv.clear("预览渲染失败")
+                else:
+                    pv.set_pixmap(pix)
+            except Exception as err:               # noqa: BLE001
+                pv.clear(f"预览渲染失败：{err}")
+        self.preview_stack.setCurrentWidget(self.batch_scroll)
+
     def _render_preview(self) -> None:
         self._preview_timer.stop()
+        pairs = self._batch_pairs()
+        if len(pairs) > 1 and self._current_external() is None:
+            self._render_batch_previews(pairs)
+            return
+        self.preview_stack.setCurrentWidget(self.preview)
+        self._clear_batch_tiles()
         fig = self._current_figure()
         if fig is None:
             self.preview.clear("这张图还没有可预览的画布")
             return
         dock = self._current_dock()
         try:
-            buf = io.BytesIO()
-            with page_size_context(fig, dock):
-                fig.savefig(buf, format="png", dpi=180,
-                            facecolor="white", edgecolor="white")
-            pix = QPixmap()
-            pix.loadFromData(buf.getvalue(), "PNG")
+            pix = self._figure_pixmap(fig, dock, 180)
             if pix.isNull():
                 self.preview.clear("预览渲染失败")
             else:
