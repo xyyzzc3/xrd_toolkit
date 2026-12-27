@@ -401,3 +401,60 @@
     // 延迟预载第二张，不拖慢首屏
     setTimeout(function () { loadSlide(1); }, 1200);
   })();
+
+  // 问题反馈表单：AJAX 提交到 FormSubmit（仅维护者可见）；失败时提示用邮件兜底
+  (function () {
+    var form = document.getElementById('feedback-form');
+    if (!form) { return; }
+    var status = document.getElementById('feedback-status');
+    var submit = document.getElementById('fb-submit');
+    var endpoint = form.getAttribute('data-endpoint') || '';
+    var sendingText = form.getAttribute('data-sending') || 'Sending…';
+    var successText = form.getAttribute('data-success') || 'Sent.';
+    var errorText = form.getAttribute('data-error') || 'Could not send.';
+    var subjectBase = form.getAttribute('data-subject') || 'XRD Toolkit feedback';
+
+    var setStatus = function (text, cls) {
+      status.textContent = text;
+      status.className = 'feedback-status' + (cls ? ' ' + cls : '');
+    };
+
+    form.addEventListener('submit', function (event) {
+      event.preventDefault();
+      var payload = {};
+      var fd = new FormData(form);
+      fd.forEach(function (value, key) { payload[key] = value; });
+      payload.message = String(payload.message || '').trim();
+      payload.contact = String(payload.contact || '').trim();
+      if (!payload.type || !payload.message) {
+        setStatus(errorText, 'is-error');
+        return;
+      }
+      payload._subject = subjectBase + ' — ' + payload.type;
+      payload._template = 'table';
+      payload._captcha = 'false';
+      payload.page = window.location.href;
+
+      if (!endpoint) { form.submit(); return; }
+
+      submit.disabled = true;
+      setStatus(sendingText, 'is-sending');
+      fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+        body: JSON.stringify(payload)
+      }).then(function (res) {
+        return res.json().catch(function () { return { success: res.ok }; });
+      }).then(function (data) {
+        var ok = data && (data.success === true || data.success === 'true');
+        if (!ok) { throw new Error((data && data.message) || 'submit failed'); }
+        form.reset();
+        setStatus(successText, 'is-success');
+      }).catch(function (err) {
+        if (window.console && console.warn) { console.warn('feedback submit failed:', err); }
+        setStatus(errorText, 'is-error');
+      }).finally(function () {
+        submit.disabled = false;
+      });
+    });
+  })();

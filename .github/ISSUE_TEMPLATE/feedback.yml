@@ -1,0 +1,52 @@
+name: 问题反馈 / Feedback
+description: 报告 bug、使用问题或功能建议（公开可见，所有人可见 / public）
+title: "[反馈] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        感谢反馈！这里提交的 issue **所有人可见**，请先搜索是否已有类似问题，并**不要**贴个人隐私、密码或未发表数据。
+        如需私下反馈（仅维护者可见），请使用官网的反馈表单：<https://xyyzzc3.github.io/xrd_toolkit/#feedback>
+  - type: dropdown
+    id: feedback-type
+    attributes:
+      label: 反馈类型 / Feedback type
+      options:
+        - Bug（报错 / 崩溃）
+        - 使用问题（Usage question）
+        - 功能建议（Feature suggestion）
+        - 文档 / 说明问题（Docs）
+        - 相库或数据问题（Phase library / data）
+        - 其他（Other）
+    validations:
+      required: true
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: 发生了什么？/ What happened?
+      description: 请描述问题、复现步骤或你的建议；报错请附上完整信息。
+      placeholder: "例如：点击 [开始积分] 后程序报错 …"
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: 软件版本 / Version
+      placeholder: "例如 v0.3.1（帮助 → 关于 XRD Toolkit 里查看）"
+  - type: input
+    id: os
+    attributes:
+      label: 操作系统 / OS
+      placeholder: "Windows 11 / macOS 14 (Apple Silicon) / …"
+  - type: textarea
+    id: extra
+    attributes:
+      label: 截图或补充信息（可选）/ Screenshots or extra context (optional)
+      description: 可以直接把截图拖到输入框里。
+  - type: checkboxes
+    id: public-confirm
+    attributes:
+      label: 公开确认 / Public confirmation
+      options:
+        - label: 我知道该 issue 及其中内容所有人可见，且没有包含隐私或未发表数据。
+          required: true
