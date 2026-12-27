@@ -412,6 +412,7 @@
     var sendingText = form.getAttribute('data-sending') || 'Sending…';
     var successText = form.getAttribute('data-success') || 'Sent.';
     var errorText = form.getAttribute('data-error') || 'Could not send.';
+    var activationText = form.getAttribute('data-activation') || errorText;
     var subjectBase = form.getAttribute('data-subject') || 'XRD Toolkit feedback';
 
     var setStatus = function (text, cls) {
@@ -447,7 +448,15 @@
         return res.json().catch(function () { return { success: res.ok }; });
       }).then(function (data) {
         var ok = data && (data.success === true || data.success === 'true');
-        if (!ok) { throw new Error((data && data.message) || 'submit failed'); }
+        if (!ok) {
+          var msg = String((data && data.message) || '');
+          // FormSubmit 首次使用需要邮箱激活：单独提示，不按普通失败处理
+          if (/activat/i.test(msg)) {
+            setStatus(activationText, 'is-error');
+            return;
+          }
+          throw new Error(msg || 'submit failed');
+        }
         form.reset();
         setStatus(successText, 'is-success');
       }).catch(function (err) {
