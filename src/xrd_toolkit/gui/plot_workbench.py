@@ -797,6 +797,92 @@ class PlotWorkbench(QWidget):
         except Exception:                          # noqa: BLE001
             pass
 
+        # 校准面板图（带 [保存图片…]，不进 plot_docks）
+        try:
+            calib_dock = getattr(self.window, "calib_dock", None)
+            if (calib_dock is not None
+                    and "external:calib" not in self._external):
+                fig = getattr(_content(calib_dock), "figure", None)
+                if _has_content(fig):
+                    def _apply_calib(opts, w=self.window):
+                        w.calib_appearance = dict(opts or {})
+                        try:
+                            from xrd_toolkit.gui.calib_panel_draw import (
+                                _redraw_calib)
+                            _redraw_calib(w)
+                        except Exception:          # noqa: BLE001
+                            pass
+                        status = getattr(w, "status_text", None)
+                        if status is not None and hasattr(status, "setText"):
+                            try:
+                                status.setText("校准图外观已应用")
+                            except Exception:      # noqa: BLE001
+                                pass
+
+                    self.register_external(
+                        "external:calib", "校准图",
+                        lambda w=self.window: (
+                            getattr(_content(w.calib_dock), "figure", None)
+                            if getattr(w, "calib_dock", None) is not None
+                            else None),
+                        lambda w=self.window: dict(
+                            getattr(w, "calib_appearance", {}) or {}),
+                        _apply_calib, "校准面板图")
+                    self._external["external:calib"]["view"] = "2D"
+        except Exception:                          # noqa: BLE001
+            pass
+
+        # 掩膜画布图（带 [保存图片…]）
+        try:
+            med = getattr(self.window, "mask_editor", None)
+            if (med is not None and "external:mask" not in self._external
+                    and getattr(med, "image", None) is not None):
+                fig = getattr(med, "fig", None)
+                if _has_content(fig):
+                    def _apply_mask(opts, e=med):
+                        e._figure_appearance = dict(opts or {})
+                        e._apply_figure_appearance()
+                        try:
+                            e.canvas.draw_idle()
+                        except Exception:      # noqa: BLE001
+                            pass
+
+                    self.register_external(
+                        "external:mask", "掩膜图",
+                        lambda e=med: getattr(e, "fig", None),
+                        lambda e=med: dict(
+                            getattr(e, "_figure_appearance", {}) or {}),
+                        _apply_mask, "掩膜画布图")
+                    self._external["external:mask"]["view"] = "2D"
+        except Exception:                          # noqa: BLE001
+            pass
+
+        # W-H 预览弹窗图（带 [保存图片…]）
+        try:
+            dlg = getattr(self.window, "_wh_dialog", None)
+            if (dlg is not None and "external:wh" not in self._external
+                    and _has_content(getattr(dlg, "_fig", None))):
+                def _apply_wh(opts, d=dlg):
+                    d._wh_appearance = dict(opts or {})
+                    try:
+                        from xrd_toolkit.gui.figure_appearance import (
+                            apply_figure_appearance)
+                        fig = getattr(d, "_fig", None)
+                        if fig is not None:
+                            apply_figure_appearance(fig, d._wh_appearance)
+                            fig.canvas.draw_idle()
+                    except Exception:          # noqa: BLE001
+                        pass
+
+                self.register_external(
+                    "external:wh", "W-H 图",
+                    lambda d=dlg: getattr(d, "_fig", None),
+                    lambda d=dlg: dict(
+                        getattr(d, "_wh_appearance", {}) or {}),
+                    _apply_wh, "W-H 预览图")
+        except Exception:                          # noqa: BLE001
+            pass
+
     def refresh_documents(self, select_key: str | None = None) -> None:
         self._discover_external_documents()
         panel_docs, external_docs = [], []
@@ -1421,21 +1507,22 @@ class PlotWorkbench(QWidget):
             lay.addWidget(tip)
 
             # 样式页：先按视图类型放专属外观，再放曲线/图例/色标
-            if view == "对比":
-                self._build_compare_group(style_lay, dock)
-            elif view == "热图":
-                self._build_heatmap_group(style_lay, dock)
-            elif view == "2D":
-                self._build_2d_group(style_lay, dock)
-            elif view in ("1D", "剖面") and not is_ext:
-                self._build_family_group(style_lay, dock, "曲线配色")
-            elif view == "瀑布":
-                self._build_waterfall_group(style_lay, dock)
+            if not is_ext:
+                if view == "对比":
+                    self._build_compare_group(style_lay, dock)
+                elif view == "热图":
+                    self._build_heatmap_group(style_lay, dock)
+                elif view == "2D":
+                    self._build_2d_group(style_lay, dock)
+                elif view in ("1D", "剖面"):
+                    self._build_family_group(style_lay, dock, "曲线配色")
+                elif view == "瀑布":
+                    self._build_waterfall_group(style_lay, dock)
             if view in ("1D", "对比", "剖面", "瀑布"):
                 self._build_series_group(style_lay, dock, ax)
                 self._build_legend_group(style_lay, dock, ax)
                 self._build_inset_group(style_lay, dock, ax)
-            if view in ("2D", "热图"):
+            if view in ("2D", "热图") and not is_ext:
                 self._build_colorbar_group(style_lay, dock)
 
             # 标注页 / 模板页

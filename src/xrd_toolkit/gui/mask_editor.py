@@ -168,6 +168,7 @@ class MaskWorkbench(QWidget):
         self._overlay_ds = None
         self._norm = None
         self._auto_task = None
+        self._figure_appearance = {}   # 画图工作台统一样式外观
         # 自动检测新增的像素（[查看改动] 用它定位；重复点按依次看各处）
         self._last_added = None
         self._locate_labels = None
@@ -1237,6 +1238,7 @@ class MaskWorkbench(QWidget):
         self._disp_ds = ds
         self._disp_box = box
         self._overlay_ds = None          # 块大小变了，overlay 要跟着重建
+        self._apply_figure_appearance()
 
     def _draw_image(self):
         self.ax_img.clear()
@@ -1368,6 +1370,15 @@ class MaskWorkbench(QWidget):
             # 落进 Qt 槽里
             self._bg = None
             self.canvas.draw_idle()
+
+    def _apply_figure_appearance(self):
+        try:
+            from xrd_toolkit.gui.figure_appearance import apply_figure_appearance
+            apply_figure_appearance(self.fig,
+                                    getattr(self, "_figure_appearance", {})
+                                    or {})
+        except Exception:                          # noqa: BLE001
+            pass
 
     def _redraw_all(self):
         """视图变了（缩放/平移/窗口大小）：重建底图 + 完整重画。"""
@@ -2425,6 +2436,7 @@ class MaskWorkbench(QWidget):
         ax.grid(alpha=0.25, linestyle=":")
         if t1 is not None:
             ax.legend(fontsize=8, loc="best")
+        self._apply_figure_appearance()
         self.canvas.draw_idle()
 
 

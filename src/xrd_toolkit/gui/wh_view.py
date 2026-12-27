@@ -455,6 +455,8 @@ def show_wh_dialog(window, dock):
 
     save.clicked.connect(_save)
     dialog_style.close_footer(dlg, lay, extra_buttons=(save,))
+    dlg._fig = fig
+    dlg._wh_appearance = {}
     window._wh_dialog = dlg
     dlg.show()
     return dlg

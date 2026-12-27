@@ -118,6 +118,12 @@ def _draw_calib_image(window: QMainWindow, key: str, image, geometry,
     # 白边收窄（2026-11-16 用户："图可以再大一点，白边还挺大"）：默认
     # subplot 参数是画布百分比，工作台铺满后四周白边 200+ px。按标签/
     # 刻度的像素需求折算，坐标区立刻变大；视野（xlim/ylim）不动。
+    try:
+        from xrd_toolkit.gui.figure_appearance import apply_figure_appearance
+        apply_figure_appearance(ax.figure,
+                                getattr(window, "calib_appearance", {}) or {})
+    except Exception:                              # noqa: BLE001
+        pass
     compact_margins(ax.figure, **_CALIB_MARGINS)
     window.calib_canvas.draw_idle()
 

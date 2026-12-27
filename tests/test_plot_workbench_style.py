@@ -1166,5 +1166,67 @@ class TestWorkbenchStyle(unittest.TestCase):
         self.assertEqual(fs.get_style(ed._current_dock())["texts"], [])
 
 
+    def test_saveable_calib_mask_wh_enter_workbench(self):
+        from types import SimpleNamespace
+        from matplotlib.figure import Figure
+        ed, dock, key = self._open()
+
+        def _fig():
+            fig = Figure(figsize=(4, 3))
+            ax = fig.add_subplot(111)
+            ax.plot([0, 1], [0, 1])
+            return fig
+
+        # 校准图（不进 plot_docks，但有保存图片按钮）
+        calib_fig = _fig()
+        self.w.calib_dock = SimpleNamespace(
+            content=SimpleNamespace(figure=calib_fig, axes_1d=None))
+        self.w.calib_appearance = {}
+        # 掩膜画布
+        mask_fig = _fig()
+        applied = {"mask": 0}
+
+        def _mask_apply():
+            applied["mask"] += 1
+
+        self.w.mask_editor = SimpleNamespace(
+            image=object(), fig=mask_fig, _figure_appearance={},
+            _apply_figure_appearance=_mask_apply,
+            canvas=SimpleNamespace(draw_idle=lambda: None))
+        # W-H 预览弹窗
+        wh_fig = _fig()
+        self.w._wh_dialog = SimpleNamespace(
+            _fig=wh_fig, _wh_appearance={})
+        ed.refresh_documents()
+        QApplication.processEvents()
+        for k in ("external:calib", "external:mask", "external:wh"):
+            self.assertIn(k, ed._external, f"{k} 应自动进入转入图")
+            self.assertIsNotNone(ed._find_item(k))
+        # 校准图也能用统一样式面板并加标注
+        ed.refresh_documents(select_key="external:calib")
+        QApplication.processEvents()
+        self.assertEqual(ed.props_tabs.count(), 4)
+        ed.add_text_annotation(0.3, 1.0, "Calib note")
+        QApplication.processEvents()
+        self.assertEqual(
+            len(fs.get_style(ed._current_dock())["texts"]), 1)
+        # 掩膜图样式回调触发宿主
+        ed.refresh_documents(select_key="external:mask")
+        QApplication.processEvents()
+        ed.add_box(0.1, 0.1, 0.3, 0.3, "Mask box")
+        QApplication.processEvents()
+        self.assertGreaterEqual(applied["mask"], 1)
+        self.assertEqual(
+            len(fs.get_style(ed._current_dock())["boxes"]), 1)
+        # W-H 图样式面板可应用
+        ed.refresh_documents(select_key="external:wh")
+        QApplication.processEvents()
+        ed.add_text_annotation(0.5, 0.5, "WH note")
+        QApplication.processEvents()
+        self.assertEqual(
+            len(fs.get_style(ed._current_dock())["texts"]), 1)
+        self.assertTrue(any(t.get_text() == "WH note" for t in wh_fig.axes[0].texts))
+
+
 if __name__ == "__main__":
     unittest.main()
