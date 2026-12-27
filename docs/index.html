@@ -50,7 +50,7 @@
       <a href="#features">功能</a>
       <a href="#gallery">展示</a>
       <a href="#download">下载</a>
-      <a href="#docs">文档</a>
+      <a href="#help">帮助</a>
       <a class="lang" href="index.en.html" hreflang="en" lang="en" title="Switch to English">EN</a>
       <a class="nav-cta" href="https://github.com/xyyzzc3/xrd_toolkit">GitHub</a>
     </div>
@@ -456,31 +456,35 @@
     </div>
   </section>
 
-  <section class="section white" id="docs">
+  <section class="section white" id="help">
     <div class="wrap">
       <div class="section-head reveal">
-        <div class="kicker">Docs &amp; feedback</div>
-        <h2>文档与反馈</h2>
-        <p>从快速上手到实现细节；遇到问题可到页面底部的「问题反馈」留言或公开提问。</p>
+        <div class="kicker">Help &amp; support</div>
+        <h2>帮助与支持</h2>
+        <p>文档、常见问题与反馈集中在这里：先看文档和 FAQ，解决不了再留下非公开反馈或到 GitHub Issues 公开提问。</p>
       </div>
-      <div class="docs reveal">
-        <a class="doc" href="https://github.com/xyyzzc3/xrd_toolkit#readme"><h3>English README</h3><p>Features, install from source, CLI examples and project structure.</p></a>
-        <a class="doc" href="https://github.com/xyyzzc3/xrd_toolkit/blob/main/docs/README.zh-CN.md"><h3>中文说明</h3><p>与英文 README 对应的中文版，适合快速了解功能与安装步骤。</p></a>
-        <a class="doc" href="https://github.com/xyyzzc3/xrd_toolkit/blob/main/docs/NOTES.zh-CN.md"><h3>详细笔记</h3><p>命令行参数、校准判定、背景算法与界面工程记录。</p></a>
-        <a class="doc" href="https://github.com/xyyzzc3/xrd_toolkit/blob/main/CHANGELOG.md"><h3>更新记录</h3><p>每个版本的改动与已知问题。</p></a>
-        <a class="doc" href="#feedback"><h3>问题反馈</h3><p>在页面底部留言（仅维护者可见），或到 GitHub Issues 公开提问。</p></a>
-      </div>
-    </div>
-  </section>
 
-  <section class="section" id="faq">
-    <div class="wrap">
-      <div class="section-head reveal">
-        <div class="kicker">FAQ</div>
-        <h2>常见问题</h2>
-        <p>安装、数据、平台和引用相关的高频问题。</p>
+      <div class="help-block" id="docs">
+        <div class="help-subhead reveal">
+          <div class="kicker">Docs</div>
+          <h3>文档</h3>
+          <p>从快速上手到实现细节。</p>
+        </div>
+        <div class="docs reveal">
+          <a class="doc" href="https://github.com/xyyzzc3/xrd_toolkit#readme"><h3>English README</h3><p>Features, install from source, CLI examples and project structure.</p></a>
+          <a class="doc" href="https://github.com/xyyzzc3/xrd_toolkit/blob/main/docs/README.zh-CN.md"><h3>中文说明</h3><p>与英文 README 对应的中文版，适合快速了解功能与安装步骤。</p></a>
+          <a class="doc" href="https://github.com/xyyzzc3/xrd_toolkit/blob/main/docs/NOTES.zh-CN.md"><h3>详细笔记</h3><p>命令行参数、校准判定、背景算法与界面工程记录。</p></a>
+          <a class="doc" href="https://github.com/xyyzzc3/xrd_toolkit/blob/main/CHANGELOG.md"><h3>更新记录</h3><p>每个版本的改动与已知问题。</p></a>
+        </div>
       </div>
-      <div class="faq-grid reveal">
+
+      <div class="help-block" id="faq">
+        <div class="help-subhead reveal">
+          <div class="kicker">FAQ</div>
+          <h3>常见问题</h3>
+          <p>安装、数据、平台和引用相关的高频问题。</p>
+        </div>
+        <div class="faq-grid reveal">
         <details class="faq-item">
           <summary>支持普通 1D XRD 吗？</summary>
           <p>支持。把 <code>.txt</code> / <code>.csv</code> 等两列文本拖进文件栏即可，直接进入分析。</p>
@@ -506,23 +510,21 @@
           <p>MIT 许可；引用信息在 <code>CITATION.cff</code>，按仓库里的 citation 写即可。</p>
         </details>
       </div>
-    </div>
-  </section>
-
-  <section class="section white" id="feedback">
-    <div class="wrap">
-      <div class="section-head reveal">
-        <div class="kicker">Feedback</div>
-        <h2>问题反馈</h2>
-        <p>遇到 bug、使用问题或有功能建议？留下私密留言（仅维护者可见），或到 GitHub Issues 公开提问。</p>
       </div>
-      <div class="feedback-card reveal">
+
+      <div class="help-block" id="feedback">
+        <div class="help-subhead reveal">
+          <div class="kicker">Feedback</div>
+          <h3>反馈</h3>
+          <p>遇到 bug、使用问题或有功能建议？留下非公开反馈（仅维护者可见），或到 GitHub Issues 公开提问。</p>
+        </div>
+        <div class="feedback-card reveal">
         <div class="feedback-main">
           <div class="feedback-card-head">
             <span class="feedback-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg></span>
             <div>
               <div class="feedback-kicker">Private</div>
-              <h3>私密留言</h3>
+              <h3>非公开反馈</h3>
               <p class="feedback-sub">仅维护者可见 · 不在页面公开展示</p>
             </div>
           </div>
@@ -603,7 +605,7 @@
           </ul>
           <div class="feedback-tip">
             <b>不确定选哪个？</b>
-            涉及隐私、数据或想私下沟通 → 用私密留言表单；希望答案能被搜索到、其他人也能帮忙 → 用 GitHub Issues。
+            涉及隐私、数据或想私下沟通 → 用非公开反馈表单；希望答案能被搜索到、其他人也能帮忙 → 用 GitHub Issues。
           </div>
           <div class="feedback-aside-links">
             <a class="fb-btn primary" href="https://github.com/xyyzzc3/xrd_toolkit/issues/new/choose" target="_blank" rel="noopener">去 GitHub 提 issue →</a>
@@ -616,6 +618,7 @@
         <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
         <span>留言仅维护者可见，不在页面公开展示，仅用于回复与改进本软件，不会用于其他用途。提交内容会通过第三方表单转发服务 <a href="https://formsubmit.co/privacy.pdf" target="_blank" rel="noopener">FormSubmit（隐私政策）</a> 发送到维护者邮箱（<a href="mailto:cbian@uwaterloo.ca">cbian@uwaterloo.ca</a>）；该服务为境外第三方，数据可能经境外服务器处理。附件同样仅维护者可见、不公开展示；支持 PNG / JPG / WebP / GIF / PDF / TXT / LOG，最多 5 个、合计 ≤ 8 MB（服务端上限 10 MB）。请勿填写或上传密码、未发表数据等敏感信息。想公开交流请使用 GitHub Issues（所有人可见）。</span>
       </p>
+      </div>
     </div>
   </section>
 
@@ -644,8 +647,7 @@
         <h4>链接</h4>
         <a href="https://github.com/xyyzzc3/xrd_toolkit">GitHub</a>
         <a href="https://github.com/xyyzzc3/xrd_toolkit/releases">Releases</a>
-        <a href="#feedback">问题反馈</a>
-        <a href="#faq">FAQ</a>
+        <a href="#help">帮助与支持</a>
         <a href="https://github.com/xyyzzc3/xrd_toolkit/blob/main/CITATION.cff">Citation</a>
         <a href="https://github.com/xyyzzc3/xrd_toolkit/blob/main/LICENSE">MIT License</a>
         <a href="使用说明.html">使用说明</a>

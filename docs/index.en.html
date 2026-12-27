@@ -50,7 +50,7 @@
       <a href="#features">Features</a>
       <a href="#gallery">Showcase</a>
       <a href="#download">Download</a>
-      <a href="#docs">Docs</a>
+      <a href="#help">Help</a>
       <a class="lang" href="index.html" hreflang="zh-CN" lang="zh-CN" title="切换到中文版">中文</a>
       <a class="nav-cta" href="https://github.com/xyyzzc3/xrd_toolkit">GitHub</a>
     </div>
@@ -457,31 +457,35 @@
     </div>
   </section>
 
-  <section class="section white" id="docs">
+  <section class="section white" id="help">
     <div class="wrap">
       <div class="section-head reveal">
-        <div class="kicker">Docs &amp; feedback</div>
-        <h2>Documentation &amp; feedback</h2>
-        <p>From quick start to implementation details; see the Feedback section at the bottom of the page for questions and suggestions.</p>
+        <div class="kicker">Help &amp; support</div>
+        <h2>Help &amp; support</h2>
+        <p>Documentation, FAQ and feedback are all here: check the docs and FAQ first, then leave private feedback or open a public GitHub issue.</p>
       </div>
-      <div class="docs reveal">
-        <a class="doc" href="https://github.com/xyyzzc3/xrd_toolkit#readme"><h3>English README</h3><p>Features, install from source, CLI examples and project structure.</p></a>
-        <a class="doc" href="https://github.com/xyyzzc3/xrd_toolkit/blob/main/docs/README.zh-CN.md"><h3>Chinese README</h3><p>The Chinese counterpart of the English README, for a quick overview of features and setup.</p></a>
-        <a class="doc" href="https://github.com/xyyzzc3/xrd_toolkit/blob/main/docs/NOTES.md"><h3>Technical notes</h3><p>CLI options, calibration decisions, background algorithms and UI engineering notes.</p></a>
-        <a class="doc" href="https://github.com/xyyzzc3/xrd_toolkit/blob/main/CHANGELOG.md"><h3>Changelog</h3><p>Changes and known issues in every release (Chinese).</p></a>
-        <a class="doc" href="#feedback"><h3>Feedback</h3><p>Leave a private message at the bottom of the page (maintainer only), or open a public GitHub issue.</p></a>
-      </div>
-    </div>
-  </section>
 
-  <section class="section" id="faq">
-    <div class="wrap">
-      <div class="section-head reveal">
-        <div class="kicker">FAQ</div>
-        <h2>Frequently asked</h2>
-        <p>Installation, data, platforms and citation.</p>
+      <div class="help-block" id="docs">
+        <div class="help-subhead reveal">
+          <div class="kicker">Docs</div>
+          <h3>Documentation</h3>
+          <p>From quick start to implementation details.</p>
+        </div>
+        <div class="docs reveal">
+          <a class="doc" href="https://github.com/xyyzzc3/xrd_toolkit#readme"><h3>English README</h3><p>Features, install from source, CLI examples and project structure.</p></a>
+          <a class="doc" href="https://github.com/xyyzzc3/xrd_toolkit/blob/main/docs/README.zh-CN.md"><h3>Chinese README</h3><p>The Chinese counterpart of the English README, for a quick overview of features and setup.</p></a>
+          <a class="doc" href="https://github.com/xyyzzc3/xrd_toolkit/blob/main/docs/NOTES.md"><h3>Technical notes</h3><p>CLI options, calibration decisions, background algorithms and UI engineering notes.</p></a>
+          <a class="doc" href="https://github.com/xyyzzc3/xrd_toolkit/blob/main/CHANGELOG.md"><h3>Changelog</h3><p>Changes and known issues in every release (Chinese).</p></a>
+        </div>
       </div>
-      <div class="faq-grid reveal">
+
+      <div class="help-block" id="faq">
+        <div class="help-subhead reveal">
+          <div class="kicker">FAQ</div>
+          <h3>Frequently asked questions</h3>
+          <p>Installation, data, platforms and citation.</p>
+        </div>
+        <div class="faq-grid reveal">
         <details class="faq-item">
           <summary>Does it support ordinary 1D XRD?</summary>
           <p>Yes. Drop <code>.txt</code> / <code>.csv</code> or other two-column text files into the file bar; the curve goes straight to analysis.</p>
@@ -507,23 +511,21 @@
           <p>MIT licensed; citation details are in <code>CITATION.cff</code>.</p>
         </details>
       </div>
-    </div>
-  </section>
-
-  <section class="section white" id="feedback">
-    <div class="wrap">
-      <div class="section-head reveal">
-        <div class="kicker">Feedback</div>
-        <h2>Feedback</h2>
-        <p>Found a bug, have a usage question or a feature suggestion? Leave a private message (maintainer only), or ask publicly on GitHub Issues.</p>
       </div>
-      <div class="feedback-card reveal">
+
+      <div class="help-block" id="feedback">
+        <div class="help-subhead reveal">
+          <div class="kicker">Feedback</div>
+          <h3>Feedback</h3>
+          <p>Found a bug, have a usage question or a feature suggestion? Leave private feedback (maintainer only), or ask publicly on GitHub Issues.</p>
+        </div>
+        <div class="feedback-card reveal">
         <div class="feedback-main">
           <div class="feedback-card-head">
             <span class="feedback-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg></span>
             <div>
               <div class="feedback-kicker">Private</div>
-              <h3>Private message</h3>
+              <h3>Private feedback</h3>
               <p class="feedback-sub">Visible to the maintainer only · never shown publicly</p>
             </div>
           </div>
@@ -604,7 +606,7 @@
           </ul>
           <div class="feedback-tip">
             <b>Not sure which one?</b>
-            Private or sensitive matters (personal data, unpublished data, direct contact) → use the private message form; questions whose answers should be searchable and help others → use GitHub Issues.
+            Private or sensitive matters (personal data, unpublished data, direct contact) → use the private feedback form; questions whose answers should be searchable and help others → use GitHub Issues.
           </div>
           <div class="feedback-aside-links">
             <a class="fb-btn primary" href="https://github.com/xyyzzc3/xrd_toolkit/issues/new/choose" target="_blank" rel="noopener">Open a GitHub issue →</a>
@@ -617,6 +619,7 @@
         <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
         <span>Messages are visible to the maintainer only, are not displayed publicly, and are used only to reply and improve this software, not for any other purpose. Submissions are relayed by a third-party form service <a href="https://formsubmit.co/privacy.pdf" target="_blank" rel="noopener">FormSubmit (privacy policy)</a> to the maintainer's inbox (<a href="mailto:cbian@uwaterloo.ca">cbian@uwaterloo.ca</a>); this service is an overseas third party, so data may be processed on servers outside your country or region. Attachments are likewise visible to the maintainer only and not shown publicly; allowed types are PNG / JPG / WebP / GIF / PDF / TXT / LOG, up to 5 files, 8 MB total (server limit 10 MB). Please do not include or upload passwords, unpublished data or other sensitive information. For public discussion, use GitHub Issues (visible to everyone).</span>
       </p>
+      </div>
     </div>
   </section>
 
@@ -645,8 +648,7 @@
         <h4>Links</h4>
         <a href="https://github.com/xyyzzc3/xrd_toolkit">GitHub</a>
         <a href="https://github.com/xyyzzc3/xrd_toolkit/releases">Releases</a>
-        <a href="#feedback">Feedback</a>
-        <a href="#faq">FAQ</a>
+        <a href="#help">Help &amp; support</a>
         <a href="https://github.com/xyyzzc3/xrd_toolkit/blob/main/CITATION.cff">Citation</a>
         <a href="https://github.com/xyyzzc3/xrd_toolkit/blob/main/LICENSE">MIT License</a>
         <a href="使用说明.html">User guide (Chinese)</a>
