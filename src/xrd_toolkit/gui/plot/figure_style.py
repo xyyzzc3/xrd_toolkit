@@ -75,6 +75,10 @@ def default_style() -> dict:
         "legend_loc": "best",
         "legend_frame": True,
         "colorbar_label": None,      # None = 没改过；"" = 清空
+        "ref_lines": [],             # [{"orientation": "v"/"h", "value",
+                                     #   "label": "", "color": "", "ls": "--",
+                                     #   "lw": 0.9}, ...]
+        "texts": [],                 # [{"x", "y", "text", "color", "size"}, ...]
     }
 
 
@@ -188,6 +192,16 @@ def line_base_label(line, index: int = 0) -> str:
     return base
 
 
+def clear_style_artists(dock) -> None:
+    """移除样式档案画上的参考线/文字标注（重画/即时套用前调用）。"""
+    for art in getattr(dock, "_style_ann_artists", ()) or ():
+        try:
+            art.remove()
+        except Exception:                          # noqa: BLE001
+            pass
+    dock._style_ann_artists = []
+
+
 def restore_base_line_props(ax) -> None:
     """把样式改过的曲线属性还原到样式套用前的基线（工作台恢复默认用）。"""
     for i, line in enumerate(_data_lines(ax)):
@@ -261,7 +275,7 @@ def apply_plot_style(window, dock, ax=None) -> bool:
     style = getattr(dock, "figure_style", None)
     if not isinstance(style, dict):
         return False
-    from xrd_toolkit.gui.panel_state import _content
+    from xrd_toolkit.gui.panel_state import _AUX_GID_PREFIX, _content
     content = _content(dock)
     fig = getattr(content, "figure", None)
     if ax is None:
@@ -275,6 +289,7 @@ def apply_plot_style(window, dock, ax=None) -> bool:
     view = str(getattr(dock, "panel_key", "") or "").split("|", 1)[0]
     prev_limits = getattr(window, "_setting_limits", False)
     window._setting_limits = True
+    clear_style_artists(dock)
     try:
         # 1) 坐标轴范围 / 刻度 / 网格 / 轴线粗细
         xr = style.get("xlim")
@@ -461,6 +476,89 @@ def apply_plot_style(window, dock, ax=None) -> bool:
                             text.set_fontfamily(family)
                         except Exception:          # noqa: BLE001
                             pass
+
+        # 6) 参考线 + 文字标注（样式档案自己的附加图元；挂 aux gid
+        #    不参与数据线快照/悬停/自动量程；重画先清再画）
+        ann = []
+        family = str(style.get("font_family") or "")
+        for item in style.get("ref_lines") or []:
+            if not isinstance(item, dict):
+                continue
+            try:
+                value = float(item.get("value"))
+            except (TypeError, ValueError):
+                continue
+            orient = str(item.get("orientation") or "v")
+            color = str(item.get("color") or "#6b7280")
+            ls = str(item.get("ls") or "--")
+            try:
+                lw = float(item.get("lw") or 0.9)
+            except (TypeError, ValueError):
+                lw = 0.9
+            label = str(item.get("label") or "").strip()
+            try:
+                if orient == "h":
+                    line = ax.axhline(value, color=color, ls=ls, lw=lw,
+                                      zorder=1.8,
+                                      gid=_AUX_GID_PREFIX + "style_ref")
+                    if label:
+                        txt = ax.text(
+                            0.995, value, label,
+                            transform=ax.get_yaxis_transform(), ha="right",
+                            va="bottom", fontsize=7.5, color=color, zorder=7,
+                            gid=_AUX_GID_PREFIX + "style_ref_text")
+                        if family:
+                            txt.set_fontfamily(family)
+                        ann.append(txt)
+                else:
+                    line = ax.axvline(value, color=color, ls=ls, lw=lw,
+                                      zorder=1.8,
+                                      gid=_AUX_GID_PREFIX + "style_ref")
+                    if label:
+                        txt = ax.text(
+                            value, 0.985, label,
+                            transform=ax.get_xaxis_transform(), rotation=90,
+                            ha="right", va="top", fontsize=7.5, color=color,
+                            zorder=7,
+                            gid=_AUX_GID_PREFIX + "style_ref_text")
+                        if family:
+                            txt.set_fontfamily(family)
+                        ann.append(txt)
+                try:
+                    line.set_label("_nolegend_")
+                except Exception:                  # noqa: BLE001
+                    pass
+                ann.append(line)
+            except Exception:                      # noqa: BLE001
+                continue
+        for item in style.get("texts") or []:
+            if not isinstance(item, dict):
+                continue
+            text = str(item.get("text") or "").strip()
+            if not text:
+                continue
+            try:
+                x = float(item.get("x"))
+                y = float(item.get("y"))
+            except (TypeError, ValueError):
+                continue
+            color = str(item.get("color") or "#1c2733")
+            try:
+                size = float(item.get("size") or 10.0)
+            except (TypeError, ValueError):
+                size = 10.0
+            try:
+                txt = ax.text(
+                    x, y, text, color=color, fontsize=size,
+                    ha=str(item.get("ha") or "left"),
+                    va=str(item.get("va") or "bottom"), zorder=12,
+                    gid=_AUX_GID_PREFIX + "style_text")
+                if family:
+                    txt.set_fontfamily(family)
+                ann.append(txt)
+            except Exception:                      # noqa: BLE001
+                continue
+        dock._style_ann_artists = ann
         return True
     finally:
         window._setting_limits = prev_limits

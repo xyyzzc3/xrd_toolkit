@@ -20,16 +20,18 @@ from __future__ import annotations
 
 import io
 import re
+from copy import deepcopy
 from pathlib import Path
 
 import numpy as np
 from PySide6.QtCore import Qt, QTimer
-from PySide6.QtGui import QColor, QPixmap
+from PySide6.QtGui import QColor, QPainter, QPixmap
 from PySide6.QtWidgets import (
     QApplication, QCheckBox, QColorDialog, QComboBox, QDoubleSpinBox,
-    QFileDialog, QFormLayout, QFrame, QGroupBox, QHBoxLayout, QLabel,
-    QLineEdit, QListWidget, QListWidgetItem, QMainWindow, QMdiSubWindow,
-    QPushButton, QScrollArea, QSizePolicy, QSplitter, QVBoxLayout, QWidget)
+    QFileDialog, QFormLayout, QFrame, QGraphicsScene, QGraphicsView,
+    QGroupBox, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QListWidget,
+    QListWidgetItem, QMainWindow, QMdiSubWindow, QPushButton, QScrollArea,
+    QSizePolicy, QSplitter, QVBoxLayout, QWidget)
 
 from xrd_toolkit import paths
 from xrd_toolkit.gui import theme
@@ -37,8 +39,9 @@ from xrd_toolkit.gui.customize import _default_texts
 from xrd_toolkit.gui.plot.canvas import _data_lines
 from xrd_toolkit.gui.plot.figure_style import (
     LEGEND_LOCS, LINE_STYLES, MARKERS, PAGE_PRESETS, PAGE_UNIT_CM,
-    apply_plot_style, default_style, get_style, line_base_label,
-    page_size_context, page_size_note, reset_style, restore_base_line_props)
+    apply_plot_style, clear_style_artists, default_style, get_style,
+    line_base_label, page_size_context, page_size_note, reset_style,
+    restore_base_line_props)
 from xrd_toolkit.gui.panel_state import (
     PLOT_CMAP_CHOICES, _DISPLAY_DEFAULTS, _GRADIENT_FAMILY_ORDER,
     _auto_y_range, _content, _family_label, _heat_shown, _log, _panel_param)
@@ -69,55 +72,98 @@ def _first_axes(content):
     return None
 
 
-class _FigurePreview(QWidget):
-    """白底图画布预览（随窗口自适应缩放）。"""
+class _FigurePreview(QGraphicsView):
+    """白底图画布预览：滚轮缩放 / 左键拖动平移 / 双击复位（2026-12-27 P2）。"""
 
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setObjectName("figurePreview")
-        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+        self._scene = QGraphicsScene(self)
+        self.setScene(self._scene)
+        self._pix = None
+        self._item = None
+        self._text_item = None
+        self._fit_mode = True
+        self.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        self.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, True)
+        self.setDragMode(QGraphicsView.DragMode.ScrollHandDrag)
+        self.setTransformationAnchor(
+            QGraphicsView.ViewportAnchor.AnchorUnderMouse)
+        self.setResizeAnchor(QGraphicsView.ViewportAnchor.AnchorUnderMouse)
+        self.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.setFrameShape(QFrame.Shape.NoFrame)
         self.setSizePolicy(QSizePolicy.Policy.Expanding,
                            QSizePolicy.Policy.Expanding)
         self.setMinimumSize(320, 220)
-        lay = QVBoxLayout(self)
-        lay.setContentsMargins(10, 10, 10, 10)
-        self.label = QLabel("在左侧选择一张图")
-        self.label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.label.setSizePolicy(QSizePolicy.Policy.Expanding,
-                                 QSizePolicy.Policy.Expanding)
-        self.label.setWordWrap(True)
-        theme.hint(self.label)
-        lay.addWidget(self.label)
-        self._pix = None
+        self.setToolTip("滚轮缩放 · 左键拖动平移 · 双击恢复适应窗口")
+        self.viewport().setAutoFillBackground(False)
         theme.style(
             self,
             lambda t: (
-                "QWidget#figurePreview {"
+                "QGraphicsView#figurePreview {"
                 f" background: {t['SURFACE_ALT']};"
                 f" border: 1px solid {t['BORDER']};"
                 " border-radius: 8px; }"))
 
     def set_pixmap(self, pix: QPixmap) -> None:
         self._pix = pix
-        self._update_scaled()
+        self._text_item = None
+        self._scene.clear()
+        self._item = self._scene.addPixmap(pix)
+        self._scene.setSceneRect(pix.rect())
+        if self._fit_mode:
+            self._fit()
 
     def clear(self, text: str = "") -> None:
         self._pix = None
-        self.label.setPixmap(QPixmap())
-        self.label.setText(text)
+        self._item = None
+        self._scene.clear()
+        self._text_item = None
+        if text:
+            item = self._scene.addSimpleText(text)
+            item.setBrush(QColor(theme.tokens()["MUTED"]))
+            item.setTextWidth(420)
+            self._text_item = item
+            rect = item.sceneBoundingRect()
+            self._scene.setSceneRect(rect.adjusted(-20, -20, 20, 20))
+            self._fit_mode = True
+            self._fit()
+
+    def reset_view(self) -> None:
+        self._fit_mode = True
+        self._fit()
 
     def resizeEvent(self, event):                    # noqa: N802
         super().resizeEvent(event)
-        self._update_scaled()
+        if self._fit_mode and (self._item is not None
+                               or self._text_item is not None):
+            self._fit()
 
-    def _update_scaled(self) -> None:
+    def wheelEvent(self, event):                     # noqa: N802
         if self._pix is None or self._pix.isNull():
             return
-        w = max(1, self.width() - 24)
-        h = max(1, self.height() - 24)
-        self.label.setPixmap(self._pix.scaled(
-            w, h, Qt.AspectRatioMode.KeepAspectRatio,
-            Qt.TransformationMode.SmoothTransformation))
+        dy = event.angleDelta().y()
+        if dy == 0:
+            return
+        factor = 1.15 if dy > 0 else 1 / 1.15
+        self.scale(factor, factor)
+        self._fit_mode = False
+        event.accept()
+
+    def mouseDoubleClickEvent(self, event):          # noqa: N802
+        if self._pix is not None and not self._pix.isNull():
+            self.reset_view()
+            event.accept()
+            return
+        super().mouseDoubleClickEvent(event)
+
+    def _fit(self) -> None:
+        if self._pix is None and self._text_item is None:
+            return
+        self.resetTransform()
+        rect = self._scene.sceneRect()
+        if rect.isValid() and rect.width() > 0 and rect.height() > 0:
+            self.fitInView(rect, Qt.AspectRatioMode.KeepAspectRatio)
 
 
 class PlotWorkbench(QWidget):
@@ -390,7 +436,9 @@ class PlotWorkbench(QWidget):
         title = dock.windowTitle() or getattr(dock, "panel_display", key)
         self.preview_title.setText(str(title))
         self.preview_sub.setText(
-            f"{_VIEW_NAMES.get(view, view)} · 右侧修改即时生效；退出后仍保留")
+            f"{_VIEW_NAMES.get(view, view)} · 右侧修改即时生效；退出后仍保留 · "
+            "预览可滚轮缩放/拖动/双击复位")
+        self.preview.reset_view()
         self._build_properties(dock, key)
         self._render_preview()
         self.status_label.setText("")
@@ -585,6 +633,8 @@ class PlotWorkbench(QWidget):
                 self._build_family_group(lay, dock, "曲线配色")
             elif view == "瀑布":
                 self._build_waterfall_group(lay, dock)
+            self._build_annotations_groups(lay, dock, ax)
+            self._build_template_group(lay, dock)
 
             tip = QLabel("修改即时生效并同步到原图；退出画图工作台后仍保留。"
                          "导出图片请用下方 [导出图片…]。")
@@ -1270,6 +1320,414 @@ class PlotWorkbench(QWidget):
         edit.editingFinished.connect(_edited)
         edit.returnPressed.connect(_edited)
 
+    # ── P2：参考线 / 文字标注 / 样式模板 ─────────────────────────
+    def _build_annotations_groups(self, lay, dock, ax) -> None:
+        style = get_style(dock)
+        try:
+            xlo, xhi = ax.get_xlim()
+            ylo, yhi = ax.get_ylim()
+            xc, yc = (float(xlo) + float(xhi)) / 2.0, (
+                float(ylo) + float(yhi)) / 2.0
+        except Exception:                          # noqa: BLE001
+            xc = yc = 0.0
+
+        # 参考线
+        box = QGroupBox("参考线")
+        v = QVBoxLayout(box)
+        form = QFormLayout()
+        form.setLabelAlignment(Qt.AlignmentFlag.AlignLeft
+                               | Qt.AlignmentFlag.AlignVCenter)
+        orient = QComboBox()
+        orient.addItem("竖线（X 值）", "v")
+        orient.addItem("横线（Y 值）", "h")
+        value = QDoubleSpinBox()
+        value.setRange(-1e9, 1e9)
+        value.setDecimals(3)
+        value.setSingleStep(0.1)
+        value.setKeyboardTracking(False)
+        value.setValue(xc)
+        label = QLineEdit()
+        label.setPlaceholderText("可选：如 LiF (200) / PDF #12")
+        form.addRow("方向", orient)
+        form.addRow("数值", value)
+        form.addRow("标签", label)
+        v.addLayout(form)
+
+        def _orient_changed():
+            if self._syncing:
+                return
+            d = self._current_dock()
+            if d is None:
+                return
+            try:
+                a = _first_axes(_content(d))
+                if a is None:
+                    return
+                lo, hi = (a.get_ylim() if orient.currentData() == "h"
+                          else a.get_xlim())
+                value.setValue((float(lo) + float(hi)) / 2.0)
+            except Exception:                      # noqa: BLE001
+                pass
+
+        orient.currentIndexChanged.connect(lambda _i: _orient_changed())
+        add_row = QHBoxLayout()
+        add_btn = QPushButton("添加参考线")
+        del_btn = QPushButton("删除选中")
+        add_row.addWidget(add_btn)
+        add_row.addWidget(del_btn)
+        v.addLayout(add_row)
+        ref_list = QListWidget()
+        ref_list.setObjectName("draw_ref_list")
+        ref_list.setMaximumHeight(96)
+        v.addWidget(ref_list)
+        lay.addWidget(box)
+
+        # 文字标注
+        box2 = QGroupBox("文字标注")
+        v2 = QVBoxLayout(box2)
+        form2 = QFormLayout()
+        form2.setLabelAlignment(Qt.AlignmentFlag.AlignLeft
+                                | Qt.AlignmentFlag.AlignVCenter)
+        tx = QDoubleSpinBox()
+        ty = QDoubleSpinBox()
+        for spin, val in ((tx, xc), (ty, yc)):
+            spin.setRange(-1e9, 1e9)
+            spin.setDecimals(3)
+            spin.setSingleStep(0.1)
+            spin.setKeyboardTracking(False)
+            spin.setValue(val)
+        ttext = QLineEdit()
+        ttext.setPlaceholderText("要写进图里的文字")
+        form2.addRow("X", tx)
+        form2.addRow("Y", ty)
+        form2.addRow("文字", ttext)
+        v2.addLayout(form2)
+        row2 = QHBoxLayout()
+        add_t_btn = QPushButton("添加文字")
+        del_t_btn = QPushButton("删除选中")
+        row2.addWidget(add_t_btn)
+        row2.addWidget(del_t_btn)
+        v2.addLayout(row2)
+        text_list = QListWidget()
+        text_list.setObjectName("draw_text_list")
+        text_list.setMaximumHeight(96)
+        v2.addWidget(text_list)
+        lay.addWidget(box2)
+
+        self._fields.update({
+            "ref_orient": orient, "ref_value": value, "ref_label": label,
+            "ref_list": ref_list, "text_x": tx, "text_y": ty,
+            "text_text": ttext, "text_list": text_list})
+        add_btn.clicked.connect(self._add_ref_line_from_fields)
+        del_btn.clicked.connect(self._delete_ref_line)
+        add_t_btn.clicked.connect(self._add_text_from_fields)
+        del_t_btn.clicked.connect(self._delete_text)
+        self._refresh_annotation_lists()
+
+    def _refresh_annotation_lists(self) -> None:
+        dock = self._current_dock()
+        f = self._fields
+        if dock is None or "ref_list" not in f:
+            return
+        style = get_style(dock)
+        self._syncing = True
+        try:
+            rl = f["ref_list"]
+            rl.clear()
+            for item in style.get("ref_lines") or []:
+                if not isinstance(item, dict):
+                    continue
+                orient = "h" if item.get("orientation") == "h" else "v"
+                axis = "y" if orient == "h" else "x"
+                lab = str(item.get("label") or "").strip()
+                txt = f"{'横线' if orient == 'h' else '竖线'} {axis} = {item.get('value')}"
+                if lab:
+                    txt += f"  ·  {lab}"
+                rl.addItem(txt)
+            tl = f["text_list"]
+            tl.clear()
+            for item in style.get("texts") or []:
+                if not isinstance(item, dict):
+                    continue
+                tl.addItem(f"({item.get('x')}, {item.get('y')})  "
+                           f"{item.get('text', '')}")
+        finally:
+            self._syncing = False
+
+    def add_ref_line(self, orientation: str = "v", value=None,
+                     label: str = "") -> None:
+        """添加一条参考线（测试与面板按钮共用）。"""
+        dock = self._current_dock()
+        if dock is None:
+            return
+        if value is None:
+            ax = _first_axes(_content(dock))
+            try:
+                lo, hi = (ax.get_ylim() if orientation == "h"
+                          else ax.get_xlim())
+                value = (float(lo) + float(hi)) / 2.0
+            except Exception:                      # noqa: BLE001
+                value = 0.0
+        try:
+            val = float(value)
+        except (TypeError, ValueError):
+            self.status_label.setText("参考线数值无效")
+            return
+        style = get_style(dock)
+        lines = list(style.get("ref_lines") or [])
+        lines.append({"orientation": "h" if orientation == "h" else "v",
+                      "value": val, "label": str(label or "").strip()})
+        style["ref_lines"] = lines
+        self._apply_style()
+        self._refresh_annotation_lists()
+        self.status_label.setText("已添加参考线")
+
+    def remove_ref_line(self, index: int) -> None:
+        dock = self._current_dock()
+        if dock is None:
+            return
+        style = get_style(dock)
+        lines = list(style.get("ref_lines") or [])
+        if 0 <= index < len(lines):
+            lines.pop(index)
+            style["ref_lines"] = lines
+            self._apply_style()
+            self._refresh_annotation_lists()
+            self.status_label.setText("已删除参考线")
+
+    def _add_ref_line_from_fields(self) -> None:
+        if self._syncing:
+            return
+        f = self._fields
+        if "ref_orient" not in f:
+            return
+        self.add_ref_line(f["ref_orient"].currentData() or "v",
+                          f["ref_value"].value(),
+                          f["ref_label"].text())
+        self._syncing = True
+        try:
+            f["ref_label"].setText("")
+        finally:
+            self._syncing = False
+
+    def _delete_ref_line(self) -> None:
+        f = self._fields
+        if "ref_list" not in f:
+            return
+        row = f["ref_list"].currentRow()
+        if row < 0:
+            self.status_label.setText("先在列表里选中一条参考线")
+            return
+        self.remove_ref_line(row)
+
+    def add_text_annotation(self, x, y, text: str) -> None:
+        """添加一条图内文字标注（数据坐标）。"""
+        dock = self._current_dock()
+        if dock is None:
+            return
+        content = str(text or "").strip()
+        if not content:
+            self.status_label.setText("文字内容不能为空")
+            return
+        try:
+            xv, yv = float(x), float(y)
+        except (TypeError, ValueError):
+            self.status_label.setText("文字坐标无效")
+            return
+        style = get_style(dock)
+        texts = list(style.get("texts") or [])
+        texts.append({"x": xv, "y": yv, "text": content})
+        style["texts"] = texts
+        self._apply_style()
+        self._refresh_annotation_lists()
+        self.status_label.setText("已添加文字标注")
+
+    def remove_text_annotation(self, index: int) -> None:
+        dock = self._current_dock()
+        if dock is None:
+            return
+        style = get_style(dock)
+        texts = list(style.get("texts") or [])
+        if 0 <= index < len(texts):
+            texts.pop(index)
+            style["texts"] = texts
+            self._apply_style()
+            self._refresh_annotation_lists()
+            self.status_label.setText("已删除文字标注")
+
+    def _add_text_from_fields(self) -> None:
+        if self._syncing:
+            return
+        f = self._fields
+        if "text_x" not in f:
+            return
+        self.add_text_annotation(f["text_x"].value(), f["text_y"].value(),
+                                 f["text_text"].text())
+        self._syncing = True
+        try:
+            f["text_text"].setText("")
+        finally:
+            self._syncing = False
+
+    def _delete_text(self) -> None:
+        f = self._fields
+        if "text_list" not in f:
+            return
+        row = f["text_list"].currentRow()
+        if row < 0:
+            self.status_label.setText("先在列表里选中一条文字")
+            return
+        self.remove_text_annotation(row)
+
+    # ── 样式模板 ──────────────────────────────────────────────────
+    def _build_template_group(self, lay, dock) -> None:
+        box = QGroupBox("样式模板")
+        v = QVBoxLayout(box)
+        form = QFormLayout()
+        form.setLabelAlignment(Qt.AlignmentFlag.AlignLeft
+                               | Qt.AlignmentFlag.AlignVCenter)
+        combo = QComboBox()
+        combo.setObjectName("draw_template_combo")
+        combo.setSizeAdjustPolicy(
+            QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        combo.setMinimumContentsLength(8)
+        form.addRow("模板", combo)
+        v.addLayout(form)
+        row = QHBoxLayout()
+        apply_btn = QPushButton("套用")
+        save_btn = QPushButton("保存当前…")
+        del_btn = QPushButton("删除")
+        row.addWidget(apply_btn)
+        row.addWidget(save_btn)
+        row.addWidget(del_btn)
+        v.addLayout(row)
+        lay.addWidget(box)
+        self._fields.update({"template_combo": combo,
+                             "template_apply_btn": apply_btn,
+                             "template_del_btn": del_btn})
+        apply_btn.clicked.connect(self._apply_template_from_combo)
+        save_btn.clicked.connect(self._save_template_dialog)
+        del_btn.clicked.connect(self._delete_template_from_combo)
+        self._refresh_template_combo()
+
+    @staticmethod
+    def _plot_templates() -> dict:
+        from xrd_toolkit.gui import ui_state
+        try:
+            raw = ui_state.load_state().get("plot_templates") or {}
+        except Exception:                          # noqa: BLE001
+            return {}
+        return {str(k): dict(v) for k, v in raw.items()
+                if isinstance(v, dict)}
+
+    def _refresh_template_combo(self) -> None:
+        f = self._fields
+        combo = f.get("template_combo")
+        if combo is None:
+            return
+        cur = combo.currentData()
+        templates = self._plot_templates()
+        combo.blockSignals(True)
+        combo.clear()
+        if not templates:
+            combo.addItem("（还没有保存的模板）", "")
+        else:
+            for name in sorted(templates):
+                combo.addItem(name, name)
+            idx = combo.findData(cur)
+            if idx >= 0:
+                combo.setCurrentIndex(idx)
+        combo.blockSignals(False)
+        has = bool(templates)
+        for key in ("template_apply_btn", "template_del_btn"):
+            btn = f.get(key)
+            if btn is not None:
+                btn.setEnabled(has)
+
+    def _save_template(self, name: str) -> bool:
+        """把当前图的样式档案保存为命名模板（写入 ui_state）。"""
+        name = str(name or "").strip()
+        if not name:
+            self.status_label.setText("模板名称不能为空")
+            return False
+        dock = self._current_dock()
+        if dock is None:
+            return False
+        style = deepcopy(get_style(dock))
+        from xrd_toolkit.gui import ui_state
+        templates = self._plot_templates()
+        templates[name] = style
+        try:
+            ui_state.update_section("plot_templates", templates, merge=False)
+        except Exception as err:                   # noqa: BLE001
+            self.status_label.setText(f"模板保存失败：{err}")
+            return False
+        self._refresh_template_combo()
+        combo = self._fields.get("template_combo")
+        if combo is not None:
+            idx = combo.findData(name)
+            if idx >= 0:
+                combo.setCurrentIndex(idx)
+        self.status_label.setText(f"已保存样式模板：{name}")
+        return True
+
+    def _save_template_dialog(self) -> None:
+        combo = self._fields.get("template_combo")
+        default = (combo.currentData() if combo is not None else "") or "期刊样式"
+        name, ok = QInputDialog.getText(self, "保存样式模板",
+                                        "模板名称：", text=str(default))
+        if ok and str(name).strip():
+            self._save_template(str(name).strip())
+
+    def _apply_template(self, name: str) -> bool:
+        """把命名模板套到当前图（覆盖当前图样式档案）。"""
+        templates = self._plot_templates()
+        style = templates.get(str(name))
+        dock = self._current_dock()
+        if not isinstance(style, dict) or dock is None:
+            self.status_label.setText("找不到这个样式模板")
+            return False
+        clear_style_artists(dock)
+        dock.figure_style = deepcopy(style)
+        get_style(dock)          # 补齐新增字段的默认值
+        self._apply_style()
+        self._build_properties(dock, self._current_key)
+        self._render_preview()
+        self.status_label.setText(f"已套用样式模板：{name}")
+        return True
+
+    def _apply_template_from_combo(self) -> None:
+        combo = self._fields.get("template_combo")
+        name = combo.currentData() if combo is not None else ""
+        if not name:
+            self.status_label.setText("还没有可套用的模板")
+            return
+        self._apply_template(str(name))
+
+    def _delete_template(self, name: str) -> bool:
+        name = str(name or "").strip()
+        templates = self._plot_templates()
+        if name not in templates:
+            return False
+        templates.pop(name, None)
+        from xrd_toolkit.gui import ui_state
+        try:
+            ui_state.update_section("plot_templates", templates, merge=False)
+        except Exception as err:                   # noqa: BLE001
+            self.status_label.setText(f"模板删除失败：{err}")
+            return False
+        self._refresh_template_combo()
+        self.status_label.setText(f"已删除样式模板：{name}")
+        return True
+
+    def _delete_template_from_combo(self) -> None:
+        combo = self._fields.get("template_combo")
+        name = combo.currentData() if combo is not None else ""
+        if not name:
+            self.status_label.setText("还没有可删除的模板")
+            return
+        self._delete_template(str(name))
+
     def _family_combo(self, dock) -> QComboBox:
         combo = QComboBox()
         for name in _GRADIENT_FAMILY_ORDER:
@@ -1713,8 +2171,9 @@ class PlotWorkbench(QWidget):
             if name in _DISPLAY_DEFAULTS:
                 snap[name] = _DISPLAY_DEFAULTS[name]
         dock.params_snapshot = snap
-        # 统一样式档案也恢复默认（画布/字体/坐标轴/线型/图例/色标标签）
+        # 统一样式档案也恢复默认（画布/字体/坐标轴/线型/图例/色标/标注）
         restore_base_line_props(ax)
+        clear_style_artists(dock)
         reset_style(dock)
         for attr in ("_colorbar_2d", "_heat_colorbar"):
             cb = getattr(dock, attr, None)

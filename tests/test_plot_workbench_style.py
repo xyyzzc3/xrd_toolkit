@@ -19,6 +19,7 @@ from tests import _gui_integration_support as _support  # noqa: E402
 from tests._gui_integration_support import (  # noqa: E402
     _prime_1d, _wait_until, create_window)
 from xrd_toolkit.gui import panel_state as gui_state  # noqa: E402
+from xrd_toolkit.gui.panel_state import _AUX_GID_PREFIX  # noqa: E402
 from xrd_toolkit.gui import plot_export as gui_plot_export  # noqa: E402
 from xrd_toolkit.gui.plot import figure_style as fs  # noqa: E402
 from xrd_toolkit.gui.plot import refresh as gui_plot_refresh  # noqa: E402
@@ -340,6 +341,89 @@ class TestWorkbenchStyle(unittest.TestCase):
         self.assertTrue(all(name.endswith(".png") for name, _ in written))
         self.assertIn("批量导出完成", ed.status_label.text())
         self.assertTrue(all((Path(tmp) / n).exists() for n, _ in written))
+
+
+    def test_reference_lines_text_annotations_and_reset(self):
+        ed, dock, key = self._open()
+        ax = gui_state._content(dock).axes_1d
+        ed.add_ref_line("v", 2.5, "LiF (200)")
+        ed.add_ref_line("h", 120.0)
+        ed.add_text_annotation(3.0, 200.0, "Peak A")
+        QApplication.processEvents()
+        refs = [ln for ln in ax.lines
+                if str(ln.get_gid() or "").startswith(
+                    _AUX_GID_PREFIX + "style_ref")]
+        self.assertEqual(len(refs), 2)
+        tex = [t for t in ax.texts if t.get_text() == "Peak A"]
+        self.assertEqual(len(tex), 1)
+        self.assertEqual(ed._fields["ref_list"].count(), 2)
+        self.assertEqual(ed._fields["text_list"].count(), 1)
+        # 重画后还在
+        gui_plot_refresh._redraw_panel(self.w, key)
+        ax = gui_state._content(dock).axes_1d
+        self.assertEqual(len([ln for ln in ax.lines
+                              if str(ln.get_gid() or "").startswith(
+                                  _AUX_GID_PREFIX + "style_ref")]), 2)
+        self.assertTrue(any(t.get_text() == "Peak A" for t in ax.texts))
+        # 删除一条
+        ed.remove_ref_line(0)
+        QApplication.processEvents()
+        ax = gui_state._content(dock).axes_1d
+        self.assertEqual(len([ln for ln in ax.lines
+                              if str(ln.get_gid() or "").startswith(
+                                  _AUX_GID_PREFIX + "style_ref")]), 1)
+        # 恢复默认：参考线/文字都清掉
+        ed._reset_current()
+        QApplication.processEvents()
+        ax = gui_state._content(dock).axes_1d
+        self.assertEqual(len([ln for ln in ax.lines
+                              if str(ln.get_gid() or "").startswith(
+                                  _AUX_GID_PREFIX + "style_ref")]), 0)
+        self.assertFalse(any(t.get_text() == "Peak A" for t in ax.texts))
+
+    def test_style_template_save_apply_delete(self):
+        from xrd_toolkit.gui import ui_state
+        tmp = Path(tempfile.mkdtemp(prefix="wb_tpl_")) / "ui_state.json"
+        with mock.patch.object(ui_state, "STATE_PATH", tmp):
+            ed, dock, key = self._open()
+            ed._fields["title_size"].setValue(15.0)
+            ed._fields["series_lw"].setValue(1.8)
+            ed.add_ref_line("v", 2.8, "Template line")
+            QApplication.processEvents()
+            self.assertTrue(ed._save_template("期刊样式A"))
+            self.assertIn("期刊样式A", ed._plot_templates())
+            # 改乱后套用模板
+            ed._reset_current()
+            QApplication.processEvents()
+            self.assertNotEqual(
+                gui_state._content(dock).axes_1d.title.get_fontsize(), 15.0)
+            self.assertTrue(ed._apply_template("期刊样式A"))
+            QApplication.processEvents()
+            ax = gui_state._content(dock).axes_1d
+            self.assertEqual(ax.title.get_fontsize(), 15.0)
+            data_lines = [ln for ln in ax.lines
+                          if not str(ln.get_gid() or "").startswith(
+                              _AUX_GID_PREFIX + "style_ref")]
+            self.assertTrue(data_lines)
+            self.assertTrue(all(abs(ln.get_linewidth() - 1.8) < 1e-6
+                                for ln in data_lines))
+            self.assertEqual(len(fs.get_style(dock)["ref_lines"]), 1)
+            # 删除模板
+            self.assertTrue(ed._delete_template("期刊样式A"))
+            self.assertNotIn("期刊样式A", ed._plot_templates())
+
+    def test_preview_zoom_and_reset_view(self):
+        ed, dock, key = self._open()
+        ed._render_preview()
+        pv = ed.preview
+        pv.reset_view()
+        base = pv.transform().m11()
+        pv.scale(1.5, 1.5)
+        pv._fit_mode = False
+        self.assertNotAlmostEqual(pv.transform().m11(), base, places=5)
+        pv.reset_view()
+        self.assertAlmostEqual(pv.transform().m11(), base, places=5)
+        self.assertTrue(pv._fit_mode)
 
 
 if __name__ == "__main__":

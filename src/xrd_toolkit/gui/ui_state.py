@@ -9,7 +9,8 @@
     （2θ 范围/点数、背景、平滑、寻峰、拟合线型等）；
   * `theme`：主题模式、背景照片等外观设置；
   * `dialog_dirs`：各类文件对话框上次选的目录（保存图片/导出 1D/
-    掩膜/方案等，2026-12-20 起）。
+    掩膜/方案等，2026-12-20 起）；
+  * `plot_templates`：画图工作台保存的图样式模板（名称 → 样式字典）。
 
 原则：
   * 只有真正的 main() 入口（window._session_enabled=True）在关窗时写盘；
@@ -36,7 +37,7 @@ STATE_PATH = Path(os.environ.get("XRD_UI_STATE", _default_path()))
 def _empty_state() -> dict:
     # theme：外观设置（主题模式、背景照片等，2026-12-17 起）
     return {"version": 1, "window": {}, "scenes": {}, "theme": {},
-            "dialog_dirs": {}}
+            "dialog_dirs": {}, "plot_templates": {}}
 
 
 def _clean_state(raw) -> dict:
@@ -70,6 +71,12 @@ def _clean_state(raw) -> dict:
             str(k): str(v) for k, v in dirs.items()
             if isinstance(k, str) and str(k).strip()
             and isinstance(v, str) and str(v).strip()
+        }
+    templates = raw.get("plot_templates")
+    if isinstance(templates, dict):
+        out["plot_templates"] = {
+            str(k): v for k, v in templates.items()
+            if isinstance(k, str) and str(k).strip() and isinstance(v, dict)
         }
     return out
 
