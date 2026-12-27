@@ -461,69 +461,14 @@
       <div class="section-head reveal">
         <div class="kicker">Docs &amp; feedback</div>
         <h2>文档与反馈</h2>
-        <p>从快速上手到实现细节；遇到问题可以在下方留言，或到 GitHub Issues 公开提问。</p>
+        <p>从快速上手到实现细节；遇到问题可到页面底部的「问题反馈」留言或公开提问。</p>
       </div>
       <div class="docs reveal">
         <a class="doc" href="https://github.com/xyyzzc3/xrd_toolkit#readme"><h3>English README</h3><p>Features, install from source, CLI examples and project structure.</p></a>
         <a class="doc" href="https://github.com/xyyzzc3/xrd_toolkit/blob/main/docs/README.zh-CN.md"><h3>中文说明</h3><p>与英文 README 对应的中文版，适合快速了解功能与安装步骤。</p></a>
         <a class="doc" href="https://github.com/xyyzzc3/xrd_toolkit/blob/main/docs/NOTES.zh-CN.md"><h3>详细笔记</h3><p>命令行参数、校准判定、背景算法与界面工程记录。</p></a>
         <a class="doc" href="https://github.com/xyyzzc3/xrd_toolkit/blob/main/CHANGELOG.md"><h3>更新记录</h3><p>每个版本的改动与已知问题。</p></a>
-        <a class="doc" href="#feedback"><h3>问题反馈</h3><p>在下方直接留言（仅维护者可见），或到 GitHub Issues 公开提问。</p></a>
-      </div>
-
-      <div class="feedback reveal" id="feedback">
-        <div class="feedback-head">
-          <h3>问题反馈</h3>
-          <p>遇到 bug、使用问题或有功能建议？可以在下面直接填写并提交（仅维护者可见），也可以到 GitHub Issues 公开提问。</p>
-        </div>
-        <div class="feedback-grid">
-          <form class="feedback-form" id="feedback-form" action="https://formsubmit.co/cbian@uwaterloo.ca" method="POST"
-                data-endpoint="https://formsubmit.co/ajax/cbian@uwaterloo.ca"
-                data-sending="发送中…"
-                data-success="已收到，谢谢！如果留了联系方式，维护者会尽快回复。"
-                data-error="提交失败，请直接发邮件到 cbian@uwaterloo.ca。"
-                data-subject="XRD Toolkit 反馈">
-            <input type="hidden" name="_template" value="table">
-            <input type="hidden" name="_captcha" value="false">
-            <input type="hidden" name="_next" value="https://xyyzzc3.github.io/xrd_toolkit/index.html#feedback">
-            <input type="hidden" name="_subject" value="XRD Toolkit 反馈">
-
-            <label for="fb-type">反馈类型</label>
-            <select id="fb-type" name="type" required>
-              <option value="" disabled selected>请选择反馈类型</option>
-              <option value="使用问题">使用问题</option>
-              <option value="Bug（报错 / 崩溃）">Bug（报错 / 崩溃）</option>
-              <option value="功能建议">功能建议</option>
-              <option value="文档 / 说明问题">文档 / 说明问题</option>
-              <option value="相库或数据问题">相库或数据问题</option>
-              <option value="其他">其他</option>
-            </select>
-
-            <label for="fb-message">留言内容</label>
-            <textarea id="fb-message" name="message" required placeholder="请描述你遇到的问题、复现步骤或建议…"></textarea>
-
-            <label for="fb-contact">联系方式（可选）</label>
-            <input id="fb-contact" type="text" name="contact" placeholder="邮箱或其他联系方式，方便回复；不会公开">
-
-            <input type="text" name="_honey" class="fb-honey" tabindex="-1" autocomplete="off" aria-hidden="true">
-
-            <div class="feedback-actions">
-              <button type="submit" class="fb-btn primary" id="fb-submit">提交反馈</button>
-              <a class="fb-btn ghost" href="https://github.com/xyyzzc3/xrd_toolkit/issues/new/choose" target="_blank" rel="noopener">公开提问（GitHub Issues）→</a>
-            </div>
-            <p class="feedback-status" id="feedback-status" role="status" aria-live="polite"></p>
-            <p class="feedback-privacy">留言仅维护者可见，不在页面公开展示。提交内容会通过第三方表单转发服务（FormSubmit）发送到维护者邮箱（<a href="mailto:cbian@uwaterloo.ca">cbian@uwaterloo.ca</a>）；请勿填写密码、未发表数据等敏感信息。想公开交流请使用 GitHub Issues（所有人可见）。</p>
-          </form>
-
-          <div class="feedback-aside">
-            <h4>公开渠道：GitHub Issues</h4>
-            <p>GitHub Issues 对所有人可见，方便搜索已有问题和回复，也方便其他用户互助；需要 GitHub 账号，适合报 bug 和提功能建议。请勿在公开 issue 里贴个人隐私或未发表数据。</p>
-            <div class="feedback-aside-links">
-              <a class="feedback-link" href="https://github.com/xyyzzc3/xrd_toolkit/issues/new/choose" target="_blank" rel="noopener">去 GitHub 提 issue →</a>
-              <a class="feedback-link" href="https://github.com/xyyzzc3/xrd_toolkit/issues" target="_blank" rel="noopener">浏览已有 issue →</a>
-            </div>
-          </div>
-        </div>
+        <a class="doc" href="#feedback"><h3>问题反馈</h3><p>在页面底部留言（仅维护者可见），或到 GitHub Issues 公开提问。</p></a>
       </div>
     </div>
   </section>
@@ -560,6 +505,88 @@
           <summary>能用于论文吗？</summary>
           <p>MIT 许可；引用信息在 <code>CITATION.cff</code>，按仓库里的 citation 写即可。</p>
         </details>
+      </div>
+    </div>
+  </section>
+
+  <section class="section white" id="feedback">
+    <div class="wrap">
+      <div class="section-head reveal">
+        <div class="kicker">Feedback</div>
+        <h2>问题反馈</h2>
+        <p>遇到 bug、使用问题或有功能建议？留下私密留言（仅维护者可见），或到 GitHub Issues 公开提问。</p>
+      </div>
+      <div class="feedback-grid reveal">
+        <div class="feedback-card feedback-form-card">
+          <div class="feedback-card-head">
+            <span class="feedback-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg></span>
+            <div>
+              <div class="feedback-kicker">Private</div>
+              <h3>私密留言</h3>
+              <p class="feedback-sub">仅维护者可见 · 不在页面公开展示</p>
+            </div>
+          </div>
+          <form class="feedback-form" id="feedback-form" action="https://formsubmit.co/cbian@uwaterloo.ca" method="POST"
+                data-endpoint="https://formsubmit.co/ajax/cbian@uwaterloo.ca"
+                data-sending="发送中…"
+                data-success="已收到，谢谢！如果留了联系方式，维护者会尽快回复。"
+                data-error="提交失败，请直接发邮件到 cbian@uwaterloo.ca。"
+                data-subject="XRD Toolkit 反馈">
+            <input type="hidden" name="_template" value="table">
+            <input type="hidden" name="_captcha" value="false">
+            <input type="hidden" name="_next" value="https://xyyzzc3.github.io/xrd_toolkit/index.html#feedback">
+            <input type="hidden" name="_subject" value="XRD Toolkit 反馈">
+
+            <label for="fb-type">反馈类型</label>
+            <select id="fb-type" name="type" required>
+              <option value="" disabled selected>请选择反馈类型</option>
+              <option value="使用问题">使用问题</option>
+              <option value="Bug（报错 / 崩溃）">Bug（报错 / 崩溃）</option>
+              <option value="功能建议">功能建议</option>
+              <option value="文档 / 说明问题">文档 / 说明问题</option>
+              <option value="相库或数据问题">相库或数据问题</option>
+              <option value="其他">其他</option>
+            </select>
+
+            <label for="fb-message">留言内容</label>
+            <textarea id="fb-message" name="message" required placeholder="请描述你遇到的问题、复现步骤或建议…"></textarea>
+
+            <label for="fb-contact">联系方式（可选）</label>
+            <input id="fb-contact" type="text" name="contact" placeholder="邮箱或其他联系方式，方便回复；不会公开">
+
+            <input type="text" name="_honey" class="fb-honey" tabindex="-1" autocomplete="off" aria-hidden="true">
+
+            <div class="feedback-actions">
+              <button type="submit" class="fb-btn primary" id="fb-submit">提交反馈</button>
+            </div>
+            <p class="feedback-status" id="feedback-status" role="status" aria-live="polite"></p>
+            <p class="feedback-privacy">留言仅维护者可见，不在页面公开展示。提交内容会通过第三方表单转发服务（FormSubmit）发送到维护者邮箱（<a href="mailto:cbian@uwaterloo.ca">cbian@uwaterloo.ca</a>）；请勿填写密码、未发表数据等敏感信息。想公开交流请使用 GitHub Issues（所有人可见）。</p>
+          </form>
+        </div>
+
+        <aside class="feedback-card feedback-public-card">
+          <div class="feedback-card-head">
+            <span class="feedback-ico alt" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a15 15 0 0 1 0 18a15 15 0 0 1 0-18"/></svg></span>
+            <div>
+              <div class="feedback-kicker">Public</div>
+              <h3>公开提问：GitHub Issues</h3>
+              <p class="feedback-sub">所有人可见 · 可搜索 · 可互助</p>
+            </div>
+          </div>
+          <ul class="feedback-points">
+            <li>适合报 <b>bug</b>、提<b>功能建议</b>、问用法</li>
+            <li>已有问题和回复可搜索，其他用户也能帮忙</li>
+            <li>需要 GitHub 账号；请勿贴个人隐私或未发表数据</li>
+          </ul>
+          <div class="feedback-tip">
+            <b>不确定选哪个？</b>
+            涉及隐私、数据或想私下沟通 → 用私密留言表单；希望答案能被搜索到、其他人也能帮忙 → 用 GitHub Issues。
+          </div>
+          <div class="feedback-aside-links">
+            <a class="fb-btn primary" href="https://github.com/xyyzzc3/xrd_toolkit/issues/new/choose" target="_blank" rel="noopener">去 GitHub 提 issue →</a>
+            <a class="fb-btn ghost" href="https://github.com/xyyzzc3/xrd_toolkit/issues" target="_blank" rel="noopener">浏览已有 issue</a>
+          </div>
+        </aside>
       </div>
     </div>
   </section>

@@ -462,69 +462,14 @@
       <div class="section-head reveal">
         <div class="kicker">Docs &amp; feedback</div>
         <h2>Documentation &amp; feedback</h2>
-        <p>From quick start to implementation details; leave a message below or open an issue on GitHub.</p>
+        <p>From quick start to implementation details; see the Feedback section at the bottom of the page for questions and suggestions.</p>
       </div>
       <div class="docs reveal">
         <a class="doc" href="https://github.com/xyyzzc3/xrd_toolkit#readme"><h3>English README</h3><p>Features, install from source, CLI examples and project structure.</p></a>
         <a class="doc" href="https://github.com/xyyzzc3/xrd_toolkit/blob/main/docs/README.zh-CN.md"><h3>Chinese README</h3><p>The Chinese counterpart of the English README, for a quick overview of features and setup.</p></a>
         <a class="doc" href="https://github.com/xyyzzc3/xrd_toolkit/blob/main/docs/NOTES.md"><h3>Technical notes</h3><p>CLI options, calibration decisions, background algorithms and UI engineering notes.</p></a>
         <a class="doc" href="https://github.com/xyyzzc3/xrd_toolkit/blob/main/CHANGELOG.md"><h3>Changelog</h3><p>Changes and known issues in every release (Chinese).</p></a>
-        <a class="doc" href="#feedback"><h3>Feedback</h3><p>Leave a private message below (maintainer only), or open a public GitHub issue.</p></a>
-      </div>
-
-      <div class="feedback reveal" id="feedback">
-        <div class="feedback-head">
-          <h3>Feedback</h3>
-          <p>Found a bug, have a usage question or a feature suggestion? Fill in the form below (visible to the maintainer only), or ask publicly on GitHub Issues.</p>
-        </div>
-        <div class="feedback-grid">
-          <form class="feedback-form" id="feedback-form" action="https://formsubmit.co/cbian@uwaterloo.ca" method="POST"
-                data-endpoint="https://formsubmit.co/ajax/cbian@uwaterloo.ca"
-                data-sending="Sending…"
-                data-success="Received — thank you! The maintainer will reply if you left a contact."
-                data-error="Could not send. Please email cbian@uwaterloo.ca directly."
-                data-subject="XRD Toolkit feedback">
-            <input type="hidden" name="_template" value="table">
-            <input type="hidden" name="_captcha" value="false">
-            <input type="hidden" name="_next" value="https://xyyzzc3.github.io/xrd_toolkit/index.en.html#feedback">
-            <input type="hidden" name="_subject" value="XRD Toolkit feedback">
-
-            <label for="fb-type">Feedback type</label>
-            <select id="fb-type" name="type" required>
-              <option value="" disabled selected>Choose a feedback type</option>
-              <option value="Usage question">Usage question</option>
-              <option value="Bug (error / crash)">Bug (error / crash)</option>
-              <option value="Feature suggestion">Feature suggestion</option>
-              <option value="Docs / manual issue">Docs / manual issue</option>
-              <option value="Phase library / data issue">Phase library / data issue</option>
-              <option value="Other">Other</option>
-            </select>
-
-            <label for="fb-message">Message</label>
-            <textarea id="fb-message" name="message" required placeholder="Describe the problem, steps to reproduce, or your suggestion…"></textarea>
-
-            <label for="fb-contact">Contact (optional)</label>
-            <input id="fb-contact" type="text" name="contact" placeholder="Email or other contact for a reply; never shown publicly">
-
-            <input type="text" name="_honey" class="fb-honey" tabindex="-1" autocomplete="off" aria-hidden="true">
-
-            <div class="feedback-actions">
-              <button type="submit" class="fb-btn primary" id="fb-submit">Send feedback</button>
-              <a class="fb-btn ghost" href="https://github.com/xyyzzc3/xrd_toolkit/issues/new/choose" target="_blank" rel="noopener">Ask publicly (GitHub Issues) →</a>
-            </div>
-            <p class="feedback-status" id="feedback-status" role="status" aria-live="polite"></p>
-            <p class="feedback-privacy">Messages are visible to the maintainer only and are not displayed publicly. Submissions are relayed by a third-party form service (FormSubmit) to the maintainer's inbox (<a href="mailto:cbian@uwaterloo.ca">cbian@uwaterloo.ca</a>). Please do not include passwords, unpublished data or other sensitive information. For public discussion, use GitHub Issues (visible to everyone).</p>
-          </form>
-
-          <div class="feedback-aside">
-            <h4>Public channel: GitHub Issues</h4>
-            <p>GitHub Issues is public: others can search past problems and replies, and other users can help. It requires a GitHub account and suits bug reports and feature suggestions. Do not post personal or unpublished data in public issues.</p>
-            <div class="feedback-aside-links">
-              <a class="feedback-link" href="https://github.com/xyyzzc3/xrd_toolkit/issues/new/choose" target="_blank" rel="noopener">Open a GitHub issue →</a>
-              <a class="feedback-link" href="https://github.com/xyyzzc3/xrd_toolkit/issues" target="_blank" rel="noopener">Browse existing issues →</a>
-            </div>
-          </div>
-        </div>
+        <a class="doc" href="#feedback"><h3>Feedback</h3><p>Leave a private message at the bottom of the page (maintainer only), or open a public GitHub issue.</p></a>
       </div>
     </div>
   </section>
@@ -561,6 +506,88 @@
           <summary>Can I use it in a paper?</summary>
           <p>MIT licensed; citation details are in <code>CITATION.cff</code>.</p>
         </details>
+      </div>
+    </div>
+  </section>
+
+  <section class="section white" id="feedback">
+    <div class="wrap">
+      <div class="section-head reveal">
+        <div class="kicker">Feedback</div>
+        <h2>Feedback</h2>
+        <p>Found a bug, have a usage question or a feature suggestion? Leave a private message (maintainer only), or ask publicly on GitHub Issues.</p>
+      </div>
+      <div class="feedback-grid reveal">
+        <div class="feedback-card feedback-form-card">
+          <div class="feedback-card-head">
+            <span class="feedback-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg></span>
+            <div>
+              <div class="feedback-kicker">Private</div>
+              <h3>Private message</h3>
+              <p class="feedback-sub">Visible to the maintainer only · never shown publicly</p>
+            </div>
+          </div>
+          <form class="feedback-form" id="feedback-form" action="https://formsubmit.co/cbian@uwaterloo.ca" method="POST"
+                data-endpoint="https://formsubmit.co/ajax/cbian@uwaterloo.ca"
+                data-sending="Sending…"
+                data-success="Received — thank you! The maintainer will reply if you left a contact."
+                data-error="Could not send. Please email cbian@uwaterloo.ca directly."
+                data-subject="XRD Toolkit feedback">
+            <input type="hidden" name="_template" value="table">
+            <input type="hidden" name="_captcha" value="false">
+            <input type="hidden" name="_next" value="https://xyyzzc3.github.io/xrd_toolkit/index.en.html#feedback">
+            <input type="hidden" name="_subject" value="XRD Toolkit feedback">
+
+            <label for="fb-type">Feedback type</label>
+            <select id="fb-type" name="type" required>
+              <option value="" disabled selected>Choose a feedback type</option>
+              <option value="Usage question">Usage question</option>
+              <option value="Bug (error / crash)">Bug (error / crash)</option>
+              <option value="Feature suggestion">Feature suggestion</option>
+              <option value="Docs / manual issue">Docs / manual issue</option>
+              <option value="Phase library / data issue">Phase library / data issue</option>
+              <option value="Other">Other</option>
+            </select>
+
+            <label for="fb-message">Message</label>
+            <textarea id="fb-message" name="message" required placeholder="Describe the problem, steps to reproduce, or your suggestion…"></textarea>
+
+            <label for="fb-contact">Contact (optional)</label>
+            <input id="fb-contact" type="text" name="contact" placeholder="Email or other contact for a reply; never shown publicly">
+
+            <input type="text" name="_honey" class="fb-honey" tabindex="-1" autocomplete="off" aria-hidden="true">
+
+            <div class="feedback-actions">
+              <button type="submit" class="fb-btn primary" id="fb-submit">Send feedback</button>
+            </div>
+            <p class="feedback-status" id="feedback-status" role="status" aria-live="polite"></p>
+            <p class="feedback-privacy">Messages are visible to the maintainer only and are not displayed publicly. Submissions are relayed by a third-party form service (FormSubmit) to the maintainer's inbox (<a href="mailto:cbian@uwaterloo.ca">cbian@uwaterloo.ca</a>). Please do not include passwords, unpublished data or other sensitive information. For public discussion, use GitHub Issues (visible to everyone).</p>
+          </form>
+        </div>
+
+        <aside class="feedback-card feedback-public-card">
+          <div class="feedback-card-head">
+            <span class="feedback-ico alt" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a15 15 0 0 1 0 18a15 15 0 0 1 0-18"/></svg></span>
+            <div>
+              <div class="feedback-kicker">Public</div>
+              <h3>Public questions: GitHub Issues</h3>
+              <p class="feedback-sub">Visible to everyone · searchable · community help</p>
+            </div>
+          </div>
+          <ul class="feedback-points">
+            <li>Best for <b>bug reports</b>, <b>feature suggestions</b> and usage questions</li>
+            <li>Past questions and replies are searchable; other users can help</li>
+            <li>Requires a GitHub account. Do not post personal or unpublished data.</li>
+          </ul>
+          <div class="feedback-tip">
+            <b>Not sure which one?</b>
+            Private or sensitive matters (personal data, unpublished data, direct contact) → use the private message form; questions whose answers should be searchable and help others → use GitHub Issues.
+          </div>
+          <div class="feedback-aside-links">
+            <a class="fb-btn primary" href="https://github.com/xyyzzc3/xrd_toolkit/issues/new/choose" target="_blank" rel="noopener">Open a GitHub issue →</a>
+            <a class="fb-btn ghost" href="https://github.com/xyyzzc3/xrd_toolkit/issues" target="_blank" rel="noopener">Browse existing issues</a>
+          </div>
+        </aside>
       </div>
     </div>
   </section>
