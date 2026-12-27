@@ -91,6 +91,7 @@ def default_style() -> dict:
         "colorbar_ticks": None,
         "colorbar_tick_labels": None,
         "arrows": [],                # [{"x0","y0","x1","y1","text","color"}]
+        "boxes": [],                 # [{"x","y","w","h","text","color"}]
     }
 
 
@@ -591,7 +592,7 @@ def apply_plot_style(window, dock, ax=None) -> bool:
                 except Exception:                  # noqa: BLE001
                     pass
         # 6a) 阴影区间（画在最底层）
-        for item in style.get("spans") or []:
+        for span_idx, item in enumerate(style.get("spans") or []):
             if not isinstance(item, dict):
                 continue
             try:
@@ -619,6 +620,10 @@ def apply_plot_style(window, dock, ax=None) -> bool:
                     patch = ax.axvspan(lo, hi, facecolor=color, alpha=alpha,
                                        lw=0, zorder=0.4,
                                        gid=_AUX_GID_PREFIX + "style_span")
+                try:
+                    patch._xrd_edit = ("span", span_idx)
+                except Exception:                  # noqa: BLE001
+                    pass
                 ann.append(patch)
             except Exception:                      # noqa: BLE001
                 continue
@@ -749,6 +754,10 @@ def apply_plot_style(window, dock, ax=None) -> bool:
                     line = ax.axhline(value, color=color, ls=ls, lw=lw,
                                       zorder=1.8,
                                       gid=_AUX_GID_PREFIX + "style_ref")
+                    try:
+                        line._xrd_edit = ("ref_line", ref_idx)
+                    except Exception:              # noqa: BLE001
+                        pass
                     if label:
                         txt = ax.text(
                             0.995, value, label,
@@ -766,6 +775,10 @@ def apply_plot_style(window, dock, ax=None) -> bool:
                     line = ax.axvline(value, color=color, ls=ls, lw=lw,
                                       zorder=1.8,
                                       gid=_AUX_GID_PREFIX + "style_ref")
+                    try:
+                        line._xrd_edit = ("ref_line", ref_idx)
+                    except Exception:              # noqa: BLE001
+                        pass
                     if label:
                         txt = ax.text(
                             value, 0.985, label,
@@ -836,6 +849,10 @@ def apply_plot_style(window, dock, ax=None) -> bool:
                     arrowprops=dict(arrowstyle="->", color=color, lw=1.2,
                                     shrinkA=0, shrinkB=0),
                     zorder=11, gid=_AUX_GID_PREFIX + "style_arrow")
+                try:
+                    arrow._xrd_edit = ("arrow_geom", arrow_idx)
+                except Exception:                  # noqa: BLE001
+                    pass
                 ann.append(arrow)
             except Exception:                      # noqa: BLE001
                 continue
@@ -857,6 +874,59 @@ def apply_plot_style(window, dock, ax=None) -> bool:
                     ann.append(txt)
                 except Exception:                  # noqa: BLE001
                     pass
+        # 6e) 矩形框标注（空心框，可带文字）
+        try:
+            from matplotlib.patches import Rectangle
+        except Exception:                          # noqa: BLE001
+            Rectangle = None
+        if Rectangle is not None:
+            for box_idx, item in enumerate(style.get("boxes") or []):
+                if not isinstance(item, dict):
+                    continue
+                try:
+                    bx = float(item.get("x"))
+                    by = float(item.get("y"))
+                    bw = float(item.get("w"))
+                    bh = float(item.get("h"))
+                except (TypeError, ValueError):
+                    continue
+                if bw == 0 or bh == 0:
+                    continue
+                x0, x1 = (bx, bx + bw) if bw > 0 else (bx + bw, bx)
+                y0, y1 = (by, by + bh) if bh > 0 else (by + bh, by)
+                color = str(item.get("color") or "#1f2937")
+                try:
+                    rect = Rectangle((x0, y0), x1 - x0, y1 - y0,
+                                     fill=False, edgecolor=color,
+                                     linewidth=1.2, zorder=11,
+                                     gid=_AUX_GID_PREFIX + "style_box")
+                    try:
+                        rect._xrd_edit = ("box_geom", box_idx)
+                    except Exception:              # noqa: BLE001
+                        pass
+                    ax.add_patch(rect)
+                    ann.append(rect)
+                except Exception:                  # noqa: BLE001
+                    continue
+                text = str(item.get("text") or "").strip()
+                if text:
+                    try:
+                        size = _safe_font_size(
+                            style.get("label_size")) or 9.0
+                        txt = ax.text(
+                            x0, y1, " " + text, color=color, fontsize=size,
+                            ha=str(item.get("ha") or "left"),
+                            va=str(item.get("va") or "bottom"),
+                            zorder=12, gid=_AUX_GID_PREFIX + "style_box_text")
+                        if family:
+                            txt.set_fontfamily(family)
+                        try:
+                            txt._xrd_edit = ("box", box_idx)
+                        except Exception:          # noqa: BLE001
+                            pass
+                        ann.append(txt)
+                    except Exception:              # noqa: BLE001
+                        pass
         dock._style_ann_artists = ann
         return True
     finally:

@@ -1168,6 +1168,7 @@ class PlotWorkbench(QWidget):
                 self._build_peak_label_group(annot_lay, dock)
             self._build_span_group(annot_lay, dock, ax)
             self._build_arrow_group(annot_lay, dock, ax)
+            self._build_box_group(annot_lay, dock, ax)
             self._build_template_group(tpl_lay, dock)
 
             for page_lay in (lay, style_lay, annot_lay, tpl_lay):
@@ -2232,6 +2233,17 @@ class PlotWorkbench(QWidget):
                     if str(item.get("text") or "").strip():
                         txt += f"  ·  {item['text']}"
                     al.addItem(txt)
+            bl = f.get("box_list")
+            if bl is not None:
+                bl.clear()
+                for item in style.get("boxes") or []:
+                    if not isinstance(item, dict):
+                        continue
+                    txt = (f"x={item.get('x')}, y={item.get('y')}, "
+                           f"w={item.get('w')}, h={item.get('h')}")
+                    if str(item.get("text") or "").strip():
+                        txt += f"  ·  {item['text']}"
+                    bl.addItem(txt)
         finally:
             self._syncing = False
 
@@ -3049,6 +3061,197 @@ class PlotWorkbench(QWidget):
         finally:
             self._syncing = False
 
+    # ── 矩形框标注 ────────────────────────────────────────────────
+    def _build_box_group(self, lay, dock, ax) -> None:
+        try:
+            xlo, xhi = ax.get_xlim()
+            ylo, yhi = ax.get_ylim()
+            bx = float(xlo) + 0.25 * (float(xhi) - float(xlo))
+            by = float(ylo) + 0.45 * (float(yhi) - float(ylo))
+            bw = 0.20 * (float(xhi) - float(xlo))
+            bh = 0.30 * (float(yhi) - float(ylo))
+        except Exception:                          # noqa: BLE001
+            bx, by, bw, bh = 1.0, 1.0, 1.0, 1.0
+        box = QGroupBox("矩形框标注")
+        v = QVBoxLayout(box)
+        form = QFormLayout()
+        form.setLabelAlignment(Qt.AlignmentFlag.AlignLeft
+                               | Qt.AlignmentFlag.AlignVCenter)
+        spins = {}
+        for key, label, val in (("box_x", "X", bx), ("box_y", "Y", by),
+                                ("box_w", "宽", bw), ("box_h", "高", bh)):
+            spin = QDoubleSpinBox()
+            spin.setRange(-1e9, 1e9)
+            spin.setDecimals(3)
+            spin.setSingleStep(0.1)
+            spin.setKeyboardTracking(False)
+            spin.setValue(float(val))
+            form.addRow(label, spin)
+            spins[key] = spin
+        text = QLineEdit()
+        text.setPlaceholderText("可选：框旁文字")
+        color = QComboBox()
+        for label, hx in (("深灰", "#1f2937"), ("红", "#c0392b"),
+                          ("蓝", "#1f5fa8"), ("绿", "#2a9d8f"),
+                          ("紫", "#7c3aed")):
+            color.addItem(label, hx)
+        form.addRow("文字", text)
+        form.addRow("颜色", color)
+        v.addLayout(form)
+        row = QHBoxLayout()
+        add_btn = QPushButton("添加")
+        upd_btn = QPushButton("更新选中")
+        del_btn = QPushButton("删除选中")
+        row.addWidget(add_btn)
+        row.addWidget(upd_btn)
+        row.addWidget(del_btn)
+        v.addLayout(row)
+        box_list = QListWidget()
+        box_list.setObjectName("draw_box_list")
+        box_list.setMaximumHeight(88)
+        v.addWidget(box_list)
+        lay.addWidget(box)
+        self._fields.update(spins)
+        self._fields.update({"box_text": text, "box_color": color,
+                             "box_list": box_list})
+        add_btn.clicked.connect(self._add_box_from_fields)
+        upd_btn.clicked.connect(self._update_box_from_fields)
+        del_btn.clicked.connect(self._delete_box)
+        box_list.itemSelectionChanged.connect(
+            self._load_box_fields_from_selection)
+        self._refresh_annotation_lists()
+
+    def add_box(self, x, y, w, h, text: str = "",
+                color: str = "#1f2937") -> None:
+        dock = self._current_dock()
+        if dock is None:
+            return
+        try:
+            vals = [float(x), float(y), float(w), float(h)]
+        except (TypeError, ValueError):
+            self.status_label.setText("矩形框坐标无效")
+            return
+        if vals[2] == 0 or vals[3] == 0:
+            self.status_label.setText("矩形框宽/高不能为 0")
+            return
+        style = get_style(dock)
+        boxes = list(style.get("boxes") or [])
+        boxes.append({"x": vals[0], "y": vals[1],
+                      "w": vals[2], "h": vals[3],
+                      "text": str(text or "").strip(),
+                      "color": str(color or "#1f2937")})
+        style["boxes"] = boxes
+        self._apply_style()
+        self._refresh_annotation_lists()
+        self.status_label.setText("已添加矩形框标注")
+
+    def update_box(self, index: int, x, y, w, h, text: str = "",
+                   color: str = "#1f2937") -> None:
+        dock = self._current_dock()
+        if dock is None:
+            return
+        style = get_style(dock)
+        boxes = list(style.get("boxes") or [])
+        if not (0 <= index < len(boxes)):
+            return
+        try:
+            vals = [float(x), float(y), float(w), float(h)]
+        except (TypeError, ValueError):
+            self.status_label.setText("矩形框坐标无效")
+            return
+        if vals[2] == 0 or vals[3] == 0:
+            self.status_label.setText("矩形框宽/高不能为 0")
+            return
+        old = boxes[index] if isinstance(boxes[index], dict) else {}
+        new = dict(old)
+        new.update({"x": vals[0], "y": vals[1],
+                    "w": vals[2], "h": vals[3],
+                    "text": str(text or "").strip(),
+                    "color": str(color or "#1f2937")})
+        boxes[index] = new
+        style["boxes"] = boxes
+        self._apply_style()
+        self._refresh_annotation_lists()
+        self.status_label.setText("已更新矩形框标注")
+
+    def remove_box(self, index: int) -> None:
+        dock = self._current_dock()
+        if dock is None:
+            return
+        style = get_style(dock)
+        boxes = list(style.get("boxes") or [])
+        if 0 <= index < len(boxes):
+            boxes.pop(index)
+            style["boxes"] = boxes
+            self._apply_style()
+            self._refresh_annotation_lists()
+            self.status_label.setText("已删除矩形框标注")
+
+    def _add_box_from_fields(self) -> None:
+        if self._syncing:
+            return
+        f = self._fields
+        if "box_x" not in f:
+            return
+        self.add_box(f["box_x"].value(), f["box_y"].value(),
+                     f["box_w"].value(), f["box_h"].value(),
+                     f["box_text"].text(),
+                     f["box_color"].currentData() or "#1f2937")
+        self._syncing = True
+        try:
+            f["box_text"].setText("")
+        finally:
+            self._syncing = False
+
+    def _update_box_from_fields(self) -> None:
+        f = self._fields
+        if "box_list" not in f:
+            return
+        row = f["box_list"].currentRow()
+        if row < 0:
+            self.status_label.setText("先在列表里选中一个矩形框")
+            return
+        self.update_box(row, f["box_x"].value(), f["box_y"].value(),
+                        f["box_w"].value(), f["box_h"].value(),
+                        f["box_text"].text(),
+                        f["box_color"].currentData() or "#1f2937")
+
+    def _delete_box(self) -> None:
+        f = self._fields
+        if "box_list" not in f:
+            return
+        row = f["box_list"].currentRow()
+        if row < 0:
+            self.status_label.setText("先在列表里选中一个矩形框")
+            return
+        self.remove_box(row)
+
+    def _load_box_fields_from_selection(self) -> None:
+        if self._syncing:
+            return
+        f = self._fields
+        dock = self._current_dock()
+        if dock is None or "box_list" not in f:
+            return
+        row = f["box_list"].currentRow()
+        boxes = list(get_style(dock).get("boxes") or [])
+        if not (0 <= row < len(boxes)) or not isinstance(boxes[row], dict):
+            return
+        item = boxes[row]
+        self._syncing = True
+        try:
+            for key in ("x", "y", "w", "h"):
+                try:
+                    f[f"box_{key}"].setValue(float(item.get(key, 0.0)))
+                except (TypeError, ValueError):
+                    pass
+            f["box_text"].setText(str(item.get("text") or ""))
+            idx = f["box_color"].findData(str(item.get("color") or ""))
+            if idx >= 0:
+                f["box_color"].setCurrentIndex(idx)
+        finally:
+            self._syncing = False
+
     # ── 样式模板 ──────────────────────────────────────────────────
     def _build_template_group(self, lay, dock) -> None:
         box = QGroupBox("样式模板")
@@ -3641,7 +3844,9 @@ class PlotWorkbench(QWidget):
             "legend_label": "图例文字", "text": "文字标注",
             "ref": "参考线标签", "arrow": "箭头文字",
             "peak_label": "峰位标签", "colorbar_label": "色标标题",
-            "scale_note": "色标说明",
+            "scale_note": "色标说明", "ref_line": "参考线数值",
+            "span_geom": "阴影区间", "arrow_geom": "箭头坐标",
+            "box_geom": "矩形框位置", "box": "矩形框文字",
         }.get(hit.get("kind"), "文字")
 
     def _collect_text_regions(self, dock):
@@ -3771,6 +3976,100 @@ class PlotWorkbench(QWidget):
                 else:
                     _add(t, kind, t.get_text(),
                          index=meta[1] if len(meta) > 1 else 0)
+            # 线/箭头/框/阴影边界也能点：就地改数值
+            try:
+                xlo, xhi = ax.get_xlim()
+                ylo, yhi = ax.get_ylim()
+            except Exception:                      # noqa: BLE001
+                xlo = xhi = ylo = yhi = 0.0
+
+            def _frac_pt(xv, yv):
+                try:
+                    px, py = ax.transData.transform((float(xv), float(yv)))
+                    return float(px) / W, float(py) / H
+                except Exception:                  # noqa: BLE001
+                    return None
+
+            def _add_seg(kind, idx, p0, p1, edit_text, label):
+                if p0 is None or p1 is None:
+                    return
+                regions.append({
+                    "kind": kind, "index": idx, "segment": (p0, p1),
+                    "tol": 0.014, "text": label,
+                    "edit_text": edit_text})
+
+            for ref_idx, item in enumerate(style.get("ref_lines") or []):
+                if not isinstance(item, dict):
+                    continue
+                try:
+                    val = float(item.get("value"))
+                except (TypeError, ValueError):
+                    continue
+                if item.get("orientation") == "h":
+                    p0 = _frac_pt(xlo, val)
+                    p1 = _frac_pt(xhi, val)
+                else:
+                    p0 = _frac_pt(val, ylo)
+                    p1 = _frac_pt(val, yhi)
+                _add_seg("ref_line", ref_idx, p0, p1,
+                         f"{val:g}", f"参考线 {val:g}")
+            for arrow_idx, item in enumerate(style.get("arrows") or []):
+                if not isinstance(item, dict):
+                    continue
+                try:
+                    vals = [float(item.get(k))
+                            for k in ("x0", "y0", "x1", "y1")]
+                except (TypeError, ValueError):
+                    continue
+                _add_seg("arrow_geom", arrow_idx,
+                         _frac_pt(vals[0], vals[1]),
+                         _frac_pt(vals[2], vals[3]),
+                         ", ".join(f"{v:g}" for v in vals), "箭头")
+            for span_idx, item in enumerate(style.get("spans") or []):
+                if not isinstance(item, dict):
+                    continue
+                try:
+                    slo = float(item.get("lo"))
+                    shi = float(item.get("hi"))
+                except (TypeError, ValueError):
+                    continue
+                if slo > shi:
+                    slo, shi = shi, slo
+                edit_txt = f"{slo:g}, {shi:g}"
+                lab = f"阴影区间 [{slo:g}, {shi:g}]"
+                if item.get("orientation") == "h":
+                    for val in (slo, shi):
+                        _add_seg("span_geom", span_idx,
+                                 _frac_pt(xlo, val), _frac_pt(xhi, val),
+                                 edit_txt, lab)
+                else:
+                    for val in (slo, shi):
+                        _add_seg("span_geom", span_idx,
+                                 _frac_pt(val, ylo), _frac_pt(val, yhi),
+                                 edit_txt, lab)
+            for box_idx, item in enumerate(style.get("boxes") or []):
+                if not isinstance(item, dict):
+                    continue
+                try:
+                    bx, by, bw, bh = [float(item.get(k))
+                                      for k in ("x", "y", "w", "h")]
+                except (TypeError, ValueError):
+                    continue
+                x0, x1 = ((bx, bx + bw) if bw > 0
+                          else (bx + bw, bx))
+                y0, y1 = ((by, by + bh) if bh > 0
+                          else (by + bh, by))
+                pts = [_frac_pt(x0, y0), _frac_pt(x1, y0),
+                       _frac_pt(x1, y1), _frac_pt(x0, y1)]
+                if any(p is None for p in pts):
+                    continue
+                xs = [p[0] for p in pts]
+                ys = [p[1] for p in pts]
+                regions.append({
+                    "kind": "box_geom", "index": box_idx,
+                    "rect": (min(xs), min(ys), max(xs), max(ys)),
+                    "tol": 0.012, "text": "矩形框",
+                    "edit_text": f"{bx:g}, {by:g}, {bw:g}, {bh:g}"})
             return regions
         finally:
             if target is not None:
@@ -3779,6 +4078,36 @@ class PlotWorkbench(QWidget):
                                         forward=False)
                 except TypeError:
                     fig.set_size_inches(old_inches[0], old_inches[1])
+
+    @staticmethod
+    def _seg_dist(u, v, a, b) -> float:
+        ax_, ay_ = a
+        bx_, by_ = b
+        dx = bx_ - ax_
+        dy = by_ - ay_
+        if dx == 0 and dy == 0:
+            return ((u - ax_) ** 2 + (v - ay_) ** 2) ** 0.5
+        t = ((u - ax_) * dx + (v - ay_) * dy) / (dx * dx + dy * dy)
+        t = max(0.0, min(1.0, t))
+        return ((u - (ax_ + t * dx)) ** 2
+                + (v - (ay_ + t * dy)) ** 2) ** 0.5
+
+    @staticmethod
+    def _parse_numbers(text: str, count: int):
+        parts = [p for p in re.split(r"[,，;；\s]+",
+                                     str(text or "").strip()) if p]
+        if len(parts) != count:
+            return None
+        out = []
+        for p in parts:
+            try:
+                v = float(p)
+            except ValueError:
+                return None
+            if v != v:
+                return None
+            out.append(v)
+        return out
 
     def _on_preview_click(self, scene_pt, preview) -> bool:
         """预览区单击：命中图上文字 → 就地输入框；没命中交给平移/复位。"""
@@ -3799,19 +4128,36 @@ class PlotWorkbench(QWidget):
             return False
         u = sx / w
         v = 1.0 - sy / h
-        hits = []
+        scored = []
         for region in self._collect_text_regions(dock):
-            x0, y0, x1, y1 = region["bbox"]
-            pad = 0.006
-            if x0 - pad <= u <= x1 + pad and y0 - pad <= v <= y1 + pad:
-                hits.append(region)
-        if not hits:
+            score = None
+            if "bbox" in region:
+                x0, y0, x1, y1 = region["bbox"]
+                pad = 0.006
+                if (x0 - pad <= u <= x1 + pad
+                        and y0 - pad <= v <= y1 + pad):
+                    score = (0.0, max(1e-6, (x1 - x0) * (y1 - y0)))
+            if score is None and "segment" in region:
+                a, b = region["segment"]
+                dist = self._seg_dist(u, v, a, b)
+                if dist <= float(region.get("tol", 0.014)):
+                    score = (1.0, dist)
+            if score is None and "rect" in region:
+                x0, y0, x1, y1 = region["rect"]
+                tol = float(region.get("tol", 0.012))
+                edges = (((x0, y0), (x1, y0)), ((x1, y0), (x1, y1)),
+                         ((x1, y1), (x0, y1)), ((x0, y1), (x0, y0)))
+                dist = min(self._seg_dist(u, v, a, b) for a, b in edges)
+                if dist <= tol:
+                    score = (2.0, dist)
+            if score is not None:
+                scored.append((score, region))
+        if not scored:
             return False
-        hit = min(hits, key=lambda r: (r["bbox"][2] - r["bbox"][0])
-                                       * (r["bbox"][3] - r["bbox"][1]))
+        hit = min(scored, key=lambda pair: pair[0])[1]
         view_pos = preview.mapFromScene(scene_pt)
         self._open_inline_edit(
-            view_pos, hit["text"],
+            view_pos, hit.get("edit_text", hit["text"]),
             lambda text, h=hit, d=dock: self._apply_preview_edit(d, h, text))
         self.status_label.setText(
             f"正在编辑：{self._hit_label(hit)}（回车应用 · Esc 取消）")
@@ -3934,6 +4280,88 @@ class PlotWorkbench(QWidget):
                     self._syncing = False
             self._apply_style()
             self.status_label.setText("已修改色标标题")
+            return
+        if kind == "ref_line":
+            vals = self._parse_numbers(text, 1)
+            idx = int(hit.get("index", -1))
+            lines = list(style.get("ref_lines") or [])
+            if vals is None or not (0 <= idx < len(lines)):
+                self.status_label.setText("参考线数值无效")
+                return
+            item = dict(lines[idx])
+            item["value"] = vals[0]
+            lines[idx] = item
+            style["ref_lines"] = lines
+            self._apply_style()
+            self._refresh_annotation_lists()
+            self.status_label.setText("已修改参考线数值")
+            return
+        if kind == "span_geom":
+            vals = self._parse_numbers(text, 2)
+            idx = int(hit.get("index", -1))
+            spans = list(style.get("spans") or [])
+            if vals is None or not (0 <= idx < len(spans)):
+                self.status_label.setText("阴影区间格式：下限, 上限")
+                return
+            lo, hi = sorted(vals)
+            if hi <= lo:
+                self.status_label.setText("阴影区间无效：上限需大于下限")
+                return
+            item = dict(spans[idx])
+            item["lo"] = lo
+            item["hi"] = hi
+            spans[idx] = item
+            style["spans"] = spans
+            self._apply_style()
+            self._refresh_annotation_lists()
+            self.status_label.setText("已修改阴影区间")
+            return
+        if kind == "arrow_geom":
+            vals = self._parse_numbers(text, 4)
+            idx = int(hit.get("index", -1))
+            arrows = list(style.get("arrows") or [])
+            if vals is None or not (0 <= idx < len(arrows)):
+                self.status_label.setText(
+                    "箭头坐标格式：x0, y0, x1, y1")
+                return
+            item = dict(arrows[idx])
+            item.update({"x0": vals[0], "y0": vals[1],
+                         "x1": vals[2], "y1": vals[3]})
+            arrows[idx] = item
+            style["arrows"] = arrows
+            self._apply_style()
+            self._refresh_annotation_lists()
+            self.status_label.setText("已修改箭头坐标")
+            return
+        if kind == "box_geom":
+            vals = self._parse_numbers(text, 4)
+            idx = int(hit.get("index", -1))
+            boxes = list(style.get("boxes") or [])
+            if vals is None or not (0 <= idx < len(boxes)):
+                self.status_label.setText(
+                    "矩形框格式：x, y, 宽, 高")
+                return
+            if vals[2] == 0 or vals[3] == 0:
+                self.status_label.setText("矩形框宽/高不能为 0")
+                return
+            item = dict(boxes[idx])
+            item.update({"x": vals[0], "y": vals[1],
+                         "w": vals[2], "h": vals[3]})
+            boxes[idx] = item
+            style["boxes"] = boxes
+            self._apply_style()
+            self._refresh_annotation_lists()
+            self.status_label.setText("已修改矩形框位置")
+            return
+        if kind == "box":
+            idx = int(hit.get("index", -1))
+            boxes = list(style.get("boxes") or [])
+            if not (0 <= idx < len(boxes)):
+                return
+            item = boxes[idx]
+            self.update_box(idx, item.get("x", 0.0), item.get("y", 0.0),
+                            item.get("w", 1.0), item.get("h", 1.0),
+                            text, item.get("color", "#1f2937"))
             return
         if kind == "scale_note":
             field = self._fields.get("scale_note")

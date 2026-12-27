@@ -809,5 +809,86 @@ class TestWorkbenchStyle(unittest.TestCase):
         self.assertTrue(any(t.get_text() == "PeakX" for t in ax.texts))
 
 
+    def test_boxes_and_click_geometry_edit(self):
+        ed, dock, key = self._open()
+        ed.add_ref_line("v", 6.5, "ref")
+        ed.add_span("v", 1.2, 1.8)
+        ed.add_arrow(2.0, 40.0, 4.0, 130.0, "A")
+        ed.add_box(4.8, 40.0, 1.5, 60.0, "Box", "#c0392b")
+        QApplication.processEvents()
+        ax = gui_state._content(dock).axes_1d
+        self.assertEqual(len([p for p in ax.patches
+                              if str(p.get_gid() or "").endswith("style_box")]), 1)
+        self.assertEqual(len(fs.get_style(dock)["boxes"]), 1)
+        ed._render_preview()
+        QApplication.processEvents()
+        regions = ed._collect_text_regions(dock)
+
+        def _click(region, u=None, v=None):
+            pix = ed.preview._pix
+            if "segment" in region:
+                a, b = region["segment"]
+                u = (a[0] + b[0]) / 2
+                v = (a[1] + b[1]) / 2
+            elif "rect" in region:
+                x0, y0, x1, y1 = region["rect"]
+                u, v = x0, (y0 + y1) / 2
+            else:
+                x0, y0, x1, y1 = region["bbox"]
+                u, v = (x0 + x1) / 2, (y0 + y1) / 2
+            return ed._on_preview_click(
+                QPointF(u * pix.width(), (1 - v) * pix.height()), ed.preview)
+
+        # 点参考线改数值
+        ref_line = next(r for r in regions if r["kind"] == "ref_line")
+        self.assertTrue(_click(ref_line))
+        self.assertEqual(ed._inline_edit.text(), "6.5")
+        ed._inline_edit.setText("6.8")
+        ed._inline_edit.returnPressed.emit()
+        QApplication.processEvents()
+        self.assertEqual(fs.get_style(dock)["ref_lines"][0]["value"], 6.8)
+        # 点箭头改坐标
+        ed._render_preview(); QApplication.processEvents()
+        regions = ed._collect_text_regions(dock)
+        arrow = next(r for r in regions if r["kind"] == "arrow_geom")
+        self.assertTrue(_click(arrow))
+        ed._inline_edit.setText("2.2, 45, 4.2, 125")
+        ed._inline_edit.returnPressed.emit()
+        QApplication.processEvents()
+        a0 = fs.get_style(dock)["arrows"][0]
+        self.assertEqual((a0["x0"], a0["y0"], a0["x1"], a0["y1"]),
+                         (2.2, 45.0, 4.2, 125.0))
+        # 点阴影边界改区间
+        ed._render_preview(); QApplication.processEvents()
+        regions = ed._collect_text_regions(dock)
+        span = next(r for r in regions if r["kind"] == "span_geom")
+        self.assertTrue(_click(span))
+        ed._inline_edit.setText("1.3, 1.9")
+        ed._inline_edit.returnPressed.emit()
+        QApplication.processEvents()
+        sp = fs.get_style(dock)["spans"][0]
+        self.assertEqual((sp["lo"], sp["hi"]), (1.3, 1.9))
+        # 点矩形框边改位置/尺寸
+        ed._render_preview(); QApplication.processEvents()
+        regions = ed._collect_text_regions(dock)
+        box_edge = next(r for r in regions if r["kind"] == "box_geom")
+        self.assertTrue(_click(box_edge))
+        ed._inline_edit.setText("4.6, 35, 1.8, 55")
+        ed._inline_edit.returnPressed.emit()
+        QApplication.processEvents()
+        bx = fs.get_style(dock)["boxes"][0]
+        self.assertEqual((bx["x"], bx["y"], bx["w"], bx["h"]),
+                         (4.6, 35.0, 1.8, 55.0))
+        # 点矩形框文字改文字
+        ed._render_preview(); QApplication.processEvents()
+        regions = ed._collect_text_regions(dock)
+        box_txt = next(r for r in regions if r["kind"] == "box")
+        self.assertTrue(_click(box_txt))
+        ed._inline_edit.setText("New box")
+        ed._inline_edit.returnPressed.emit()
+        QApplication.processEvents()
+        self.assertEqual(fs.get_style(dock)["boxes"][0]["text"], "New box")
+
+
 if __name__ == "__main__":
     unittest.main()
