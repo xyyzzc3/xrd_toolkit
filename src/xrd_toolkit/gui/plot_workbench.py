@@ -27,7 +27,8 @@ import numpy as np
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QColor, QKeySequence, QPainter, QPixmap, QShortcut
 from PySide6.QtWidgets import (
-    QApplication, QCheckBox, QColorDialog, QComboBox, QDoubleSpinBox,
+    QAbstractItemView, QApplication, QCheckBox, QColorDialog, QComboBox,
+    QDoubleSpinBox,
     QFileDialog, QFormLayout, QFrame, QGraphicsScene, QGraphicsView,
     QGroupBox, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QListWidget,
     QListWidgetItem, QMainWindow, QMdiSubWindow, QPushButton, QScrollArea,
@@ -183,6 +184,9 @@ class PlotWorkbench(QWidget):
         self._external = {}
         self._series_lines = []
         self._page_unit = "cm"
+        self._valid_selection_keys = []
+        self._doc_types = {}
+        self._doc_groups = {}
         self._style_undo = []
         self._style_redo = []
         self._style_baseline = None
@@ -213,15 +217,41 @@ class PlotWorkbench(QWidget):
         theme.style(cap, lambda t: f"color: {t['SECTION_TEXT']};"
                                    " font-weight: 600;")
         left_lay.addWidget(cap)
-        hint = QLabel("点选要修改或导出的图。")
+        hint = QLabel("上面默认列出当前打开的图；从精修/物相/原位转过来的"
+                      "图列在下面。按住 Ctrl/⌘ 或 Shift 可多选同类型图批量修改"
+                      "（不同类型不能一起选）。")
         hint.setWordWrap(True)
         theme.hint(hint)
         left_lay.addWidget(hint)
         self.list = QListWidget()
         self.list.setObjectName("draw_figure_list")
-        self.list.setToolTip("当前打开的所有图面板；点一项在中间预览、右侧编辑")
-        self.list.currentRowChanged.connect(self._on_row_changed)
+        self.list.setSelectionMode(
+            QAbstractItemView.SelectionMode.ExtendedSelection)
+        self.list.setHorizontalScrollBarPolicy(
+            Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.list.setToolTip("点选要修改的图；多选同类型图可批量修改样式")
+        self.list.itemSelectionChanged.connect(self._on_selection_changed)
         left_lay.addWidget(self.list, 1)
+        self.batch_label = QLabel("")
+        theme.style(self.batch_label,
+                    lambda t: f"color: {t['ACCENT_TEXT']}; font-weight: 600;")
+        self.batch_label.setWordWrap(True)
+        left_lay.addWidget(self.batch_label)
+        sel_row = QHBoxLayout()
+        sel_row.setContentsMargins(0, 0, 0, 0)
+        sel_row.setSpacing(4)
+        self.select_same_btn = QPushButton("全选同类型")
+        self.select_same_btn.setObjectName("draw_select_same_btn")
+        self.select_same_btn.setToolTip(
+            "把列表里和当前图同类型的图全部选中，方便统一改样式")
+        self.select_same_btn.clicked.connect(self._select_all_same_type)
+        self.select_only_btn = QPushButton("仅当前")
+        self.select_only_btn.setObjectName("draw_select_only_btn")
+        self.select_only_btn.setToolTip("取消多选，只保留当前图")
+        self.select_only_btn.clicked.connect(self._select_only_current)
+        sel_row.addWidget(self.select_same_btn)
+        sel_row.addWidget(self.select_only_btn)
+        left_lay.addLayout(sel_row)
         split.addWidget(left)
 
         # 中：预览
@@ -348,8 +378,179 @@ class PlotWorkbench(QWidget):
             self._style_shortcuts.append(sc)
 
     # ── 文档列表与选择 ────────────────────────────────────────────
+    def _doc_type(self, key: str):
+        """同一类型才允许批量改：面板按视图类型；转过来的外部图按源区分。"""
+        if key in self._doc_types:
+            return self._doc_types[key]
+        if key in self._external:
+            return f"external:{key}"
+        return str(key).split("|", 1)[0] if key in self.window.plot_docks else None
+
+    def _find_item(self, key: str):
+        for row in range(self.list.count()):
+            it = self.list.item(row)
+            if it is not None and it.data(Qt.ItemDataRole.UserRole) == key:
+                return it
+        return None
+
+    def _restore_selection(self, keys) -> None:
+        want = set(keys or [])
+        self.list.blockSignals(True)
+        self.list.clearSelection()
+        chosen = None
+        for row in range(self.list.count()):
+            it = self.list.item(row)
+            if (it is not None
+                    and it.data(Qt.ItemDataRole.UserRole) in want):
+                if it.data(Qt.ItemDataRole.UserRole) == self._current_key:
+                    chosen = it
+                elif chosen is None:
+                    chosen = it
+        if chosen is not None:
+            # setCurrentItem 会改选中项：先设当前项，再把整批 wanted 选上
+            self.list.setCurrentItem(chosen)
+        for row in range(self.list.count()):
+            it = self.list.item(row)
+            if (it is not None
+                    and it.data(Qt.ItemDataRole.UserRole) in want):
+                it.setSelected(True)
+        self.list.blockSignals(False)
+
+    def _discover_external_documents(self) -> None:
+        """把已存在的精修/物相/原位工作台图自动收进「自己转过来的」组。
+
+        「所有生成过的图都能在画图里找到」：用户不用先到精修/物相/原位
+        点一次 [画图工作台…]；只要那个工作台已经开过并有内容，就自动
+        注册成可选的转入图。全部包 try/except：工作台结构变化不影响主流程。
+        """
+        def _has_content(fig) -> bool:
+            if fig is None:
+                return False
+            try:
+                for ax in fig.axes:
+                    if (len(getattr(ax, "lines", ())) > 0
+                            or len(getattr(ax, "images", ())) > 0
+                            or len(getattr(ax, "patches", ())) > 0
+                            or len(getattr(ax, "collections", ())) > 0):
+                        return True
+            except Exception:                      # noqa: BLE001
+                return False
+            return False
+
+        # 精修图
+        try:
+            ed = getattr(self.window, "refine_editor", None)
+            if (ed is not None and "external:refine" not in self._external
+                    and _has_content(getattr(ed, "fig", None))):
+                def _apply_refine(opts, e=ed):
+                    e._appearance = dict(opts or {})
+                    mode = "log" if opts.get("ylog") else "linear"
+                    combo = getattr(e, "yscale_combo", None)
+                    if combo is not None:
+                        idx = combo.findData(mode)
+                        combo.blockSignals(True)
+                        combo.setCurrentIndex(max(0, idx))
+                        combo.blockSignals(False)
+                    try:
+                        if getattr(e, "result", None) is not None:
+                            e._draw(e.result)
+                        else:
+                            e._draw_observed()
+                    except Exception:              # noqa: BLE001
+                        pass
+                    status = getattr(e, "_set_status", None)
+                    if callable(status):
+                        status("图外观已应用（导出也用这套外观）")
+
+                self.register_external(
+                    "external:refine", "精修图",
+                    lambda e=ed: getattr(e, "fig", None),
+                    lambda e=ed: dict(getattr(e, "_appearance", {}) or {}),
+                    _apply_refine, "精修工作台图")
+        except Exception:                          # noqa: BLE001
+            pass
+
+        # 物相筛选图
+        try:
+            ed = getattr(self.window, "phase_editor", None)
+            if (ed is not None and "external:phase" not in self._external
+                    and getattr(ed, "curve", None) is not None
+                    and _has_content(getattr(ed, "fig", None))):
+                def _apply_phase(opts, e=ed):
+                    e._appearance = dict(opts or {})
+                    try:
+                        e._draw_selected()
+                    except Exception:              # noqa: BLE001
+                        pass
+                    status = getattr(e, "_set_status", None)
+                    if callable(status):
+                        status("图外观已应用（导出也用这套外观）")
+
+                self.register_external(
+                    "external:phase", "物相筛选图",
+                    lambda e=ed: getattr(e, "fig", None),
+                    lambda e=ed: dict(getattr(e, "_appearance", {}) or {}),
+                    _apply_phase, "物相工作台图")
+        except Exception:                          # noqa: BLE001
+            pass
+
+        # 序列批处理五个视图
+        try:
+            ed = getattr(self.window, "insitu_editor", None)
+            if ed is not None:
+                attrs = ("fig", "summary_fig", "fit_fig", "mi_fig",
+                         "structure_fig")
+                redraws = ("_draw_trends", "_draw_summary", "_draw_fit",
+                           "_draw_model_independent", "_draw_structure")
+                fallback = ("趋势", "汇总", "单帧拟合", "峰强跟踪", "结构")
+                tabs = getattr(ed, "view_tabs", None)
+                apps = getattr(ed, "_appearances", None)
+                for i, attr in enumerate(attrs):
+                    key = f"external:insitu:{i}"
+                    fig = getattr(ed, attr, None)
+                    if key in self._external or not _has_content(fig):
+                        continue
+                    try:
+                        tab = tabs.tabText(i) if tabs is not None else ""
+                    except Exception:              # noqa: BLE001
+                        tab = ""
+                    title = f"序列批处理 · {tab or fallback[i]}"
+
+                    def _fig(e=ed, a=attr):
+                        return getattr(e, a, None)
+
+                    def _get_opts(e=ed, idx=i):
+                        all_apps = getattr(e, "_appearances", None) or []
+                        try:
+                            return dict(all_apps[idx] or {})
+                        except Exception:          # noqa: BLE001
+                            return {}
+
+                    def _apply(opts, e=ed, idx=i):
+                        all_apps = getattr(e, "_appearances", None)
+                        if all_apps is not None and 0 <= idx < len(all_apps):
+                            all_apps[idx] = dict(opts or {})
+                        fn = getattr(e, redraws[idx], None)
+                        if callable(fn):
+                            try:
+                                fn()
+                            except Exception:      # noqa: BLE001
+                                pass
+                        status = getattr(e, "_set_status", None)
+                        if callable(status):
+                            status("图外观已应用（导出当前图也用这套外观）")
+
+                    self.register_external(
+                        key, title, _fig, _get_opts, _apply,
+                        "序列批处理工作台图")
+        except Exception:                          # noqa: BLE001
+            pass
+
     def refresh_documents(self, select_key: str | None = None) -> None:
-        docs = []
+        self._discover_external_documents()
+        panel_docs, external_docs = [], []
+        self._doc_types = {}
+        self._doc_groups = {}
         for key, dock in list(self.window.plot_docks.items()):
             if dock is None:
                 continue
@@ -358,9 +559,14 @@ class PlotWorkbench(QWidget):
                 continue
             title = (dock.windowTitle() or getattr(dock, "panel_display", "")
                      or key)
-            docs.append((key, str(title)))
+            panel_docs.append((key, str(title)))
+            self._doc_types[key] = str(key).split("|", 1)[0]
+            self._doc_groups[key] = "default"
         for key, doc in self._external.items():
-            docs.append((key, str(doc.get("title") or key)))
+            external_docs.append((key, str(doc.get("title") or key)))
+            self._doc_types[key] = f"external:{key}"
+            self._doc_groups[key] = "sent"
+        docs = panel_docs + external_docs
         self._docs = docs
         target = select_key or self._current_key
         keys = [k for k, _ in docs]
@@ -371,20 +577,139 @@ class PlotWorkbench(QWidget):
         self._syncing = True
         self.list.blockSignals(True)
         self.list.clear()
-        for key, title in docs:
-            item = QListWidgetItem(title)
-            item.setData(Qt.ItemDataRole.UserRole, key)
-            item.setToolTip(key)
-            self.list.addItem(item)
+        muted = QColor(theme.tokens()["MUTED"])
+
+        def _header(text: str) -> None:
+            hdr = QListWidgetItem(text)
+            hdr.setFlags(Qt.ItemFlag.NoItemFlags)
+            hdr.setForeground(muted)
+            hdr.setData(Qt.ItemDataRole.UserRole, None)
+            self.list.addItem(hdr)
+
+        def _item(key: str, title: str) -> None:
+            it = QListWidgetItem(title)
+            it.setData(Qt.ItemDataRole.UserRole, key)
+            if self._doc_groups.get(key) == "sent":
+                it.setToolTip(f"自己转过来的（其他工作台） · {key}")
+            else:
+                it.setToolTip(
+                    f"默认就在的（当前打开的图） · 类型："
+                    f"{self._doc_types.get(key, '')} · {key}")
+            self.list.addItem(it)
+
+        if panel_docs:
+            _header(f"── 默认就在的（已打开 {len(panel_docs)}）──")
+            for key, title in panel_docs:
+                _item(key, title)
+        if external_docs:
+            _header(f"── 自己转过来的（{len(external_docs)}）──")
+            for key, title in external_docs:
+                _item(key, title)
         self.list.blockSignals(False)
         self._syncing = False
         if target in keys:
-            self.list.setCurrentRow(keys.index(target))
+            self.list.blockSignals(True)
+            it = self._find_item(target)
+            if it is not None:
+                self.list.setCurrentItem(it)
+                it.setSelected(True)
+            self.list.blockSignals(False)
+            self._valid_selection_keys = [target]
             self._select_key(target)
         else:
             self._current_key = None
+            self._valid_selection_keys = []
             self._show_empty_state()
+        self._update_batch_label()
         self._update_buttons()
+
+    def _selected_keys(self):
+        keys = []
+        for it in self.list.selectedItems():
+            key = it.data(Qt.ItemDataRole.UserRole)
+            if key and key not in keys:
+                keys.append(str(key))
+        return keys
+
+    def _on_selection_changed(self) -> None:
+        if self._syncing:
+            return
+        keys = self._selected_keys()
+        if not keys:
+            return
+        types = {self._doc_type(k) for k in keys}
+        if len(types) > 1:
+            # 不同类型不能一起批量改：退回上一次合法的同类选择
+            self._restore_selection(self._valid_selection_keys)
+            self.status_label.setText(
+                "批量修改只能同时选同类型的图（不同类型不能一起改）")
+            return
+        self._valid_selection_keys = list(keys)
+        cur = self.list.currentItem()
+        cur_key = (cur.data(Qt.ItemDataRole.UserRole)
+                   if cur is not None else None)
+        primary = cur_key if cur_key in keys else keys[0]
+        if primary != self._current_key:
+            self._select_key(primary)
+        else:
+            self._update_batch_label()
+
+    def _select_all_same_type(self) -> None:
+        key = self._current_key
+        if key is None:
+            return
+        typ = self._doc_type(key)
+        keys = [k for k, _ in self._docs if self._doc_type(k) == typ]
+        if typ is None or not keys:
+            return
+        self._valid_selection_keys = keys
+        self._restore_selection(keys)
+        self._update_batch_label()
+        self.status_label.setText(
+            f"已选中 {len(keys)} 张同类型图（{typ}），可批量修改样式")
+
+    def _select_only_current(self) -> None:
+        if self._current_key is None:
+            return
+        self._valid_selection_keys = [self._current_key]
+        self._restore_selection([self._current_key])
+        self._update_batch_label()
+
+    def _update_batch_label(self) -> None:
+        keys = [k for k in getattr(self, "_valid_selection_keys", ())
+                if k in self._doc_types]
+        if len(keys) > 1:
+            typ = self._doc_type(keys[0])
+            self.batch_label.setText(
+                f"批量编辑：{len(keys)} 张同类图（{typ}）——改动会同时应用")
+            self.batch_label.setToolTip(
+                "当前多选的图都是同一类型；右侧样式/显示改动会同步到全部选中图")
+        else:
+            self.batch_label.setText("")
+        only_btn = getattr(self, "select_only_btn", None)
+        if only_btn is not None:
+            only_btn.setEnabled(len(keys) > 1)
+        same_btn = getattr(self, "select_same_btn", None)
+        if same_btn is not None:
+            same_btn.setEnabled(self._current_key is not None)
+
+    def _batch_pairs(self):
+        """当前参与编辑的面板（多选同类型时按选择；外部图不参与批量）。"""
+        keys = [k for k in getattr(self, "_valid_selection_keys", ())
+                if k in self.window.plot_docks]
+        if len(keys) <= 1:
+            dock = self._current_dock()
+            return [(self._current_key, dock)] if dock is not None else []
+        types = {self._doc_type(k) for k in keys}
+        if len(types) > 1:
+            dock = self._current_dock()
+            return [(self._current_key, dock)] if dock is not None else []
+        # 当前编辑对象排第一，其余按列表顺序
+        cur = self._current_key
+        ordered = ([cur] if cur in keys else []) + [k for k in keys
+                                                     if k != cur]
+        return [(k, self.window.plot_docks[k]) for k in ordered
+                if self.window.plot_docks.get(k) is not None]
 
     def _update_buttons(self) -> None:
         ok = self._current_key is not None and (
@@ -396,11 +721,13 @@ class PlotWorkbench(QWidget):
         self.export_btn.setEnabled(ok)
         self.return_btn.setEnabled(True)
         self._update_history_buttons()
+        self._update_batch_label()
 
     def _show_empty_state(self) -> None:
         self._style_undo = []
         self._style_redo = []
         self._style_baseline = None
+        self._valid_selection_keys = []
         self._clear_property_widget()
         self.preview_title.setText("画图工作台")
         self.preview_sub.setText("还没有打开的图")
@@ -753,7 +1080,7 @@ class PlotWorkbench(QWidget):
         for spin in margins.values():
             spin.valueChanged.connect(lambda _v: self._apply_axis_fields())
 
-    # ── 撤销 / 重做（样式档案快照，2026-12-27）─────────────────
+    # ── 撤销 / 重做（样式档案快照，支持同类型批量，2026-12-27）──
     def _update_history_buttons(self) -> None:
         undo = getattr(self, "undo_btn", None)
         redo = getattr(self, "redo_btn", None)
@@ -762,72 +1089,120 @@ class PlotWorkbench(QWidget):
         if redo is not None:
             redo.setEnabled(bool(self._style_redo))
 
-    def _push_style_history(self, old_state, new_state) -> None:
-        if old_state == new_state:
-            self._style_baseline = deepcopy(new_state)
-            self._update_history_buttons()
-            return
-        self._style_undo.append(deepcopy(old_state))
-        self._style_redo.clear()
-        self._style_baseline = deepcopy(new_state)
-        self._update_history_buttons()
+    def _record_and_propagate_change(self, dock):
+        """主图样式刚改完：记批量撤销快照，并把改了哪些字段同步到同批图。
 
-    def _record_style_change(self, dock) -> None:
-        """控件/模板刚改完 figure_style 后调用：把旧状态压进撤销栈。"""
+        返回变更的字段名列表；历史条目是 [(key, 旧样式), ...]，所以一次
+        批量修改在撤销时会把所有选中图一起恢复。
+        """
         if self._style_baseline is None:
             self._style_baseline = deepcopy(get_style(dock))
-            return
-        cur = deepcopy(get_style(dock))
-        if cur != self._style_baseline:
-            self._push_style_history(self._style_baseline, cur)
+            return []
+        old_primary = self._style_baseline
+        new_primary = deepcopy(get_style(dock))
+        changed = [k for k in new_primary
+                   if new_primary.get(k) != old_primary.get(k)]
+        if not changed:
+            return []
+        pairs = self._batch_pairs()
+        if not pairs:
+            pairs = [(self._current_key, dock)]
+        primary_key = self._current_key
+        entry = []
+        for key, td in pairs:
+            # 主图此刻已经被控件改成 new_primary 了：它的“旧状态”得用
+            # 基线（old_primary），其他同批图还没同步，直接取当前。
+            if key == primary_key or td is dock:
+                entry.append((key, deepcopy(old_primary)))
+            else:
+                entry.append((key, deepcopy(get_style(td))))
+        self._style_undo.append(entry)
+        self._style_redo.clear()
+        self._style_baseline = deepcopy(new_primary)
+        self._update_history_buttons()
+        for key, td in pairs:
+            if key == primary_key or td is dock:
+                continue
+            st = get_style(td)
+            for k in changed:
+                st[k] = deepcopy(new_primary.get(k))
+            td.figure_saved = False
+        return changed
 
-    def _restore_style_state(self, state) -> None:
-        """把当前图的样式恢复成历史快照并重画（撤销/重做共用）。"""
-        dock = self._current_dock()
-        if dock is None:
-            return
-        clear_style_artists(dock)
-        dock.figure_style = deepcopy(state)
-        get_style(dock)
-        self._redraw_current()
-        dock.figure_saved = False
-        self._build_properties(dock, self._current_key)
-        self._render_preview()
-        self.status_label.setText("已应用外观修改")
+    def _redraw_other_batch(self, pairs) -> None:
+        from xrd_toolkit.gui.plot.refresh import _redraw_panel
+        for key, dock in pairs:
+            if key == self._current_key or dock is None:
+                continue
+            try:
+                _redraw_panel(self.window, key)
+            except Exception:                      # noqa: BLE001
+                pass
+
+    def _restore_history_entry(self, entry) -> None:
+        from xrd_toolkit.gui.plot.refresh import _redraw_panel
+        for key, state in entry:
+            dock = self.window.plot_docks.get(key)
+            if dock is None:
+                continue
+            clear_style_artists(dock)
+            dock.figure_style = deepcopy(state)
+            get_style(dock)
+            dock.figure_saved = False
+            _redraw_panel(self.window, key)
+        primary = self.window.plot_docks.get(self._current_key)
+        if primary is not None:
+            self._style_baseline = deepcopy(get_style(primary))
+            self._build_properties(primary, self._current_key)
+            self._render_preview()
+            self.status_label.setText("已应用外观修改")
 
     def _undo_style(self) -> None:
-        dock = self._current_dock()
-        if dock is None or not self._style_undo:
+        if not self._style_undo:
             return
-        if self._style_baseline is not None:
-            self._style_redo.append(deepcopy(self._style_baseline))
-        state = self._style_undo.pop()
-        self._restore_style_state(state)
-        self._style_baseline = deepcopy(state)
+        entry = self._style_undo.pop()
+        redo_entry = []
+        for key, _state in entry:
+            dock = self.window.plot_docks.get(key)
+            if dock is not None:
+                redo_entry.append((key, deepcopy(get_style(dock))))
+        if redo_entry:
+            self._style_redo.append(redo_entry)
+        self._restore_history_entry(entry)
         self._update_history_buttons()
-        self.status_label.setText("已撤销上一步外观修改")
+        n = len(entry)
+        self.status_label.setText(
+            f"已撤销上一步外观修改（{n} 张图）" if n > 1
+            else "已撤销上一步外观修改")
 
     def _redo_style(self) -> None:
-        dock = self._current_dock()
-        if dock is None or not self._style_redo:
+        if not self._style_redo:
             return
-        if self._style_baseline is not None:
-            self._style_undo.append(deepcopy(self._style_baseline))
-        state = self._style_redo.pop()
-        self._restore_style_state(state)
-        self._style_baseline = deepcopy(state)
+        entry = self._style_redo.pop()
+        undo_entry = []
+        for key, _state in entry:
+            dock = self.window.plot_docks.get(key)
+            if dock is not None:
+                undo_entry.append((key, deepcopy(get_style(dock))))
+        if undo_entry:
+            self._style_undo.append(undo_entry)
+        self._restore_history_entry(entry)
         self._update_history_buttons()
-        self.status_label.setText("已重做外观修改")
+        n = len(entry)
+        self.status_label.setText(
+            f"已重做外观修改（{n} 张图）" if n > 1
+            else "已重做外观修改")
 
     # ── 统一样式档案（P1：画布/字体/轴刻度/曲线/图例/色标）───────
     def _apply_style(self) -> None:
-        """把当前面板的 figure_style 即时套到坐标轴并刷新预览。"""
+        """把当前面板（批量时含同类型选中图）的样式即时套到坐标轴。"""
         if self._syncing:
             return
         dock = self._current_dock()
         if dock is None:
             return
-        self._record_style_change(dock)
+        pairs = self._batch_pairs()
+        self._record_and_propagate_change(dock)
         try:
             prev = getattr(self.window, "_setting_limits", False)
             self.window._setting_limits = True
@@ -836,23 +1211,29 @@ class PlotWorkbench(QWidget):
             finally:
                 self.window._setting_limits = prev
             dock.figure_saved = False
-            self.status_label.setText("已应用外观修改")
+            self._redraw_other_batch(pairs)
+            self.status_label.setText(
+                f"已应用到 {len(pairs)} 张同类图的外观" if len(pairs) > 1
+                else "已应用外观修改")
             self._schedule_preview()
         except Exception as err:                   # noqa: BLE001
             self.status_label.setText(f"外观修改失败：{err}")
 
     def _redraw_style_default(self) -> None:
-        """把某组样式恢复成“默认”时重画该图，让 Matplotlib 默认值回来；
-        剩下的自定义样式由绘制函数的 apply_plot_style 钩子重新套上。"""
+        """把某组样式恢复成“默认”时重画（主图 + 同批同类型图）。"""
         if self._syncing:
             return
         dock = self._current_dock()
         if dock is None:
             return
-        self._record_style_change(dock)
+        pairs = self._batch_pairs()
+        self._record_and_propagate_change(dock)
         self._redraw_current()
+        self._redraw_other_batch(pairs)
         dock.figure_saved = False
-        self.status_label.setText("已应用外观修改")
+        self.status_label.setText(
+            f"已应用到 {len(pairs)} 张同类图的外观" if len(pairs) > 1
+            else "已应用外观修改")
         self._schedule_preview()
 
     def _to_disp_cm(self, cm: float) -> float:
@@ -1148,9 +1529,21 @@ class PlotWorkbench(QWidget):
         spine.setSpecialValueText("默认")
         spine.setValue(float(style.get("spine_width") or 0.0))
         form.addRow("轴线粗细", spine)
+        d_chk = None
+        if str(getattr(dock, "panel_key", "") or "").startswith("1D|"):
+            d_chk = QCheckBox("顶部显示 d 值副轴（Å）")
+            d_chk.setObjectName("draw_top_d_axis")
+            d_chk.setChecked(bool(style.get("top_d_axis", False)))
+            d_chk.setToolTip("在 1D 图顶部加一条 d 值刻度轴（用当前几何的波长"
+                             "由 2θ 换算，Cu Kα 等常用）")
+            form.addRow(d_chk)
         lay.addWidget(box)
         self._fields.update({"tick_direction": tick_dir, "minor_ticks": minor,
                              "grid_mode": grid, "spine_width": spine})
+        if d_chk is not None:
+            self._fields["top_d_axis"] = d_chk
+            d_chk.toggled.connect(
+                lambda on: self._on_style_combo("top_d_axis", bool(on)))
         tick_dir.currentIndexChanged.connect(
             lambda _i, c=tick_dir: self._on_style_combo(
                 "tick_direction", c.currentData()))
@@ -2429,15 +2822,22 @@ class PlotWorkbench(QWidget):
     def _write_snapshot(self, values: dict) -> None:
         if self._syncing:
             return
-        dock = self._current_dock()
-        if dock is None:
+        pairs = self._batch_pairs()
+        if not pairs:
             return
-        snap = dict(getattr(dock, "params_snapshot", None) or {})
-        snap.update(values)
-        dock.params_snapshot = snap
-        dock.figure_saved = False
-        self._redraw_current()
-        self.status_label.setText("已应用外观修改")
+        from xrd_toolkit.gui.plot.refresh import _redraw_panel
+        reason = ""
+        for key, dock in pairs:
+            snap = dict(getattr(dock, "params_snapshot", None) or {})
+            snap.update(values)
+            dock.params_snapshot = snap
+            dock.figure_saved = False
+            reason = _redraw_panel(self.window, key) or reason
+        self.status_label.setText(
+            f"已应用到 {len(pairs)} 张同类图的显示外观" if len(pairs) > 1
+            else "已应用外观修改")
+        if reason and len(pairs) == 1:
+            self.status_label.setText(f"暂时不能重画：{reason}")
         self._schedule_preview()
 
     def _redraw_current(self) -> None:
@@ -2495,12 +2895,15 @@ class PlotWorkbench(QWidget):
         if dock is None:
             return
         key = self._current_key
-        view = key.split("|", 1)[0]
+        pairs = self._batch_pairs()
+        if not pairs:
+            pairs = [(key, dock)]
         content = _content(dock)
         fig = getattr(content, "figure", None)
         ax = _first_axes(content)
         if ax is None or fig is None:
             return
+        view = key.split("|", 1)[0]
         title, xlabel, ylabel = _default_texts(
             view, getattr(dock, "panel_display", dock.windowTitle()))
         f = self._fields
@@ -2518,33 +2921,47 @@ class PlotWorkbench(QWidget):
                     f[name].setValue(value)
         finally:
             self._syncing = False
-        # 先把通用字段套回坐标轴（即时生效）
+        # 先把通用字段套回坐标轴（即时生效；只作用于当前图）
         self._apply_axis_fields()
-        # 再把视图专属显示项恢复默认并重画
-        snap = dict(getattr(dock, "params_snapshot", None) or {})
-        for name in _RESET_KEYS.get(view, ()):
-            if name in _DISPLAY_DEFAULTS:
-                snap[name] = _DISPLAY_DEFAULTS[name]
-        dock.params_snapshot = snap
-        # 统一样式档案也恢复默认（画布/字体/坐标轴/线型/图例/色标/标注）
-        old_state = deepcopy(get_style(dock))
+        # 批量恢复默认：记下所有选中图的旧样式（一次撤销全回来）
+        old_entry = [(k, deepcopy(get_style(d)))
+                     for k, d in pairs if d is not None]
         new_state = default_style()
-        self._push_style_history(old_state, new_state)
-        restore_base_line_props(ax)
-        clear_style_artists(dock)
-        reset_style(dock)
-        for attr in ("_colorbar_2d", "_heat_colorbar"):
-            cb = getattr(dock, attr, None)
-            if cb is not None:
-                try:
-                    cb.set_label("")
-                except Exception:                  # noqa: BLE001
-                    pass
-        dock.figure_saved = False
-        self._redraw_current()
+        if any(st != new_state for _k, st in old_entry):
+            self._style_undo.append(old_entry)
+            self._style_redo.clear()
+        self._style_baseline = deepcopy(new_state)
+        self._update_history_buttons()
+        from xrd_toolkit.gui.plot.refresh import _redraw_panel
+        for k, d in pairs:
+            if d is None:
+                continue
+            c = _content(d)
+            a = _first_axes(c)
+            dv = k.split("|", 1)[0]
+            snap = dict(getattr(d, "params_snapshot", None) or {})
+            for name in _RESET_KEYS.get(dv, ()):
+                if name in _DISPLAY_DEFAULTS:
+                    snap[name] = _DISPLAY_DEFAULTS[name]
+            d.params_snapshot = snap
+            if a is not None:
+                restore_base_line_props(a)
+            clear_style_artists(d)
+            reset_style(d)
+            for attr in ("_colorbar_2d", "_heat_colorbar"):
+                cb = getattr(d, attr, None)
+                if cb is not None:
+                    try:
+                        cb.set_label("")
+                    except Exception:              # noqa: BLE001
+                        pass
+            d.figure_saved = False
+            _redraw_panel(self.window, k)
         self._build_properties(dock, key)
         self._render_preview()
-        self.status_label.setText("已恢复默认外观")
+        self.status_label.setText(
+            f"已恢复默认外观（{len(pairs)} 张同类图）" if len(pairs) > 1
+            else "已恢复默认外观")
 
     def _export_current(self) -> None:
         ext = self._current_external()

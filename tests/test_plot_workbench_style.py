@@ -11,6 +11,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "src"), str(ROOT), str(ROOT / "tests")]
 
 import numpy as np  # noqa: E402
+from PySide6.QtCore import Qt  # noqa: E402
 from PySide6.QtWidgets import (  # noqa: E402
     QApplication, QCheckBox, QDialog, QFileDialog, QLabel)
 from matplotlib.figure import Figure  # noqa: E402
@@ -487,6 +488,11 @@ class TestWorkbenchStyle(unittest.TestCase):
         self.assertEqual(ed.props_tabs.count(), 1)
         self.assertEqual(ed.props_tabs.tabText(0), "图外观")
         self.assertFalse(ed.undo_btn.isEnabled())
+        items = [ed.list.item(i) for i in range(ed.list.count())]
+        self.assertTrue(any("自己转过来的" in it.text() for it in items),
+                        "外部图应归到「自己转过来的」分组")
+        self.assertTrue(any(it.data(Qt.ItemDataRole.UserRole)
+                            == "external:tabs" for it in items))
 
 
     def test_peak_labels_and_shaded_spans(self):
@@ -532,6 +538,84 @@ class TestWorkbenchStyle(unittest.TestCase):
         self.assertFalse(any(str(t.get_gid() or "").endswith(
             "style_peak_label") for t in ax.texts))
         self.assertEqual(fs.get_style(dock)["peak_label_mode"], "off")
+
+
+    def test_batch_edit_same_type_and_block_mixed_types(self):
+        # setUp 已有 3 张 1D 图；再开对比/热图，验证只能同类型批量
+        self._open_compare_heat()
+        key = f"1D|{self.FILES[0]}"
+        ed, dock, _ = self._open(key)
+        ed._select_all_same_type()
+        QApplication.processEvents()
+        self.assertEqual(len(ed._valid_selection_keys), 3)
+        self.assertIn("批量编辑：3 张同类图", ed.batch_label.text())
+        # 改字号：3 张 1D 一起变
+        ed._fields["title_size"].setValue(13.0)
+        QApplication.processEvents()
+        for f in self.FILES:
+            d = self.w.plot_docks[f"1D|{f}"]
+            self.assertEqual(fs.get_style(d)["title_size"], 13.0)
+            ax = gui_state._content(d).axes_1d
+            self.assertEqual(ax.title.get_fontsize(), 13.0)
+        # 撤销/重做也覆盖整批
+        ed.undo_btn.click()
+        QApplication.processEvents()
+        for f in self.FILES:
+            d = self.w.plot_docks[f"1D|{f}"]
+            self.assertEqual(fs.get_style(d)["title_size"], 0.0)
+        ed.redo_btn.click()
+        QApplication.processEvents()
+        for f in self.FILES:
+            d = self.w.plot_docks[f"1D|{f}"]
+            self.assertEqual(fs.get_style(d)["title_size"], 13.0)
+        # 显示参数（色系）也批量写快照
+        fam = ed._fields["family"]
+        fam.setCurrentIndex(fam.findData("子刊粉紫"))
+        QApplication.processEvents()
+        for f in self.FILES:
+            d = self.w.plot_docks[f"1D|{f}"]
+            self.assertEqual(d.params_snapshot.get("渐变色系"), "子刊粉紫")
+            ax = gui_state._content(d).axes_1d
+            self.assertEqual(ax.lines[0].get_color(), "#8866B8")
+        # 不同类型不能一起选：试图加选热图会被拒绝并退回原选择
+        heat_item = ed._find_item("热图")
+        self.assertIsNotNone(heat_item)
+        before = list(ed._valid_selection_keys)
+        heat_item.setSelected(True)
+        QApplication.processEvents()
+        self.assertEqual(list(ed._valid_selection_keys), before)
+        self.assertEqual(set(ed._selected_keys()), set(before))
+        self.assertIn("同类型", ed.status_label.text())
+        # 仅当前：取消批量，恢复单图
+        ed.select_only_btn.click()
+        QApplication.processEvents()
+        self.assertEqual(ed._valid_selection_keys, [key])
+        self.assertEqual(ed.batch_label.text(), "")
+
+
+    def test_top_d_axis_toggle_and_persist(self):
+        ed, dock, key = self._open()
+        self.assertIn("top_d_axis", ed._fields)
+        ax = gui_state._content(dock).axes_1d
+        self.assertFalse(any(a.get_xlabel() == "d (Å)"
+                             for a in getattr(ax, "child_axes", [])))
+        ed._fields["top_d_axis"].setChecked(True)
+        QApplication.processEvents()
+        ax = gui_state._content(dock).axes_1d
+        d_axes = [a for a in getattr(ax, "child_axes", [])
+                  if a.get_xlabel() == "d (Å)"]
+        self.assertEqual(len(d_axes), 1)
+        # 重画后保留
+        gui_plot_refresh._redraw_panel(self.w, key)
+        ax = gui_state._content(dock).axes_1d
+        self.assertEqual(len([a for a in getattr(ax, "child_axes", [])
+                              if a.get_xlabel() == "d (Å)"]), 1)
+        # 关掉后移除
+        ed._fields["top_d_axis"].setChecked(False)
+        QApplication.processEvents()
+        ax = gui_state._content(dock).axes_1d
+        self.assertFalse(any(a.get_xlabel() == "d (Å)"
+                             for a in getattr(ax, "child_axes", [])))
 
 
 if __name__ == "__main__":

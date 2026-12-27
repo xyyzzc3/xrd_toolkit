@@ -82,6 +82,7 @@ def default_style() -> dict:
         "spans": [],                 # [{"orientation": "v"/"h", "lo", "hi",
                                      #   "color", "alpha"}, ...]
         "peak_label_mode": "off",    # off / theta / d / both（1D 峰位标注）
+        "top_d_axis": False,         # 1D 顶部 d 值副轴（Å）
     }
 
 
@@ -484,6 +485,60 @@ def apply_plot_style(window, dock, ax=None) -> bool:
         #    挂 aux gid 不参与数据线快照/悬停/自动量程；重画先清再画）
         ann = []
         family = str(style.get("font_family") or "")
+        # 6a-pre) 1D 顶部 d 值副轴（2θ ↔ d 通过当前几何波长换算）
+        if view == "1D" and bool(style.get("top_d_axis", False)):
+            wavelength_m = None
+            try:
+                from xrd_toolkit.gui.state.processing import _collect_geometry
+                wavelength_m = float(
+                    (_collect_geometry(window) or {}).get("wavelength_m"))
+            except Exception:                      # noqa: BLE001
+                try:
+                    wavelength_m = float(window.config["geometry"][
+                        "wavelength_m"])
+                except Exception:                  # noqa: BLE001
+                    wavelength_m = None
+            if wavelength_m and wavelength_m > 0:
+                lam_a = float(wavelength_m) * 1e10
+
+                def _tth_to_d(tth, _lam=lam_a):
+                    import numpy as _np
+                    arr = _np.asarray(tth, dtype=float)
+                    with _np.errstate(divide="ignore", invalid="ignore"):
+                        return _lam / (2.0 * _np.sin(_np.radians(arr / 2.0)))
+
+                def _d_to_tth(d, _lam=lam_a):
+                    import numpy as _np
+                    arr = _np.asarray(d, dtype=float)
+                    ratio = _np.clip(_lam / (2.0 * _np.where(arr == 0,
+                                                             _np.nan, arr)),
+                                     -1.0, 1.0)
+                    with _np.errstate(invalid="ignore"):
+                        out = 2.0 * _np.degrees(_np.arcsin(ratio))
+                    return _np.nan_to_num(out, nan=0.0)
+
+                try:
+                    sec = ax.secondary_xaxis(
+                        "top", functions=(_tth_to_d, _d_to_tth))
+                    try:
+                        sec.set_gid(_AUX_GID_PREFIX + "style_top_d")
+                    except Exception:              # noqa: BLE001
+                        pass
+                    label_size = _safe_font_size(style.get("label_size"))
+                    tick_size = _safe_font_size(style.get("tick_size"))
+                    sec.set_xlabel("d (Å)", fontsize=label_size or 8.0)
+                    sec.tick_params(labelsize=tick_size or 7.0)
+                    if family:
+                        sec.xaxis.label.set_fontfamily(family)
+                        for tick in (sec.get_xticklabels()
+                                     + sec.get_yticklabels()):
+                            try:
+                                tick.set_fontfamily(family)
+                            except Exception:      # noqa: BLE001
+                                pass
+                    ann.append(sec)
+                except Exception:                  # noqa: BLE001
+                    pass
         # 6a) 阴影区间（画在最底层）
         for item in style.get("spans") or []:
             if not isinstance(item, dict):
