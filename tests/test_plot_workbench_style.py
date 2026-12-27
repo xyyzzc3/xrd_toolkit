@@ -426,5 +426,68 @@ class TestWorkbenchStyle(unittest.TestCase):
         self.assertTrue(pv._fit_mode)
 
 
+    def test_property_tabs_undo_redo_and_preview_buttons(self):
+        ed, dock, key = self._open()
+        tabs = [ed.props_tabs.tabText(i)
+                for i in range(ed.props_tabs.count())]
+        self.assertEqual(tabs, ["基本", "样式", "标注", "模板"])
+        # 改字体字号 → 记录历史；撤销/重做按钮生效
+        self.assertFalse(ed.undo_btn.isEnabled())
+        ed._fields["title_size"].setValue(16.0)
+        QApplication.processEvents()
+        self.assertEqual(gui_state._content(dock).axes_1d.title.get_fontsize(),
+                         16.0)
+        self.assertTrue(ed.undo_btn.isEnabled())
+        ed.undo_btn.click()
+        QApplication.processEvents()
+        self.assertNotEqual(
+            gui_state._content(dock).axes_1d.title.get_fontsize(), 16.0)
+        self.assertTrue(ed.redo_btn.isEnabled())
+        ed.redo_btn.click()
+        QApplication.processEvents()
+        self.assertEqual(gui_state._content(dock).axes_1d.title.get_fontsize(),
+                         16.0)
+        # 标注添加也可撤销
+        ed.add_ref_line("v", 2.2, "undo me")
+        QApplication.processEvents()
+        self.assertEqual(len(fs.get_style(dock)["ref_lines"]), 1)
+        ed._undo_style()
+        QApplication.processEvents()
+        self.assertEqual(len(fs.get_style(dock)["ref_lines"]), 0)
+        # 预览按钮：放大/缩小/适应
+        ed._render_preview()
+        pv = ed.preview
+        pv.reset_view()
+        base = pv.transform().m11()
+        ed.preview_zoom_in_btn.click()
+        QApplication.processEvents()
+        self.assertGreater(pv.transform().m11(), base * 1.05)
+        ed.preview_fit_btn.click()
+        QApplication.processEvents()
+        self.assertAlmostEqual(pv.transform().m11(), base, places=5)
+        # 属性页切换后重建仍保留当前页
+        ed.props_tabs.setCurrentIndex(2)
+        ed._save_template("T1")
+        ed._apply_template("T1")
+        QApplication.processEvents()
+        self.assertEqual(ed.props_tabs.currentIndex(), 2)
+
+    def test_external_figure_uses_single_property_tab(self):
+        from matplotlib.figure import Figure
+        from xrd_toolkit.gui.plot_workbench import open_external_figure
+        fig = Figure(figsize=(4, 3))
+        ax = fig.add_subplot(111)
+        ax.plot([0, 1], [1, 2])
+        opts = {}
+        open_external_figure(
+            self.w, "external:tabs", "外部图", lambda: fig,
+            lambda: dict(opts), lambda o: opts.update(o or {}))
+        QApplication.processEvents()
+        ed = self.w.draw_editor
+        self.assertEqual(ed.props_tabs.count(), 1)
+        self.assertEqual(ed.props_tabs.tabText(0), "图外观")
+        self.assertFalse(ed.undo_btn.isEnabled())
+
+
 if __name__ == "__main__":
     unittest.main()

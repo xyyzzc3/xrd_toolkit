@@ -25,13 +25,13 @@ from pathlib import Path
 
 import numpy as np
 from PySide6.QtCore import Qt, QTimer
-from PySide6.QtGui import QColor, QPainter, QPixmap
+from PySide6.QtGui import QColor, QKeySequence, QPainter, QPixmap, QShortcut
 from PySide6.QtWidgets import (
     QApplication, QCheckBox, QColorDialog, QComboBox, QDoubleSpinBox,
     QFileDialog, QFormLayout, QFrame, QGraphicsScene, QGraphicsView,
     QGroupBox, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QListWidget,
     QListWidgetItem, QMainWindow, QMdiSubWindow, QPushButton, QScrollArea,
-    QSizePolicy, QSplitter, QVBoxLayout, QWidget)
+    QSizePolicy, QSplitter, QTabWidget, QVBoxLayout, QWidget)
 
 from xrd_toolkit import paths
 from xrd_toolkit.gui import theme
@@ -139,15 +139,19 @@ class _FigurePreview(QGraphicsView):
                                or self._text_item is not None):
             self._fit()
 
+    def zoom_by(self, factor: float) -> None:
+        if self._pix is None or self._pix.isNull():
+            return
+        self.scale(float(factor), float(factor))
+        self._fit_mode = False
+
     def wheelEvent(self, event):                     # noqa: N802
         if self._pix is None or self._pix.isNull():
             return
         dy = event.angleDelta().y()
         if dy == 0:
             return
-        factor = 1.15 if dy > 0 else 1 / 1.15
-        self.scale(factor, factor)
-        self._fit_mode = False
+        self.zoom_by(1.15 if dy > 0 else 1 / 1.15)
         event.accept()
 
     def mouseDoubleClickEvent(self, event):          # noqa: N802
@@ -179,6 +183,9 @@ class PlotWorkbench(QWidget):
         self._external = {}
         self._series_lines = []
         self._page_unit = "cm"
+        self._style_undo = []
+        self._style_redo = []
+        self._style_baseline = None
         self._preview_timer = QTimer(self)
         self._preview_timer.setSingleShot(True)
         self._preview_timer.timeout.connect(self._render_preview)
@@ -229,9 +236,30 @@ class PlotWorkbench(QWidget):
         self.preview_sub = QLabel("")
         theme.hint(self.preview_sub)
         c_lay.addWidget(self.preview_title)
-        c_lay.addWidget(self.preview_sub)
+        phead = QHBoxLayout()
+        phead.setContentsMargins(0, 0, 0, 0)
+        phead.setSpacing(4)
+        phead.addWidget(self.preview_sub, 1)
+        self.preview_zoom_in_btn = QPushButton("放大")
+        self.preview_zoom_out_btn = QPushButton("缩小")
+        self.preview_fit_btn = QPushButton("适应")
+        for btn, tip in (
+                (self.preview_zoom_in_btn, "放大预览（也可在预览区滚轮上滚）"),
+                (self.preview_zoom_out_btn, "缩小预览（也可在预览区滚轮下滚）"),
+                (self.preview_fit_btn, "恢复适合窗口（也可双击预览区）")):
+            btn.setObjectName("draw_preview_nav_btn")
+            btn.setToolTip(tip)
+            btn.setFixedHeight(22)
+            btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+            phead.addWidget(btn)
+        c_lay.addLayout(phead)
         self.preview = _FigurePreview()
         self.preview.setObjectName("preview")
+        self.preview_zoom_in_btn.clicked.connect(
+            lambda: self.preview.zoom_by(1.2))
+        self.preview_zoom_out_btn.clicked.connect(
+            lambda: self.preview.zoom_by(1 / 1.2))
+        self.preview_fit_btn.clicked.connect(self.preview.reset_view)
         c_lay.addWidget(self.preview, 1)
         split.addWidget(center)
 
@@ -246,12 +274,12 @@ class PlotWorkbench(QWidget):
         theme.style(rcap, lambda t: f"color: {t['SECTION_TEXT']};"
                                     " font-weight: 600;")
         r_lay.addWidget(rcap)
-        self.props_scroll = QScrollArea()
-        self.props_scroll.setWidgetResizable(True)
-        self.props_scroll.setFrameShape(QFrame.Shape.NoFrame)
-        self.props_scroll.setHorizontalScrollBarPolicy(
-            Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        r_lay.addWidget(self.props_scroll, 1)
+        # 属性分四页（按 Origin/常见属性面板思路）：基本 / 样式 / 标注 / 模板。
+        # 不把所有控件堆在一列长滚动里；每页内部各自滚动。
+        self.props_tabs = QTabWidget()
+        self.props_tabs.setObjectName("draw_prop_tabs")
+        self.props_tabs.setDocumentMode(True)
+        r_lay.addWidget(self.props_tabs, 1)
         split.addWidget(right)
 
         split.setStretchFactor(0, 0)
@@ -262,6 +290,20 @@ class PlotWorkbench(QWidget):
 
         bar = QHBoxLayout()
         bar.setSpacing(6)
+        self.undo_btn = QPushButton("撤销")
+        self.undo_btn.setObjectName("draw_undo_btn")
+        self.undo_btn.setEnabled(False)
+        self.undo_btn.clicked.connect(self._undo_style)
+        self.redo_btn = QPushButton("重做")
+        self.redo_btn.setObjectName("draw_redo_btn")
+        self.redo_btn.setEnabled(False)
+        self.redo_btn.clicked.connect(self._redo_style)
+        undo_txt = QKeySequence(QKeySequence.StandardKey.Undo).toString(
+            QKeySequence.SequenceFormat.NativeText)
+        redo_txt = QKeySequence(QKeySequence.StandardKey.Redo).toString(
+            QKeySequence.SequenceFormat.NativeText)
+        self.undo_btn.setToolTip(f"撤销上一步外观修改（{undo_txt}）")
+        self.redo_btn.setToolTip(f"重做被撤销的外观修改（{redo_txt}）")
         self.reset_btn = QPushButton("恢复默认")
         self.reset_btn.setObjectName("draw_reset_btn")
         self.reset_btn.setToolTip("把这幅图的标题/轴/边距和外观显示项恢复默认")
@@ -285,6 +327,8 @@ class PlotWorkbench(QWidget):
         self.return_btn.setObjectName("draw_return_btn")
         self.return_btn.setToolTip("退出画图工作台，回到分析界面")
         self.return_btn.clicked.connect(self._exit_workbench)
+        bar.addWidget(self.undo_btn)
+        bar.addWidget(self.redo_btn)
         bar.addWidget(self.reset_btn)
         bar.addWidget(self.status_label, 1)
         bar.addWidget(self.batch_btn)
@@ -292,6 +336,16 @@ class PlotWorkbench(QWidget):
         bar.addWidget(self.export_btn)
         bar.addWidget(self.return_btn)
         root.addLayout(bar)
+
+        # 标准撤销/重做快捷键（只在焦点在工作台里时生效，不影响分析界面）
+        for seq, slot in ((QKeySequence.StandardKey.Undo, self._undo_style),
+                          (QKeySequence.StandardKey.Redo, self._redo_style)):
+            sc = QShortcut(QKeySequence(seq), self)
+            sc.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
+            sc.activated.connect(slot)
+            if not hasattr(self, "_style_shortcuts"):
+                self._style_shortcuts = []
+            self._style_shortcuts.append(sc)
 
     # ── 文档列表与选择 ────────────────────────────────────────────
     def refresh_documents(self, select_key: str | None = None) -> None:
@@ -341,8 +395,12 @@ class PlotWorkbench(QWidget):
         self.copy_btn.setEnabled(ok)
         self.export_btn.setEnabled(ok)
         self.return_btn.setEnabled(True)
+        self._update_history_buttons()
 
     def _show_empty_state(self) -> None:
+        self._style_undo = []
+        self._style_redo = []
+        self._style_baseline = None
         self._clear_property_widget()
         self.preview_title.setText("画图工作台")
         self.preview_sub.setText("还没有打开的图")
@@ -418,6 +476,9 @@ class PlotWorkbench(QWidget):
         self._apply_timer.stop()
         self._preview_timer.stop()
         self._current_key = key
+        self._style_undo = []
+        self._style_redo = []
+        self._style_baseline = None
         ext = self._external.get(key)
         if ext is not None:
             self.preview_title.setText(str(ext.get("title") or key))
@@ -439,6 +500,7 @@ class PlotWorkbench(QWidget):
             f"{_VIEW_NAMES.get(view, view)} · 右侧修改即时生效；退出后仍保留 · "
             "预览可滚轮缩放/拖动/双击复位")
         self.preview.reset_view()
+        self._style_baseline = deepcopy(get_style(dock))
         self._build_properties(dock, key)
         self._render_preview()
         self.status_label.setText("")
@@ -446,10 +508,29 @@ class PlotWorkbench(QWidget):
 
     # ── 属性面板 ──────────────────────────────────────────────────
     def _clear_property_widget(self) -> None:
-        old = self.props_scroll.takeWidget()
-        if old is not None:
-            old.deleteLater()
+        while self.props_tabs.count():
+            w = self.props_tabs.widget(0)
+            self.props_tabs.removeTab(0)
+            if w is not None:
+                w.deleteLater()
         self._fields = {}
+
+    def _new_prop_tab(self, title: str, tooltip: str = ""):
+        """新建一个属性页（可滚动）并返回页内竖排布局。"""
+        host = QWidget()
+        lay = QVBoxLayout(host)
+        lay.setContentsMargins(4, 6, 4, 4)
+        lay.setSpacing(8)
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        scroll.setHorizontalScrollBarPolicy(
+            Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        scroll.setWidget(host)
+        idx = self.props_tabs.addTab(scroll, title)
+        if tooltip:
+            self.props_tabs.setTabToolTip(idx, tooltip)
+        return lay
 
     def _build_external_properties(self, ext) -> None:
         """外部工作台图的属性面板（标题/轴标签/范围/对数/网格）。"""
@@ -466,10 +547,9 @@ class PlotWorkbench(QWidget):
             opts = {}
         self._syncing = True
         try:
-            host = QWidget()
-            lay = QVBoxLayout(host)
-            lay.setContentsMargins(2, 2, 4, 2)
-            lay.setSpacing(8)
+            self._clear_property_widget()
+            lay = self._new_prop_tab(
+                "图外观", "标题、轴标签、范围、纵轴对数、网格")
             self._fields = {"external": True}
             box = QGroupBox("图外观")
             form = QFormLayout(box)
@@ -506,7 +586,7 @@ class PlotWorkbench(QWidget):
             theme.hint(tip)
             lay.addWidget(tip)
             lay.addStretch(1)
-            self.props_scroll.setWidget(host)
+            self.props_tabs.setCurrentIndex(0)
             self._fields.update(fields)
             self._fields["ylog"] = ylog
             self._fields["grid"] = grid
@@ -557,14 +637,22 @@ class PlotWorkbench(QWidget):
             self._clear_property_widget()
             return
         view = key.split("|", 1)[0]
+        prev_tab = (self.props_tabs.currentIndex()
+                    if self.props_tabs.count() else 0)
+        self._clear_property_widget()
         self._syncing = True
         try:
-            host = QWidget()
-            lay = QVBoxLayout(host)
-            lay.setContentsMargins(2, 2, 4, 2)
-            lay.setSpacing(8)
             self._fields = {}
             self._series_lines = []
+            # 四个属性页（Origin / 常见属性面板思路）：不做一列长滚动
+            lay = self._new_prop_tab(
+                "基本", "画布尺寸、字体、标题、坐标轴范围与刻度")
+            style_lay = self._new_prop_tab(
+                "样式", "曲线样式、图例、色标与当前图类型的外观")
+            annot_lay = self._new_prop_tab(
+                "标注", "参考线（竖线/横线）和文字标注")
+            tpl_lay = self._new_prop_tab(
+                "模板", "样式模板：保存当前样式、套用到别的图、删除")
 
             # 画布尺寸 / 字体（统一样式档案 P1）
             self._build_canvas_font_group(lay, dock, ax, fig)
@@ -616,33 +704,37 @@ class PlotWorkbench(QWidget):
 
             # 坐标轴范围 / 刻度 / 网格 / 线宽（统一样式档案 P1）
             self._build_axes_style_group(lay, dock, ax)
-            if view in ("1D", "对比", "剖面", "瀑布"):
-                self._build_series_group(lay, dock, ax)
-                self._build_legend_group(lay, dock, ax)
-            if view in ("2D", "热图"):
-                self._build_colorbar_group(lay, dock)
-
-            # 视图专属外观项
-            if view == "对比":
-                self._build_compare_group(lay, dock)
-            elif view == "热图":
-                self._build_heatmap_group(lay, dock)
-            elif view == "2D":
-                self._build_2d_group(lay, dock)
-            elif view in ("1D", "剖面"):
-                self._build_family_group(lay, dock, "曲线配色")
-            elif view == "瀑布":
-                self._build_waterfall_group(lay, dock)
-            self._build_annotations_groups(lay, dock, ax)
-            self._build_template_group(lay, dock)
-
             tip = QLabel("修改即时生效并同步到原图；退出画图工作台后仍保留。"
                          "导出图片请用下方 [导出图片…]。")
             tip.setWordWrap(True)
             theme.hint(tip)
             lay.addWidget(tip)
-            lay.addStretch(1)
-            self.props_scroll.setWidget(host)
+
+            # 样式页：先按视图类型放专属外观，再放曲线/图例/色标
+            if view == "对比":
+                self._build_compare_group(style_lay, dock)
+            elif view == "热图":
+                self._build_heatmap_group(style_lay, dock)
+            elif view == "2D":
+                self._build_2d_group(style_lay, dock)
+            elif view in ("1D", "剖面"):
+                self._build_family_group(style_lay, dock, "曲线配色")
+            elif view == "瀑布":
+                self._build_waterfall_group(style_lay, dock)
+            if view in ("1D", "对比", "剖面", "瀑布"):
+                self._build_series_group(style_lay, dock, ax)
+                self._build_legend_group(style_lay, dock, ax)
+            if view in ("2D", "热图"):
+                self._build_colorbar_group(style_lay, dock)
+
+            # 标注页 / 模板页
+            self._build_annotations_groups(annot_lay, dock, ax)
+            self._build_template_group(tpl_lay, dock)
+
+            for page_lay in (lay, style_lay, annot_lay, tpl_lay):
+                page_lay.addStretch(1)
+            self.props_tabs.setCurrentIndex(
+                min(max(prev_tab, 0), max(0, self.props_tabs.count() - 1)))
         finally:
             self._syncing = False
 
@@ -658,6 +750,72 @@ class PlotWorkbench(QWidget):
         for spin in margins.values():
             spin.valueChanged.connect(lambda _v: self._apply_axis_fields())
 
+    # ── 撤销 / 重做（样式档案快照，2026-12-27）─────────────────
+    def _update_history_buttons(self) -> None:
+        undo = getattr(self, "undo_btn", None)
+        redo = getattr(self, "redo_btn", None)
+        if undo is not None:
+            undo.setEnabled(bool(self._style_undo))
+        if redo is not None:
+            redo.setEnabled(bool(self._style_redo))
+
+    def _push_style_history(self, old_state, new_state) -> None:
+        if old_state == new_state:
+            self._style_baseline = deepcopy(new_state)
+            self._update_history_buttons()
+            return
+        self._style_undo.append(deepcopy(old_state))
+        self._style_redo.clear()
+        self._style_baseline = deepcopy(new_state)
+        self._update_history_buttons()
+
+    def _record_style_change(self, dock) -> None:
+        """控件/模板刚改完 figure_style 后调用：把旧状态压进撤销栈。"""
+        if self._style_baseline is None:
+            self._style_baseline = deepcopy(get_style(dock))
+            return
+        cur = deepcopy(get_style(dock))
+        if cur != self._style_baseline:
+            self._push_style_history(self._style_baseline, cur)
+
+    def _restore_style_state(self, state) -> None:
+        """把当前图的样式恢复成历史快照并重画（撤销/重做共用）。"""
+        dock = self._current_dock()
+        if dock is None:
+            return
+        clear_style_artists(dock)
+        dock.figure_style = deepcopy(state)
+        get_style(dock)
+        self._redraw_current()
+        dock.figure_saved = False
+        self._build_properties(dock, self._current_key)
+        self._render_preview()
+        self.status_label.setText("已应用外观修改")
+
+    def _undo_style(self) -> None:
+        dock = self._current_dock()
+        if dock is None or not self._style_undo:
+            return
+        if self._style_baseline is not None:
+            self._style_redo.append(deepcopy(self._style_baseline))
+        state = self._style_undo.pop()
+        self._restore_style_state(state)
+        self._style_baseline = deepcopy(state)
+        self._update_history_buttons()
+        self.status_label.setText("已撤销上一步外观修改")
+
+    def _redo_style(self) -> None:
+        dock = self._current_dock()
+        if dock is None or not self._style_redo:
+            return
+        if self._style_baseline is not None:
+            self._style_undo.append(deepcopy(self._style_baseline))
+        state = self._style_redo.pop()
+        self._restore_style_state(state)
+        self._style_baseline = deepcopy(state)
+        self._update_history_buttons()
+        self.status_label.setText("已重做外观修改")
+
     # ── 统一样式档案（P1：画布/字体/轴刻度/曲线/图例/色标）───────
     def _apply_style(self) -> None:
         """把当前面板的 figure_style 即时套到坐标轴并刷新预览。"""
@@ -666,6 +824,7 @@ class PlotWorkbench(QWidget):
         dock = self._current_dock()
         if dock is None:
             return
+        self._record_style_change(dock)
         try:
             prev = getattr(self.window, "_setting_limits", False)
             self.window._setting_limits = True
@@ -687,6 +846,7 @@ class PlotWorkbench(QWidget):
         dock = self._current_dock()
         if dock is None:
             return
+        self._record_style_change(dock)
         self._redraw_current()
         dock.figure_saved = False
         self.status_label.setText("已应用外观修改")
@@ -2172,6 +2332,9 @@ class PlotWorkbench(QWidget):
                 snap[name] = _DISPLAY_DEFAULTS[name]
         dock.params_snapshot = snap
         # 统一样式档案也恢复默认（画布/字体/坐标轴/线型/图例/色标/标注）
+        old_state = deepcopy(get_style(dock))
+        new_state = default_style()
+        self._push_style_history(old_state, new_state)
         restore_base_line_props(ax)
         clear_style_artists(dock)
         reset_style(dock)

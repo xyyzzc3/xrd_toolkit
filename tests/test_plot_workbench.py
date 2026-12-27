@@ -172,12 +172,12 @@ class TestPlotWorkbench(unittest.TestCase):
         colors = [ln.get_color() for ln in ax.lines]
         self.assertIn("#8866B8", colors)
         # 堆叠显示 checkbox
-        checks = ed.props_scroll.findChildren(QCheckBox)
+        checks = ed.findChildren(QCheckBox)
         stack_chk = next(c for c in checks if c.text() == "堆叠显示")
         stack_chk.setChecked(True)
         QApplication.processEvents()
         self.assertTrue(dock.params_snapshot.get("对比堆叠"))
-        checks = ed.props_scroll.findChildren(QCheckBox)
+        checks = ed.findChildren(QCheckBox)
         names_chk = next(c for c in checks if c.text() == "显示数据名")
         names_chk.setChecked(True)
         QApplication.processEvents()
@@ -192,7 +192,7 @@ class TestPlotWorkbench(unittest.TestCase):
         self.assertEqual(hdock.params_snapshot.get("热图色图"), "子刊粉紫")
         hax = gui_state._content(hdock).axes_heat
         self.assertEqual(hax.images[0].get_cmap().name, "subjournal_pink")
-        checks = ed.props_scroll.findChildren(QCheckBox)
+        checks = ed.findChildren(QCheckBox)
         names = next(c for c in checks if c.text() == "显示行名")
         names.setChecked(True)
         QApplication.processEvents()
