@@ -202,6 +202,73 @@ class TestThemeTokens(unittest.TestCase):
         finally:
             label.deleteLater()
 
+    def test_default_spinbox_allows_direct_typing_over_special_text(self):
+        from PySide6.QtTest import QTest
+        from xrd_toolkit.gui.spin_widgets import DefaultDoubleSpinBox
+        spin = DefaultDoubleSpinBox()
+        spin.setRange(0.0, 48.0)
+        spin.setDecimals(1)
+        spin.setSingleStep(0.5)
+        spin.show()
+        QApplication.processEvents()
+        try:
+            self.assertEqual(spin.text(), "默认")
+            spin.setFocus()
+            QApplication.processEvents()
+            QTest.keyClicks(spin, "5")
+            QApplication.processEvents()
+            self.assertAlmostEqual(spin.value(), 5.0)
+            spin.setValue(0.0)
+            QApplication.processEvents()
+            QTest.mouseClick(spin, Qt.MouseButton.LeftButton,
+                             pos=spin.rect().center())
+            QApplication.processEvents()
+            QTest.keyClicks(spin, "12")
+            QApplication.processEvents()
+            self.assertAlmostEqual(spin.value(), 12.0)
+        finally:
+            spin.hide()
+            spin.deleteLater()
+
+    def test_combo_wheel_guard_ignores_wheel_and_scrolls_page(self):
+        from PySide6.QtCore import QPoint, QPointF
+        from PySide6.QtGui import QWheelEvent
+        from PySide6.QtWidgets import (
+            QComboBox, QScrollArea, QVBoxLayout, QWidget)
+        from xrd_toolkit.gui.spin_widgets import install_combo_wheel_guard
+        install_combo_wheel_guard(self.app)
+        area = QScrollArea()
+        area.setWidgetResizable(True)
+        area.resize(260, 160)
+        host = QWidget()
+        lay = QVBoxLayout(host)
+        for i in range(30):
+            lay.addWidget(QLabel(f"row {i}"))
+        combo = QComboBox()
+        combo.addItems(["A", "B", "C"])
+        combo.setCurrentIndex(0)
+        lay.addWidget(combo)
+        area.setWidget(host)
+        area.show()
+        QApplication.processEvents()
+        try:
+            bar = area.verticalScrollBar()
+            self.assertGreater(bar.maximum(), 0)
+            ev = QWheelEvent(
+                QPointF(10, 10), QPointF(10, 10), QPoint(0, 0),
+                QPoint(0, -120), Qt.MouseButton.NoButton,
+                Qt.KeyboardModifier.NoModifier,
+                Qt.ScrollPhase.NoScrollPhase, False)
+            QApplication.sendEvent(combo, ev)
+            QApplication.processEvents()
+            self.assertEqual(combo.currentIndex(), 0,
+                             "滚轮不应改变下拉框选项")
+            self.assertGreater(bar.value(), 0,
+                               "滚轮应滚动所在页面而不是被吞掉")
+        finally:
+            area.hide()
+            area.deleteLater()
+
     def test_gui_source_has_no_point_font_sizes(self):
         # 防止后续又在界面里写 pt 字号（Windows 96dpi / macOS 72dpi 会差 1/3）。
         import re

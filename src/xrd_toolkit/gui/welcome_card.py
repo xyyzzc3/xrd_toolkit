@@ -45,7 +45,7 @@ class WelcomeCard(QWidget):
         top.addWidget(version, 0, Qt.AlignmentFlag.AlignVCenter)
         close_btn = QPushButton("×")
         close_btn.setObjectName("welcomeCloseBtn")
-        close_btn.setFixedSize(22, 22)
+        close_btn.setFixedSize(24, 24)
         close_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         close_btn.setToolTip(
             "关闭欢迎页（可在 帮助 → 显示欢迎页 或空工作区的"
@@ -55,7 +55,7 @@ class WelcomeCard(QWidget):
             lambda t: (
                 "QPushButton#welcomeCloseBtn {"
                 f" color: {t['MUTED']}; background: transparent;"
-                " border: none; border-radius: 11px;"
+                " border: none; border-radius: 12px;"
                 " font-size: 17px; padding: 0px; }"
                 "QPushButton#welcomeCloseBtn:hover {"
                 f" background: {theme.css_rgba(t['ACCENT'], 0.16)};"

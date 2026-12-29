@@ -1285,13 +1285,23 @@ def _open_draw_workbench_dock(window: QMainWindow):
 
 def _open_draw_workbench(window: QMainWindow, select_key=None) -> None:
     """打开/前置画图工作台；select_key 指定先选中哪张图。"""
+    transfer = getattr(window, "_draw_pending_transfer", None)
+    window._draw_pending_transfer = None
     if select_key is not None:
         window._draw_pending_key = select_key
+        window._draw_pending_transfer = (
+            transfer if transfer == select_key else None)
+    else:
+        window._draw_pending_key = None
+        window._draw_pending_transfer = None
     if getattr(window, "_draw_active", False):
         dock = _open_draw_workbench_dock(window)
         pending = getattr(window, "_draw_pending_key", None)
+        transfer_key = getattr(window, "_draw_pending_transfer", None)
         window._draw_pending_key = None
-        window.draw_editor.refresh_documents(select_key=pending)
+        window._draw_pending_transfer = None
+        window.draw_editor.refresh_documents(
+            select_key=pending, transfer_key=transfer_key)
         _show_workbench_window(dock)
         return
     btn = getattr(window, "draw_btn", None)
@@ -1323,8 +1333,11 @@ def _enter_draw_mode(window: QMainWindow) -> None:
     _remember_plot_layout(window)
     dock = _open_draw_workbench_dock(window)
     pending = getattr(window, "_draw_pending_key", None)
+    transfer_key = getattr(window, "_draw_pending_transfer", None)
     window._draw_pending_key = None
-    window.draw_editor.refresh_documents(select_key=pending)
+    window._draw_pending_transfer = None
+    window.draw_editor.refresh_documents(
+        select_key=pending, transfer_key=transfer_key)
     _show_workbench_window(dock)
     btn = getattr(window, "draw_btn", None)
     if btn is not None:

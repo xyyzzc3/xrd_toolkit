@@ -24,7 +24,7 @@ from copy import deepcopy
 from pathlib import Path
 
 import numpy as np
-from PySide6.QtCore import QSize, Qt, QTimer
+from PySide6.QtCore import QPointF, QSize, Qt, QTimer
 from PySide6.QtGui import (
     QColor, QKeySequence, QPainter, QPen, QPixmap, QShortcut)
 from PySide6.QtWidgets import (
@@ -40,6 +40,7 @@ from PySide6.QtWidgets import (
 from xrd_toolkit import paths
 from xrd_toolkit.gui import theme
 from xrd_toolkit.gui.customize import _default_texts
+from xrd_toolkit.gui.spin_widgets import DefaultDoubleSpinBox
 from xrd_toolkit.gui.plot.canvas import _data_lines
 from xrd_toolkit.gui.plot.figure_style import (
     LEGEND_LOCS, LINE_STYLES, MARKERS, PAGE_PRESETS, PAGE_UNIT_CM,
@@ -150,6 +151,7 @@ class _FigurePreview(QGraphicsView):
         self._item = None
         self._text_item = None
         self._fit_mode = True
+        self.on_view_changed = None
         self.on_click = None
         self.on_drag_start = None
         self.on_drag_move = None
@@ -263,6 +265,11 @@ class _FigurePreview(QGraphicsView):
             return
         self.scale(float(factor), float(factor))
         self._fit_mode = False
+        if callable(self.on_view_changed):
+            try:
+                self.on_view_changed()
+            except Exception:                      # noqa: BLE001
+                pass
 
     def wheelEvent(self, event):                     # noqa: N802
         if self._pix is None or self._pix.isNull():
@@ -270,7 +277,11 @@ class _FigurePreview(QGraphicsView):
         dy = event.angleDelta().y()
         if dy == 0:
             return
-        self.zoom_by(1.15 if dy > 0 else 1 / 1.15)
+        factor = 1.05 ** (float(dy) / 120.0)
+        factor = max(0.75, min(1.33, factor))
+        if 0.999 <= factor <= 1.001:
+            return
+        self.zoom_by(factor)
         event.accept()
 
     def mousePressEvent(self, event):                # noqa: N802
@@ -406,6 +417,52 @@ class _ExternalStyleProxy:
         return str(self.ext.get("title") or self.key)
 
 
+class _ColorCombo(QComboBox):
+    """颜色下拉：带常用深浅预设，末尾「自定义颜色…」可任意取色。"""
+
+    def __init__(self, current, default: str, colors):
+        super().__init__()
+        self._last = str(current or default or "#333333")
+        for label, hx in colors:
+            self.addItem(f"{label}  {hx}", hx)
+        self.addItem("自定义颜色…", "__custom__")
+        val = self._last
+        idx = self.findData(val)
+        if idx < 0:
+            custom_idx = self.findData("__custom__")
+            self.insertItem(custom_idx, val.upper(), val)
+            idx = custom_idx
+        self.setCurrentIndex(idx if idx >= 0 else 0)
+        self.currentIndexChanged.connect(self._on_changed)
+
+    def color(self) -> str:
+        data = self.currentData()
+        return str(data or self._last)
+
+    def _on_changed(self, _index):                 # noqa: N802
+        if self.currentData() != "__custom__":
+            self._last = self.color()
+            return
+        col = QColorDialog.getColor(
+            QColor(self._last or "#333333"), self.window(), "选择颜色")
+        if col.isValid():
+            hx = col.name()
+            idx = self.findData(hx)
+            if idx < 0:
+                custom_idx = self.findData("__custom__")
+                self.insertItem(custom_idx, hx.upper(), hx)
+                idx = custom_idx
+            self.blockSignals(True)
+            self.setCurrentIndex(idx)
+            self.blockSignals(False)
+            self._last = hx
+        else:
+            self.blockSignals(True)
+            idx = self.findData(self._last)
+            self.setCurrentIndex(idx if idx >= 0 else 0)
+            self.blockSignals(False)
+
+
 class PlotWorkbench(QWidget):
     """画图工作台主内容。"""
 
@@ -423,6 +480,7 @@ class PlotWorkbench(QWidget):
         self._doc_types = {}
         self._doc_groups = {}
         self._doc_items = {}
+        self._transferred_panel_keys = set()
         self._batch_keys = []
         self._batch_tiles = {}
         self._inline_edit = None
@@ -461,9 +519,10 @@ class PlotWorkbench(QWidget):
         theme.style(cap, lambda t: f"color: {t['SECTION_TEXT']};"
                                    " font-weight: 600;")
         left_lay.addWidget(cap)
-        hint = QLabel("转入图：从精修 / 物相 / 序列批处理转入的图（优先）；"
-                      "生成图：当前会话已生成的图面板。按住 Ctrl/⌘ 或 Shift 可"
-                      "多选同类型图批量修改，不同类型不能同时选择。")
+        hint = QLabel("转入图：从精修 / 物相 / 序列批处理或面板工具栏 [画图] "
+                      "转入的图（优先）；生成图：当前会话已生成的图面板。"
+                      "按住 Ctrl/⌘ 或 Shift 可多选同类型图批量修改，"
+                      "不同类型不能同时选择。")
         hint.setWordWrap(True)
         theme.hint(hint)
         left_lay.addWidget(hint)
@@ -519,7 +578,6 @@ class PlotWorkbench(QWidget):
                 (self.preview_fit_btn, "恢复适合窗口（也可双击预览区）")):
             btn.setObjectName("draw_preview_nav_btn")
             btn.setToolTip(tip)
-            btn.setFixedHeight(22)
             btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
             phead.addWidget(btn)
         c_lay.addLayout(phead)
@@ -527,6 +585,7 @@ class PlotWorkbench(QWidget):
         self.preview.setObjectName("preview")
         self.preview.on_click = (
             lambda scene_pt, pv: self._on_preview_click(scene_pt, pv))
+        self.preview.on_view_changed = self._schedule_preview
         self.preview.on_drag_start = (
             lambda scene_pt, pv: self._on_preview_drag_start(scene_pt, pv))
         self.preview.on_drag_move = (
@@ -909,9 +968,13 @@ class PlotWorkbench(QWidget):
         except Exception:                          # noqa: BLE001
             pass
 
-    def refresh_documents(self, select_key: str | None = None) -> None:
+    def refresh_documents(self, select_key: str | None = None,
+                          transfer_key: str | None = None) -> None:
+        if transfer_key and transfer_key in self.window.plot_docks:
+            self._transferred_panel_keys.add(str(transfer_key))
+        self._transferred_panel_keys &= set(self.window.plot_docks)
         self._discover_external_documents()
-        panel_docs, external_docs = [], []
+        panel_docs, sent_panel_docs, external_docs = [], [], []
         self._doc_types = {}
         self._doc_groups = {}
         for key, dock in list(self.window.plot_docks.items()):
@@ -922,15 +985,19 @@ class PlotWorkbench(QWidget):
                 continue
             title = (dock.windowTitle() or getattr(dock, "panel_display", "")
                      or key)
-            panel_docs.append((key, str(title)))
+            if str(key) in self._transferred_panel_keys:
+                sent_panel_docs.append((key, str(title)))
+                self._doc_groups[key] = "sent"
+            else:
+                panel_docs.append((key, str(title)))
+                self._doc_groups[key] = "default"
             self._doc_types[key] = str(key).split("|", 1)[0]
-            self._doc_groups[key] = "default"
         for key, doc in self._external.items():
             external_docs.append((key, str(doc.get("title") or key)))
             self._doc_types[key] = f"external:{key}"
             self._doc_groups[key] = "sent"
         # 转入图优先排在上面，生成图在下面
-        docs = external_docs + panel_docs
+        docs = external_docs + sent_panel_docs + panel_docs
         self._docs = docs
         target = select_key or self._current_key
         keys = [k for k, _ in docs]
@@ -960,7 +1027,10 @@ class PlotWorkbench(QWidget):
             it = QTreeWidgetItem([title])
             it.setData(0, Qt.ItemDataRole.UserRole, key)
             if self._doc_groups.get(key) == "sent":
-                it.setToolTip(0, f"转入图（其他工作台） · {key}")
+                if key in self.window.plot_docks:
+                    it.setToolTip(0, f"转入图（面板工具栏） · {key}")
+                else:
+                    it.setToolTip(0, f"转入图（其他工作台） · {key}")
             else:
                 it.setToolTip(
                     0, f"生成图（当前会话） · 类型："
@@ -969,12 +1039,14 @@ class PlotWorkbench(QWidget):
             self._doc_items[key] = it
 
         ext_group = _group(
-            "转入图", len(external_docs),
-            "从精修 / 物相 / 序列批处理转入的图（优先显示）")
+            "转入图", len(external_docs) + len(sent_panel_docs),
+            "从精修 / 物相 / 序列批处理或面板工具栏 [画图] 转入的图（优先显示）")
         gen_group = _group(
             "生成图", len(panel_docs),
             "当前会话已生成的图面板")
         for key, title in external_docs:
+            _item(ext_group, key, title)
+        for key, title in sent_panel_docs:
             _item(ext_group, key, title)
         for key, title in panel_docs:
             _item(gen_group, key, title)
@@ -1547,9 +1619,12 @@ class PlotWorkbench(QWidget):
             if is_ext and key == "external:phase":
                 self._build_phase_group(style_lay, dock)
             if is_ext and key == "external:refine":
+                get_style(dock)["hkl_labels"] = None
                 self._build_fit_group(style_lay, dock)
+            dedicated = is_ext and key in ("external:phase", "external:refine")
             if view in ("1D", "对比", "剖面", "瀑布"):
-                self._build_series_group(style_lay, dock, ax)
+                if not dedicated:
+                    self._build_series_group(style_lay, dock, ax)
                 self._build_legend_group(style_lay, dock, ax)
                 self._build_inset_group(style_lay, dock, ax)
             if view in ("2D", "热图") and not is_ext:
@@ -1559,7 +1634,7 @@ class PlotWorkbench(QWidget):
             self._build_annotations_groups(annot_lay, dock, ax)
             if view == "1D" and not is_ext:
                 self._build_peak_label_group(annot_lay, dock)
-            if view == "1D" and (not is_ext or key == "external:refine"):
+            if view == "1D" and not is_ext:
                 self._build_hkl_group(annot_lay, dock)
             self._build_span_group(annot_lay, dock, ax)
             self._build_arrow_group(annot_lay, dock, ax)
@@ -1821,12 +1896,11 @@ class PlotWorkbench(QWidget):
                            ("label_size", "轴标签字号"),
                            ("tick_size", "刻度字号"),
                            ("legend_size", "图例字号")):
-            spin = QDoubleSpinBox()
+            spin = DefaultDoubleSpinBox()
             spin.setRange(0.0, 48.0)
             spin.setDecimals(1)
             spin.setSingleStep(0.5)
             spin.setKeyboardTracking(False)
-            spin.setSpecialValueText("默认")
             spin.setSuffix(" pt")
             spin.setValue(float(style.get(key) or 0.0))
             spin.setToolTip("0 / 默认 = 保持当前图原本的字号")
@@ -2038,12 +2112,11 @@ class PlotWorkbench(QWidget):
         gidx = grid.findData(str(style.get("grid", "default")))
         grid.setCurrentIndex(gidx if gidx >= 0 else 0)
         form.addRow("网格", grid)
-        spine = QDoubleSpinBox()
+        spine = DefaultDoubleSpinBox()
         spine.setRange(0.0, 5.0)
         spine.setDecimals(2)
         spine.setSingleStep(0.1)
         spine.setKeyboardTracking(False)
-        spine.setSpecialValueText("默认")
         spine.setValue(float(style.get("spine_width") or 0.0))
         form.addRow("轴线粗细", spine)
         spine_checks = {}
@@ -2264,12 +2337,11 @@ class PlotWorkbench(QWidget):
         label_edit.setPlaceholderText("留空 = 默认显示名（单条曲线可改图例名）")
         label_edit.setToolTip("自定义曲线在图例/悬停里的显示名；只对选中的单条曲线生效")
         form.addRow("显示名", label_edit)
-        lw_spin = QDoubleSpinBox()
+        lw_spin = DefaultDoubleSpinBox()
         lw_spin.setRange(0.0, 10.0)
         lw_spin.setDecimals(2)
         lw_spin.setSingleStep(0.1)
         lw_spin.setKeyboardTracking(False)
-        lw_spin.setSpecialValueText("默认")
         lw_spin.setSuffix(" pt")
         form.addRow("线宽", lw_spin)
         ls_combo = QComboBox()
@@ -2500,22 +2572,18 @@ class PlotWorkbench(QWidget):
 
     # ── P2：参考线 / 文字标注 / 样式模板 ─────────────────────────
     _STYLE_COLORS = (
-        ("深灰", "#333333"), ("黑", "#111111"), ("蓝", "#1f5fa8"),
-        ("红", "#c0392b"), ("橙", "#e08a1e"), ("青", "#2a9d8f"),
-        ("紫", "#8e5aa8"), ("绿", "#1baf7a"), ("灰", "#6b7280"),
+        ("深灰", "#333333"), ("灰", "#6b7280"), ("浅灰", "#9aa4ae"),
+        ("黑", "#111111"),
+        ("深蓝", "#17457d"), ("蓝", "#1f5fa8"), ("浅蓝", "#6b9bd6"),
+        ("深红", "#a93226"), ("红", "#c0392b"), ("浅红", "#e88b84"),
+        ("深橙", "#b5651d"), ("橙", "#e08a1e"), ("浅橙", "#f0b35a"),
+        ("深青", "#1f7a70"), ("青", "#2a9d8f"), ("浅青", "#6cc5b8"),
+        ("深紫", "#5b3a8a"), ("紫", "#8e5aa8"), ("浅紫", "#b893d4"),
+        ("深绿", "#157f59"), ("绿", "#1baf7a"), ("浅绿", "#6bd0a8"),
     )
 
     def _color_combo(self, current, default: str):
-        combo = QComboBox()
-        for label, hx in self._STYLE_COLORS:
-            combo.addItem(label, hx)
-        val = str(current or default)
-        idx = combo.findData(val)
-        if idx < 0:
-            combo.addItem(val.upper(), val)
-            idx = combo.count() - 1
-        combo.setCurrentIndex(idx)
-        return combo
+        return _ColorCombo(current, default, self._STYLE_COLORS)
 
     def _phase_style_cfg(self, dock) -> dict:
         style = get_style(dock)
@@ -5590,6 +5658,36 @@ class PlotWorkbench(QWidget):
                     "rect": (min(xs), min(ys), max(xs), max(ys)),
                     "tol": 0.012, "text": "矩形框",
                     "edit_text": f"{bx:g}, {by:g}, {bw:g}, {bh:g}"})
+            # 物相堆叠样品曲线：选中后可上下拖动整行
+            try:
+                for line in ax.lines:
+                    pkey = getattr(line, "_xrd_phase_curve", None)
+                    if pkey is None:
+                        continue
+                    xd = np.asarray(line.get_xdata(), dtype=float)
+                    yd = np.asarray(line.get_ydata(), dtype=float)
+                    if xd.size < 2 or yd.size != xd.size:
+                        continue
+                    good = np.isfinite(xd) & np.isfinite(yd)
+                    if not np.any(good):
+                        continue
+                    xs_g = xd[good]
+                    ys_g = yd[good]
+                    step_i = max(1, len(xs_g) // 140)
+                    pts = []
+                    for k in range(0, len(xs_g), step_i):
+                        pt = _frac_pt(xs_g[k], ys_g[k])
+                        if pt is not None:
+                            pts.append(pt)
+                    if len(pts) >= 2:
+                        regions.append({
+                            "kind": "phase_curve",
+                            "index": str(pkey),
+                            "polyline": pts,
+                            "tol": 0.022,
+                            "text": f"样品曲线 {pkey}"})
+            except Exception:                      # noqa: BLE001
+                pass
             return regions
         finally:
             if target is not None:
@@ -5598,6 +5696,15 @@ class PlotWorkbench(QWidget):
                                         forward=False)
                 except TypeError:
                     fig.set_size_inches(old_inches[0], old_inches[1])
+
+    @classmethod
+    def _polyline_dist(cls, u, v, pts) -> float:
+        if not pts:
+            return 1e9
+        if len(pts) == 1:
+            return ((u - pts[0][0]) ** 2 + (v - pts[0][1]) ** 2) ** 0.5
+        return min(cls._seg_dist(u, v, pts[i], pts[i + 1])
+                   for i in range(len(pts) - 1))
 
     @staticmethod
     def _seg_dist(u, v, a, b) -> float:
@@ -5653,6 +5760,10 @@ class PlotWorkbench(QWidget):
                 dist = min(self._seg_dist(u, v, a, b) for a, b in edges)
                 if dist <= tol:
                     score = (2.0, dist)
+            if score is None and "polyline" in region:
+                dist = self._polyline_dist(u, v, region["polyline"])
+                if dist <= float(region.get("tol", 0.022)):
+                    score = (3.0, dist)
             if score is not None:
                 scored.append((score, region))
         if not scored:
@@ -5688,6 +5799,10 @@ class PlotWorkbench(QWidget):
             self._clear_selected_edit()
             return False
         self._select_edit(dock, hit)
+        if hit.get("kind") == "phase_curve":
+            self.status_label.setText(
+                "已选中曲线：上下拖动可调整整行位置（点空白取消选中）")
+            return True
         view_pos = preview.mapFromScene(scene_pt)
         self._open_inline_edit(
             view_pos, hit.get("edit_text", hit["text"]),
@@ -5755,6 +5870,13 @@ class PlotWorkbench(QWidget):
             sx1, sy1 = pt(x1, y0)
             return ((sx0, sy0, sx1, sy1),
                     [(sx0, sy0), (sx1, sy0), (sx1, sy1), (sx0, sy1)])
+        if "polyline" in region and region["polyline"]:
+            sc = [pt(u, v) for u, v in region["polyline"]]
+            xs = [p[0] for p in sc]
+            ys = [p[1] for p in sc]
+            bbox = (min(xs) - 3, min(ys) - 3, max(xs) + 3, max(ys) + 3)
+            handles = [sc[0], sc[len(sc) // 2], sc[-1]]
+            return bbox, handles
         return None, []
 
     def _refresh_selection_overlay(self) -> None:
@@ -5825,7 +5947,7 @@ class PlotWorkbench(QWidget):
             return False
         kind = region.get("kind")
         if kind not in ("text", "ref_line", "span_geom",
-                        "arrow_geom", "box_geom"):
+                        "arrow_geom", "box_geom", "phase_curve"):
             return False
         u, v = uv
         style = get_style(dock)
@@ -5890,6 +6012,31 @@ class PlotWorkbench(QWidget):
                 state = {"kind": kind, "index": idx, "mode": mode,
                          "start_uv": uv, "p0": a, "p1": b,
                          "start_frac": f0, "orig": item}
+            elif kind == "phase_curve":
+                pts = region.get("polyline") or []
+                if self._polyline_dist(u, v, pts) > float(
+                        region.get("tol", 0.022)) * 1.4:
+                    return False
+                pkey = str(region.get("index") or "")
+                pcfg = style.get("phase") if isinstance(
+                    style.get("phase"), dict) else {}
+                offsets = pcfg.get("stack_offsets") if isinstance(
+                    pcfg.get("stack_offsets"), dict) else {}
+                try:
+                    off0 = float(offsets.get(pkey) or 0.0)
+                except (TypeError, ValueError):
+                    off0 = 0.0
+                try:
+                    step_v = float(pcfg.get("stack_step") or 1.0)
+                except (TypeError, ValueError):
+                    step_v = 1.0
+                data_pt = self._frac_to_data(dock, u, v)
+                if data_pt is None:
+                    return False
+                state = {"kind": kind, "index": pkey, "mode": "vertical",
+                         "start_uv": uv, "offset": off0,
+                         "step": max(step_v, 1e-6),
+                         "start_y": float(data_pt[1]), "orig": {}}
             elif kind == "box_geom":
                 x0, y0, x1, y1 = region["rect"]
                 corners = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
@@ -5957,6 +6104,7 @@ class PlotWorkbench(QWidget):
         kind = st["kind"]
         idx = st["index"]
         item = st["orig"]
+        style = get_style(dock)
         changed = False
         try:
             if kind == "text":
@@ -6053,6 +6201,20 @@ class PlotWorkbench(QWidget):
                 self.update_arrow(idx, x0, y0, x1, y1,
                                   str(item.get("text") or ""),
                                   str(item.get("color") or "#1f2937"))
+                changed = True
+            elif kind == "phase_curve":
+                nd = self._frac_to_data(dock, uv[0], uv[1])
+                if nd is None:
+                    return
+                delta_y = float(nd[1]) - float(st.get("start_y", 0.0))
+                step_v = max(float(st.get("step", 1.0)), 1e-6)
+                pkey = str(st.get("index") or "")
+                pcfg = dict(style.get("phase") or {})
+                offsets = dict(pcfg.get("stack_offsets") or {})
+                offsets[pkey] = float(st.get("offset", 0.0)) + delta_y / step_v
+                pcfg["stack_offsets"] = offsets
+                style["phase"] = pcfg
+                self._apply_style()
                 changed = True
             elif kind == "box_geom":
                 bx = float(item.get("x"))
@@ -6645,7 +6807,12 @@ class PlotWorkbench(QWidget):
                 pv.clear("这张图还没有可预览的画布")
                 continue
             try:
-                pix = self._figure_pixmap(fig, dock, 130)
+                try:
+                    dpr = max(1.0, float(pv.devicePixelRatioF()))
+                except Exception:                  # noqa: BLE001
+                    dpr = 1.0
+                dpi = int(min(320, max(130, round(130 * dpr))))
+                pix = self._figure_pixmap(fig, dock, dpi)
                 if pix.isNull():
                     pv.clear("预览渲染失败")
                 else:
@@ -6667,15 +6834,47 @@ class PlotWorkbench(QWidget):
             self.preview.clear("这张图还没有可预览的画布")
             return
         dock = self._current_dock()
+        preview = self.preview
+        old_w = (float(preview._pix.width())
+                 if preview._pix is not None and not preview._pix.isNull()
+                 else 0.0)
+        center_frac = None
+        if old_w > 0 and not preview._fit_mode:
+            try:
+                vp = preview.viewport()
+                cs = preview.mapToScene(vp.rect().center())
+                rect = preview.sceneRect()
+                if rect.width() > 0 and rect.height() > 0:
+                    center_frac = (cs.x() / rect.width(),
+                                   cs.y() / rect.height())
+            except Exception:                      # noqa: BLE001
+                center_frac = None
         try:
-            pix = self._figure_pixmap(fig, dock, 180)
+            dpr = max(1.0, float(preview.devicePixelRatioF()))
+            zscale = 1.0
+            if old_w > 0 and not preview._fit_mode:
+                try:
+                    zscale = max(1.0, float(preview.transform().m11()))
+                except Exception:                  # noqa: BLE001
+                    zscale = 1.0
+            dpi = int(min(600, max(180, round(180 * dpr * zscale))))
+            pix = self._figure_pixmap(fig, dock, dpi)
             if pix.isNull():
-                self.preview.clear("预览渲染失败")
+                preview.clear("预览渲染失败")
             else:
-                self.preview.set_pixmap(pix)
+                preview.set_pixmap(pix)
+                new_w = float(pix.width())
+                if center_frac is not None and old_w > 0 and new_w > 0:
+                    k = new_w / old_w
+                    if abs(k - 1.0) > 1e-3:
+                        preview.scale(1.0 / k, 1.0 / k)
+                    rect = preview.sceneRect()
+                    target = (QPointF(center_frac[0] * rect.width(),
+                                      center_frac[1] * rect.height()))
+                    preview.centerOn(target)
                 self._refresh_selection_overlay()
         except Exception as err:                   # noqa: BLE001
-            self.preview.clear(f"预览渲染失败：{err}")
+            preview.clear(f"预览渲染失败：{err}")
 
     def render_now(self) -> None:
         """工作台上屏时由 _show_workbench_window 调用：确保首帧有图。"""

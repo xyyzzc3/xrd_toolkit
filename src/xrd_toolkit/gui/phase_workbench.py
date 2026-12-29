@@ -2262,7 +2262,15 @@ class PhaseWorkbench(QWidget):
         palette = ("#2a9d8f", "#1f5fa8", "#c0392b", "#333333",
                    "#e08a1e", "#8e5aa8", "#1f6f8b", "#b05c9e")
         n_curves = len(curves)
-        bases = [(n_curves - 1 - i) * step for i in range(n_curves)]
+        offsets_cfg = cfg.get("stack_offsets") if isinstance(
+            cfg.get("stack_offsets"), dict) else {}
+        bases = []
+        for i, (skey, _label, _cth, _cy) in enumerate(curves):
+            try:
+                off = float(offsets_cfg.get(str(skey)) or 0.0)
+            except (TypeError, ValueError):
+                off = 0.0
+            bases.append((n_curves - 1 - i + off) * step)
         top_tth = top_scaled = None
         xlo_all, xhi_all = 1e30, -1e30
         for i, (skey, label, cth, cy) in enumerate(curves):
@@ -2278,7 +2286,13 @@ class PhaseWorkbench(QWidget):
                 top_scaled = scaled
             color = (obs_color if (i == 0 and cfg.get("obs_color"))
                      else palette[i % len(palette)])
-            ax.plot(cth, scaled, "-", lw=obs_lw, color=color, zorder=3 + i)
+            line, = ax.plot(cth, scaled, "-", lw=obs_lw, color=color,
+                            zorder=3 + i)
+            try:
+                line._xrd_phase_curve = str(skey)
+                line._xrd_phase_base = float(bases[i])
+            except Exception:                      # noqa: BLE001
+                pass
             xlo_all = min(xlo_all, float(np.nanmin(cth)))
             xhi_all = max(xhi_all, float(np.nanmax(cth)))
             if label:
@@ -2352,7 +2366,7 @@ class PhaseWorkbench(QWidget):
                     ax.text(xv, y_txt, lab, rotation=90,
                             fontsize=hkl_font, color=color, ha="center",
                             va="bottom", clip_on=False, zorder=10)
-        y_top = (n_curves - 1) * step + curve_scale + 0.30 * step
+        y_top = (max(bases) if bases else 0.0) + curve_scale + 0.30 * step
         ax.set_xlim(xlo, xhi)
         ax.set_ylim(y_bottom - 0.05 * step, y_top)
         ax.set_yticks([])

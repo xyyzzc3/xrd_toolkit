@@ -1106,6 +1106,12 @@ def apply_theme(app=None, mode: str | None = None) -> None:
             _apply_native_color_scheme(app)
             app.setPalette(build_palette(_active_mode))
             app.setStyleSheet(build_stylesheet(_active_mode))
+            try:
+                from xrd_toolkit.gui.spin_widgets import (
+                    install_combo_wheel_guard)
+                install_combo_wheel_guard(app)
+            except Exception:                      # noqa: BLE001
+                pass
         refresh_widgets(app)
         _apply_plot_mode(_active_mode)
     finally:

@@ -1650,12 +1650,13 @@ class RefineWorkbench(QWidget):
         top.addWidget(self.open_cif_btn)
         self.bundled_lib_btn = QPushButton("内置相库")
         self.bundled_lib_btn.setToolTip(
-            "切到软件自带的精选相库（常见无机物/电池材料）")
+            "使用软件自带的精选相库（常见无机物/电池材料），并直接弹出结构选择")
         self.bundled_lib_btn.clicked.connect(self._use_bundled_library)
         top.addWidget(self.bundled_lib_btn)
         self.library_mgr_btn = QPushButton("相库…")
         self.library_mgr_btn.setToolTip(
-            "管理相库：内置精选库、已安装的扩展库、在线下载与 zip 导入")
+            "管理相库：内置精选库、已安装的扩展库、在线下载与 zip 导入；"
+            "选好相库后会直接弹出结构选择")
         self.library_mgr_btn.clicked.connect(self._open_library_manager)
         top.addWidget(self.library_mgr_btn)
         root.addLayout(top)
@@ -2291,13 +2292,86 @@ class RefineWorkbench(QWidget):
         self.render_now()
         self._set_status("已选好曲线与结构，点 [开始精修]")
 
+    def _choose_structure_dialog(self, title: str = "选择结构") -> bool:
+        """弹出可搜索的结构列表；选中后直接填进结构下拉（不再手动再点）。"""
+        count = self.cif_combo.count()
+        if count <= 0:
+            self._set_status("当前相库里没有可用的 CIF 结构")
+            return False
+        dlg = QDialog(self)
+        dialog_style.prepare_dialog(dlg, title=title, modal=True,
+                                    min_width=380)
+        lay = QVBoxLayout(dlg)
+        hint = QLabel("选择后直接作为当前精修结构；可在上方搜索结构名。")
+        hint.setWordWrap(True)
+        theme.hint(hint)
+        lay.addWidget(hint)
+        search = QLineEdit()
+        search.setPlaceholderText("搜索结构名…")
+        lay.addWidget(search)
+        lst = QListWidget()
+        lst.setMinimumHeight(240)
+        for i in range(count):
+            text = self.cif_combo.itemText(i)
+            path = str(self.cif_combo.itemData(i) or "")
+            lst.addItem(text)
+            it = lst.item(i)
+            it.setData(Qt.ItemDataRole.UserRole, i)
+            if path:
+                it.setToolTip(path)
+        lay.addWidget(lst, 1)
+
+        def _filter(text):
+            needle = str(text or "").strip().lower()
+            first_visible = -1
+            for i in range(lst.count()):
+                it = lst.item(i)
+                visible = (not needle) or needle in it.text().lower() or (
+                    needle in str(it.toolTip() or "").lower())
+                it.setHidden(not visible)
+                if visible and first_visible < 0:
+                    first_visible = i
+            cur = lst.currentItem()
+            if first_visible >= 0 and (
+                    cur is None or cur.isHidden()):
+                lst.setCurrentRow(first_visible)
+
+        search.textChanged.connect(_filter)
+        lst.itemDoubleClicked.connect(lambda _it: dlg.accept())
+        cur_idx = self.cif_combo.currentIndex()
+        if 0 <= cur_idx < lst.count():
+            lst.setCurrentRow(cur_idx)
+        dialog_style.footer(dlg, lay, accept_text="使用这个结构",
+                            cancel_text="取消")
+        search.setFocus()
+        if dlg.exec() != QDialog.Accepted:
+            return False
+        row = lst.currentRow()
+        if row < 0 or lst.item(row) is None or lst.item(row).isHidden():
+            row = next((i for i in range(lst.count())
+                        if not lst.item(i).isHidden()), -1)
+        if row < 0:
+            return False
+        target = lst.item(row).data(Qt.ItemDataRole.UserRole)
+        try:
+            idx = int(target)
+        except (TypeError, ValueError):
+            idx = row
+        if 0 <= idx < self.cif_combo.count():
+            self.cif_combo.setCurrentIndex(idx)
+        self._refresh_sites()
+        self._set_status(f"已选择结构：{self.cif_combo.currentText()}")
+        return True
+
     def _use_bundled_library(self):
-        """[内置相库]：结构下拉切到随包的精选相库（2026-11-11 第 10 条）。"""
+        """[内置相库]：切到随包精选相库并直接弹出结构选择。"""
         self.lib_dir = paths.phase_library_dir()
         self.refresh_cifs()
         count = (len(list(self.lib_dir.glob("*.cif")))
                  if self.lib_dir.is_dir() else 0)
         self._set_status(f"已切换到内置精选相库（{count} 张 CIF）")
+        if count:
+            self._choose_structure_dialog("内置相库 · 选择结构")
 
     def _open_library_manager(self):
         from xrd_toolkit.gui.phase_library import PhaseLibraryDialog
@@ -2309,6 +2383,8 @@ class RefineWorkbench(QWidget):
         count = (len(list(self.lib_dir.glob("*.cif")))
                  if self.lib_dir.is_dir() else 0)
         self._set_status(f"已切换到「{dlg.chosen_name}」（{count} 张 CIF）")
+        if count:
+            self._choose_structure_dialog(f"「{dlg.chosen_name}」· 选择结构")
 
     def _open_cif(self):
         start = dialog_style.last_dir("phase_cif", self.lib_dir)
@@ -4393,37 +4469,63 @@ class RefineWorkbench(QWidget):
                             palette[i % len(palette)]))
                     n = len(rows)
                     if n:
-                        axb.set_ylim(0.0, float(n) + 0.55)
+                        axb.set_ylim(0.0, float(n) + 0.62)
                         try:
                             xlo, xhi = main.get_xlim()
                         except Exception:          # noqa: BLE001
                             xlo, xhi = 0.0, 1.0
-                        gap = max(0.08, 0.009 * abs(float(xhi) - float(xlo)))
-                        hfont = _flt("hkl_font", 6.5, 4.0, 14.0)
+                        gap = max(0.12, 0.012 * abs(float(xhi) - float(xlo)))
+                        hfont = _flt("hkl_font", 6.0, 4.0, 14.0)
+                        # 主相强度（若可用）用来挑强峰标注，避免满图挤满 hkl
+                        main_int = None
+                        try:
+                            cand_i = getattr(result, "peak_intensities", None)
+                            if cand_i is None or len(cand_i) != len(rows[0][0]):
+                                cand_i = getattr(result, "peak_table_intensities",
+                                                 None)
+                            if cand_i is not None and len(cand_i) == len(rows[0][0]):
+                                main_int = np.asarray(cand_i, dtype=float)
+                        except Exception:          # noqa: BLE001
+                            main_int = None
                         for i, (tarr, harr, color) in enumerate(rows):
                             if harr is None or len(harr) != len(tarr):
                                 continue
-                            last = -1e9
-                            count = 0
-                            for j in np.argsort(tarr):
-                                xv = float(tarr[j])
+                            cands = []
+                            inten = main_int if i == 0 else None
+                            for j in range(len(tarr)):
+                                try:
+                                    xv = float(tarr[j])
+                                except (TypeError, ValueError):
+                                    continue
                                 if not np.isfinite(xv):
                                     continue
                                 if xv < xlo - 1e-9 or xv > xhi + 1e-9:
                                     continue
-                                if xv - last < gap:
-                                    continue
                                 lab = RefineWorkbench._fit_hkl_text(harr[j])
                                 if not lab:
                                     continue
+                                try:
+                                    sv = (float(inten[j]) if inten is not None
+                                          and np.isfinite(inten[j]) else 1.0)
+                                except Exception:  # noqa: BLE001
+                                    sv = 1.0
+                                cands.append((xv, lab, sv))
+                            # 按强度从大到小挑，且保证最小间距，最多 16 条
+                            chosen = []
+                            for xv, lab, sv in sorted(cands,
+                                                      key=lambda c: -c[2]):
+                                if any(abs(xv - cx) < gap
+                                       for cx, _l in chosen):
+                                    continue
+                                chosen.append((xv, lab))
+                                if len(chosen) >= 16:
+                                    break
+                            for xv, lab in sorted(chosen,
+                                                  key=lambda c: c[0]):
                                 axb.text(xv, float(n - 1 - i) + 0.72, lab,
                                          rotation=90, fontsize=hfont,
                                          color=color, ha="center",
                                          va="bottom", clip_on=True, zorder=5)
-                                last = xv
-                                count += 1
-                                if count >= 36:
-                                    break
             # 统一样式里的字体也同步到差值/布拉格轴，保证整张图一致
             family = str(style.get("font_family") or "")
             try:

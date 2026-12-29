@@ -169,9 +169,13 @@ class _SlimToolbar(QWidget):
         canvas.toolbar = self
 
     def _open_workbench(self):
-        """[画图]：跳到画图工作台并选中这张图。"""
+        """[画图]：跳到画图工作台并选中这张图（从面板转入「转入图」组）。"""
         if self._window is None or self._panel_key is None:
             return
+        try:
+            self._window._draw_pending_transfer = self._panel_key
+        except Exception:                          # noqa: BLE001
+            pass
         opener = getattr(self._window, "open_draw_workbench", None)
         if callable(opener):
             opener(self._panel_key)
@@ -325,7 +329,13 @@ def _save_panel(window: QMainWindow, key: str, get_dock=None) -> None:
     if key in window.plot_docks:
         opener = getattr(window, "open_draw_workbench", None)
         if callable(opener):
-            on_edit = lambda k=key, op=opener: op(k)
+            def _go_edit(k=key, op=opener):
+                try:
+                    window._draw_pending_transfer = k
+                except Exception:                  # noqa: BLE001
+                    pass
+                op(k)
+            on_edit = _go_edit
     from xrd_toolkit.gui.plot.figure_style import page_size_note
     options = _ask_save_options(window, on_edit=on_edit,
                                 size_note=page_size_note(dock))

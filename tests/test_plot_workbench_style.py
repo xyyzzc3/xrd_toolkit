@@ -1447,5 +1447,155 @@ class TestWorkbenchStyle(unittest.TestCase):
         self.assertFalse(ed._fields["template_del_btn"].isEnabled())
 
 
+    def test_panel_toolbar_entry_goes_to_transferred_group(self):
+        ed, dock, key = self._open()
+        # 模拟从 1D 面板标题栏小工具栏点 [画图工作台]
+        content = gui_state._content(dock)
+        content.toolbar._actions["plot_workbench"].trigger()
+        QApplication.processEvents()
+        self.assertIn(key, ed._transferred_panel_keys)
+        item = ed._find_item(key)
+        self.assertIsNotNone(item)
+        self.assertTrue(item.parent().text(0).startswith("转入图"))
+        self.assertEqual(ed._doc_groups.get(key), "sent")
+        # 列表里只出现一次，且数量与图总数一致
+        self.assertEqual(len(ed._doc_items), len(self.w.plot_docks))
+
+    def test_preview_high_dpi_and_wheel_step_is_small(self):
+        from PySide6.QtCore import QPoint, QPointF
+        from PySide6.QtGui import QWheelEvent
+        ed, dock, key = self._open()
+        ed._render_preview()
+        QApplication.processEvents()
+        self.assertIsNotNone(ed.preview._pix)
+        w0 = ed.preview._pix.width()
+        # 顶部放大/缩小/适应不再被固定高度裁切
+        for btn in (ed.preview_zoom_in_btn, ed.preview_zoom_out_btn,
+                    ed.preview_fit_btn):
+            self.assertGreaterEqual(btn.height(), btn.sizeHint().height() - 1)
+        before = ed.preview.transform().m11()
+        ev = QWheelEvent(
+            QPointF(10, 10), QPointF(10, 10), QPoint(0, 0),
+            QPoint(0, 120), Qt.MouseButton.NoButton,
+            Qt.KeyboardModifier.NoModifier,
+            Qt.ScrollPhase.NoScrollPhase, False)
+        ed.preview.wheelEvent(ev)
+        QApplication.processEvents()
+        after = ed.preview.transform().m11()
+        self.assertAlmostEqual(after / before, 1.05, places=2)
+        # 放大后重绘时自动提高预览渲染 dpi（清晰度不再马赛克）
+        ed.preview._fit_mode = False
+        ed.preview.scale(2.0, 2.0)
+        ed._render_preview()
+        QApplication.processEvents()
+        self.assertGreater(ed.preview._pix.width(), w0)
+
+    def test_refine_and_phase_use_dedicated_controls_only(self):
+        from matplotlib.figure import Figure
+        from xrd_toolkit.gui.plot_workbench import open_external_figure
+        from PySide6.QtGui import QColor
+        fig = Figure(figsize=(4, 3))
+        ax = fig.add_subplot(111)
+        ax.plot([0, 1], [0, 1])
+        opts = {}
+        open_external_figure(
+            self.w, "external:phase", "物相筛选图", lambda: fig,
+            lambda: dict(opts), lambda o: opts.update(o or {}))
+        QApplication.processEvents()
+        ed = self.w.draw_editor
+        self.assertNotIn("series_target", ed._fields,
+                         "物相专用图不应再有通用曲线样式（避免冲突）")
+        # 手机般的浅/深预设 + 自定义颜色入口
+        combo = ed._fields["phase_obs_color"]
+        self.assertGreaterEqual(combo.count(), 20)
+        self.assertGreaterEqual(combo.findData("__custom__"), 0)
+        self.assertGreaterEqual(combo.findData("#6b9bd6"), 0)  # 浅蓝
+        with mock.patch("xrd_toolkit.gui.plot_workbench.QColorDialog.getColor",
+                        return_value=QColor("#123456")):
+            combo.setCurrentIndex(combo.findData("__custom__"))
+        QApplication.processEvents()
+        self.assertEqual(fs.get_style(ed._current_dock())["phase"]
+                         ["obs_color"], "#123456")
+        # 精修图：无通用曲线样式、无通用峰顶 hkl 组
+        rfig = Figure(figsize=(4, 3))
+        rax = rfig.add_subplot(111)
+        rax.plot([0, 1], [0, 1])
+        ropts = {}
+        open_external_figure(
+            self.w, "external:refine", "精修图", lambda: rfig,
+            lambda: dict(ropts), lambda o: ropts.update(o or {}))
+        QApplication.processEvents()
+        self.assertNotIn("series_target", ed._fields)
+        self.assertNotIn("hkl_list", ed._fields)
+        self.assertIsNone(fs.get_style(ed._current_dock())["hkl_labels"])
+        self.assertIn("fit_calc_color", ed._fields)
+
+    def test_phase_curve_drag_adjusts_stack_offset(self):
+        from matplotlib.figure import Figure
+        from xrd_toolkit.gui.plot_workbench import open_external_figure
+        fig = Figure(figsize=(4, 3))
+        ax = fig.add_subplot(111)
+        ln, = ax.plot([1.0, 2.0, 3.0], [0.0, 1.0, 0.0])
+        ln._xrd_phase_curve = "1D|a"
+        ax.set_xlim(1.0, 3.0)
+        ax.set_ylim(-0.2, 1.2)
+        opts = {}
+        open_external_figure(
+            self.w, "external:phase", "物相筛选图", lambda: fig,
+            lambda: dict(opts), lambda o: opts.update(o or {}))
+        QApplication.processEvents()
+        ed = self.w.draw_editor
+        ed._render_preview()
+        QApplication.processEvents()
+        dock = ed._current_dock()
+        regions = ed._collect_text_regions(dock)
+        reg = next(r for r in regions if r["kind"] == "phase_curve")
+        pix = ed.preview._pix
+        u, v = reg["polyline"][1]
+        p0 = QPointF(u * pix.width(), (1 - v) * pix.height())
+        self.assertTrue(ed._on_preview_click(p0, ed.preview))
+        self.assertFalse(ed._inline_active)
+        p1 = QPointF(p0.x(), p0.y() - 40)
+        self.assertTrue(ed._on_preview_drag_start(p0, ed.preview))
+        ed._on_preview_drag_move(p1, ed.preview)
+        ed._on_preview_drag_end(p1, ed.preview)
+        QApplication.processEvents()
+        offs = fs.get_style(dock)["phase"]["stack_offsets"]
+        self.assertGreater(offs.get("1D|a", 0.0), 0.0)
+
+    def test_refine_library_button_opens_structure_picker(self):
+        from PySide6.QtWidgets import QListWidget
+        self.w.refine_btn.click()
+        QApplication.processEvents()
+        ed = self.w.refine_editor
+        self.assertIsNotNone(ed)
+        chosen = {}
+        orig_index = ed.cif_combo.currentIndex()
+        if ed.cif_combo.count() > 1:
+            target = 1 if orig_index != 1 else 0
+        else:
+            target = 0
+
+        def fake_exec(dlg):
+            lst = dlg.findChild(QListWidget)
+            self.assertIsNotNone(lst)
+            lst.setCurrentRow(target)
+            chosen["n"] = lst.count()
+            return QDialog.Accepted
+        with mock.patch("xrd_toolkit.gui.refine_workbench.QDialog.exec",
+                        new=fake_exec):
+            ed._use_bundled_library()
+        QApplication.processEvents()
+        self.assertGreater(chosen.get("n", 0), 0)
+        self.assertEqual(ed.cif_combo.currentIndex(), target)
+        self.assertIn("已选择结构",
+                      ed.status.text() if hasattr(ed, "status") else "")
+        try:
+            self.w.refine_btn.click()
+            QApplication.processEvents()
+        except Exception:
+            pass
+
+
 if __name__ == "__main__":
     unittest.main()

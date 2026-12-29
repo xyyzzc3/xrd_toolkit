@@ -52,6 +52,7 @@ from xrd_toolkit.gui.panel_state import _log
 from xrd_toolkit.gui.panel_widgets import FlowLayout, _ElideLabel
 from xrd_toolkit.gui.plot_export import save_figure_with_options
 from xrd_toolkit.gui import theme
+from xrd_toolkit.gui.spin_widgets import DefaultIntSpinBox
 from xrd_toolkit.gui.polish import GlassSplitter
 from xrd_toolkit.gui.theme import section_header, set_role
 from xrd_toolkit.gui.tasks import BackgroundTask, user_error_text
@@ -778,9 +779,8 @@ class InSituWorkbench(QWidget):
         self.npt.setSingleStep(100)
         self.npt.setValue(3000)
         left_lay.addLayout(_labeled_row("输出点数", self.npt))
-        self.limit = QSpinBox()
+        self.limit = DefaultIntSpinBox()
         self.limit.setRange(0, 9999)
-        self.limit.setSpecialValueText("全部")
         self.limit.setValue(0)
         self.limit.setToolTip("只跑前 N 帧；0 = 全部（先跑 3 帧看流程）")
         self.limit.valueChanged.connect(
