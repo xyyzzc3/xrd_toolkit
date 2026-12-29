@@ -857,6 +857,11 @@ class PlotWorkbench(QWidget):
         self._style_undo = []
         self._style_redo = []
         self._style_baseline = None
+        self._prop_highlighted = []
+        self._prop_highlight_timer = QTimer(self)
+        self._prop_highlight_timer.setSingleShot(True)
+        self._prop_highlight_timer.timeout.connect(
+            self._clear_prop_highlight)
         self._preview_timer = QTimer(self)
         self._preview_timer.setSingleShot(True)
         self._preview_timer.timeout.connect(self._render_preview)
@@ -1768,6 +1773,10 @@ class PlotWorkbench(QWidget):
 
     # ── 属性面板 ──────────────────────────────────────────────────
     def _clear_property_widget(self) -> None:
+        try:
+            self._clear_prop_highlight()
+        except Exception:                          # noqa: BLE001
+            pass
         while self.props_tabs.count():
             w = self.props_tabs.widget(0)
             self.props_tabs.removeTab(0)
@@ -2124,6 +2133,278 @@ class PlotWorkbench(QWidget):
             lambda _i: self._apply_axis_fields())
         for spin in margins.values():
             spin.valueChanged.connect(lambda _v: self._apply_axis_fields())
+
+    # ── 点击图上元素 → 参数栏自动切到对应页/可改区域并高亮 ────────────
+    def _clear_prop_highlight(self) -> None:
+        """撤掉上一次的控件高亮，恢复原来样式。"""
+        try:
+            self._prop_highlight_timer.stop()
+        except Exception:                          # noqa: BLE001
+            pass
+        for widget, orig in list(getattr(self, "_prop_highlighted", [])):
+            try:
+                widget.setStyleSheet(orig)
+            except Exception:                      # noqa: BLE001
+                pass
+        self._prop_highlighted = []
+
+    @staticmethod
+    def _prop_highlight_qss(widget, *, strong: bool = True) -> str:
+        """给控件做一个醒目的临时边框（不改全局 QSS）。"""
+        tokens = theme.tokens()
+        accent = tokens.get("ACCENT", "#1d5496")
+        soft = tokens.get("ACCENT_SOFT", "#dce8f7")
+        cls = None
+        for base_name, cls_type in (
+                ("QGroupBox", QGroupBox), ("QListWidget", QListWidget),
+                ("QComboBox", QComboBox), ("QDoubleSpinBox", QDoubleSpinBox),
+                ("QSpinBox", QSpinBox), ("QLineEdit", QLineEdit),
+                ("QCheckBox", QCheckBox), ("QPushButton", QPushButton)):
+            if isinstance(widget, cls_type):
+                cls = base_name
+                break
+        if cls is None:
+            return ""
+        if cls == "QGroupBox":
+            return (f"QGroupBox {{ border: 2px solid {accent};"
+                    " border-radius: 5px; }")
+        if cls in ("QLineEdit", "QComboBox", "QListWidget", "QSpinBox",
+                   "QDoubleSpinBox"):
+            bg = f" background-color: {soft};" if strong else ""
+            return (f"{cls} {{ border: 2px solid {accent};"
+                    f" border-radius: 4px;{bg} }}")
+        return f"{cls} {{ border: 2px solid {accent}; border-radius: 4px; }}"
+
+    def _prop_group_box(self, widget):
+        """从控件往上找它所在的 QGroupBox（用于整块高亮）。"""
+        p = widget.parentWidget() if widget is not None else None
+        while p is not None:
+            if isinstance(p, QGroupBox):
+                return p
+            p = p.parentWidget()
+        return None
+
+    @staticmethod
+    def _prop_scroll_area(widget):
+        from PySide6.QtWidgets import QScrollArea
+        p = widget
+        while p is not None:
+            if isinstance(p, QScrollArea):
+                return p
+            p = p.parentWidget()
+        return None
+
+    def _apply_prop_highlight(self, widget, *, scroll_target=None,
+                              group=None) -> None:
+        """高亮目标控件（以及所在分组），滚动到可见位置并定时消退。"""
+        self._clear_prop_highlight()
+        if widget is None:
+            return
+        targets = []
+        if group is None:
+            group = self._prop_group_box(widget)
+        if group is not None:
+            targets.append((group, False))
+        targets.append((widget, True))
+        for w, strong in targets:
+            if w is None or isinstance(w, QGroupBox) and w is group:
+                # 分组只描边、不填底色，避免整块发蓝
+                qss = self._prop_highlight_qss(w, strong=False)
+            else:
+                qss = self._prop_highlight_qss(w, strong=strong)
+            if not qss:
+                continue
+            try:
+                orig = w.styleSheet()
+                w.setStyleSheet((orig + "\n" if orig else "") + qss)
+                self._prop_highlighted.append((w, orig))
+            except Exception:                      # noqa: BLE001
+                pass
+        scroll = self._prop_scroll_area(scroll_target or widget)
+        if scroll is None:
+            scroll = self._prop_scroll_area(widget)
+        if scroll is not None:
+            try:
+                scroll.ensureWidgetVisible(scroll_target or widget, 24, 40)
+            except Exception:                      # noqa: BLE001
+                pass
+        if self._prop_highlighted:
+            self._prop_highlight_timer.start(2400)
+
+    def _select_list_row(self, key: str, index=None, *, data_key=None):
+        """选中标注列表里的对应行（可按行号或 UserRole 匹配）。"""
+        lw = self._fields.get(key)
+        if lw is None:
+            return None
+        row = -1
+        try:
+            if data_key is not None:
+                for i in range(lw.count()):
+                    it = lw.item(i)
+                    if it is not None and str(
+                            it.data(Qt.ItemDataRole.UserRole)) == str(
+                                data_key):
+                        row = i
+                        break
+            elif index is not None:
+                row = int(index)
+            if 0 <= row < lw.count() and lw.currentRow() != row:
+                lw.setCurrentRow(row)
+        except Exception:                          # noqa: BLE001
+            pass
+        return lw
+
+    def _focus_property_for_hit(self, hit, *, select: bool = True) -> None:
+        """点击图上某个元素后，把右侧参数栏切到该元素对应的页并高亮控件。"""
+        if not isinstance(hit, dict):
+            return
+        try:
+            if self.props_tabs.count() <= 0:
+                return
+        except Exception:                          # noqa: BLE001
+            return
+        f = self._fields
+        kind = str(hit.get("kind") or "")
+        tab = None
+        target = None
+        scroll_target = None
+        group = None
+
+        def field(*names):
+            for name in names:
+                w = f.get(name)
+                if w is not None:
+                    return w
+            return None
+
+        if kind == "axis_text":
+            which = str(hit.get("which") or "")
+            if which in ("title", "xlabel", "ylabel"):
+                tab = 0
+                target = field(which, f"{which}_rot_btn")
+        elif kind in ("xtick", "ytick"):
+            tab = 0
+            axis = "x" if kind == "xtick" else "y"
+            target = field(f"{axis}_tick_labels", f"{axis}_ticks",
+                           "x_tick_labels", "x_ticks")
+        elif kind == "legend_label":
+            tab = 1
+            base = hit.get("legend_base")
+            combo = f.get("series_target")
+            if select and combo is not None and base:
+                try:
+                    idx = combo.findData(base)
+                    if idx >= 0 and combo.currentIndex() != idx:
+                        combo.setCurrentIndex(idx)
+                except Exception:                  # noqa: BLE001
+                    pass
+            target = field("series_label", "series_target", "legend_loc")
+            scroll_target = combo if combo is not None else target
+        elif kind == "colorbar_label":
+            tab = 1
+            target = field("colorbar_label")
+        elif kind == "scale_note":
+            tab = 1
+            target = field("scale_note", "colorbar_label")
+        elif kind == "text":
+            tab = 2
+            target = field("text_text", "text_list")
+            if select:
+                scroll_target = self._select_list_row(
+                    "text_list", hit.get("index"))
+        elif kind in ("ref", "ref_line"):
+            tab = 2
+            if select:
+                scroll_target = self._select_list_row(
+                    "ref_list", hit.get("index"))
+            target = field("ref_label" if kind == "ref" else "ref_value",
+                           "ref_label", "ref_value")
+        elif kind == "span_geom":
+            tab = 2
+            if select:
+                scroll_target = self._select_list_row(
+                    "span_list", hit.get("index"))
+            target = field("span_lo", "span_hi", "span_list")
+        elif kind in ("arrow", "arrow_geom"):
+            tab = 2
+            if select:
+                scroll_target = self._select_list_row(
+                    "arrow_list", hit.get("index"))
+            target = field("arrow_text" if kind == "arrow" else "arrow_x0",
+                           "arrow_text", "arrow_x0")
+        elif kind in ("box", "box_geom"):
+            tab = 2
+            if select:
+                scroll_target = self._select_list_row(
+                    "box_list", hit.get("index"))
+            target = field("box_text" if kind == "box" else "box_x",
+                           "box_text", "box_x")
+        elif kind == "peak_label":
+            tab = 2
+            pkey = str(hit.get("peak_key") or "")
+            if select:
+                scroll_target = self._select_list_row(
+                    "peak_label_list", data_key=pkey)
+            target = field("peak_label_list", "peak_label_mode")
+        elif kind == "hkl_label":
+            tab = 2
+            if select:
+                scroll_target = self._select_list_row(
+                    "hkl_list", hit.get("index"))
+            target = field("hkl_list", "hkl_text")
+        elif kind == "phase_curve":
+            tab = 1
+            target = field("phase_mode", "phase_stack_step",
+                           "phase_obs_lw", "series_target")
+        elif kind == "series":
+            tab = 1
+            base = hit.get("series_base")
+            combo = f.get("series_target")
+            if combo is not None:
+                if select and base:
+                    try:
+                        idx = combo.findData(base)
+                        if idx >= 0 and combo.currentIndex() != idx:
+                            combo.setCurrentIndex(idx)
+                    except Exception:              # noqa: BLE001
+                        pass
+                target = combo
+            else:
+                # 物相/精修等专用图没有通用曲线组 → 高亮对应外观控件
+                base_l = str(base or "").lower()
+                if "phase_mode" in f:
+                    target = field("phase_obs_lw", "phase_obs_color",
+                                   "phase_mode")
+                elif "fit_calc_lw" in f:
+                    if "obs" in base_l:
+                        target = field("fit_obs_color", "fit_obs_ms")
+                    elif "diff" in base_l or "resid" in base_l:
+                        target = field("fit_diff_color", "fit_diff_lw")
+                    elif "bg" in base_l or "back" in base_l:
+                        target = field("fit_bg_color", "fit_bg_lw")
+                    else:
+                        target = field("fit_calc_lw", "fit_calc_color")
+                else:
+                    target = field("legend_loc", "legend_show")
+            scroll_target = target if scroll_target is None else scroll_target
+        else:
+            return
+
+        if tab is None or target is None:
+            if tab is not None:
+                try:
+                    self.props_tabs.setCurrentIndex(
+                        max(0, min(tab, self.props_tabs.count() - 1)))
+                except Exception:                  # noqa: BLE001
+                    pass
+            return
+        try:
+            self.props_tabs.setCurrentIndex(
+                max(0, min(tab, self.props_tabs.count() - 1)))
+        except Exception:                          # noqa: BLE001
+            return
+        self._apply_prop_highlight(
+            target, scroll_target=scroll_target or target, group=group)
 
     # ── 撤销 / 重做（样式档案快照，支持同类型批量，2026-12-27）──
     def _update_history_buttons(self) -> None:
@@ -5962,7 +6243,7 @@ class PlotWorkbench(QWidget):
             "scale_note": "色标说明", "ref_line": "参考线数值",
             "span_geom": "阴影区间", "arrow_geom": "箭头坐标",
             "box_geom": "矩形框位置", "box": "矩形框文字",
-            "hkl_label": "晶面指数",
+            "hkl_label": "晶面指数", "series": "曲线",
         }.get(hit.get("kind"), "文字")
 
     def _collect_text_regions(self, dock):
@@ -6067,10 +6348,18 @@ class PlotWorkbench(QWidget):
                         _add(t, "legend_label", t.get_text(),
                              legend_base=line_base_label(lines[idx], idx),
                              legend_anchor=leg_anchor)
+            _colorbar_drawn = False
             for attr in ("_colorbar_2d", "_heat_colorbar"):
                 cb = getattr(dock, attr, None)
                 if cb is None:
                     continue
+                if not _colorbar_drawn:
+                    # 深拷贝后的色标轴 transform 要重画一次才更新到当前画布尺寸
+                    try:
+                        fig.draw(renderer)
+                    except Exception:              # noqa: BLE001
+                        pass
+                    _colorbar_drawn = True
                 for lab in (cb.ax.yaxis.label, cb.ax.xaxis.label):
                     if str(lab.get_text()).strip():
                         _add(lab, "colorbar_label", lab.get_text())
@@ -6224,6 +6513,38 @@ class PlotWorkbench(QWidget):
                             "text": f"样品曲线 {pkey}"})
             except Exception:                      # noqa: BLE001
                 pass
+            # 普通数据曲线：点曲线 → 右侧自动切到曲线样式并选中该条
+            try:
+                for i, line in enumerate(_data_lines(ax)):
+                    if getattr(line, "_xrd_phase_curve", None) is not None:
+                        continue
+                    xd = np.asarray(line.get_xdata(), dtype=float)
+                    yd = np.asarray(line.get_ydata(), dtype=float)
+                    if xd.size < 2 or yd.size != xd.size:
+                        continue
+                    good = np.isfinite(xd) & np.isfinite(yd)
+                    if not np.any(good):
+                        continue
+                    xs_g = xd[good]
+                    ys_g = yd[good]
+                    step_i = max(1, len(xs_g) // 140)
+                    pts = []
+                    for k in range(0, len(xs_g), step_i):
+                        pt = _frac_pt(xs_g[k], ys_g[k])
+                        if pt is not None:
+                            pts.append(pt)
+                    if len(pts) >= 2:
+                        base = line_base_label(line, i)
+                        disp = (f"曲线 {i + 1}" if base.startswith("line:")
+                                else base)
+                        regions.append({
+                            "kind": "series", "index": i,
+                            "series_base": base,
+                            "series_label": disp,
+                            "polyline": pts, "tol": 0.018,
+                            "text": disp})
+            except Exception:                      # noqa: BLE001
+                pass
             return regions
         finally:
             if target is not None:
@@ -6333,8 +6654,17 @@ class PlotWorkbench(QWidget):
         hit = self._find_text_hit(dock, uv[0], uv[1])
         if hit is None:
             self._clear_selected_edit()
+            self._clear_prop_highlight()
             return False
+        if hit.get("kind") == "series":
+            # 普通数据曲线只负责把右侧切到曲线样式；不画拖拽框（不可拖）
+            self._clear_selected_edit()
+            self._focus_property_for_hit(hit)
+            self.status_label.setText(
+                "已选中曲线：右侧已切到曲线样式（颜色/线宽/线型/显示名）")
+            return True
         self._select_edit(dock, hit)
+        self._focus_property_for_hit(hit)
         if hit.get("kind") == "phase_curve":
             self.status_label.setText(
                 "已选中曲线：上下拖动可调整整行位置（点空白取消选中）")
@@ -6943,6 +7273,12 @@ class PlotWorkbench(QWidget):
         hit = self._find_text_hit(dock, uv[0], uv[1])
         if hit is None:
             return False
+        self._focus_property_for_hit(hit, select=False)
+        if hit.get("kind") in ("series", "phase_curve"):
+            self.status_label.setText(
+                "已选中曲线：右侧已切到曲线样式（仅改这一张仍用就地编辑/"
+                "单图面板）")
+            return True
         view_pos = preview.mapFromScene(scene_pt)
         self._open_inline_edit(
             view_pos, hit.get("edit_text", hit["text"]),

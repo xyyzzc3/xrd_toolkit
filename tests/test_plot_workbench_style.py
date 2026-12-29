@@ -310,6 +310,17 @@ class TestWorkbenchStyle(unittest.TestCase):
         self.assertEqual(cb.ax.get_ylabel(), "Counts")
         ed._rebuild_work_host(self._host(ed, dock))
         self.assertEqual(self._host(ed, dock)._heat_colorbar.ax.get_ylabel(), "Counts")
+        # 点击图上色标标题 → 自动切到 样式 页并高亮色标标题输入框
+        ed._render_preview()
+        QApplication.processEvents()
+        _regs = ed._collect_text_regions(self._host(ed, dock))
+        cb_reg = next(r for r in _regs if r["kind"] == "colorbar_label")
+        ed.props_tabs.setCurrentIndex(0)
+        self.assertTrue(self._click_preview_region(ed, cb_reg))
+        self.assertEqual(ed.props_tabs.currentIndex(), 1)
+        self.assertIn("border", ed._fields["colorbar_label"].styleSheet())
+        ed._cancel_inline_edit()
+        ed._clear_prop_highlight()
         # 页面尺寸 + 导出弹窗尺寸说明
         preset = ed._fields["page_preset"]
         preset.setCurrentIndex(preset.findData("custom"))
@@ -1624,6 +1635,8 @@ class TestWorkbenchStyle(unittest.TestCase):
         p0 = QPointF(u * pix.width(), (1 - v) * pix.height())
         self.assertTrue(ed._on_preview_click(p0, ed.preview))
         self.assertFalse(ed._inline_active)
+        self.assertEqual(ed.props_tabs.currentIndex(), 1)
+        self.assertIn("border", ed._fields["phase_mode"].styleSheet())
         p1 = QPointF(p0.x(), p0.y() - 40)
         self.assertTrue(ed._on_preview_drag_start(p0, ed.preview))
         ed._on_preview_drag_move(p1, ed.preview)
@@ -1796,6 +1809,163 @@ class TestWorkbenchStyle(unittest.TestCase):
                 obj.deleteLater()
             except Exception:
                 pass
+
+    def _click_preview_region(self, ed, region):
+        pix = ed.preview._pix
+        if "bbox" in region:
+            x0, y0, x1, y1 = region["bbox"]
+            sx = (x0 + x1) / 2.0 * pix.width()
+            sy = (1.0 - (y0 + y1) / 2.0) * pix.height()
+        elif "polyline" in region:
+            pts = region["polyline"]
+            u, v = pts[len(pts) // 2]
+            sx = u * pix.width()
+            sy = (1.0 - v) * pix.height()
+        elif "segment" in region:
+            a, b = region["segment"]
+            sx = (a[0] + b[0]) / 2.0 * pix.width()
+            sy = (1.0 - (a[1] + b[1]) / 2.0) * pix.height()
+        else:
+            x0, y0, x1, y1 = region["rect"]
+            sx = x0 * pix.width()
+            sy = (1.0 - (y0 + y1) / 2.0) * pix.height()
+        return ed._on_preview_click(QPointF(sx, sy), ed.preview)
+
+    def test_preview_click_focuses_matching_property_control(self):
+        ed, dock, key = self._open()
+        host = ed._current_dock()
+        self.assertEqual(ed.props_tabs.count(), 4)
+        ed._render_preview()
+        QApplication.processEvents()
+
+        def region_of(kind, **meta):
+            for r in ed._collect_text_regions(host):
+                if r.get("kind") != kind:
+                    continue
+                if all(r.get(k) == v for k, v in meta.items()):
+                    return r
+            self.fail(f"找不到区域：{kind} {meta}")
+
+        # 标题 → 基本页，标题输入框高亮，且不抢走就地编辑框焦点
+        title = region_of("axis_text", which="title")
+        self.assertTrue(self._click_preview_region(ed, title))
+        self.assertEqual(ed.props_tabs.currentIndex(), 0)
+        self.assertIn("border", ed._fields["title"].styleSheet())
+        self.assertIn("border", ed._prop_group_box(
+            ed._fields["title"]).styleSheet())
+        self.assertTrue(ed._inline_active)
+        ed._cancel_inline_edit()
+        ed._clear_prop_highlight()
+        self.assertEqual(ed._fields["title"].styleSheet(), "")
+
+        # Y 轴标签 → 基本页，Y 轴标签输入框
+        ed.props_tabs.setCurrentIndex(2)
+        ylab = region_of("axis_text", which="ylabel")
+        self.assertTrue(self._click_preview_region(ed, ylab))
+        self.assertEqual(ed.props_tabs.currentIndex(), 0)
+        self.assertIn("border", ed._fields["ylabel"].styleSheet())
+        ed._cancel_inline_edit()
+
+        # X 刻度文字 → 基本页，X 刻度文字输入框
+        ed.props_tabs.setCurrentIndex(2)
+        xt = region_of("xtick")
+        self.assertTrue(self._click_preview_region(ed, xt))
+        self.assertEqual(ed.props_tabs.currentIndex(), 0)
+        self.assertIn("border", ed._fields["x_tick_labels"].styleSheet())
+        ed._cancel_inline_edit()
+
+        # 图例文字 → 样式页，曲线显示名高亮并选中该曲线
+        show = ed._fields["legend_show"]
+        show.setCurrentIndex(show.findData("on"))
+        QApplication.processEvents()
+        ed._render_preview()
+        QApplication.processEvents()
+        leg = region_of("legend_label")
+        ed.props_tabs.setCurrentIndex(0)
+        self.assertTrue(self._click_preview_region(ed, leg))
+        self.assertEqual(ed.props_tabs.currentIndex(), 1)
+        self.assertEqual(ed._fields["series_target"].currentData(),
+                         leg["legend_base"])
+        self.assertIn("border", ed._fields["series_label"].styleSheet())
+        ed._cancel_inline_edit()
+        show.setCurrentIndex(show.findData("off"))
+        QApplication.processEvents()
+
+        # 曲线本体 → 样式页，曲线「应用到」下拉选中该条并高亮
+        ed._render_preview()
+        QApplication.processEvents()
+        curve = region_of("series")
+        ed.props_tabs.setCurrentIndex(0)
+        self.assertTrue(self._click_preview_region(ed, curve))
+        self.assertFalse(ed._inline_active)
+        self.assertEqual(ed.props_tabs.currentIndex(), 1)
+        self.assertEqual(ed._fields["series_target"].currentData(),
+                         curve["series_base"])
+        self.assertIn("border",
+                      ed._fields["series_target"].styleSheet())
+        self.assertIn("已选中曲线", ed.status_label.text())
+
+        # 图内文字 / 参考线 / 阴影 / 箭头 / 矩形框 / 峰位 / hkl → 标注页
+        ax = gui_state._content(host).axes_1d
+        xlo, xhi = ax.get_xlim()
+        ylo, yhi = ax.get_ylim()
+        xw = float(xhi - xlo)
+        yh = float(yhi - ylo)
+        ed.add_ref_line("v", xlo + 0.86 * xw, "RefDir")
+        ed.add_span("v", xlo + 0.89 * xw, xlo + 0.96 * xw)
+        ed.add_text_annotation(xlo + 0.06 * xw, ylo + 0.72 * yh,
+                               "ClickText")
+        ed.add_arrow(xlo + 0.20 * xw, ylo + 0.18 * yh,
+                     xlo + 0.34 * xw, ylo + 0.48 * yh, "ArrowTxt")
+        ed.add_box(xlo + 0.54 * xw, ylo + 0.55 * yh, 0.10 * xw,
+                   0.24 * yh, "BoxTxt")
+        mode = ed._fields["peak_label_mode"]
+        mode.setCurrentIndex(mode.findData("both"))
+        QApplication.processEvents()
+        ed.add_hkl_label(xlo + 0.55 * xw, "(111)")
+        QApplication.processEvents()
+        ed._render_preview()
+        QApplication.processEvents()
+
+        def expect_annotation(region, list_key, row, field_key):
+            ed.props_tabs.setCurrentIndex(0)
+            self.assertTrue(self._click_preview_region(ed, region))
+            self.assertEqual(ed.props_tabs.currentIndex(), 2)
+            self.assertEqual(ed._fields[list_key].currentRow(), row)
+            self.assertIn("border", ed._fields[field_key].styleSheet())
+            if ed._inline_active:
+                ed._cancel_inline_edit()
+
+        expect_annotation(region_of("text"), "text_list", 0, "text_text")
+        expect_annotation(region_of("ref"), "ref_list", 0, "ref_label")
+        expect_annotation(region_of("arrow"), "arrow_list", 0, "arrow_text")
+        expect_annotation(region_of("box"), "box_list", 0, "box_text")
+        expect_annotation(region_of("span_geom"), "span_list", 0,
+                          "span_lo")
+        # 峰位标签：选中列表对应峰（按 peak_key）并高亮列表
+        ed.props_tabs.setCurrentIndex(0)
+        pk = region_of("peak_label")
+        self.assertTrue(self._click_preview_region(ed, pk))
+        self.assertEqual(ed.props_tabs.currentIndex(), 2)
+        plist = ed._fields["peak_label_list"]
+        self.assertEqual(
+            plist.item(plist.currentRow()).data(Qt.ItemDataRole.UserRole),
+            pk["peak_key"])
+        self.assertIn("border", plist.styleSheet())
+        # hkl 标签：选中列表第 0 行并高亮
+        ed.props_tabs.setCurrentIndex(0)
+        hk = region_of("hkl_label")
+        self.assertTrue(self._click_preview_region(ed, hk))
+        self.assertEqual(ed.props_tabs.currentIndex(), 2)
+        self.assertEqual(ed._fields["hkl_list"].currentRow(), 0)
+        self.assertIn("border", ed._fields["hkl_list"].styleSheet())
+        ed._cancel_inline_edit()
+        # 点空白清除高亮
+        self.assertFalse(ed._on_preview_click(
+            QPointF(2, 2), ed.preview))
+        self.assertEqual(ed._fields["hkl_list"].styleSheet(), "")
+        self.assertEqual(ed._prop_group_box(
+            ed._fields["hkl_list"]).styleSheet(), "")
 
     def test_text_direction_flip_and_rotation_persists(self):
         ed, dock, key = self._open()
