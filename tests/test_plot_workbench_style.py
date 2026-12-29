@@ -1430,5 +1430,22 @@ class TestWorkbenchStyle(unittest.TestCase):
         self.assertFalse(ed._delete_template("内置 · 简洁无框风格"))
 
 
+    def test_builtin_template_combo_defaults_and_not_blank(self):
+        ed, dock, key = self._open()
+        combo = ed._fields["template_combo"]
+        self.assertGreater(combo.count(), 0)
+        self.assertEqual(combo.currentIndex(), 0)
+        self.assertTrue(combo.currentText().startswith("内置 · "))
+        self.assertTrue(ed._fields["template_apply_btn"].isEnabled())
+        self.assertFalse(ed._fields["template_del_btn"].isEnabled())
+        # 切到另一个内置模板：仍不可删除，也不是分隔符空项
+        idx = combo.findData("内置 · 经典方框风格")
+        self.assertGreaterEqual(idx, 0)
+        combo.setCurrentIndex(idx)
+        QApplication.processEvents()
+        self.assertEqual(combo.currentText(), "内置 · 经典方框风格")
+        self.assertFalse(ed._fields["template_del_btn"].isEnabled())
+
+
 if __name__ == "__main__":
     unittest.main()

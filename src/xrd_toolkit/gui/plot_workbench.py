@@ -4748,6 +4748,8 @@ class PlotWorkbench(QWidget):
         apply_btn.clicked.connect(self._apply_template_from_combo)
         save_btn.clicked.connect(self._save_template_dialog)
         del_btn.clicked.connect(self._delete_template_from_combo)
+        combo.currentIndexChanged.connect(
+            lambda _i: self._update_template_buttons())
         self._refresh_template_combo()
 
     @staticmethod
@@ -4777,17 +4779,29 @@ class PlotWorkbench(QWidget):
                 combo.addItem(name, name)
         else:
             combo.addItem("（还没有保存的模板）", "")
-        idx = combo.findData(cur)
-        if idx >= 0:
+        idx = combo.findData(cur) if cur else -1
+        if idx < 0:
+            combo.setCurrentIndex(0 if combo.count() else -1)
+        else:
             combo.setCurrentIndex(idx)
         combo.blockSignals(False)
+        self._update_template_buttons()
+
+    def _update_template_buttons(self) -> None:
+        """内置模板不可删除；没有用户模板时删除按钮禁用。"""
+        f = self._fields
+        combo = f.get("template_combo")
+        if combo is None:
+            return
+        templates = self._plot_templates()
+        cur = combo.currentData()
         btn = f.get("template_apply_btn")
         if btn is not None:
-            btn.setEnabled(combo.count() > 0)
+            btn.setEnabled(combo.currentIndex() >= 0 and bool(cur))
         del_btn = f.get("template_del_btn")
         if del_btn is not None:
-            del_btn.setEnabled(bool(templates) and cur not in
-                               _PUBLICATION_TEMPLATES)
+            del_btn.setEnabled(bool(templates) and bool(cur)
+                               and cur not in _PUBLICATION_TEMPLATES)
 
     def _save_template(self, name: str) -> bool:
         """把当前图的样式档案保存为命名模板（写入 ui_state）。"""
