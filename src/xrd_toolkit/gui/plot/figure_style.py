@@ -104,6 +104,12 @@ def default_style() -> dict:
         "xlabel_offset": None,
         "ylabel_offset": None,
         "legend_anchor": None,       # [figure_fraction_x, figure_fraction_y]
+        # 文字方向（度；None=默认朝向）：0 正常、180 反转、90/270 竖排
+        "title_rotation": None,
+        "xlabel_rotation": None,
+        "ylabel_rotation": None,
+        "peak_label_rotation": None,  # None=90（竖向）
+        "hkl_label_rotation": None,   # None=90（竖向）
     }
 
 
@@ -307,6 +313,16 @@ def _apply_fonts(ax, style: dict) -> None:
     if leg is not None and legend_size is not None:
         for text in leg.get_texts():
             text.set_fontsize(legend_size)
+
+
+def _norm_rotation(value, default: float = 0.0) -> float:
+    """把文字方向归一化到 0–360°；无效值回退到默认朝向。"""
+    if value is None:
+        return float(default) % 360.0
+    try:
+        return float(value) % 360.0
+    except (TypeError, ValueError):
+        return float(default) % 360.0
 
 
 def _apply_text_offset(artist, offset, fig) -> None:
@@ -549,6 +565,21 @@ def apply_plot_style(window, dock, ax=None) -> bool:
 
         # 4) 字体 / 字号（最后套，避免刻度/图例重建覆盖）
         _apply_fonts(ax, style)
+        # 文字方向：标题/轴标签（None=原图默认：标题与 X 标签 0°、Y 标签 90°）
+        try:
+            for _artist, _key, _default in (
+                    (ax.title, "title_rotation", 0.0),
+                    (ax.xaxis.label, "xlabel_rotation", 0.0),
+                    (ax.yaxis.label, "ylabel_rotation", 90.0)):
+                if _artist is not None:
+                    _rot = _norm_rotation(style.get(_key), _default)
+                    _artist.set_rotation(_rot)
+                    if _artist is ax.yaxis.label:
+                        # 竖排反向 270° 时改用 top 对齐，仍落在刻度外侧不压刻度
+                        _artist.set_verticalalignment(
+                            "top" if abs(_rot - 270.0) < 1e-6 else "bottom")
+        except Exception:                          # noqa: BLE001
+            pass
         for _ok, _artist in (("title_offset", ax.title),
                              ("xlabel_offset", ax.xaxis.label),
                              ("ylabel_offset", ax.yaxis.label)):
@@ -913,10 +944,13 @@ def apply_plot_style(window, dock, ax=None) -> bool:
                         except (TypeError, ValueError):
                             py = y_val
                 try:
-                    txt = ax.text(px, py, label, rotation=90,
-                                  fontsize=size, color=color, ha="center",
-                                  va="bottom", clip_on=True, zorder=8,
-                                  gid=_AUX_GID_PREFIX + "style_peak_label")
+                    txt = ax.text(
+                        px, py, label,
+                        rotation=_norm_rotation(
+                            style.get("peak_label_rotation"), 90.0),
+                        fontsize=size, color=color, ha="center",
+                        va="bottom", clip_on=True, zorder=8,
+                        gid=_AUX_GID_PREFIX + "style_peak_label")
                     if family:
                         txt.set_fontfamily(family)
                     try:
@@ -971,11 +1005,14 @@ def apply_plot_style(window, dock, ax=None) -> bool:
                     except (TypeError, ValueError):
                         pass
                 try:
-                    txt = ax.text(hx, hy, htext, rotation=90,
-                                  fontsize=hsize, color=hcolor,
-                                  ha="center", va="bottom", clip_on=True,
-                                  zorder=8.1,
-                                  gid=_AUX_GID_PREFIX + "style_hkl_label")
+                    txt = ax.text(
+                        hx, hy, htext,
+                        rotation=_norm_rotation(
+                            style.get("hkl_label_rotation"), 90.0),
+                        fontsize=hsize, color=hcolor,
+                        ha="center", va="bottom", clip_on=True,
+                        zorder=8.1,
+                        gid=_AUX_GID_PREFIX + "style_hkl_label")
                     if family:
                         txt.set_fontfamily(family)
                     try:
@@ -1015,6 +1052,7 @@ def apply_plot_style(window, dock, ax=None) -> bool:
                             0.995, value, label,
                             transform=ax.get_yaxis_transform(), ha="right",
                             va="bottom", fontsize=7.5, color=color, zorder=7,
+                            rotation=_norm_rotation(item.get("rot"), 0.0),
                             gid=_AUX_GID_PREFIX + "style_ref_text")
                         if family:
                             txt.set_fontfamily(family)
@@ -1034,7 +1072,8 @@ def apply_plot_style(window, dock, ax=None) -> bool:
                     if label:
                         txt = ax.text(
                             value, 0.985, label,
-                            transform=ax.get_xaxis_transform(), rotation=90,
+                            transform=ax.get_xaxis_transform(),
+                            rotation=_norm_rotation(item.get("rot"), 90.0),
                             ha="right", va="top", fontsize=7.5, color=color,
                             zorder=7,
                             gid=_AUX_GID_PREFIX + "style_ref_text")
@@ -1072,8 +1111,9 @@ def apply_plot_style(window, dock, ax=None) -> bool:
                 txt = ax.text(
                     x, y, text, color=color, fontsize=size,
                     ha=str(item.get("ha") or "left"),
-                    va=str(item.get("va") or "bottom"), zorder=12,
-                    gid=_AUX_GID_PREFIX + "style_text")
+                    va=str(item.get("va") or "bottom"),
+                    rotation=_norm_rotation(item.get("rot"), 0.0),
+                    zorder=12, gid=_AUX_GID_PREFIX + "style_text")
                 if family:
                     txt.set_fontfamily(family)
                 try:
@@ -1116,6 +1156,7 @@ def apply_plot_style(window, dock, ax=None) -> bool:
                         x1, y1, maybe, color=color, fontsize=size,
                         ha=str(item.get("ha") or "left"),
                         va=str(item.get("va") or "bottom"),
+                        rotation=_norm_rotation(item.get("rot"), 0.0),
                         zorder=12, gid=_AUX_GID_PREFIX + "style_arrow_text")
                     if family:
                         txt.set_fontfamily(family)
@@ -1169,6 +1210,7 @@ def apply_plot_style(window, dock, ax=None) -> bool:
                             x0, y1, " " + text, color=color, fontsize=size,
                             ha=str(item.get("ha") or "left"),
                             va=str(item.get("va") or "bottom"),
+                            rotation=_norm_rotation(item.get("rot"), 0.0),
                             zorder=12, gid=_AUX_GID_PREFIX + "style_box_text")
                         if family:
                             txt.set_fontfamily(family)

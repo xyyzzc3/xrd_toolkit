@@ -4,7 +4,7 @@
   * 所有图面板的「外观…」入口统一成跳转到画图工作台；
   * 导出入口保留，导出弹窗里增加「去画图继续编辑」；
   * 工作台里左侧选图、中间预览、右侧改外观，修改即时生效；
-  * 非破坏性编辑：原图仍在后台，退出回到分析界面时保持改后的样子。
+  * 画图独立副本：所有修改只写副本，不回写源图/工作台原图；退出再进保留。
 
 第一阶段覆盖分析区的图面板（1D / 2D / 剖面 / 瀑布 / 对比 / 热图），
 把原「外观…」对话框里的能力全部搬进来，并补上对比/热图/2D/瀑布里
@@ -101,6 +101,33 @@ def _first_axes(content):
         if ax is not None:
             return ax
     return None
+
+
+# 文字方向预设：正常横排 / 反转 180° / 竖排 90° / 竖排反向 270°
+_DIRECTION_PRESETS = (
+    ("正常（0°）", 0),
+    ("反转（180°）", 180),
+    ("竖排（90°）", 90),
+    ("竖排反向（270°）", 270),
+)
+
+
+def _norm_rot(value, default: float = 0.0) -> float:
+    """文字方向归一化到 0–360°。"""
+    if value is None:
+        return float(default) % 360.0
+    try:
+        return float(value) % 360.0
+    except (TypeError, ValueError):
+        return float(default) % 360.0
+
+
+def _clean_rot(value, default: float = 0.0):
+    """存进样式档案的角度（整数尽量存 int，方便与预设匹配）。"""
+    deg = _norm_rot(value, default)
+    if abs(deg - round(deg)) < 1e-6:
+        return int(round(deg)) % 360
+    return round(deg, 6)
 
 
 class _FigureTree(QTreeWidget):
@@ -1765,6 +1792,186 @@ class PlotWorkbench(QWidget):
             self.props_tabs.setTabToolTip(idx, tooltip)
         return lay
 
+    # ── 文字方向 / 反转（标题、轴标签、标注文字框、峰位/hkl）────────
+    @staticmethod
+    def _row_with_button(edit, btn):
+        row = QWidget()
+        lay = QHBoxLayout(row)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(4)
+        lay.addWidget(edit, 1)
+        lay.addWidget(btn)
+        return row
+
+    def _set_direction_combo(self, combo, value, default: float = 0.0) -> None:
+        deg = _norm_rot(value, default)
+        deg_val = _clean_rot(deg, default)
+        idx = combo.findData(deg_val)
+        if idx < 0:
+            for i in range(combo.count()):
+                try:
+                    if abs(float(combo.itemData(i)) - deg) < 1e-6:
+                        idx = i
+                        break
+                except (TypeError, ValueError):
+                    continue
+        if idx < 0:
+            combo.addItem(f"自定义（{deg:g}°）", deg_val)
+            idx = combo.count() - 1
+        combo.blockSignals(True)
+        combo.setCurrentIndex(idx)
+        combo.blockSignals(False)
+
+    @staticmethod
+    def _direction_deg(combo, default: float = 0.0) -> float:
+        if combo is None:
+            return _norm_rot(default, default)
+        return _norm_rot(combo.currentData(), default)
+
+    def _axis_direction_button(self, kind: str, label: str,
+                               default: float):
+        dock = self._current_dock()
+        style = get_style(dock) if dock is not None else {}
+        key = f"{kind}_rotation"
+        val = style.get(key)
+        checked = (val is not None and abs(
+            _norm_rot(val, default) - ((default + 180.0) % 360.0)) < 1e-6)
+        btn = QPushButton("反转方向")
+        btn.setObjectName(f"draw_{kind}_rot_btn")
+        btn.setCheckable(True)
+        btn.setChecked(bool(checked))
+        btn.setToolTip(f"把{label}旋转 180°，再点一次恢复原方向")
+        btn.toggled.connect(
+            lambda on, k=kind, d=default:
+            self._on_axis_text_rotation_toggled(k, d, on))
+        return btn
+
+    def _on_axis_text_rotation_toggled(self, kind: str, default: float,
+                                       checked: bool) -> None:
+        if self._syncing:
+            return
+        dock = self._current_dock()
+        if dock is None:
+            return
+        key = f"{kind}_rotation"
+        labels = {"title": "标题", "xlabel": "X 轴标签",
+                  "ylabel": "Y 轴标签"}
+        deg = _clean_rot((default + 180.0) % 360.0 if checked else default,
+                         default)
+        get_style(dock)[key] = deg
+        self._apply_style()
+        name = labels.get(kind, "文字")
+        self.status_label.setText(
+            (f"已反转{name}方向" if checked else f"已恢复{name}方向")
+            + f"（{deg:g}°）")
+
+    def _annotation_direction_widget(self, kind: str, value=0.0,
+                                     default: float = 0.0):
+        combo = QComboBox()
+        combo.setObjectName(f"draw_{kind}_dir")
+        for label, deg in _DIRECTION_PRESETS:
+            combo.addItem(label, deg)
+        combo.setToolTip("文字方向：正常横排 / 反转 180° / 竖排 90° / "
+                         "竖排反向 270°；选中列表项时立即生效")
+        self._set_direction_combo(combo, value, default)
+        btn = QPushButton("反转方向")
+        btn.setObjectName(f"draw_{kind}_flip")
+        btn.setToolTip("把当前文字旋转 180°：横排读向反转，竖排上下读向互换")
+        combo.currentIndexChanged.connect(
+            lambda _i, k=kind: self._apply_annotation_dir(k))
+        btn.clicked.connect(
+            lambda _c=False, k=kind: self._flip_annotation_dir(k))
+        return combo, btn, self._row_with_button(combo, btn)
+
+    def _flip_annotation_dir(self, kind: str) -> None:
+        if self._syncing:
+            return
+        combo = self._fields.get(f"{kind}_dir")
+        if combo is None:
+            return
+        cur = self._direction_deg(combo, 0.0)
+        self._set_direction_combo(combo, cur + 180.0, 0.0)
+        self._apply_annotation_dir(kind)
+
+    def set_annotation_rotation(self, kind: str, index: int, rot) -> None:
+        """设置某条标注文字的朝向（度）；只改画图副本。"""
+        keys = {"text": "texts", "ref": "ref_lines",
+                "arrow": "arrows", "box": "boxes"}
+        style_key = keys.get(kind)
+        if style_key is None:
+            return
+        dock = self._current_dock()
+        if dock is None:
+            return
+        style = get_style(dock)
+        items = list(style.get(style_key) or [])
+        if not (0 <= int(index) < len(items)):
+            return
+        item = items[int(index)]
+        if not isinstance(item, dict):
+            return
+        new = dict(item)
+        new["rot"] = _clean_rot(rot)
+        items[int(index)] = new
+        style[style_key] = items
+        self._apply_style()
+
+    def _apply_annotation_dir(self, kind: str) -> None:
+        if self._syncing:
+            return
+        f = self._fields
+        combo = f.get(f"{kind}_dir")
+        if combo is None:
+            return
+        rot = self._direction_deg(combo, 0.0)
+        listw = f.get(f"{kind}_list")
+        row = listw.currentRow() if listw is not None else -1
+        labels = {"text": "文字标注", "ref": "参考线标签",
+                  "arrow": "箭头文字", "box": "矩形框文字"}
+        if row >= 0:
+            self.set_annotation_rotation(kind, row, rot)
+            self.status_label.setText(
+                f"已更新{labels.get(kind, '文字')}方向：{combo.currentText()}")
+        else:
+            self.status_label.setText(
+                f"新{labels.get(kind, '文字')}方向：{combo.currentText()}")
+
+    def _global_direction_widget(self, style_key: str, obj_name: str,
+                                 value, default: float = 90.0):
+        combo = QComboBox()
+        combo.setObjectName(obj_name + "_dir")
+        for label, deg in _DIRECTION_PRESETS:
+            combo.addItem(label, deg)
+        combo.setToolTip("文字方向：正常横排 / 反转 180° / 竖排 90° / "
+                         "竖排反向 270°")
+        self._set_direction_combo(combo, value, default)
+        btn = QPushButton("反转方向")
+        btn.setObjectName(obj_name + "_flip")
+        btn.setToolTip("把标注旋转 180°：竖排上下读向互换，横排读向反转")
+
+        def _changed(*_args):
+            if self._syncing:
+                return
+            dock = self._current_dock()
+            if dock is None:
+                return
+            rot = _clean_rot(combo.currentData(), default)
+            get_style(dock)[style_key] = rot
+            self._apply_style()
+            self.status_label.setText(
+                f"已更新文字方向：{combo.currentText()}")
+
+        def _flip(*_args):
+            if self._syncing:
+                return
+            cur = self._direction_deg(combo, default)
+            self._set_direction_combo(combo, cur + 180.0, default)
+            _changed()
+
+        combo.currentIndexChanged.connect(_changed)
+        btn.clicked.connect(_flip)
+        return combo, btn, self._row_with_button(combo, btn)
+
     def _build_properties(self, dock, key: str) -> None:
         content = _content(dock)
         ax = _first_axes(content)
@@ -1808,9 +2015,17 @@ class PlotWorkbench(QWidget):
             ylabel = QLineEdit(ax.get_ylabel())
             for edit in (title, xlabel, ylabel):
                 edit.setCursorPosition(0)
-            form.addRow("标题", title)
-            form.addRow("X 轴标签", xlabel)
-            form.addRow("Y 轴标签", ylabel)
+            title_rot_btn = self._axis_direction_button(
+                "title", "标题", 0.0)
+            xlabel_rot_btn = self._axis_direction_button(
+                "xlabel", "X 轴标签", 0.0)
+            ylabel_rot_btn = self._axis_direction_button(
+                "ylabel", "Y 轴标签", 90.0)
+            form.addRow("标题", self._row_with_button(title, title_rot_btn))
+            form.addRow("X 轴标签",
+                        self._row_with_button(xlabel, xlabel_rot_btn))
+            form.addRow("Y 轴标签",
+                        self._row_with_button(ylabel, ylabel_rot_btn))
             scale = QComboBox()
             scale.addItem("线性", "linear")
             scale.addItem("对数", "log")
@@ -1841,11 +2056,14 @@ class PlotWorkbench(QWidget):
             lay.addWidget(box)
             self._fields.update({
                 "title": title, "xlabel": xlabel, "ylabel": ylabel,
+                "title_rot_btn": title_rot_btn,
+                "xlabel_rot_btn": xlabel_rot_btn,
+                "ylabel_rot_btn": ylabel_rot_btn,
                 "scale": scale, **margins, "view": view})
 
             # 坐标轴范围 / 刻度 / 网格 / 线宽（统一样式档案 P1）
             self._build_axes_style_group(lay, dock, ax)
-            tip = QLabel("修改即时生效并同步到原图；退出画图工作台后仍保留。"
+            tip = QLabel("修改即时生效，只写进画图副本、不改源图；"
                          "导出图片请用下方 [导出图片…]。")
             tip.setWordWrap(True)
             theme.hint(tip)
@@ -3445,9 +3663,12 @@ class PlotWorkbench(QWidget):
         value.setValue(xc)
         label = QLineEdit()
         label.setPlaceholderText("可选：如 LiF (200) / PDF #12")
+        ref_dir, ref_flip_btn, ref_dir_row = (
+            self._annotation_direction_widget("ref", 90, 90))
         form.addRow("方向", orient)
         form.addRow("数值", value)
         form.addRow("标签", label)
+        form.addRow("标签方向", ref_dir_row)
         v.addLayout(form)
 
         def _orient_changed():
@@ -3456,6 +3677,9 @@ class PlotWorkbench(QWidget):
             d = self._current_dock()
             if d is None:
                 return
+            # 换方向（竖/横）时标签方向回到该方向的默认朝向
+            is_h = orient.currentData() == "h"
+            self._set_direction_combo(ref_dir, 0 if is_h else 90, 0)
             try:
                 a = _first_axes(_content(d))
                 if a is None:
@@ -3498,9 +3722,12 @@ class PlotWorkbench(QWidget):
             spin.setValue(val)
         ttext = QLineEdit()
         ttext.setPlaceholderText("要写进图里的文字")
+        text_dir, text_flip_btn, text_dir_row = (
+            self._annotation_direction_widget("text", 0, 0))
         form2.addRow("X", tx)
         form2.addRow("Y", ty)
         form2.addRow("文字", ttext)
+        form2.addRow("文字方向", text_dir_row)
         v2.addLayout(form2)
         row2 = QHBoxLayout()
         add_t_btn = QPushButton("添加")
@@ -3520,8 +3747,10 @@ class PlotWorkbench(QWidget):
 
         self._fields.update({
             "ref_orient": orient, "ref_value": value, "ref_label": label,
+            "ref_dir": ref_dir, "ref_flip_btn": ref_flip_btn,
             "ref_list": ref_list, "text_x": tx, "text_y": ty,
-            "text_text": ttext, "text_list": text_list})
+            "text_text": ttext, "text_dir": text_dir,
+            "text_flip_btn": text_flip_btn, "text_list": text_list})
         add_btn.clicked.connect(self._add_ref_line_from_fields)
         upd_btn.clicked.connect(self._update_ref_line_from_fields)
         del_btn.clicked.connect(self._delete_ref_line)
@@ -3593,7 +3822,7 @@ class PlotWorkbench(QWidget):
             self._syncing = False
 
     def add_ref_line(self, orientation: str = "v", value=None,
-                     label: str = "") -> None:
+                     label: str = "", rot=None) -> None:
         """添加一条参考线（测试与面板按钮共用）。"""
         dock = self._current_dock()
         if dock is None:
@@ -3613,8 +3842,10 @@ class PlotWorkbench(QWidget):
             return
         style = get_style(dock)
         lines = list(style.get("ref_lines") or [])
-        lines.append({"orientation": "h" if orientation == "h" else "v",
-                      "value": val, "label": str(label or "").strip()})
+        orient = "h" if orientation == "h" else "v"
+        rot_v = _clean_rot(rot, 0 if orient == "h" else 90)
+        lines.append({"orientation": orient, "value": val,
+                      "label": str(label or "").strip(), "rot": rot_v})
         style["ref_lines"] = lines
         self._apply_style()
         self._refresh_annotation_lists()
@@ -3639,9 +3870,11 @@ class PlotWorkbench(QWidget):
         f = self._fields
         if "ref_orient" not in f:
             return
-        self.add_ref_line(f["ref_orient"].currentData() or "v",
-                          f["ref_value"].value(),
-                          f["ref_label"].text())
+        orient = f["ref_orient"].currentData() or "v"
+        self.add_ref_line(orient, f["ref_value"].value(),
+                          f["ref_label"].text(),
+                          rot=self._direction_deg(
+                              f.get("ref_dir"), 0 if orient == "h" else 90))
         self._syncing = True
         try:
             f["ref_label"].setText("")
@@ -3680,11 +3913,15 @@ class PlotWorkbench(QWidget):
             except (TypeError, ValueError):
                 pass
             f["ref_label"].setText(str(item.get("label") or ""))
+            orient_v = "h" if item.get("orientation") == "h" else "v"
+            self._set_direction_combo(
+                f.get("ref_dir"), item.get("rot"),
+                0 if orient_v == "h" else 90)
         finally:
             self._syncing = False
 
     def update_ref_line(self, index: int, orientation: str = "v",
-                        value=None, label: str = "") -> None:
+                        value=None, label: str = "", rot=None) -> None:
         dock = self._current_dock()
         if dock is None:
             return
@@ -3699,8 +3936,14 @@ class PlotWorkbench(QWidget):
             return
         old = lines[index] if isinstance(lines[index], dict) else {}
         new = dict(old)
-        new.update({"orientation": "h" if orientation == "h" else "v",
-                    "value": val, "label": str(label or "").strip()})
+        orient = "h" if orientation == "h" else "v"
+        old_orient = "h" if old.get("orientation") == "h" else "v"
+        new.update({"orientation": orient, "value": val,
+                    "label": str(label or "").strip()})
+        if rot is not None:
+            new["rot"] = _clean_rot(rot, 0 if orient == "h" else 90)
+        elif old_orient != orient or "rot" not in new:
+            new["rot"] = 0 if orient == "h" else 90
         lines[index] = new
         style["ref_lines"] = lines
         self._apply_style()
@@ -3715,8 +3958,11 @@ class PlotWorkbench(QWidget):
         if row < 0:
             self.status_label.setText("先在列表里选中一条参考线")
             return
-        self.update_ref_line(row, f["ref_orient"].currentData() or "v",
-                             f["ref_value"].value(), f["ref_label"].text())
+        orient = f["ref_orient"].currentData() or "v"
+        self.update_ref_line(
+            row, orient, f["ref_value"].value(), f["ref_label"].text(),
+            rot=self._direction_deg(
+                f.get("ref_dir"), 0 if orient == "h" else 90))
 
     def _load_text_fields_from_selection(self) -> None:
         if self._syncing:
@@ -3738,10 +3984,13 @@ class PlotWorkbench(QWidget):
             except (TypeError, ValueError):
                 pass
             f["text_text"].setText(str(item.get("text") or ""))
+            self._set_direction_combo(
+                f.get("text_dir"), item.get("rot"), 0)
         finally:
             self._syncing = False
 
-    def update_text_annotation(self, index: int, x, y, text: str) -> None:
+    def update_text_annotation(self, index: int, x, y, text: str,
+                               rot=None) -> None:
         dock = self._current_dock()
         if dock is None:
             return
@@ -3761,6 +4010,8 @@ class PlotWorkbench(QWidget):
         old = texts[index] if isinstance(texts[index], dict) else {}
         new = dict(old)
         new.update({"x": xv, "y": yv, "text": content})
+        if rot is not None:
+            new["rot"] = _clean_rot(rot, 0)
         texts[index] = new
         style["texts"] = texts
         self._apply_style()
@@ -3775,12 +4026,13 @@ class PlotWorkbench(QWidget):
         if row < 0:
             self.status_label.setText("先在列表里选中一条文字")
             return
-        self.update_text_annotation(row, f["text_x"].value(),
-                                    f["text_y"].value(),
-                                    f["text_text"].text())
+        self.update_text_annotation(
+            row, f["text_x"].value(), f["text_y"].value(),
+            f["text_text"].text(),
+            rot=self._direction_deg(f.get("text_dir"), 0))
 
-    def add_text_annotation(self, x, y, text: str) -> None:
-        """添加一条图内文字标注（数据坐标）。"""
+    def add_text_annotation(self, x, y, text: str, rot=None) -> None:
+        """添加一条图内文字标注（数据坐标，可选文字方向 rot 度）。"""
         dock = self._current_dock()
         if dock is None:
             return
@@ -3795,7 +4047,8 @@ class PlotWorkbench(QWidget):
             return
         style = get_style(dock)
         texts = list(style.get("texts") or [])
-        texts.append({"x": xv, "y": yv, "text": content})
+        texts.append({"x": xv, "y": yv, "text": content,
+                      "rot": _clean_rot(rot if rot is not None else 0, 0)})
         style["texts"] = texts
         self._apply_style()
         self._refresh_annotation_lists()
@@ -3820,8 +4073,9 @@ class PlotWorkbench(QWidget):
         f = self._fields
         if "text_x" not in f:
             return
-        self.add_text_annotation(f["text_x"].value(), f["text_y"].value(),
-                                 f["text_text"].text())
+        self.add_text_annotation(
+            f["text_x"].value(), f["text_y"].value(), f["text_text"].text(),
+            rot=self._direction_deg(f.get("text_dir"), 0))
         self._syncing = True
         try:
             f["text_text"].setText("")
@@ -3857,6 +4111,11 @@ class PlotWorkbench(QWidget):
         mode.setToolTip("用 1D 寻峰参数自动标峰；不需要先在参数面板勾选"
                         "「显示峰位」。与原有峰位标签互斥（二选一）")
         form.addRow("标注内容", mode)
+        peak_dir, peak_flip_btn, peak_dir_row = (
+            self._global_direction_widget(
+                "peak_label_rotation", "draw_peak_label",
+                style.get("peak_label_rotation"), 90.0))
+        form.addRow("文字方向", peak_dir_row)
         hint = QLabel("自动使用当前 1D 寻峰参数；下方可双击改标签文字、"
                       "取消勾选隐藏单个峰。")
         hint.setWordWrap(True)
@@ -3876,6 +4135,8 @@ class PlotWorkbench(QWidget):
         lay.addWidget(box)
         self._fields["peak_label_mode"] = mode
         self._fields["peak_label_list"] = peak_list
+        self._fields["peak_dir"] = peak_dir
+        self._fields["peak_flip_btn"] = peak_flip_btn
         mode.currentIndexChanged.connect(
             lambda _i, c=mode: self._on_peak_mode_changed(c))
         refresh_btn.clicked.connect(self._fill_peak_label_list)
@@ -4184,8 +4445,13 @@ class PlotWorkbench(QWidget):
         hx.setKeyboardTracking(False)
         htext = QLineEdit()
         htext.setPlaceholderText("如 (200)")
+        hkl_dir, hkl_flip_btn, hkl_dir_row = (
+            self._global_direction_widget(
+                "hkl_label_rotation", "draw_hkl",
+                style.get("hkl_label_rotation"), 90.0))
         form.addRow("2θ", hx)
         form.addRow("文字", htext)
+        form.addRow("文字方向", hkl_dir_row)
         v.addLayout(form)
         row = QHBoxLayout()
         add_btn = QPushButton("添加")
@@ -4207,7 +4473,9 @@ class PlotWorkbench(QWidget):
         v.addWidget(hkl_list)
         lay.addWidget(box)
         self._fields.update({"hkl_x": hx, "hkl_text": htext,
-                             "hkl_list": hkl_list})
+                             "hkl_list": hkl_list,
+                             "hkl_dir": hkl_dir,
+                             "hkl_flip_btn": hkl_flip_btn})
         add_btn.clicked.connect(self._add_hkl_from_fields)
         upd_btn.clicked.connect(self._update_hkl_from_fields)
         del_btn.clicked.connect(self._delete_hkl)
@@ -4680,7 +4948,10 @@ class PlotWorkbench(QWidget):
                           ("蓝", "#1f5fa8"), ("绿", "#2a9d8f"),
                           ("紫", "#7c3aed")):
             color.addItem(label, hx)
+        arrow_dir, arrow_flip_btn, arrow_dir_row = (
+            self._annotation_direction_widget("arrow", 0, 0))
         form.addRow("文字", text)
+        form.addRow("文字方向", arrow_dir_row)
         form.addRow("颜色", color)
         v.addLayout(form)
         row = QHBoxLayout()
@@ -4698,6 +4969,8 @@ class PlotWorkbench(QWidget):
         lay.addWidget(box)
         self._fields.update(spins)
         self._fields.update({"arrow_text": text, "arrow_color": color,
+                             "arrow_dir": arrow_dir,
+                             "arrow_flip_btn": arrow_flip_btn,
                              "arrow_list": arrow_list})
         add_btn.clicked.connect(self._add_arrow_from_fields)
         upd_btn.clicked.connect(self._update_arrow_from_fields)
@@ -4707,7 +4980,7 @@ class PlotWorkbench(QWidget):
         self._refresh_annotation_lists()
 
     def add_arrow(self, x0, y0, x1, y1, text: str = "",
-                  color: str = "#1f2937") -> None:
+                  color: str = "#1f2937", rot=None) -> None:
         dock = self._current_dock()
         if dock is None:
             return
@@ -4721,14 +4994,15 @@ class PlotWorkbench(QWidget):
         arrows.append({"x0": vals[0], "y0": vals[1],
                        "x1": vals[2], "y1": vals[3],
                        "text": str(text or "").strip(),
-                       "color": str(color or "#1f2937")})
+                       "color": str(color or "#1f2937"),
+                       "rot": _clean_rot(rot if rot is not None else 0, 0)})
         style["arrows"] = arrows
         self._apply_style()
         self._refresh_annotation_lists()
         self.status_label.setText("已添加箭头标注")
 
     def update_arrow(self, index: int, x0, y0, x1, y1, text: str = "",
-                     color: str = "#1f2937") -> None:
+                     color: str = "#1f2937", rot=None) -> None:
         dock = self._current_dock()
         if dock is None:
             return
@@ -4747,6 +5021,8 @@ class PlotWorkbench(QWidget):
                     "x1": vals[2], "y1": vals[3],
                     "text": str(text or "").strip(),
                     "color": str(color or "#1f2937")})
+        if rot is not None:
+            new["rot"] = _clean_rot(rot, 0)
         arrows[index] = new
         style["arrows"] = arrows
         self._apply_style()
@@ -4775,7 +5051,8 @@ class PlotWorkbench(QWidget):
         self.add_arrow(f["arrow_x0"].value(), f["arrow_y0"].value(),
                        f["arrow_x1"].value(), f["arrow_y1"].value(),
                        f["arrow_text"].text(),
-                       f["arrow_color"].currentData() or "#1f2937")
+                       f["arrow_color"].currentData() or "#1f2937",
+                       rot=self._direction_deg(f.get("arrow_dir"), 0))
         self._syncing = True
         try:
             f["arrow_text"].setText("")
@@ -4793,7 +5070,8 @@ class PlotWorkbench(QWidget):
         self.update_arrow(row, f["arrow_x0"].value(), f["arrow_y0"].value(),
                           f["arrow_x1"].value(), f["arrow_y1"].value(),
                           f["arrow_text"].text(),
-                          f["arrow_color"].currentData() or "#1f2937")
+                          f["arrow_color"].currentData() or "#1f2937",
+                          rot=self._direction_deg(f.get("arrow_dir"), 0))
 
     def _delete_arrow(self) -> None:
         f = self._fields
@@ -4828,6 +5106,8 @@ class PlotWorkbench(QWidget):
             idx = f["arrow_color"].findData(str(item.get("color") or ""))
             if idx >= 0:
                 f["arrow_color"].setCurrentIndex(idx)
+            self._set_direction_combo(
+                f.get("arrow_dir"), item.get("rot"), 0)
         finally:
             self._syncing = False
 
@@ -4865,7 +5145,10 @@ class PlotWorkbench(QWidget):
                           ("蓝", "#1f5fa8"), ("绿", "#2a9d8f"),
                           ("紫", "#7c3aed")):
             color.addItem(label, hx)
+        box_dir, box_flip_btn, box_dir_row = (
+            self._annotation_direction_widget("box", 0, 0))
         form.addRow("文字", text)
+        form.addRow("文字方向", box_dir_row)
         form.addRow("颜色", color)
         v.addLayout(form)
         row = QHBoxLayout()
@@ -4883,6 +5166,8 @@ class PlotWorkbench(QWidget):
         lay.addWidget(box)
         self._fields.update(spins)
         self._fields.update({"box_text": text, "box_color": color,
+                             "box_dir": box_dir,
+                             "box_flip_btn": box_flip_btn,
                              "box_list": box_list})
         add_btn.clicked.connect(self._add_box_from_fields)
         upd_btn.clicked.connect(self._update_box_from_fields)
@@ -4892,7 +5177,7 @@ class PlotWorkbench(QWidget):
         self._refresh_annotation_lists()
 
     def add_box(self, x, y, w, h, text: str = "",
-                color: str = "#1f2937") -> None:
+                color: str = "#1f2937", rot=None) -> None:
         dock = self._current_dock()
         if dock is None:
             return
@@ -4909,14 +5194,15 @@ class PlotWorkbench(QWidget):
         boxes.append({"x": vals[0], "y": vals[1],
                       "w": vals[2], "h": vals[3],
                       "text": str(text or "").strip(),
-                      "color": str(color or "#1f2937")})
+                      "color": str(color or "#1f2937"),
+                      "rot": _clean_rot(rot if rot is not None else 0, 0)})
         style["boxes"] = boxes
         self._apply_style()
         self._refresh_annotation_lists()
         self.status_label.setText("已添加矩形框标注")
 
     def update_box(self, index: int, x, y, w, h, text: str = "",
-                   color: str = "#1f2937") -> None:
+                   color: str = "#1f2937", rot=None) -> None:
         dock = self._current_dock()
         if dock is None:
             return
@@ -4938,6 +5224,8 @@ class PlotWorkbench(QWidget):
                     "w": vals[2], "h": vals[3],
                     "text": str(text or "").strip(),
                     "color": str(color or "#1f2937")})
+        if rot is not None:
+            new["rot"] = _clean_rot(rot, 0)
         boxes[index] = new
         style["boxes"] = boxes
         self._apply_style()
@@ -4966,7 +5254,8 @@ class PlotWorkbench(QWidget):
         self.add_box(f["box_x"].value(), f["box_y"].value(),
                      f["box_w"].value(), f["box_h"].value(),
                      f["box_text"].text(),
-                     f["box_color"].currentData() or "#1f2937")
+                     f["box_color"].currentData() or "#1f2937",
+                     rot=self._direction_deg(f.get("box_dir"), 0))
         self._syncing = True
         try:
             f["box_text"].setText("")
@@ -4984,7 +5273,8 @@ class PlotWorkbench(QWidget):
         self.update_box(row, f["box_x"].value(), f["box_y"].value(),
                         f["box_w"].value(), f["box_h"].value(),
                         f["box_text"].text(),
-                        f["box_color"].currentData() or "#1f2937")
+                        f["box_color"].currentData() or "#1f2937",
+                        rot=self._direction_deg(f.get("box_dir"), 0))
 
     def _delete_box(self) -> None:
         f = self._fields
@@ -5019,6 +5309,8 @@ class PlotWorkbench(QWidget):
             idx = f["box_color"].findData(str(item.get("color") or ""))
             if idx >= 0:
                 f["box_color"].setCurrentIndex(idx)
+            self._set_direction_combo(
+                f.get("box_dir"), item.get("rot"), 0)
         finally:
             self._syncing = False
 

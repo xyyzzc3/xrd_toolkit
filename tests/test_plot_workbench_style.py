@@ -1797,6 +1797,139 @@ class TestWorkbenchStyle(unittest.TestCase):
             except Exception:
                 pass
 
+    def test_text_direction_flip_and_rotation_persists(self):
+        ed, dock, key = self._open()
+        host = ed._current_dock()
+        src_style = deepcopy(getattr(dock, "figure_style", None) or {})
+        # ── 图内文字：反转按钮 0°→180°，下拉改竖排 90°，再反向 270°
+        ed.add_text_annotation(3.0, 120.0, "Dir me")
+        QApplication.processEvents()
+        ed._fields["text_list"].setCurrentRow(0)
+        QApplication.processEvents()
+        self.assertEqual(ed._fields["text_dir"].currentData(), 0)
+        ed._fields["text_flip_btn"].click()
+        QApplication.processEvents()
+        host = self._host(ed, dock)
+        st = fs.get_style(host)
+        self.assertEqual(st["texts"][0]["rot"], 180)
+        ax = gui_state._content(host).axes_1d
+        txt = next(t for t in ax.texts
+                   if getattr(t, "_xrd_edit", None) == ("text", 0))
+        self.assertAlmostEqual(float(txt.get_rotation()), 180.0)
+        combo = ed._fields["text_dir"]
+        combo.setCurrentIndex(combo.findData(90))
+        QApplication.processEvents()
+        st = fs.get_style(host)
+        self.assertEqual(st["texts"][0]["rot"], 90)
+        ed._fields["text_flip_btn"].click()
+        QApplication.processEvents()
+        self.assertEqual(fs.get_style(host)["texts"][0]["rot"], 270)
+        # 改文字内容（更新选中）不丢方向；重建副本后仍是 270°
+        ed._fields["text_text"].setText("Dir changed")
+        ed._update_text_from_fields()
+        QApplication.processEvents()
+        ed._rebuild_work_host(host)
+        QApplication.processEvents()
+        st = fs.get_style(host)
+        self.assertEqual(st["texts"][0]["rot"], 270)
+        ax = gui_state._content(host).axes_1d
+        txt = next(t for t in ax.texts
+                   if getattr(t, "_xrd_edit", None) == ("text", 0))
+        self.assertAlmostEqual(float(txt.get_rotation()), 270.0)
+        self.assertEqual(txt.get_text(), "Dir changed")
+        # 旋转后的文字仍可点击/选中
+        regions = ed._collect_text_regions(host)
+        self.assertTrue(any(r["kind"] == "text" for r in regions))
+        # ── 参考线标签 / 箭头文字 / 矩形框文字
+        ed.add_ref_line("v", 2.5, "RefDir")
+        ed.add_arrow(2.0, 40.0, 4.0, 130.0, "ArrowDir")
+        ed.add_box(4.8, 40.0, 1.5, 60.0, "BoxDir")
+        QApplication.processEvents()
+        ed._fields["ref_list"].setCurrentRow(0)
+        QApplication.processEvents()
+        self.assertEqual(ed._fields["ref_dir"].currentData(), 90)
+        ed._fields["ref_flip_btn"].click()
+        QApplication.processEvents()
+        self.assertEqual(fs.get_style(host)["ref_lines"][0]["rot"], 270)
+        ed._fields["arrow_list"].setCurrentRow(0)
+        QApplication.processEvents()
+        self.assertEqual(ed._fields["arrow_dir"].currentData(), 0)
+        ed._fields["arrow_flip_btn"].click()
+        QApplication.processEvents()
+        self.assertEqual(fs.get_style(host)["arrows"][0]["rot"], 180)
+        ed._fields["box_list"].setCurrentRow(0)
+        QApplication.processEvents()
+        ed._fields["box_flip_btn"].click()
+        QApplication.processEvents()
+        self.assertEqual(fs.get_style(host)["boxes"][0]["rot"], 180)
+        ed._rebuild_work_host(host)
+        QApplication.processEvents()
+        ax = gui_state._content(host).axes_1d
+        ref_t = [t for t in ax.texts if str(t.get_gid() or "").endswith(
+            "style_ref_text")][0]
+        arr_t = [t for t in ax.texts if str(t.get_gid() or "").endswith(
+            "style_arrow_text")][0]
+        box_t = [t for t in ax.texts if str(t.get_gid() or "").endswith(
+            "style_box_text")][0]
+        self.assertAlmostEqual(float(ref_t.get_rotation()), 270.0)
+        self.assertAlmostEqual(float(arr_t.get_rotation()), 180.0)
+        self.assertAlmostEqual(float(box_t.get_rotation()), 180.0)
+        # ── 峰位 / hkl 标注方向（默认 90°，反转 → 270°）
+        mode = ed._fields["peak_label_mode"]
+        mode.setCurrentIndex(mode.findData("both"))
+        ed.add_hkl_label(
+            sum(gui_state._content(host).axes_1d.get_xlim()) / 2.0,
+            "(111)")
+        QApplication.processEvents()
+        ed._fields["peak_flip_btn"].click()
+        QApplication.processEvents()
+        ed._fields["hkl_flip_btn"].click()
+        QApplication.processEvents()
+        st = fs.get_style(host)
+        self.assertEqual(st["peak_label_rotation"], 270)
+        self.assertEqual(st["hkl_label_rotation"], 270)
+        ax = gui_state._content(host).axes_1d
+        pk_t = [t for t in ax.texts if str(t.get_gid() or "").endswith(
+            "style_peak_label")][0]
+        hk_t = [t for t in ax.texts if str(t.get_gid() or "").endswith(
+            "style_hkl_label")][0]
+        self.assertAlmostEqual(float(pk_t.get_rotation()), 270.0)
+        self.assertAlmostEqual(float(hk_t.get_rotation()), 270.0)
+        # ── 标题 / 轴标签 反转按钮
+        ed._fields["title_rot_btn"].click()
+        ed._fields["xlabel_rot_btn"].click()
+        ed._fields["ylabel_rot_btn"].click()
+        QApplication.processEvents()
+        st = fs.get_style(host)
+        self.assertEqual(st["title_rotation"], 180)
+        self.assertEqual(st["xlabel_rotation"], 180)
+        self.assertEqual(st["ylabel_rotation"], 270)
+        ax = gui_state._content(host).axes_1d
+        self.assertAlmostEqual(float(ax.title.get_rotation()), 180.0)
+        self.assertAlmostEqual(float(ax.xaxis.label.get_rotation()), 180.0)
+        self.assertAlmostEqual(float(ax.yaxis.label.get_rotation()), 270.0)
+        ed._rebuild_work_host(host)
+        QApplication.processEvents()
+        ax = gui_state._content(host).axes_1d
+        self.assertAlmostEqual(float(ax.title.get_rotation()), 180.0)
+        self.assertAlmostEqual(float(ax.yaxis.label.get_rotation()), 270.0)
+        self.assertEqual(ax.yaxis.label.get_verticalalignment(), "top")
+        # 源图样式未被污染
+        self.assertEqual(getattr(dock, "figure_style", None) or {},
+                         src_style)
+        # 恢复默认：方向、标注全部清掉，轴标签回到默认 0°/90°
+        ed._reset_current()
+        QApplication.processEvents()
+        host = self._host(ed, dock)
+        st = fs.get_style(host)
+        self.assertIsNone(st["title_rotation"])
+        self.assertIsNone(st["ylabel_rotation"])
+        self.assertIsNone(st["peak_label_rotation"])
+        self.assertEqual(st["texts"], [])
+        ax = gui_state._content(host).axes_1d
+        self.assertAlmostEqual(float(ax.title.get_rotation()), 0.0)
+        self.assertAlmostEqual(float(ax.yaxis.label.get_rotation()), 90.0)
+
     def test_refine_library_button_opens_structure_picker(self):
         from PySide6.QtWidgets import QListWidget
         self.w.refine_btn.click()
