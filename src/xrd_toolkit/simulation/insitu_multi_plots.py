@@ -17,6 +17,7 @@ import math
 import numpy as np
 from matplotlib.ticker import MaxNLocator
 
+from xrd_toolkit.simulation import plot_style
 from xrd_toolkit.simulation.insitu_plots import (
     MINORITY_FRACTION, _finite_pairs, _num, _placeholder, _status_markers,
     mark_cif_starts)
@@ -464,9 +465,11 @@ def draw_multi_trends(fig, rows, phase_set, *, title=None):
     base = np.zeros(len(rows))
     for i, phase in enumerate(samples):
         vals = _fraction_values(rows, phase, use_wt, zero_fill=True)
-        ax.fill_between(frames, base, base + vals, alpha=0.35,
-                        color=_color(phase, i),
-                        label=phase.plot_label())
+        color = _color(phase, i)
+        ax.fill_between(frames, base, base + vals, alpha=0.22,
+                        color=color, linewidth=0)
+        ax.plot(frames, base + vals, "-", lw=1.05, color=color,
+                label=phase.plot_label())
         base = base + vals
     views = getattr(phase_set, "views", None)
     pair = getattr(views, "crossover_pair", None)
@@ -496,8 +499,8 @@ def draw_multi_trends(fig, rows, phase_set, *, title=None):
                 continue
             rel = np.where(np.isfinite(raw),
                            100.0 * (raw / base_v - 1.0), np.nan)
-            ax.plot(frames, rel, "-", lw=0.9, color=_color(phase, i),
-                    alpha=0.35)
+            ax.plot(frames, rel, "-", lw=1.0, color=_color(phase, i),
+                    alpha=0.42)
             # 实心点 = 该相占多数（f >= 50%；wt 口径换算成 50%）
             solid = _fraction_values(rows, phase, use_wt) \
                 >= MINORITY_FRACTION * scale
@@ -584,6 +587,9 @@ def draw_multi_trends(fig, rows, phase_set, *, title=None):
         top = 0.86 if show_legend else 0.88
     else:
         top = 0.88 if show_legend else 0.91
+    plot_style.polish_figure(
+        fig, grid=False, title_size=9.8, label_size=9.0,
+        tick_size=8.1, legend_size=7.8, suptitle_size=11.5)
     fig.subplots_adjust(left=_left_margin(fig), right=0.985, top=top,
                         bottom=(0.10 if compact else
                                 (0.16 if (marked or len(lines) >= 3)
@@ -664,7 +670,7 @@ def draw_multi_summary(fig, rows, phase_set, *, title=None):
     ax = axes[0, 0]
     for i, phase in enumerate(samples):
         vals = _fraction_values(rows, phase, use_wt)
-        ax.plot(frames, vals, "o-", ms=2.2, lw=0.8,
+        ax.plot(frames, vals, "o-", ms=2.6, lw=1.0,
                 color=_color(phase, i), label=phase.plot_label())
         # wt 没有 esd；误差带只在 f 口径下画
         if not use_wt:
@@ -687,9 +693,9 @@ def draw_multi_summary(fig, rows, phase_set, *, title=None):
                 esd=f"{phase.label}_{axis}_esd")
             if len(x):
                 color = _color(phase, i)
-                ax.errorbar(x, y, yerr=e, fmt="o-", ms=2.2, lw=0.8,
-                            capsize=1.5, elinewidth=0.6, color=color,
-                            alpha=0.35)
+                ax.errorbar(x, y, yerr=e, fmt="o-", ms=2.5, lw=0.95,
+                            capsize=1.5, elinewidth=0.7, color=color,
+                            alpha=0.42)
                 # 实心点 = 该相占多数（f >= 50%；wt 口径换算成 50%）
                 frac = {int(r["frame"]): value for r, value in zip(
                     rows, _fraction_values(rows, phase, use_wt))}
@@ -697,7 +703,7 @@ def draw_multi_summary(fig, rows, phase_set, *, title=None):
                                   >= MINORITY_FRACTION * scale for xi in x])
                 if np.any(solid):
                     ax.plot(np.asarray(x)[solid], np.asarray(y)[solid],
-                            "o", ms=2.2, color=color, label="_nolegend_")
+                            "o", ms=2.6, color=color, label="_nolegend_")
         ax.set_ylabel(f"{axis} (Å)", fontsize=8)
         ax.set_title(f"({'b' if axis == 'a' else 'c'}) Cell {axis}",
                      fontsize=9)
@@ -792,6 +798,9 @@ def draw_multi_summary(fig, rows, phase_set, *, title=None):
     # 报告图只有 8.6×5.8 in：底部要同时放条带 x 轴标签和注，
     # 三行注时留 17%，两行 14%。屏幕版省略脚注，只留条带 x 标签。
     # 左侧要放下条带的相名（报告图只有 8.6 in 宽，7% 会裁字）。
+    plot_style.polish_figure(
+        fig, grid=False, title_size=9.8, label_size=9.0,
+        tick_size=8.1, legend_size=7.8, suptitle_size=11.5)
     fig.subplots_adjust(left=_left_margin(fig), right=0.985,
                         top=(0.86 if (compact and show_legend) else
                              (0.88 if compact else
@@ -934,7 +943,10 @@ def draw_multi_structure(fig, rows, phase_set, *, title=None):
         lines.append("reference phases (fixed cell) are not shown.")
     if not compact:
         fig.text(0.5, 0.008, "\n".join(lines), ha="center", va="bottom",
-                 fontsize=8, color="0.4", linespacing=1.25)
+                 fontsize=7.8, color=plot_style.MUTED, linespacing=1.25)
+    plot_style.polish_figure(
+        fig, grid=False, title_size=9.8, label_size=9.0,
+        tick_size=8.1, legend_size=7.8, suptitle_size=11.5)
     fig.subplots_adjust(left=_left_margin(fig, base=0.075, needed_in=0.62),
                         right=0.985,
                         top=0.89 if compact else 0.93,
@@ -1027,11 +1039,12 @@ def draw_window_tracker(fig, rows, phase_set, *, title=None):
     ax.grid(alpha=0.25, linestyle=":")
     if drawn:
         ax.legend(fontsize=7, loc="best")
-    for ax in axes.ravel():
-        ax.tick_params(labelsize=7)
     for ax in axes.ravel()[:3]:
         _frame_ticks(ax)
     fig.suptitle(title or f"Peak-window tracker — {len(rows)} frames",
-                 fontsize=11)
+                 fontsize=11.5)
+    plot_style.polish_figure(
+        fig, grid=False, title_size=9.8, label_size=9.0,
+        tick_size=8.1, legend_size=7.8, suptitle_size=11.5)
     fig.tight_layout(rect=(0, 0.02, 1, 0.95))
     return fig

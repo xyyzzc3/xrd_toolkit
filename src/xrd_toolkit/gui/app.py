@@ -61,15 +61,10 @@ matplotlib.use("qtagg")   # 必须在导入 FigureCanvasQTAgg 之前选定 Qt �
 # ——原列表全是 Mac 字体 + DejaVu（无中文字形））。matplotlib ≥3.6 按
 # 这个列表逐字回退，所以只写"该系统一定有"的那几个；跨平台混着写会在
 # 另一个平台上白报 "Font family not found"。
-if sys.platform == "darwin":
-    _cjk_fonts = ["PingFang SC", "Hiragino Sans GB", "Arial Unicode MS"]
-else:                                  # Windows（Linux 桌面同理可加 Noto）
-    _cjk_fonts = ["Microsoft YaHei", "SimHei"]
-matplotlib.rcParams["font.family"] = ["DejaVu Sans"] + _cjk_fonts
-# 论文格式（2026-11-17 用户："所有导出的图默认都是论文格式"）：PDF/PS
-# 用 TrueType 嵌入字体（默认 Type 3 会被不少期刊的投稿系统拒收）。
-matplotlib.rcParams["pdf.fonttype"] = 42
-matplotlib.rcParams["ps.fonttype"] = 42
+# 2026-12-30：统一套用顶刊风论文图基线（Arial/Helvetica + 平台中文回退、
+# 字号/轴线/刻度/图例/TrueType 嵌字体都在 simulation.plot_style 一处管）。
+from xrd_toolkit.simulation import plot_style as _plot_style
+_plot_style.apply_plot_style()
 from PySide6.QtCore import (QEvent, QLibraryInfo, QObject, QPoint,
                             QRectF, Qt, QSize, QTranslator, QUrl)
 from PySide6.QtGui import (QAction, QColor, QDesktopServices, QIcon,

@@ -69,15 +69,15 @@ def default_style() -> dict:
         "minor_ticks": "default",     # default / on / off
         "grid": "default",            # default / on / off
         "spine_width": 0.0,
-        "spine_top": True,          # 四边轴线显隐（出版风常关掉上/右边框）
-        "spine_right": True,
+        "spine_top": False,         # 四边轴线显隐（顶刊风默认只留左/下）
+        "spine_right": False,
         "spine_left": True,
         "spine_bottom": True,
         "series_bulk": {"lw": 0.0, "ls": "default", "marker": "default"},
         "series": {},                # base_label -> {color/lw/ls/marker/label}
         "legend_show": "auto",       # auto / on / off
         "legend_loc": "best",
-        "legend_frame": True,
+        "legend_frame": False,       # 顶刊风默认无框图例
         "colorbar_label": None,      # None = 没改过；"" = 清空
         "ref_lines": [],             # [{"orientation": "v"/"h", "value",
                                      #   "label": "", "color": "", "ls": "--",
@@ -406,7 +406,9 @@ def apply_plot_style(window, dock, ax=None) -> bool:
             ax.minorticks_off()
         grid = str(style.get("grid") or "default")
         if grid == "on":
-            ax.grid(True, alpha=0.3, linestyle=":")
+            ax.grid(True, axis="both", color="#e8ecf1", linewidth=0.6,
+                    linestyle="-", alpha=0.9)
+            ax.set_axisbelow(True)
         elif grid == "off":
             ax.grid(False)
         sw = _safe_font_size(style.get("spine_width"))
@@ -519,7 +521,7 @@ def apply_plot_style(window, dock, ax=None) -> bool:
                 except Exception:                  # noqa: BLE001
                     pass
             try:
-                leg.set_frame_on(bool(style.get("legend_frame", True)))
+                leg.set_frame_on(bool(style.get("legend_frame", False)))
             except Exception:                      # noqa: BLE001
                 pass
             anchor = style.get("legend_anchor")

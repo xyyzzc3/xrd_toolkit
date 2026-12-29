@@ -30,6 +30,7 @@ from xrd_toolkit.gui.plot.compare_helpers import (
     _draw_compare_legend, _preview_names, _raw_not_ready, _short_labels,
     _sources_mix, _strip_common, _trailing_key)
 from xrd_toolkit.gui.plot.figure_style import apply_plot_style
+from xrd_toolkit.simulation.plot_style import polish_axes
 
 def _redraw_compare(window: QMainWindow, key: str) -> None:
     """用面板已有的曲线数据按该面板自己的 1D 显示参数重画整张对比图。
@@ -110,7 +111,7 @@ def _redraw_compare(window: QMainWindow, key: str) -> None:
             offsets = [i * step for i in range(len(curves))]
             for (tth, shown, display, i, _ref), off in zip(curves, offsets):
                 color = _gradient_color(family, rank.get(i, i), n_color)
-                ax.plot(tth, shown + off, color=color, lw=0.8,
+                ax.plot(tth, shown + off, color=color, lw=1.1,
                         label=display)
             ax.set_yticks(offsets)
             # 纵轴样品名：「显示数据名」默认关（81 条全名实测占图宽 29%、
@@ -119,7 +120,8 @@ def _redraw_compare(window: QMainWindow, key: str) -> None:
             # 靠悬停读数（全名 + 2θ）
             if _panel_param(window, dock, "显示数据名", False):
                 ax.set_yticklabels(
-                    _short_labels([c[2] for c in curves], ax), fontsize=6)
+                    _short_labels([c[2] for c in curves], ax),
+                    fontsize=(8 if len(curves) <= 20 else 6.5))
             else:
                 ax.set_yticks([])
             # "家"的自然量程 = 全堆叠刚好装下；在套用缩放窗口**之前**量
@@ -138,7 +140,7 @@ def _redraw_compare(window: QMainWindow, key: str) -> None:
         else:
             for tth, shown, display, i, _ref in curves:
                 color = _gradient_color(family, rank.get(i, i), n_color)
-                ax.plot(tth, shown, color=color, lw=0.8, label=display)
+                ax.plot(tth, shown, color=color, lw=1.15, label=display)
         # 颜色不套旧快照（渐变色系参数在画图时已定），其余样式
         # 照旧保护（图例在下面读标签，先套回样式）
         _restore_line_styles(ax, old_lines, restore_color=False)
@@ -217,7 +219,7 @@ def _redraw_compare(window: QMainWindow, key: str) -> None:
                                  _DISPLAY_DEFAULTS["色标说明"]) or ""),
                 str(_panel_param(window, dock, "色标位置",
                                  _DISPLAY_DEFAULTS["色标位置"])))
-        ax.grid(alpha=0.3)
+        polish_axes(ax)
         apply_plot_style(window, dock, ax)
         _content(dock).draw()
     finally:

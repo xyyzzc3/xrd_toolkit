@@ -26,6 +26,11 @@ from xrd_toolkit.gui.plot.figure_style import apply_plot_style
 from xrd_toolkit.gui.plot.interaction import _connect_axis_sync, _refresh_home
 from xrd_toolkit.services import process
 from xrd_toolkit.services.stacking import row_step
+from xrd_toolkit.simulation.plot_style import (
+    AXIS, INK, MUTED, polish_axes, polish_colorbar)
+
+
+_DATA_LW = 1.25
 
 
 def _draw_bg_overlay(window: QMainWindow, dock, ax, tth, intensity, base,
@@ -44,18 +49,19 @@ def _draw_bg_overlay(window: QMainWindow, dock, ax, tth, intensity, base,
     2026-09-27 报的"小圆圈没了"就是这个门槛漏了 auto 模式（335db7b
     放宽了拾取与计算，忘了放宽画图）。
     """
-    ax.plot(tth, base, linestyle=":", lw=1.0, color="#1baf7a",
+    ax.plot(tth, base, linestyle=":", lw=1.1, color="#2a9d8f",
             gid=_AUX_GID_PREFIX + "baseline", label="Baseline")
     if _panel_param(window, dock, "背景显示原始", True):
-        ax.plot(tth, intensity, linestyle="--", lw=0.6, color="#999999",
+        ax.plot(tth, intensity, linestyle="--", lw=0.8, color="#9aa5b1",
                 gid=_AUX_GID_PREFIX + "raw", label="Raw")
     anchors = getattr(window, "bg_anchors", {}).get(str(path), [])
     if anchors and _panel_param(window, dock, "背景扣除模式",
                                 "off") in ("anchor", "auto"):
         xs = [p[0] for p in anchors]
         ys = [p[1] for p in anchors]
-        ln = ax.plot(xs, ys, "o", ms=6, mfc="none", mec="#e34948", mew=1.4,
-                     gid=_AUX_GID_PREFIX + "anchor", label="Anchors")[0]
+        ln = ax.plot(xs, ys, "o", ms=5.5, mfc="none", mec="#d1495b",
+                     mew=1.3, gid=_AUX_GID_PREFIX + "anchor",
+                     label="Anchors")[0]
         ln.set_zorder(6)
 
 def _draw_fit_overlay(ax, overlay) -> None:
@@ -67,7 +73,7 @@ def _draw_fit_overlay(ax, overlay) -> None:
     """
     tth = np.asarray(overlay["tth"], dtype=float)
     calc = np.asarray(overlay["y_calc"], dtype=float)
-    ax.plot(tth, calc, linestyle="--", lw=1.0, color="#CC79A7",
+    ax.plot(tth, calc, linestyle="--", lw=1.15, color="#d1495b",
             gid=_AUX_GID_PREFIX + "fit_calc", label="Calculated")
     background = overlay.get("background")
     if background is not None and np.size(background):
@@ -83,8 +89,8 @@ def _draw_fit_overlay(ax, overlay) -> None:
                 transform=trans, clip_on=True,
                 gid=_AUX_GID_PREFIX + f"fit_bragg_{i}")
     if ax.lines:
-        ax.lines[0].set_label("观测")
-    ax.legend(fontsize=7, loc="best", framealpha=0.85)
+        ax.lines[0].set_label("Observed")
+    ax.legend(fontsize=8.2, loc="best", frameon=False)
 
 
 def _bg_path_of(dock):
@@ -164,7 +170,7 @@ def _draw_1d(window: QMainWindow, dock, tth, intensity) -> None:
         # 单曲线颜色 = 渐变色系的基色（默认蓝，与对比第 1 条同色）
         family = _panel_param(window, dock, "渐变色系", "蓝")
         ax.plot(tth, intensity, color=_gradient_color(family, 0, 1),
-                lw=0.8)
+                lw=_DATA_LW)
         if base is not None:
             _draw_bg_overlay(window, dock, ax, tth, raw, base, path)
         if fit_overlay is not None:
@@ -290,7 +296,7 @@ def _draw_1d(window: QMainWindow, dock, tth, intensity) -> None:
         # 颜色跟"渐变色系"参数走（参数本身就是用户改色的入口），
         # 线型/线宽/标记照旧保护
         _restore_line_styles(ax, old_lines, restore_color=False)
-        ax.grid(alpha=0.3)
+        polish_axes(ax)
         peaks = draw_peak_markers(window, dock, ax, tth, intensity)
         # 拟合曲线叠在数据曲线之上（只画选中那根；「叠加全部」才全画）
         draw_fit_overlays(window, dock, ax, tth, intensity)
@@ -405,7 +411,7 @@ def _draw_2d(window: QMainWindow, dock, image) -> None:
             dock._colorbar_2d = ax.figure.colorbar(im, ax=ax)
         else:
             cb.update_normal(im)
-        dock._colorbar_2d.ax.tick_params(labelsize=7)
+        polish_colorbar(dock._colorbar_2d)
         # 束心十字（当前几何配置的直射束落点）：**默认不画**（用户
         # 2026-10-09："实现默认 2D 图是不显示束心的"），要核对束心位置
         # 就在图像参数里勾上"显示束心"（2026-10-01 起有这一个开关，
@@ -415,6 +421,7 @@ def _draw_2d(window: QMainWindow, dock, image) -> None:
             ax.plot([cx], [cy], "+", color="white", ms=10, mew=1.2)
         zoomed = _apply_plain_view(window, dock, ax)   # 摆回缩放的窗口
         _apply_text_guards(dock, ax, keep_title, keep_xlabel, keep_ylabel)
+        polish_axes(ax, spine_width=0.7)
         apply_plot_style(window, dock, ax)
         _content(dock).draw()
     finally:
@@ -443,7 +450,7 @@ def _draw_profile(window: QMainWindow, dock, t, intensity) -> None:
         ax.clear()
         family = _panel_param(window, dock, "渐变色系", "蓝")
         ax.plot(t, intensity, color=_gradient_color(family, 0, 1),
-                lw=0.8)
+                lw=_DATA_LW)
         log_y = _panel_param(window, dock, "对数纵轴", False)
         scale = _settle_scale(dock, keep_scale, log_y)
         eff_log = (scale == "log")
@@ -475,7 +482,7 @@ def _draw_profile(window: QMainWindow, dock, t, intensity) -> None:
         # 颜色跟"渐变色系"参数走（参数本身就是用户改色的入口），
         # 线型/线宽/标记照旧保护
         _restore_line_styles(ax, old_lines, restore_color=False)
-        ax.grid(alpha=0.3)
+        polish_axes(ax)
         apply_plot_style(window, dock, ax)
         _content(dock).draw()
     finally:
@@ -602,7 +609,7 @@ def _draw_waterfall(window: QMainWindow, dock, tth, i2d, chi) -> None:
         offsets = np.arange(n, dtype=float) * step
         for t_cut, v_cut, k in curves:
             ax.plot(t_cut, np.clip(v_cut, 0.0, None) + offsets[k],
-                    color=colors[k], lw=0.5)
+                    color=colors[k], lw=0.8, alpha=0.95)
         # χ 刻度 = 纵轴的刻度，**默认就画**（2026-10-12 用户拍板"甲"：
         # 瀑布是一个文件 36 个扇区，行与行的区别就是方位角——刻度一藏
         # 就"不知道每条线代表什么"；轴不是"数据名字"，那把 [显示数据名]
@@ -610,7 +617,7 @@ def _draw_waterfall(window: QMainWindow, dock, tth, i2d, chi) -> None:
         # （_chi_tick_labels：矮面板每 k 行标一个、抽掉的留空；曲线名
         # 仍贴在线上供悬停读数，与刻度无关）
         ax.set_yticks(offsets)
-        ax.set_yticklabels(_chi_tick_labels(ax, chi), fontsize=7)
+        ax.set_yticklabels(_chi_tick_labels(ax, chi), fontsize=8)
         # 行距换台阶 → 缩放时钉下的 y 窗口一起换算（× 新 step/旧 step）：
         # 保留**同一批行**留在视野里。用户 2026-10-13 报"瀑布图在先缩放后
         # 调整行距时会 yoff 失效"——偏移每次重画都按新行距重算（那一环没
@@ -648,7 +655,7 @@ def _draw_waterfall(window: QMainWindow, dock, tth, i2d, chi) -> None:
         _restore_line_styles(ax, old_lines)
         for line, c in zip(_data_lines(ax), chi):
             line.set_label(f"{c:.0f}°")   # 重画后重贴扇区名（悬停读数）
-        ax.grid(alpha=0.2)
+        polish_axes(ax)
         apply_plot_style(window, dock, ax)
         _content(dock).draw()
     finally:

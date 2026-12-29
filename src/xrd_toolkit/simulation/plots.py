@@ -23,6 +23,7 @@ import matplotlib.pyplot as plt
 from matplotlib.ticker import Locator
 import numpy as np
 
+from xrd_toolkit.simulation import plot_style
 from xrd_toolkit.simulation.core import format_hkls
 
 FOOTPRINT_DEG = 1.35   # 竖排标签的横向"占地"（度）：小于这个距离就躲到上一档
@@ -90,8 +91,9 @@ def plot_intensity_ratios(result, auto_background, peak_tt, labels, out_path,
              ls=":")
     ax3.set_ylabel("fit − auto (counts)", color="#d94b2b")
     ax3.tick_params(axis="y", labelcolor="#d94b2b")
+    plot_style.polish_figure(fig, grid=False)
     fig.tight_layout()
-    fig.savefig(out_path, dpi=150)
+    fig.savefig(out_path, dpi=300)
     plt.close(fig)
     return out_path
 
@@ -152,16 +154,18 @@ def plot_fit_bottom(result, title, out_path, *, inter_mask=None, zoom=None):
     axz.grid(alpha=0.25, linestyle=":")
 
     fig.suptitle(title, fontsize=12)
+    plot_style.polish_figure(fig, grid=False)
     fig.tight_layout(rect=(0, 0, 1, 0.94))
-    fig.savefig(out_path, dpi=150)
+    fig.savefig(out_path, dpi=300)
     plt.close(fig)
     return out_path
 
 
 _MAIN_COLOR = "#1f5fa8"
 _EXTRA_COLORS = ("#e08a1e", "#2a9d8f", "#8e5aa8")
-_OBS_COLOR = "#333333"
-_BG_COLOR = "#d0544e"
+_OBS_COLOR = "#1f2933"
+_BG_COLOR = "#2a9d8f"
+_DIFF_COLOR = "#4c6c9a"
 _BRAGG_MERGE_DEG = 0.02   # 显示上合并更近的反射（拟合本身仍保留逐反射）
 
 
@@ -170,9 +174,11 @@ def draw_weight_bar(fig, weights, *, title=None, legend=True):
 
     `weights` 可以是 `PhaseWeight` 对象或带 label/weight_percent 的
     dict。只画有效且 >0 的相；颜色顺序与布拉格刻度行一致（主相蓝、
-    其余橙/青/紫）。
+    其余橙/青/紫）。2026-12-30：改成顶刊风细横条——浅灰底轨、白描边、
+    条内只放高对比度标签、无网格，字号跟随全局论文样式。
     """
     fig.clear()
+    fig.patch.set_facecolor("white")
     ax = fig.add_subplot(111)
     items = []
     for weight in weights or ():
@@ -191,38 +197,51 @@ def draw_weight_bar(fig, weights, *, title=None, legend=True):
     if not items:
         ax.set_axis_off()
         ax.text(0.5, 0.55, "No quantitative phase fractions",
-                ha="center", va="center", fontsize=10, color="#666666")
+                ha="center", va="center", fontsize=10, color=plot_style.MUTED)
         return fig
     colors = [_MAIN_COLOR] + [_EXTRA_COLORS[i % len(_EXTRA_COLORS)]
                               for i in range(len(items) - 1)]
+    total = sum(p for _l, p in items)
+    track_end = max(100.0, total)
+    # 浅灰底轨：即使相分数合计不满 100 也有干净的对齐线
+    ax.barh([0], [track_end], height=0.42, color="#eef1f5",
+            edgecolor="none", zorder=0)
     left = 0.0
     for (label, percent), color in zip(items, colors):
-        ax.barh([0], [percent], left=left, height=0.55, color=color,
-                edgecolor="white", linewidth=1.0,
+        ax.barh([0], [percent], left=left, height=0.42, color=color,
+                edgecolor="white", linewidth=1.4, zorder=2,
                 label=f"{label} {percent:.1f}%")
-        if percent >= 7.0:
-            ax.text(left + percent / 2.0, 0.0,
-                    f"{label}\n{percent:.1f}%", ha="center", va="center",
-                    fontsize=7.5, color="0.16",
-                    bbox=dict(facecolor="white", alpha=0.72,
-                              edgecolor="none", pad=1.2))
+        frac = percent / max(total, 1e-9)
+        if frac >= 0.22:
+            txt = f"{label} {percent:.1f}%"
+            fs = 8.4
+        elif frac >= 0.08:
+            txt = f"{percent:.1f}%"
+            fs = 7.8
+        else:
+            txt = ""
+        if txt:
+            ax.text(left + percent / 2.0, 0.0, txt, ha="center",
+                    va="center", fontsize=fs, color="white",
+                    fontweight="semibold", zorder=3)
         left += percent
-    ax.set_xlim(0.0, max(100.0, left))
-    ax.set_ylim(-0.6, 0.6)
+    ax.set_xlim(0.0, track_end)
+    ax.set_ylim(-0.55, 0.55)
     ax.set_yticks([])
-    ax.set_xlabel("wt%", fontsize=8)
-    ax.tick_params(axis="x", labelsize=7)
-    for side in ("top", "right", "left"):
-        ax.spines[side].set_visible(False)
-    ax.grid(axis="x", alpha=0.22, linestyle=":")
+    ax.set_xlabel("wt%", fontsize=9.0)
+    plot_style.polish_axes(ax, grid=False, tick_size=8.3)
+    ax.spines["left"].set_visible(False)
     ax.set_title(title or "Quantitative phase fractions (wt%)",
-                 fontsize=9, loc="left")
+                 fontsize=10.0, loc="left", pad=6)
     with_legend = bool(legend and len(items) > 1)
     if with_legend:
-        ax.legend(loc="upper center", bbox_to_anchor=(0.5, -0.28),
-                  ncol=min(len(items), 4), frameon=False, fontsize=7)
-    fig.subplots_adjust(left=0.02, right=0.98, top=0.82,
-                        bottom=0.32 if with_legend else 0.22)
+        leg = ax.legend(loc="upper center", bbox_to_anchor=(0.5, -0.30),
+                        ncol=min(len(items), 4), frameon=False,
+                        fontsize=7.8, handlelength=1.1,
+                        handletextpad=0.45, columnspacing=1.1)
+        plot_style.polish_legend(leg, fontsize=7.8, frame=False)
+    fig.subplots_adjust(left=0.03, right=0.985, top=0.82,
+                        bottom=0.36 if with_legend else 0.28)
     return fig
 
 
@@ -340,12 +359,14 @@ def draw_fit(fig, result, title, zoom=None, exclude_ranges=None,
     xlo, xhi = float(tth.min()), float(tth.max())
 
     ax.plot(tth, _display_intensity(result.y_obs, yscale), ".",
-            ms=1.7, color=_OBS_COLOR, alpha=0.85, label="Observed")
+            ms=2.6, color=_OBS_COLOR, alpha=0.78, label="Observed",
+            markeredgewidth=0.0)
     ax.plot(tth, _display_intensity(result.y_calc, yscale),
-            color=_MAIN_COLOR, lw=1.3, label="Calculated")
+            color=_MAIN_COLOR, lw=1.45, label="Calculated")
     if result.background is not None:
         ax.plot(tth, _display_intensity(result.background, yscale),
-                "--", color=_BG_COLOR, lw=0.9, label="Background")
+                "--", color=_BG_COLOR, lw=1.0, alpha=0.9,
+                label="Background")
     first = True
     for lo, hi in exclude_ranges or []:
         ax.axvspan(lo, hi, color="0.88", alpha=0.6, zorder=0,
@@ -358,27 +379,29 @@ def draw_fit(fig, result, title, zoom=None, exclude_ranges=None,
     ax.set_ylabel(f"Intensity (counts{scale_note})")
     ax.set_title(f"{title}\n$R_{{wp}}$ = {result.rwp:.2f}%   "
                  f"$R_p$ = {result.rp:.2f}%",
-                 fontsize=10.5, pad=9)
-    # 图例：Observed / Calculated / Background / Difference / 相（顶部居中）
+                 fontsize=10.5, pad=10)
+    # 图例：Observed / Calculated / Background / Difference / 相（右上、无框）
     try:
         from matplotlib.lines import Line2D
         handles, labels = ax.get_legend_handles_labels()
-        handles.append(Line2D([], [], color=_MAIN_COLOR, lw=0.8))
+        handles.append(Line2D([], [], color=_DIFF_COLOR, lw=1.0))
         labels.append("Difference")
         for lab, _pos, color in rows:
             handles.append(Line2D([], [], linestyle="none", marker="|",
-                                  markersize=6, color=color))
+                                  markersize=7, markeredgewidth=1.2,
+                                  color=color))
             labels.append(str(lab))
-        ax.legend(handles, labels, loc="upper center",
-                  bbox_to_anchor=(0.5, 0.995),
-                  ncol=(1 if len(labels) <= 5 else 2),
-                  title="Phases & Data", fontsize=8.0, title_fontsize=8.0,
-                  frameon=True, framealpha=0.9, edgecolor="0.85")
+        leg = ax.legend(handles, labels, loc="upper right",
+                        bbox_to_anchor=(0.995, 0.985),
+                        ncol=(1 if len(labels) <= 5 else 2),
+                        fontsize=8.2, handlelength=1.6,
+                        handletextpad=0.5, labelspacing=0.3,
+                        columnspacing=1.1, frameon=False)
+        plot_style.polish_legend(leg, fontsize=8.2, frame=False)
     except Exception:                              # noqa: BLE001
-        ax.legend(loc="upper right", fontsize=8.5, frameon=True,
-                  framealpha=0.9, edgecolor="0.85")
-    ax.grid(alpha=0.18, linestyle=":")
-    ax.tick_params(labelsize=9)
+        ax.legend(loc="upper right", fontsize=8.5, frameon=False)
+    plot_style.polish_axes(ax, title_size=10.5, label_size=9.5,
+                           tick_size=8.5)
     ax.set_xlim(xlo, xhi)
     if yscale in ("sqrt", "log"):
         # sqrt/log 的下限必须先抬到正值，否则坐标变换会对负下限开方。
@@ -392,8 +415,8 @@ def draw_fit(fig, result, title, zoom=None, exclude_ranges=None,
 
     resid_base = np.asarray(result.residual, dtype=float)
     resid = resid_base * resid_scale
-    axr.axhline(0.0, color="0.55", lw=0.8)
-    axr.plot(tth, resid, color=_MAIN_COLOR, lw=0.8)
+    axr.axhline(0.0, color="#94a3b8", lw=0.8)
+    axr.plot(tth, resid, color=_DIFF_COLOR, lw=1.0)
     axr.set_ylabel("Difference")
     if resid_scale != 1.0:
         # ×N 放进差值面板内部：接在纵轴标签后面会把短面板的文字顶到
@@ -402,8 +425,7 @@ def draw_fit(fig, result, title, zoom=None, exclude_ranges=None,
                  fontsize=8, ha="left", va="top", color="0.25",
                  bbox=dict(facecolor="white", edgecolor="none",
                            alpha=0.85, pad=1.0))
-    axr.grid(alpha=0.18, linestyle=":")
-    axr.tick_params(labelsize=8.5)
+    plot_style.polish_axes(axr, label_size=9.2, tick_size=8.3)
     # 差值纵轴与主图同一把 counts 尺（2026-12-13 用户手测：不希望残差
     # 因为差值面板小就被视觉放大）。×1 是真实比例，×N 才是有意放大；
     # 放大后超出主图尺度的尖峰会被裁掉，这是预期行为。
@@ -428,25 +450,26 @@ def draw_fit(fig, result, title, zoom=None, exclude_ranges=None,
             axr.yaxis.set_major_locator(
                 _MirrorTicksLocator(ax, axr.yaxis))
 
-    xlbl = r"2$\theta$ (degrees)"
+    xlbl = "2θ (°)"
     if axb is not None:
         n = len(rows)
         axb.set_ylim(0.0, float(n))
         axb.set_yticks([n - 0.5 - i for i in range(n)])
         axb.set_yticklabels([label for label, _pos, _c in rows],
-                            fontsize=7.5)
+                            fontsize=8.0)
         axb.tick_params(axis="y", length=0, pad=4)
         # 小画布上 "Bragg positions" 会伸进差值轴的刻度标签区；简称
         # "Bragg" 足够表达，相位名就在旁边（2026-12-13 用户手测文字遮挡）。
-        axb.set_ylabel("Bragg", fontsize=7.5)
+        axb.set_ylabel("Bragg", fontsize=8.2)
         for i, (_label, pos, color) in enumerate(rows):
             inside = _thin_bragg(pos[(pos >= xlo) & (pos <= xhi)])
             if inside.size:
                 y = float(n - 1 - i)
-                axb.vlines(inside, y + 0.30, y + 0.70, color=color, lw=0.85)
+                axb.vlines(inside, y + 0.30, y + 0.70, color=color, lw=1.0)
+        plot_style.polish_axes(axb, label_size=8.8, tick_size=8.3)
         for side in ("left", "right", "top"):
             axb.spines[side].set_visible(False)
-        axb.tick_params(axis="x", labelsize=9)
+        axb.tick_params(axis="y", length=0, pad=4)
         axb.set_xlabel(xlbl)
     else:
         axr.set_xlabel(xlbl)
@@ -456,9 +479,9 @@ def draw_fit(fig, result, title, zoom=None, exclude_ranges=None,
         # 窄一点、靠中右：给右上角的 Observed/Calculated 图例留位置。
         ins = ax.inset_axes([0.47, 0.52, 0.32, 0.38])
         ins.plot(tth, _display_intensity(result.y_obs, yscale), ".",
-                 ms=2.3, color=_OBS_COLOR, alpha=0.85)
+                 ms=2.4, color=_OBS_COLOR, alpha=0.78)
         ins.plot(tth, _display_intensity(result.y_calc, yscale),
-                 color=_MAIN_COLOR, lw=1.2)
+                 color=_MAIN_COLOR, lw=1.35)
         ins.set_xlim(lo, hi)
         if yscale in ("sqrt", "log"):
             low = ins.get_ylim()[0]
@@ -470,11 +493,16 @@ def draw_fit(fig, result, title, zoom=None, exclude_ranges=None,
             ins.set_yscale("log")
         else:
             ins.set_ylim(bottom=0)
-        ins.tick_params(labelsize=6.5)
-        ins.grid(alpha=0.18, linestyle=":")
-        ins.set_title(f"zoom {lo:g}–{hi:g}°", fontsize=7.5, pad=3)
+        plot_style.polish_axes(ins, boxed=True, label_size=7.8, tick_size=7.2)
+        ins.grid(False)
+        ins.set_title(f"zoom {lo:g}–{hi:g}°", fontsize=8.0, pad=3)
+        try:
+            ins.patch.set_alpha(0.96)
+        except Exception:                          # noqa: BLE001
+            pass
         for side in ins.spines.values():
-            side.set_color("0.7")
+            side.set_color("#94a3b8")
+            side.set_linewidth(0.7)
     return fig
 
 
@@ -496,12 +524,12 @@ def plot_fit(result, title, out_path, zoom=None, exclude_ranges=None,
     """
     import matplotlib.pyplot as plt
     rows = _fit_bragg_rows(result, bragg, bragg_labels)
-    fig = plt.figure(figsize=(11.5, 7.6 if rows else 6.5))
+    fig = plt.figure(figsize=(8.8, 6.4 if rows else 5.5))
     draw_fit(fig, result, title, zoom=zoom,
              exclude_ranges=exclude_ranges, bragg=bragg,
              bragg_labels=bragg_labels, resid_scale=resid_scale,
              yscale=yscale)
-    fig.savefig(out_path, dpi=160)
+    fig.savefig(out_path, dpi=300)
     plt.close(fig)
     return out_path
 

@@ -54,26 +54,28 @@ from xrd_toolkit.gui.panel_state import (
 
 _PUBLICATION_TEMPLATES = {
     "内置 · 简洁无框风格": {
-        "font_family": "Arial", "title_size": 10.0, "label_size": 9.0,
-        "tick_size": 8.0, "legend_size": 8.0,
+        "font_family": "Arial", "title_size": 10.5, "label_size": 9.5,
+        "tick_size": 8.5, "legend_size": 8.5,
         "tick_direction": "out", "minor_ticks": False, "grid": "off",
         "spine_width": 0.8, "spine_top": False, "spine_right": False,
         "spine_left": True, "spine_bottom": True, "legend_frame": False,
+        "series_bulk": {"lw": 1.25, "ls": "default", "marker": "default"},
     },
     "内置 · 经典方框风格": {
-        "font_family": "Helvetica", "title_size": 10.0,
-        "label_size": 9.0, "tick_size": 8.0, "legend_size": 8.0,
+        "font_family": "Helvetica", "title_size": 10.5,
+        "label_size": 9.5, "tick_size": 8.5, "legend_size": 8.5,
         "tick_direction": "in", "minor_ticks": False, "grid": "off",
         "spine_width": 0.8, "spine_top": True, "spine_right": True,
         "spine_left": True, "spine_bottom": True, "legend_frame": False,
+        "series_bulk": {"lw": 1.25, "ls": "default", "marker": "default"},
     },
     "内置 · 细线留白风格": {
-        "font_family": "Arial", "title_size": 10.0, "label_size": 9.0,
-        "tick_size": 8.0, "legend_size": 8.0,
+        "font_family": "Arial", "title_size": 10.5, "label_size": 9.5,
+        "tick_size": 8.5, "legend_size": 8.5,
         "tick_direction": "out", "minor_ticks": False, "grid": "off",
         "spine_width": 0.75, "spine_top": False, "spine_right": False,
         "spine_left": True, "spine_bottom": True, "legend_frame": False,
-        "series_bulk": {"lw": 1.1, "ls": "default", "marker": "default"},
+        "series_bulk": {"lw": 1.0, "ls": "default", "marker": "default"},
     },
 }
 
@@ -3245,7 +3247,7 @@ class PlotWorkbench(QWidget):
         loc.setCurrentIndex(idx if idx >= 0 else 0)
         form.addRow("位置", loc)
         frame = QCheckBox("显示边框")
-        frame.setChecked(bool(style.get("legend_frame", True)))
+        frame.setChecked(bool(style.get("legend_frame", False)))
         form.addRow(frame)
         lay.addWidget(box)
         self._fields.update({"legend_show": show, "legend_loc": loc,
@@ -3375,15 +3377,15 @@ class PlotWorkbench(QWidget):
             return sp
 
         obs_color = self._color_combo(cfg.get("obs_color"), "#333333")
-        obs_lw = _spin(0.2, 6.0, 2, 0.1, ("obs_lw", 0.9))
+        obs_lw = _spin(0.2, 6.0, 2, 0.1, ("obs_lw", 1.25))
         stick_h = _spin(0.05, 1.2, 2, 0.05, ("stick_height", 0.55))
         stick_off = _spin(-1.0, 1.0, 2, 0.05, ("stick_offset", 0.0))
-        stick_lw = _spin(0.2, 6.0, 2, 0.1, ("stick_lw", 1.0))
-        stick_a = _spin(0.1, 1.0, 2, 0.05, ("stick_alpha", 0.9))
+        stick_lw = _spin(0.2, 6.0, 2, 0.1, ("stick_lw", 1.15))
+        stick_a = _spin(0.1, 1.0, 2, 0.05, ("stick_alpha", 0.88))
         show_hkl = QCheckBox("标晶面指数 (hkl)（带竖直引得线）")
         show_hkl.setChecked(bool(cfg.get("show_hkl", False)))
         hkl_gap = _spin(0.02, 1.0, 2, 0.01, ("hkl_gap", 0.10))
-        hkl_font = _spin(4.0, 14.0, 1, 0.5, ("hkl_font", 6.5))
+        hkl_font = _spin(4.0, 14.0, 1, 0.5, ("hkl_font", 7.0))
         mode = QComboBox()
         mode.setSizeAdjustPolicy(
             QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
@@ -3694,19 +3696,19 @@ class PlotWorkbench(QWidget):
                 sp.setValue(float(dflt))
             return sp
 
-        obs_c = self._color_combo(cfg.get("obs_color"), "#333333")
-        obs_ms = _spin(0.5, 8.0, 2, 0.1, "obs_ms", 1.7)
-        obs_a = _spin(0.1, 1.0, 2, 0.05, "obs_alpha", 0.85)
+        obs_c = self._color_combo(cfg.get("obs_color"), "#1f2933")
+        obs_ms = _spin(0.5, 8.0, 2, 0.1, "obs_ms", 2.6)
+        obs_a = _spin(0.1, 1.0, 2, 0.05, "obs_alpha", 0.78)
         calc_c = self._color_combo(cfg.get("calc_color"), "#1f5fa8")
-        calc_lw = _spin(0.3, 6.0, 2, 0.1, "calc_lw", 1.3)
-        bg_c = self._color_combo(cfg.get("bg_color"), "#d0544e")
-        bg_lw = _spin(0.2, 6.0, 2, 0.1, "bg_lw", 0.9)
-        diff_c = self._color_combo(cfg.get("diff_color"), "#1f5fa8")
-        diff_lw = _spin(0.2, 6.0, 2, 0.1, "diff_lw", 0.8)
-        bragg_lw = _spin(0.2, 6.0, 2, 0.1, "bragg_lw", 0.85)
+        calc_lw = _spin(0.3, 6.0, 2, 0.1, "calc_lw", 1.45)
+        bg_c = self._color_combo(cfg.get("bg_color"), "#2a9d8f")
+        bg_lw = _spin(0.2, 6.0, 2, 0.1, "bg_lw", 1.0)
+        diff_c = self._color_combo(cfg.get("diff_color"), "#4c6c9a")
+        diff_lw = _spin(0.2, 6.0, 2, 0.1, "diff_lw", 1.0)
+        bragg_lw = _spin(0.2, 6.0, 2, 0.1, "bragg_lw", 1.0)
         show_hkl = QCheckBox("布拉格行标晶面指数 (hkl)")
         show_hkl.setChecked(bool(cfg.get("show_hkl", False)))
-        hkl_font = _spin(4.0, 14.0, 1, 0.5, "hkl_font", 6.5)
+        hkl_font = _spin(4.0, 14.0, 1, 0.5, "hkl_font", 7.0)
         range_guides = QCheckBox("两端数据范围虚线")
         range_guides.setChecked(bool(cfg.get("range_guides", True)))
         form.addRow("观测点颜色", obs_c)

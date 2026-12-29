@@ -71,10 +71,11 @@ from xrd_toolkit.services.curve_qc import find_isolated_spikes
 from xrd_toolkit.services.instrument_baseline import (
     baseline_names, baseline_record, remove_named_baseline,
     save_named_baseline, set_active_baseline, suggested_name)
+from xrd_toolkit.simulation.plot_style import polish_axes
 
 # 拟合图本身改由 simulation.plots.draw_fit 画（配色/标注都在那边），
-# 这里只留"拟合前观测曲线"用的灰色。
-_OBS_COLOR = "#333333"
+# 这里只留"拟合前观测曲线"用的深墨色。
+_OBS_COLOR = "#1f2933"
 
 
 def _path_identity(path) -> str:
@@ -4027,14 +4028,14 @@ class RefineWorkbench(QWidget):
             return
         self.fig.clear()
         ax = self.fig.add_subplot(111)
-        ax.plot(tth, y, "-", lw=0.9, color=_OBS_COLOR)
-        ax.set_title("Observed", fontsize=10)
-        ax.set_xlabel("2θ (°)", fontsize=8)
-        ax.set_ylabel("Intensity (counts)", fontsize=8)
-        ax.tick_params(labelsize=7)
-        ax.grid(alpha=0.25, linestyle=":")
+        ax.plot(tth, y, "-", lw=1.25, color=_OBS_COLOR)
+        ax.set_title("Observed", fontsize=10.5)
+        ax.set_xlabel("2θ (°)")
+        ax.set_ylabel("Intensity (counts)")
+        polish_axes(ax)
         apply_figure_appearance(self.fig, self._appearance)
-        self.fig.subplots_adjust(left=0.16, right=0.98, top=0.93, bottom=0.14)
+        self.fig.subplots_adjust(left=0.145, right=0.98, top=0.92,
+                                 bottom=0.14)
         self._zoom.after_redraw()
         self.canvas.draw_idle()
 
@@ -4401,26 +4402,26 @@ class RefineWorkbench(QWidget):
             for ln in main.get_lines():
                 lab = str(ln.get_label() or "")
                 if lab == "Observed":
-                    ln.set_color(_col("obs_color", "#333333"))
-                    ln.set_alpha(_flt("obs_alpha", 0.85, 0.1, 1.0))
-                    ln.set_markersize(_flt("obs_ms", 1.7, 0.5, 8.0))
+                    ln.set_color(_col("obs_color", "#1f2933"))
+                    ln.set_alpha(_flt("obs_alpha", 0.78, 0.1, 1.0))
+                    ln.set_markersize(_flt("obs_ms", 2.6, 0.5, 8.0))
                     try:
                         ln.set_markeredgewidth(0.0)
                     except Exception:              # noqa: BLE001
                         pass
                 elif lab == "Calculated":
                     ln.set_color(_col("calc_color", "#1f5fa8"))
-                    ln.set_linewidth(_flt("calc_lw", 1.3, 0.3, 6.0))
+                    ln.set_linewidth(_flt("calc_lw", 1.45, 0.3, 6.0))
                 elif lab == "Background":
-                    ln.set_color(_col("bg_color", "#d0544e"))
-                    ln.set_linewidth(_flt("bg_lw", 0.9, 0.2, 6.0))
+                    ln.set_color(_col("bg_color", "#2a9d8f"))
+                    ln.set_linewidth(_flt("bg_lw", 1.0, 0.2, 6.0))
             if len(axes) >= 2:
                 axr = axes[1]
                 lines = axr.get_lines()
                 if len(lines) >= 2:
                     residual = lines[1]
-                    residual.set_color(_col("diff_color", "#1f5fa8"))
-                    residual.set_linewidth(_flt("diff_lw", 0.8, 0.2, 6.0))
+                    residual.set_color(_col("diff_color", "#4c6c9a"))
+                    residual.set_linewidth(_flt("diff_lw", 1.0, 0.2, 6.0))
             # 两端范围虚线（参考标准精修图；默认开，可关）
             if bool(cfg.get("range_guides", True)):
                 try:
@@ -4435,14 +4436,14 @@ class RefineWorkbench(QWidget):
                     if good.size:
                         xlo, xhi = float(good.min()), float(good.max())
                         main.axvline(xlo, color="#2e7d5b", ls="--",
-                                     lw=0.8, alpha=0.8, zorder=1,
+                                     lw=0.7, alpha=0.55, zorder=1,
                                      gid="fit_range_guide")
                         main.axvline(xhi, color="#8c2f2f", ls="--",
-                                     lw=0.8, alpha=0.8, zorder=1,
+                                     lw=0.7, alpha=0.55, zorder=1,
                                      gid="fit_range_guide")
                 except Exception:              # noqa: BLE001
                     pass
-            bragg_lw = _flt("bragg_lw", 0.85, 0.2, 6.0)
+            bragg_lw = _flt("bragg_lw", 1.0, 0.2, 6.0)
             if len(axes) >= 3:
                 axb = axes[2]
                 for coll in axb.collections:
@@ -4596,8 +4597,8 @@ class RefineWorkbench(QWidget):
                 ax.set_yscale("log")
             else:
                 ax.set_yscale("linear")
-        self.fig.subplots_adjust(left=0.16, right=0.98, top=0.87,
-                                 bottom=0.14, hspace=0.22)
+        self.fig.subplots_adjust(left=0.14, right=0.98, top=0.865,
+                                 bottom=0.135, hspace=0.22)
         self._zoom.after_redraw()
         self.canvas.draw_idle()
 

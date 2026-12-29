@@ -14,6 +14,8 @@ from pathlib import Path
 
 import numpy as np
 
+from xrd_toolkit.simulation import plot_style
+
 _RICH_COLOR = "#1f5fa8"
 _POOR_COLOR = "#e08a1e"
 _RWP_COLOR = "#c0392b"
@@ -24,12 +26,12 @@ MINORITY_FRACTION = 0.5
 
 # 状态标记（与 scripts/plot_insitu_summary.py 同一套）
 MARKERS = {
-    "ok": dict(marker="o", mfc="tab:blue", mec="tab:blue", ms=3.2),
-    "ok_soft": dict(marker="o", mfc="none", mec="tab:blue", ms=3.6),
-    "not_converged": dict(marker="o", mfc="none", mec="tab:orange", ms=4.2),
-    "cell_jump": dict(marker="x", mfc="none", mec="tab:red", ms=4.2),
+    "ok": dict(marker="o", mfc=_RICH_COLOR, mec=_RICH_COLOR, ms=3.4),
+    "ok_soft": dict(marker="o", mfc="none", mec=_RICH_COLOR, ms=3.6),
+    "not_converged": dict(marker="o", mfc="none", mec=_POOR_COLOR, ms=4.2),
+    "cell_jump": dict(marker="x", mfc="none", mec=_RWP_COLOR, ms=4.2),
 }
-OTHER = dict(marker="s", mfc="none", mec="0.4", ms=4.0)
+OTHER = dict(marker="s", mfc="none", mec="#64748b", ms=4.0)
 
 # (200) 双峰窗口；两侧平带避开 rich/poor (200)
 WIN_LO, WIN_HI = 1.18, 1.55
@@ -88,9 +90,9 @@ def _status_markers(ax, rows, key, color=None):
 
 
 def _shade(ax, lo, hi, trans):
-    ax.axvspan(lo, trans + 0.5, color="tab:blue", alpha=0.06, lw=0)
-    ax.axvspan(trans + 0.5, hi, color="tab:orange", alpha=0.06, lw=0)
-    ax.axvline(trans + 0.5, color="0.55", lw=0.8, ls="--")
+    ax.axvspan(lo, trans + 0.5, color=_RICH_COLOR, alpha=0.055, lw=0)
+    ax.axvspan(trans + 0.5, hi, color=_POOR_COLOR, alpha=0.055, lw=0)
+    ax.axvline(trans + 0.5, color="#94a3b8", lw=0.8, ls="--")
 
 
 def mark_cif_starts(axes, rows, *, color="#8e44ad"):
@@ -134,9 +136,11 @@ def draw_trends(fig, rows, *, title="LMFP in-situ three-phase fit trends"):
     # 堆叠面积把"两相此消彼长"直接画出来；曲线仍保留，便于逐帧读数
     ax1.fill_between(x, 0.0, rich_y, color=_RICH_COLOR, alpha=0.10, lw=0)
     ax1.fill_between(x, rich_y, 1.0, color=_POOR_COLOR, alpha=0.10, lw=0)
-    ax1.plot(x, rich_y, "o-", ms=2.5, color=_RICH_COLOR, label="LMFP rich")
-    ax1.plot(x, poor_y, "s-", ms=2.5, color=_POOR_COLOR, label="LMFP poor")
-    ax1.axhline(MINORITY_FRACTION, color="0.55", lw=0.8, ls=":")
+    ax1.plot(x, rich_y, "o-", ms=3.0, lw=1.1, color=_RICH_COLOR,
+             label="LMFP rich")
+    ax1.plot(x, poor_y, "s-", ms=3.0, lw=1.1, color=_POOR_COLOR,
+             label="LMFP poor")
+    ax1.axhline(MINORITY_FRACTION, color="#94a3b8", lw=0.8, ls=":")
     # 交叉帧 = 两相比例换手的位置，大致框出反应区间
     for (x0, y0), (x1, y1) in zip(zip(x, rich_y), zip(x[1:], rich_y[1:])):
         if (y0 - MINORITY_FRACTION) * (y1 - MINORITY_FRACTION) < 0:
@@ -146,10 +150,9 @@ def draw_trends(fig, rows, *, title="LMFP in-situ three-phase fit trends"):
         ax1.errorbar(x, rich_y, yerr=yerr, fmt="none", ecolor=_RICH_COLOR,
                      capsize=2, alpha=0.6)
     ax1.set_ylim(0.0, 1.0)
-    ax1.set_ylabel("relative fraction", fontsize=8)
-    ax1.set_title("(a) Phase fractions", fontsize=9)
-    ax1.legend(fontsize=8, loc="best")
-    ax1.grid(alpha=0.25, linestyle=":")
+    ax1.set_ylabel("relative fraction")
+    ax1.set_title("(a) Phase fractions")
+    ax1.legend(loc="best", frameon=False, fontsize=8.0)
 
     # (b)(c) 两相的同一根晶胞轴放在一起：Δa/a0 与 Δc/c0（%）。
     # 一条线一个相，看的是"谁在胀、谁在缩"；实心点 = 该相占多数
@@ -165,7 +168,7 @@ def draw_trends(fig, rows, *, title="LMFP in-situ three-phase fit trends"):
             rel = [100.0 * (v / base - 1.0) if math.isfinite(v)
                    else float("nan") for v in raw]
             f_key = "f_rich" if key == "rich" else "f_poor"
-            ax.plot(x, rel, "-", lw=0.9, color=color, alpha=0.3,
+            ax.plot(x, rel, "-", lw=1.0, color=color, alpha=0.32,
                     label=f"{label} ({axis}₀ {base:.3f} Å)")
             pts = [(xi, yi) for xi, yi, r in zip(x, rel, good)
                    if math.isfinite(yi)
@@ -173,16 +176,14 @@ def draw_trends(fig, rows, *, title="LMFP in-situ three-phase fit trends"):
                    >= MINORITY_FRACTION]
             if pts:
                 ax.plot([p[0] for p in pts], [p[1] for p in pts],
-                        "o", ms=2.2, color=color, label="_nolegend_")
-        ax.axhline(0.0, color="0.7", lw=0.6)
-        ax.set_ylabel(f"Δ{axis}/{axis}₀ (%)", fontsize=8)
-        ax.set_title(f"({'b' if idx == 0 else 'c'}) cell {axis} change",
-                     fontsize=9)
+                        "o", ms=2.8, color=color, label="_nolegend_")
+        ax.axhline(0.0, color="#cbd5e1", lw=0.7)
+        ax.set_ylabel(f"Δ{axis}/{axis}₀ (%)")
+        ax.set_title(f"({'b' if idx == 0 else 'c'}) cell {axis} change")
         if ax.get_legend_handles_labels()[0]:
-            ax.legend(fontsize=7, loc="best")
-        ax.grid(alpha=0.25, linestyle=":")
+            ax.legend(loc="best", frameon=False, fontsize=7.4)
         if idx == 1:
-            ax.set_xlabel("frame", fontsize=8)
+            ax.set_xlabel("frame")
 
     ax4 = fig.add_subplot(2, 2, 4)
     # 状态不是 ok 的帧：淡红竖带，提醒这一帧的读数不可信
@@ -191,18 +192,17 @@ def draw_trends(fig, rows, *, title="LMFP in-situ three-phase fit trends"):
         if status and status not in ("ok", "usable"):
             ax4.axvspan(int(row["frame"]) - 0.5, int(row["frame"]) + 0.5,
                         color="#d0544e", alpha=0.08, lw=0)
-    ax4.plot(x, [_num(r["rwp"]) for r in good], "o-", ms=2.5,
+    ax4.plot(x, [_num(r["rwp"]) for r in good], "o-", ms=3.0, lw=1.1,
              color=_RWP_COLOR)
-    ax4.set_ylabel("Rwp (%)", fontsize=8)
-    ax4.set_xlabel("frame", fontsize=8)
-    ax4.set_title("(d) Rwp", fontsize=9)
-    ax4.grid(alpha=0.25, linestyle=":")
+    ax4.set_ylabel("Rwp (%)")
+    ax4.set_xlabel("frame")
+    ax4.set_title("(d) Rwp")
 
     marked = mark_cif_starts(fig.axes, rows)
 
-    for ax in fig.axes:
-        ax.tick_params(labelsize=7)
-    fig.suptitle(title, fontsize=11)
+    plot_style.polish_figure(
+        fig, grid=False, title_size=9.8, label_size=9.0,
+        tick_size=8.1, legend_size=7.8, suptitle_size=11.5)
     lines = [
         "cell tracks: solid markers only when that phase is the majority (≥50%);",
         "faded = minority-phase estimate (not reliable).",
@@ -211,7 +211,7 @@ def draw_trends(fig, rows, *, title="LMFP in-situ three-phase fit trends"):
     if marked:
         lines.append("Purple dotted verticals = CIF start won.")
     fig.text(0.5, 0.008, "\n".join(lines), ha="center", va="bottom",
-             fontsize=8, color="0.4", linespacing=1.2)
+             fontsize=7.8, color=plot_style.MUTED, linespacing=1.25)
     fig.tight_layout(rect=(0, 0.12 if marked else 0.095, 1, 0.95))
     return fig
 
@@ -281,21 +281,19 @@ def draw_summary(fig, rows, *, title=None):
     ax = axes[0, 0]
     _shade(ax, lo, hi, trans)
     ax.plot([r["frame"] for r in rows], [r["f_rich"] for r in rows],
-            "-", lw=1.0, color="tab:blue", label="f_rich")
+            "-", lw=1.1, color=_RICH_COLOR, label="f_rich")
     ax.plot([r["frame"] for r in rows], [r["f_poor"] for r in rows],
-            "-", lw=1.0, color="tab:orange", label="f_poor")
+            "-", lw=1.1, color=_POOR_COLOR, label="f_poor")
     fx, fy, fe = _finite_pairs(rows, "f_rich", esd="f_rich_esd")
     if len(fx) and np.any(fe > 0):
-        ax.fill_between(fx, fy - fe, fy + fe, color="tab:blue",
-                        alpha=0.18, lw=0)
+        ax.fill_between(fx, fy - fe, fy + fe, color=_RICH_COLOR,
+                        alpha=0.16, lw=0)
     _status_markers(ax, rows, "f_rich")
     ax.set_xlim(lo, hi)
     ax.set_ylim(-0.02, 1.02)
-    ax.set_ylabel("relative fraction", fontsize=8)
-    ax.set_title("(a) Phase fractions (relative scattering, not wt%)",
-                 fontsize=9)
-    ax.grid(alpha=0.25, linestyle=":")
-    ax.legend(fontsize=7, loc="center right", ncol=1)
+    ax.set_ylabel("relative fraction")
+    ax.set_title("(a) Phase fractions (relative scattering, not wt%)")
+    ax.legend(loc="center right", ncol=1, frameon=False, fontsize=7.4)
     if finite_f:
         ax.text(_inside(trans + 2.0), 0.20,
                 f"f_rich min {min(r['f_rich'] for r in finite_f):.3f}\n"
@@ -310,40 +308,38 @@ def draw_summary(fig, rows, *, title=None):
         rel_rows = [r for r in rows
                     if _num(r.get(f_key, 1.0 - _num(r["f_rich"])))
                     >= MINORITY_FRACTION]
-        for axis, color in (("a", "tab:blue"), ("b", "tab:orange"),
-                            ("c", "tab:green")):
+        for axis, color in (("a", _RICH_COLOR), ("b", _POOR_COLOR),
+                            ("c", "#2a9d8f")):
             x, y, e = _finite_pairs(rows, f"{phase}_{axis}",
                                     f"{phase}_{axis}_esd")
             if len(x):
-                ax.errorbar(x, y, yerr=e, fmt="o-", ms=2.0, lw=0.7,
-                            capsize=1.2, elinewidth=0.6, color=color,
-                            alpha=0.22, label="_nolegend_")
+                ax.errorbar(x, y, yerr=e, fmt="o-", ms=2.2, lw=0.8,
+                            capsize=1.3, elinewidth=0.7, color=color,
+                            alpha=0.24, label="_nolegend_")
             x, y, e = _finite_pairs(rel_rows, f"{phase}_{axis}",
                                     f"{phase}_{axis}_esd")
             if len(x):
-                ax.errorbar(x, y, yerr=e, fmt="o", ms=2.3,
-                            capsize=1.3, elinewidth=0.7, color=color,
+                ax.errorbar(x, y, yerr=e, fmt="o", ms=2.7,
+                            capsize=1.4, elinewidth=0.75, color=color,
                             label=axis)
         ax.set_xlim(lo, hi)
-        ax.set_ylabel(f"{phase} cell (Å)", fontsize=8)
-        ax.set_title(title_i, fontsize=9)
-        ax.grid(alpha=0.25, linestyle=":")
+        ax.set_ylabel(f"{phase} cell (Å)")
+        ax.set_title(title_i)
         if ax.get_legend_handles_labels()[0]:
-            ax.legend(fontsize=7, loc="best")
+            ax.legend(loc="best", frameon=False, fontsize=7.4)
 
     ax = axes[1, 1]
     _shade(ax, lo, hi, trans)
     ax.plot([r["frame"] for r in rows], [r["rwp"] for r in rows],
-            "-", lw=1.0, color="tab:red", label="Rwp")
+            "-", lw=1.1, color=_RWP_COLOR, label="Rwp")
     ax.plot([r["frame"] for r in rows], [r["rp"] for r in rows],
-            "-", lw=0.9, color="0.4", label="Rp")
+            "-", lw=1.0, color="#64748b", label="Rp")
     _status_markers(ax, rows, "rwp")
     ax.set_xlim(lo, hi)
-    ax.set_xlabel("frame", fontsize=8)
-    ax.set_ylabel("%", fontsize=8)
-    ax.set_title("(d) Rwp / Rp and anomaly status", fontsize=9)
-    ax.grid(alpha=0.25, linestyle=":")
-    ax.legend(fontsize=7, loc="lower left")
+    ax.set_xlabel("frame")
+    ax.set_ylabel("%")
+    ax.set_title("(d) Rwp / Rp and anomaly status")
+    ax.legend(loc="lower left", frameon=False, fontsize=7.4)
     rwp_vals = [r["rwp"] for r in rows if math.isfinite(r["rwp"])]
     if rwp_vals:
         ax.annotate(f"max Rwp {max(rwp_vals):.2f}%",
@@ -353,19 +349,19 @@ def draw_summary(fig, rows, *, title=None):
                     arrowprops=dict(arrowstyle="-", lw=0.6,
                                     color="0.55"))
 
-    for ax in axes.ravel():
-        ax.tick_params(labelsize=7)
     fig.suptitle(
         title or (f"LMFP in-situ three-phase batch — "
                   f"{len(rows)} frames, strict ok {n_ok}/{len(rows)}, "
-                  f"usable {n_use}/{len(rows)}"),
-        fontsize=11)
+                  f"usable {n_use}/{len(rows)}"), fontsize=11.5)
+    plot_style.polish_figure(
+        fig, grid=False, title_size=9.8, label_size=9.0,
+        tick_size=8.1, legend_size=7.8, suptitle_size=11.5)
     fig.text(0.5, 0.008,
              "shading marks the two segments split at the f_rich minimum;\n"
              "phase fractions are relative scattering intensity, not wt%;\n"
              "cell markers are solid only when that phase is the majority (≥50%).",
-             ha="center", va="bottom", fontsize=8, color="0.4",
-             linespacing=1.2)
+             ha="center", va="bottom", fontsize=7.8,
+             color=plot_style.MUTED, linespacing=1.25)
     fig.tight_layout(rect=(0, 0.1, 1, 0.95))
     return fig
 
@@ -450,17 +446,16 @@ def draw_model_independent(
     fig.clear()
     axes = fig.subplots(1, 3)
     ax = axes[0]
-    ax.axvspan(lo, trans + 0.5, color="tab:blue", alpha=0.06, lw=0)
-    ax.axvspan(trans + 0.5, hi, color="tab:orange", alpha=0.06, lw=0)
-    ax.plot(frames, cen, "-", lw=1.0, color="tab:green",
+    ax.axvspan(lo, trans + 0.5, color=_RICH_COLOR, alpha=0.055, lw=0)
+    ax.axvspan(trans + 0.5, hi, color=_POOR_COLOR, alpha=0.055, lw=0)
+    ax.plot(frames, cen, "-", lw=1.1, color="#2a9d8f",
             label="(200) centroid")
-    ax.plot(frames[bad], cen[bad], "o", mfc="none", mec="tab:orange",
-            ms=4, label="not_converged/cell_jump")
+    ax.plot(frames[bad], cen[bad], "o", mfc="none", mec=_POOR_COLOR,
+            ms=4.2, label="not_converged/cell_jump")
     ax.set_xlim(lo, hi)
-    ax.set_xlabel("frame", fontsize=8)
-    ax.set_ylabel("centroid 2θ (°)", fontsize=8)
-    ax.set_title("(a) (200) doublet centroid", fontsize=9)
-    ax.grid(alpha=0.25, linestyle=":")
+    ax.set_xlabel("frame")
+    ax.set_ylabel("centroid 2θ (°)")
+    ax.set_title("(a) (200) doublet centroid")
     ax2 = ax.twinx()
     ax2.plot(frames, fpoor, ":", lw=1.0, color="0.35",
              label="f_poor (batch)")
@@ -468,26 +463,24 @@ def draw_model_independent(
     ax2.set_ylim(-0.02, 1.02)
     lines = ax.get_lines() + ax2.get_lines()
     ax.legend(lines, [ln.get_label() for ln in lines],
-              fontsize=7, loc="center right")
+              fontsize=7.4, loc="center right", frameon=False)
 
     ax = axes[1]
-    ax.axvspan(lo, trans + 0.5, color="tab:blue", alpha=0.06, lw=0)
-    ax.axvspan(trans + 0.5, hi, color="tab:orange", alpha=0.06, lw=0)
+    ax.axvspan(lo, trans + 0.5, color=_RICH_COLOR, alpha=0.055, lw=0)
+    ax.axvspan(trans + 0.5, hi, color=_POOR_COLOR, alpha=0.055, lw=0)
     median = float(np.nanmedian(area)) if np.any(np.isfinite(area)) else 1.0
     scale = median if math.isfinite(median) and median != 0 else 1.0
-    ax.plot(frames, area / scale, "-", lw=1.0, color="tab:purple")
+    ax.plot(frames, area / scale, "-", lw=1.1, color="#8e5aa8")
     ax.plot(frames[bad], (area / scale)[bad], "o", mfc="none",
-            mec="tab:orange", ms=4)
+            mec=_POOR_COLOR, ms=4.2)
     ax.set_xlim(lo, hi)
-    ax.set_xlabel("frame", fontsize=8)
-    ax.set_ylabel("area / median", fontsize=8)
-    ax.set_title("(b) (200) doublet total area (phase-dependent)",
-                 fontsize=9)
-    ax.grid(alpha=0.25, linestyle=":")
+    ax.set_xlabel("frame")
+    ax.set_ylabel("area / median")
+    ax.set_title("(b) (200) doublet total area (phase-dependent)")
 
     ax = axes[2]
     good = np.isfinite(cen) & np.isfinite(fpoor)
-    ax.plot(fpoor[good], cen[good], "o", ms=3, color="tab:green")
+    ax.plot(fpoor[good], cen[good], "o", ms=3.4, color="#2a9d8f")
     if np.count_nonzero(good) >= 3:
         p = np.polyfit(fpoor[good], cen[good], 1)
         xs = np.linspace(np.nanmin(fpoor[good]), np.nanmax(fpoor[good]), 20)
@@ -497,13 +490,12 @@ def draw_model_independent(
         r2 = 1.0 - np.sum((cen[good] - pred) ** 2) / ss if ss > 0 else 0.0
         ax.text(0.04, 0.94, f"R² = {r2:.3f}", transform=ax.transAxes,
                 va="top", fontsize=8)
-    ax.set_xlabel("f_poor (batch)", fontsize=8)
-    ax.set_ylabel("(200) centroid 2θ (°)", fontsize=8)
-    ax.set_title("(c) centroid vs batch f_poor", fontsize=9)
-    ax.grid(alpha=0.25, linestyle=":")
-
-    for ax in axes.ravel():
-        ax.tick_params(labelsize=7)
-    fig.suptitle(title, fontsize=11)
+    ax.set_xlabel("f_poor (batch)")
+    ax.set_ylabel("(200) centroid 2θ (°)")
+    ax.set_title("(c) centroid vs batch f_poor")
+    fig.suptitle(title, fontsize=11.5)
+    plot_style.polish_figure(
+        fig, grid=False, title_size=9.8, label_size=9.0,
+        tick_size=8.1, legend_size=7.8, suptitle_size=11.5)
     fig.tight_layout(rect=(0, 0, 1, 0.92))
     return fig

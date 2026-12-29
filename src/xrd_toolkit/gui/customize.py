@@ -13,6 +13,8 @@ _apply_text_guards / _settle_scale。边距改过 = 摘掉 tight
 layout 引擎（fig.set_layout_engine(None)），否则每次 draw
 引擎都把用户边距算回去。
 """
+import re
+
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QComboBox, QDialog, QDoubleSpinBox, QFormLayout, QFrame,
@@ -36,17 +38,47 @@ _VIEW_DEFAULTS = {
            "Vertical (px)"),
     "剖面": ("{display}: line profile", "Distance from center (px)",
              "Intensity (a.u.)"),
-    "瀑布": ("{display}: 36-sector waterfall", "2θ (deg)",
+    "瀑布": ("{display}: 36-sector waterfall", "2θ (°)",
              "Azimuthal sector (χ)"),
-    "热图": ("{display}: intensity heatmap", "2θ (deg)", "Sample"),
+    "热图": ("{display}: intensity heatmap", "2θ (°)", "Sample"),
 }
+
+
+def _clean_panel_title(view: str, display: str) -> str:
+    """把窗口标题改成图内英文标题（图内文字一律英文/已够短）。"""
+    text = str(display or "").strip()
+    if view == "对比":
+        if text.startswith("对比_"):
+            text = text[3:]
+        m = re.search(r"等\s*(\d+)\s*个文件", text)
+        if m:
+            return f"XRD comparison · {int(m.group(1))} patterns"
+        text = (text.replace("_与_", " vs ")
+                .replace("（", " (")
+                .replace("）", ")")
+                .replace("原始 ", "raw ")
+                .replace("处理后 ", "processed ")
+                .replace("处理产物", "processed")
+                .replace("1D 产物", "1D products")
+                .replace(" ｜ ", " | "))
+        return f"XRD comparison · {text}" if text else "XRD comparison"
+    if view == "热图":
+        if text.startswith("热图_"):
+            text = text[3:]
+        text = text.replace(" 个文件", " files")
+        return f"Intensity heatmap · {text}" if text else "Intensity heatmap"
+    return ""
 
 
 def _default_texts(view: str, display: str) -> tuple:
     """该视图的默认 (标题, x 轴标签, y 轴标签)。"""
     title, xlabel, ylabel = _VIEW_DEFAULTS.get(view, (
-        "{display}: full azimuthal integration", "2θ (deg)",
+        "{display}: full azimuthal integration", "2θ (°)",
         "Intensity (a.u.)"))
+    if view in ("对比", "热图"):
+        cleaned = _clean_panel_title(view, display)
+        if cleaned:
+            return cleaned, xlabel, ylabel
     return title.format(display=display), xlabel, ylabel
 
 

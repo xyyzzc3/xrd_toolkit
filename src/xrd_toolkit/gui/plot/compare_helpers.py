@@ -107,7 +107,9 @@ def _draw_compare_legend(window, dock, ax, labels) -> None:
     shown = [lb for lb in labels if lb]
     if not shown:
         return
-    ax.legend(labels=_strip_common(shown), fontsize=8,
+    ax.legend(labels=_strip_common(shown), fontsize=8.2, frameon=False,
+              handlelength=1.6, labelspacing=0.3, columnspacing=1.1,
+              borderaxespad=0.5,
               ncols=max(1, int(np.ceil(len(shown) / 8.0))))
 
 def _draw_compare_color_scale(ax, family, names, caption, corner) -> None:
@@ -156,7 +158,7 @@ def _draw_compare_color_scale(ax, family, names, caption, corner) -> None:
     strip = (box_x + 0.02, box_y + 0.125, 0.36, 0.045)
     ax.add_patch(Rectangle((box[0], box[1]), box[2], box[3],
                            transform=trans, facecolor="white",
-                           edgecolor="0.8", linewidth=0.5, zorder=4.8,
+                           edgecolor="#cbd5e1", linewidth=0.6, zorder=4.8,
                            gid=COLOR_SCALE_TAG))
     for k in range(_COLOR_SCALE_STEPS):
         t = int(round(k * (n - 1) / (_COLOR_SCALE_STEPS - 1)))
@@ -169,19 +171,19 @@ def _draw_compare_color_scale(ax, family, names, caption, corner) -> None:
                                gid=COLOR_SCALE_TAG))
     ax.add_patch(Rectangle((strip[0], strip[1]), strip[2], strip[3],
                            transform=trans, facecolor="none",
-                           edgecolor="0.6", linewidth=0.5, zorder=5.1,
+                           edgecolor="#94a3b8", linewidth=0.5, zorder=5.1,
                            gid=COLOR_SCALE_TAG))
     # 左端 = 色号最小（深）、右端 = 最大；说明文字横排在两端短名下面
     ax.text(strip[0], strip[1] - 0.012, first, transform=trans,
-            ha="left", va="top", fontsize=6.5,
+            ha="left", va="top", fontsize=7.0, color="#334155",
             zorder=5.2, gid=COLOR_SCALE_TAG)
     ax.text(strip[0] + strip[2], strip[1] - 0.012, last, transform=trans,
-            ha="right", va="top", fontsize=6.5,
+            ha="right", va="top", fontsize=7.0, color="#334155",
             zorder=5.2, gid=COLOR_SCALE_TAG)
     if caption:
         ax.text(box[0] + box[2] / 2, box[1] + 0.03, caption,
                 transform=trans,
-                ha="center", va="bottom", fontsize=6.5, color="0.25",
+                ha="center", va="bottom", fontsize=7.0, color="#64748b",
                 zorder=5.2, gid=COLOR_SCALE_TAG)
 
 def _trailing_key(source) -> tuple:

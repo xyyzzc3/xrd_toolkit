@@ -59,8 +59,10 @@ from xrd_toolkit.services.curve_loader import (
     load_curve_file as _load_text_curve)
 from xrd_toolkit.services.phase_info import describe_cif, format_cif_info
 from xrd_toolkit.services.phase_verify import auto_peaks_for_candidate
+from xrd_toolkit.simulation.plot_style import (
+    INK, MUTED, polish_axes, polish_legend)
 
-_OBS_COLOR = "#333333"
+_OBS_COLOR = "#1f2933"
 # 多相叠加时按选中顺序轮换；与精修图的布拉格刻度同一套色系
 _PHASE_COLORS = ("#1f5fa8", "#e08a1e", "#2a9d8f", "#8e5aa8",
                  "#c0392b", "#16a085", "#7f8c8d", "#d35400")
@@ -2065,9 +2067,9 @@ class PhaseWorkbench(QWidget):
         ax = self.fig.add_subplot(111)
         ax.set_axis_off()
         ax.text(0.5, 0.55, "Phase screening", ha="center", va="center",
-                fontsize=15, color="#666666", transform=ax.transAxes)
+                fontsize=15, color=MUTED, transform=ax.transAxes)
         ax.text(0.5, 0.44, "Select a 1D curve, then press [Start screening]",
-                ha="center", va="center", fontsize=10, color="#888888",
+                ha="center", va="center", fontsize=10, color=MUTED,
                 transform=ax.transAxes)
         self._zoom.after_redraw()
         self.canvas.draw_idle()
@@ -2302,7 +2304,7 @@ class PhaseWorkbench(QWidget):
             if label:
                 ax.text(xlo_all + 0.02 * max(xhi_all - xlo_all, 1e-9),
                         bases[i] + 0.16 * step, label,
-                        fontsize=9.0, color="#333333", ha="left",
+                        fontsize=9.3, color=INK, ha="left",
                         va="bottom", zorder=8)
         xlo, xhi = xlo_all, xhi_all
         span_x = max(xhi - xlo, 1e-9)
@@ -2348,7 +2350,7 @@ class PhaseWorkbench(QWidget):
                       zorder=2)
             if label:
                 ax.text(xhi - 0.015 * span_x, base + 0.42 * stick_amp, label,
-                        fontsize=9.0, color=color, fontweight="bold",
+                        fontsize=8.8, color=color, fontweight="semibold",
                         ha="right", va="center", zorder=9)
             y_bottom = min(y_bottom, base)
         # 顶部曲线的 hkl 标注 + 竖直引得线
@@ -2375,17 +2377,12 @@ class PhaseWorkbench(QWidget):
         ax.set_ylim(y_bottom - 0.05 * step, y_top)
         ax.set_yticks([])
         ax.set_title("")
-        ax.set_xlabel("2θ (degree)", fontsize=8)
-        ax.set_ylabel("Intensity (a.u.)", fontsize=8)
-        ax.tick_params(labelsize=7)
-        ax.grid(False)
-        for side in ("top", "right"):
-            try:
-                ax.spines[side].set_visible(False)
-            except Exception:                      # noqa: BLE001
-                pass
+        ax.set_xlabel("2θ (°)")
+        ax.set_ylabel("Intensity (a.u.)")
+        polish_axes(ax, label_size=9.5, tick_size=8.3)
         apply_figure_appearance(self.fig, self._appearance)
-        self.fig.subplots_adjust(left=0.12, right=0.98, top=0.95, bottom=0.12)
+        self.fig.subplots_adjust(left=0.115, right=0.98, top=0.95,
+                                 bottom=0.13)
         self._zoom.after_redraw()
         self.canvas.draw_idle()
 
@@ -2414,13 +2411,13 @@ class PhaseWorkbench(QWidget):
             return v
 
         obs_color = str(cfg.get("obs_color") or _OBS_COLOR)
-        obs_lw = _num("obs_lw", 0.9, 0.2, 6.0)
+        obs_lw = _num("obs_lw", 1.25, 0.2, 6.0)
         height = _num("stick_height", 0.55, 0.02, 2.0)
         offset = _num("stick_offset", 0.0, -2.0, 2.0)
-        stick_lw = _num("stick_lw", 1.0, 0.2, 6.0)
-        stick_alpha = _num("stick_alpha", 0.9, 0.1, 1.0)
+        stick_lw = _num("stick_lw", 1.15, 0.2, 6.0)
+        stick_alpha = _num("stick_alpha", 0.88, 0.1, 1.0)
         hkl_gap = _num("hkl_gap", 0.10, 0.005, 1.0)
-        hkl_font = _num("hkl_font", 6.5, 4.0, 14.0)
+        hkl_font = _num("hkl_font", 7.0, 4.0, 14.0)
         show_hkl = bool(cfg.get("show_hkl", False))
         phases_cfg = cfg.get("phases") if isinstance(cfg.get("phases"),
                                                        dict) else {}
@@ -2487,20 +2484,22 @@ class PhaseWorkbench(QWidget):
         if len(rows) == 1:
             row = rows[0]
             ax.set_title(
-                f"{row.path.stem}   relative score {row.score:.3f}   "
-                f"(coverage {row.coverage:.2f} / purity {row.purity:.2f})",
-                fontsize=10)
+                f"{row.path.stem} · relative score {row.score:.3f} "
+                f"(coverage {row.coverage:.2f}, purity {row.purity:.2f})",
+                fontsize=10.5)
         elif rows:
-            ax.set_title(f"{len(rows)} candidate phases overlaid", fontsize=10)
+            ax.set_title(f"{len(rows)} candidate phases overlaid",
+                         fontsize=10.5)
         else:
-            ax.set_title("Observed pattern", fontsize=10)
-        ax.set_xlabel("2θ (degree)", fontsize=8)
-        ax.set_ylabel("Intensity (a.u.)", fontsize=8)
-        ax.tick_params(labelsize=7)
-        ax.grid(alpha=0.25, linestyle=":")
-        ax.legend(fontsize=8, loc="best")
+            ax.set_title("Observed pattern", fontsize=10.5)
+        ax.set_xlabel("2θ (°)")
+        ax.set_ylabel("Intensity (a.u.)")
+        polish_axes(ax, label_size=9.5, tick_size=8.5)
+        leg = ax.legend(fontsize=8.8, loc="best", frameon=False)
+        polish_legend(leg, fontsize=8.8, frame=False)
         apply_figure_appearance(self.fig, self._appearance)
-        self.fig.subplots_adjust(left=0.10, right=0.98, top=0.93, bottom=0.12)
+        self.fig.subplots_adjust(left=0.105, right=0.98, top=0.92,
+                                 bottom=0.13)
         self._zoom.after_redraw()
         self.canvas.draw_idle()
 

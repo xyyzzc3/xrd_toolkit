@@ -294,7 +294,7 @@ class TestWorkbenchStyle(unittest.TestCase):
         ed._reset_current()
         QApplication.processEvents()
         ax = gui_state._content(host).axes_1d
-        self.assertTrue(all(abs(ln.get_linewidth() - 0.8) < 1e-6
+        self.assertTrue(all(abs(ln.get_linewidth() - 1.15) < 1e-6
                             for ln in ax.lines))
 
     def test_colorbar_label_copy_and_export_size_note(self):
@@ -1473,7 +1473,17 @@ class TestWorkbenchStyle(unittest.TestCase):
     def test_spine_visibility_and_builtin_publication_templates(self):
         ed, dock, key = self._open()
         ax = gui_state._content(self._host(ed, dock)).axes_1d
+        # 顶刊风默认只留左/下边框：上/右默认隐藏
+        self.assertFalse(ax.spines["top"].get_visible())
+        self.assertFalse(ax.spines["right"].get_visible())
+        ed._fields["spine_top"].setChecked(True)
+        ed._fields["spine_right"].setChecked(True)
+        QApplication.processEvents()
+        ax = gui_state._content(self._host(ed, dock)).axes_1d
         self.assertTrue(ax.spines["top"].get_visible())
+        self.assertTrue(ax.spines["right"].get_visible())
+        self.assertTrue(fs.get_style(self._host(ed, dock))["spine_top"])
+        # 再关掉上/右框：重画后保持隐藏
         ed._fields["spine_top"].setChecked(False)
         ed._fields["spine_right"].setChecked(False)
         QApplication.processEvents()
@@ -1481,7 +1491,6 @@ class TestWorkbenchStyle(unittest.TestCase):
         self.assertFalse(ax.spines["top"].get_visible())
         self.assertFalse(ax.spines["right"].get_visible())
         self.assertFalse(fs.get_style(self._host(ed, dock))["spine_top"])
-        # 重画后保持
         ed._rebuild_work_host(self._host(ed, dock))
         ax = gui_state._content(self._host(ed, dock)).axes_1d
         self.assertFalse(ax.spines["top"].get_visible())

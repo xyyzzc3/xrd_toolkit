@@ -20,6 +20,8 @@ from xrd_toolkit.gui.panel_state import (
     _panel_param, _param_box_set, _proc_curve, _refresh_pending_labels,
     _resolve_cmap, _set_focus, _stash_pending_display)
 from xrd_toolkit.gui.plot.figure_style import apply_plot_style
+from xrd_toolkit.simulation.plot_style import (
+    polish_axes, polish_colorbar)
 from xrd_toolkit.gui.plot.compare import (
     _aggregate_snapshot, _preview_names, _raw_not_ready, _redraw_compare,
     _short_labels, _sources_mix)
@@ -74,10 +76,9 @@ def _heat_apply_layout(content, mode: str):
         ax = fig.add_subplot(gs[0, 0])
         cax = fig.add_subplot(gs[0, 2])
         ax_curve = fig.add_subplot(gs[0, 4])
-        ax_curve.set_xlabel("2θ (°)", fontsize=8)
-        ax_curve.set_ylabel("Intensity (counts)", fontsize=8)
-        ax_curve.tick_params(labelsize=7)
-        ax_curve.grid(alpha=0.2, linestyle=":")
+        ax_curve.set_xlabel("2θ (°)")
+        ax_curve.set_ylabel("Intensity (counts)")
+        polish_axes(ax_curve)
         attrs = {"axes_heat": ax, "axes_heat_cbar": cax,
                  "axes_heat_curve": ax_curve}
     else:
@@ -271,10 +272,9 @@ def _heat_draw_companion(window: QMainWindow, dock) -> None:
     rows = getattr(dock, "heat_rows", None) or []
     sel = getattr(dock, "heat_selected", None)
     ax.clear()
-    ax.grid(alpha=0.2, linestyle=":")
-    ax.tick_params(labelsize=7)
-    ax.set_xlabel("2θ (°)", fontsize=8)
-    ax.set_ylabel("Intensity (counts)", fontsize=8)
+    polish_axes(ax)
+    ax.set_xlabel("2θ (°)")
+    ax.set_ylabel("Intensity (counts)")
     try:
         ax.callbacks.connect(
             "xlim_changed",
@@ -283,8 +283,8 @@ def _heat_draw_companion(window: QMainWindow, dock) -> None:
         pass
     if sel is not None and 0 <= sel < len(rows):
         stem, tth, y = rows[sel]
-        ax.plot(tth, y, "-", lw=1.0, color="#1f5fa8")
-        ax.set_title(f"{stem}  ·  {sel + 1}/{len(rows)}", fontsize=8.5)
+        ax.plot(tth, y, "-", lw=1.2, color="#2a78d6")
+        ax.set_title(f"{stem}  ·  {sel + 1}/{len(rows)}", fontsize=9.5)
         heat_ax = getattr(content, "axes_heat", None)
         if heat_ax is not None:
             try:
@@ -294,7 +294,7 @@ def _heat_draw_companion(window: QMainWindow, dock) -> None:
     else:
         ax.text(0.5, 0.5, "Click a heatmap row\nto view its 1D curve",
                 ha="center", va="center", transform=ax.transAxes,
-                color="#666666", fontsize=8.5)
+                color="#6b7280", fontsize=9.0)
         ax.set_xticks([])
         ax.set_yticks([])
         ax.set_title("1D profile", fontsize=9)
@@ -512,7 +512,8 @@ def _draw_heatmap(window: QMainWindow, dock, tth, matrix, stems) -> None:
                                -0.5, n - 0.5])
         if _panel_param(window, dock, "热图显示数据名", False):
             ax.set_yticks(range(n))
-            ax.set_yticklabels(_short_labels(stems, ax), fontsize=7)
+            ax.set_yticklabels(_short_labels(stems, ax),
+                               fontsize=(8 if n <= 20 else 6.5))
         else:
             # 行名默认关、由「热图显示」小节自己的 [显示数据名] 管
             # （2026-10-12 "甲，拆开"：原先是「对比显示」小节那把四处
@@ -554,8 +555,9 @@ def _draw_heatmap(window: QMainWindow, dock, tth, matrix, stems) -> None:
                 dock._heat_colorbar = ax.figure.colorbar(im, ax=ax)
         else:
             cb.update_normal(im)
-        dock._heat_colorbar.ax.tick_params(labelsize=7)
+        polish_colorbar(dock._heat_colorbar)
         _apply_text_guards(dock, ax, keep_title, keep_xlabel, keep_ylabel)
+        polish_axes(ax, spine_width=0.7)
         rows = getattr(dock, "heat_rows", None) or []
         sel = getattr(dock, "heat_selected", None)
         if sel is not None and not (0 <= sel < len(rows)):
