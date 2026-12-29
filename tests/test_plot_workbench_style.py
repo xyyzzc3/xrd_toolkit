@@ -3,6 +3,7 @@ import os
 import sys
 import tempfile
 import unittest
+from copy import deepcopy
 from pathlib import Path
 from unittest import mock
 
@@ -83,9 +84,22 @@ class TestWorkbenchStyle(unittest.TestCase):
         self.assertTrue(ok)
         QApplication.processEvents()
 
+    def _host(self, ed, dock):
+        for k, v in self.w.plot_docks.items():
+            if v is dock:
+                h = ed._host_for_key(k)
+                if h is not None:
+                    return h
+        return ed._current_dock()
+
+    def _host_key(self, ed, key):
+        h = ed._host_for_key(key)
+        return h if h is not None else ed._current_dock()
+
     def test_canvas_page_size_fonts_preview_and_panel_export(self):
         ed, dock, key = self._open()
-        content = gui_state._content(dock)
+        host = ed._current_dock()
+        content = gui_state._content(host)
         fig = content.figure
         ax = content.axes_1d
         # 自定义画布尺寸（4×3 英寸），预览按目标尺寸渲染且不改屏幕 figure 尺寸
@@ -99,9 +113,9 @@ class TestWorkbenchStyle(unittest.TestCase):
         ed._fields["page_w"].setValue(4.0)
         ed._fields["page_h"].setValue(3.0)
         QApplication.processEvents()
-        self.assertEqual(fs.get_style(dock)["page_preset"], "custom")
-        self.assertAlmostEqual(fs.page_size_inches(dock)[0], 4.0, places=3)
-        self.assertAlmostEqual(fs.page_size_inches(dock)[1], 3.0, places=3)
+        self.assertEqual(fs.get_style(host)["page_preset"], "custom")
+        self.assertAlmostEqual(fs.page_size_inches(host)[0], 4.0, places=3)
+        self.assertAlmostEqual(fs.page_size_inches(host)[1], 3.0, places=3)
         before_inches = tuple(round(float(v), 3)
                               for v in fig.get_size_inches())
         ed._render_preview()
@@ -122,19 +136,37 @@ class TestWorkbenchStyle(unittest.TestCase):
 
         from xrd_toolkit.simulation import plot_style
         from xrd_toolkit.gui.plot import panel_build
+        # 画图副本按目标画布尺寸渲染（导出也走副本）；源面板保存仍是原尺寸
+        with fs.page_size_context(fig, host):
+            self.assertAlmostEqual(float(fig.get_size_inches()[0]),
+                                   4.0, places=3)
+            self.assertAlmostEqual(float(fig.get_size_inches()[1]),
+                                   3.0, places=3)
+        self.assertEqual(tuple(round(float(v), 3)
+                               for v in fig.get_size_inches()),
+                         before_inches, "预览不能改屏幕画布尺寸")
+        # 剪贴板复制按 200dpi + 目标尺寸
+        ed._copy_current()
+        pm = QApplication.clipboard().pixmap()
+        self.assertEqual((pm.width(), pm.height()), (800, 600))
+        # 源图面板单独保存仍用源画布尺寸（画图不回写源）
+        from xrd_toolkit.simulation import plot_style
+        from xrd_toolkit.gui.plot import panel_build
+        fake_seen = {}
+        def fake_save_src(figure, name, dpi=300, **kw):
+            fake_seen["inches"] = tuple(float(v)
+                                        for v in figure.get_size_inches())
+            fake_seen["dpi"] = dpi
+            Path(name).write_bytes(b"")
         with mock.patch.object(plot_style, "savefig_paper",
-                               side_effect=fake_save), \
+                               side_effect=fake_save_src), \
              mock.patch.object(panel_build, "_ask_save_options",
                                return_value={"dpi": 300, "fmt": "png"}), \
              mock.patch.object(QFileDialog, "getSaveFileName",
                                return_value=("/tmp/wb_style_out", "PNG")):
             panel_build._save_panel(self.w, key)
-        self.assertAlmostEqual(seen["inches"][0], 4.0, places=3)
-        self.assertAlmostEqual(seen["inches"][1], 3.0, places=3)
-        self.assertEqual(seen["dpi"], 300)
-        self.assertEqual(tuple(round(float(v), 3)
-                               for v in fig.get_size_inches()),
-                         before_inches, "导出后恢复屏幕尺寸")
+        self.assertEqual(fake_seen["dpi"], 300)
+        self.assertNotAlmostEqual(fake_seen["inches"][0], 4.0, places=2)
         # 字体族 + 各字号
         fam = ed._fields["font_family"]
         fam.setCurrentIndex(fam.findData("DejaVu Sans"))
@@ -147,21 +179,23 @@ class TestWorkbenchStyle(unittest.TestCase):
         self.assertEqual(ax.xaxis.label.get_fontsize(), 12.0)
         self.assertEqual(ax.get_xticklabels()[0].get_fontsize(), 9.0)
         self.assertEqual(str(ax.title.get_fontfamily()[0]), "DejaVu Sans")
-        # 重画后保留
-        gui_plot_refresh._redraw_panel(self.w, key)
-        ax = gui_state._content(dock).axes_1d
+        # 重画/重建副本后保留
+        ed._rebuild_work_host(host)
+        QApplication.processEvents()
+        ax = gui_state._content(host).axes_1d
         self.assertEqual(ax.title.get_fontsize(), 14.0)
         self.assertEqual(str(ax.title.get_fontfamily()[0]), "DejaVu Sans")
         # 恢复默认
         ed._reset_current()
         QApplication.processEvents()
-        ax = gui_state._content(dock).axes_1d
+        ax = gui_state._content(host).axes_1d
         self.assertNotEqual(ax.title.get_fontsize(), 14.0)
-        self.assertEqual(fs.get_style(dock)["page_preset"], "window")
+        self.assertEqual(fs.get_style(host)["page_preset"], "window")
 
     def test_axes_range_ticks_grid_spine_and_reset(self):
         ed, dock, key = self._open()
-        ax = gui_state._content(dock).axes_1d
+        host = ed._current_dock()
+        ax = gui_state._content(host).axes_1d
         ed._fields["x_auto"].setChecked(False)
         ed._fields["x_lo"].setValue(2.0)
         ed._fields["x_hi"].setValue(5.0)
@@ -184,28 +218,30 @@ class TestWorkbenchStyle(unittest.TestCase):
                          > 0, True)
         self.assertTrue(any(t.get_visible() for t in ax.get_xgridlines()))
         self.assertAlmostEqual(ax.spines["left"].get_linewidth(), 1.5)
-        # 重画保留
-        gui_plot_refresh._redraw_panel(self.w, key)
-        ax = gui_state._content(dock).axes_1d
+        # 重建副本后保留
+        ed._rebuild_work_host(host)
+        QApplication.processEvents()
+        ax = gui_state._content(host).axes_1d
         self.assertAlmostEqual(ax.get_xlim()[0], 2.0, places=3)
         self.assertAlmostEqual(ax.spines["left"].get_linewidth(), 1.5)
         # 取消自动的 X 范围再勾回自动 → 回到数据窗口
         ed._fields["x_auto"].setChecked(True)
         QApplication.processEvents()
-        ax = gui_state._content(dock).axes_1d
+        ax = gui_state._content(host).axes_1d
         self.assertNotAlmostEqual(ax.get_xlim()[0], 2.0, places=3)
         # 恢复默认
         ed._reset_current()
         QApplication.processEvents()
-        ax = gui_state._content(dock).axes_1d
+        ax = gui_state._content(host).axes_1d
         self.assertNotAlmostEqual(ax.get_ylim()[1], 100.0, places=3)
-        self.assertEqual(fs.get_style(dock)["xlim"], None)
+        self.assertEqual(fs.get_style(host)["xlim"], None)
 
     def test_series_bulk_and_single_overrides_legend(self):
         self._open_compare_heat()
         key = "对比"
         ed, dock, _ = self._open(key)
-        ax = gui_state._content(dock).axes_1d
+        host = ed._current_dock()
+        ax = gui_state._content(host).axes_1d
         ed._fields["series_lw"].setValue(1.5)
         QApplication.processEvents()
         self.assertTrue(all(abs(ln.get_linewidth() - 1.5) < 1e-6
@@ -240,7 +276,7 @@ class TestWorkbenchStyle(unittest.TestCase):
         fam = ed._fields["family"]
         fam.setCurrentIndex(fam.findData("浅色淡粉紫"))
         QApplication.processEvents()
-        ax = gui_state._content(dock).axes_1d
+        ax = gui_state._content(host).axes_1d
         self.assertEqual(ax.lines[1].get_color(), "#00aa00")
         self.assertEqual(ax.lines[1].get_label(), "My Sample")
         self.assertEqual(ax.lines[1].get_linestyle(), "--")
@@ -253,11 +289,11 @@ class TestWorkbenchStyle(unittest.TestCase):
         show = ed._fields["legend_show"]
         show.setCurrentIndex(show.findData("off"))
         QApplication.processEvents()
-        self.assertIsNone(gui_state._content(dock).axes_1d.get_legend())
+        self.assertIsNone(gui_state._content(host).axes_1d.get_legend())
         # 恢复默认
         ed._reset_current()
         QApplication.processEvents()
-        ax = gui_state._content(dock).axes_1d
+        ax = gui_state._content(host).axes_1d
         self.assertTrue(all(abs(ln.get_linewidth() - 0.8) < 1e-6
                             for ln in ax.lines))
 
@@ -269,11 +305,11 @@ class TestWorkbenchStyle(unittest.TestCase):
         edit.setText("Counts")
         edit.editingFinished.emit()
         QApplication.processEvents()
-        cb = getattr(dock, "_heat_colorbar", None)
+        cb = getattr(self._host(ed, dock), "_heat_colorbar", None)
         self.assertIsNotNone(cb)
         self.assertEqual(cb.ax.get_ylabel(), "Counts")
-        gui_plot_refresh._redraw_panel(self.w, hkey)
-        self.assertEqual(dock._heat_colorbar.ax.get_ylabel(), "Counts")
+        ed._rebuild_work_host(self._host(ed, dock))
+        self.assertEqual(self._host(ed, dock)._heat_colorbar.ax.get_ylabel(), "Counts")
         # 页面尺寸 + 导出弹窗尺寸说明
         preset = ed._fields["page_preset"]
         preset.setCurrentIndex(preset.findData("custom"))
@@ -299,7 +335,7 @@ class TestWorkbenchStyle(unittest.TestCase):
         # 恢复默认清掉色标标题
         ed._reset_current()
         QApplication.processEvents()
-        cb = getattr(dock, "_heat_colorbar", None)
+        cb = getattr(self._host(ed, dock), "_heat_colorbar", None)
         self.assertIsNotNone(cb)
         self.assertEqual(cb.ax.get_ylabel(), "")
 
@@ -347,7 +383,7 @@ class TestWorkbenchStyle(unittest.TestCase):
 
     def test_reference_lines_text_annotations_and_reset(self):
         ed, dock, key = self._open()
-        ax = gui_state._content(dock).axes_1d
+        ax = gui_state._content(self._host(ed, dock)).axes_1d
         ed.add_ref_line("v", 2.5, "LiF (200)")
         ed.add_ref_line("h", 120.0)
         ed.add_text_annotation(3.0, 200.0, "Peak A")
@@ -361,8 +397,8 @@ class TestWorkbenchStyle(unittest.TestCase):
         self.assertEqual(ed._fields["ref_list"].count(), 2)
         self.assertEqual(ed._fields["text_list"].count(), 1)
         # 重画后还在
-        gui_plot_refresh._redraw_panel(self.w, key)
-        ax = gui_state._content(dock).axes_1d
+        ed._rebuild_work_host(self._host(ed, dock))
+        ax = gui_state._content(self._host(ed, dock)).axes_1d
         self.assertEqual(len([ln for ln in ax.lines
                               if str(ln.get_gid() or "").startswith(
                                   _AUX_GID_PREFIX + "style_ref")]), 2)
@@ -370,14 +406,14 @@ class TestWorkbenchStyle(unittest.TestCase):
         # 删除一条
         ed.remove_ref_line(0)
         QApplication.processEvents()
-        ax = gui_state._content(dock).axes_1d
+        ax = gui_state._content(self._host(ed, dock)).axes_1d
         self.assertEqual(len([ln for ln in ax.lines
                               if str(ln.get_gid() or "").startswith(
                                   _AUX_GID_PREFIX + "style_ref")]), 1)
         # 恢复默认：参考线/文字都清掉
         ed._reset_current()
         QApplication.processEvents()
-        ax = gui_state._content(dock).axes_1d
+        ax = gui_state._content(self._host(ed, dock)).axes_1d
         self.assertEqual(len([ln for ln in ax.lines
                               if str(ln.get_gid() or "").startswith(
                                   _AUX_GID_PREFIX + "style_ref")]), 0)
@@ -398,10 +434,10 @@ class TestWorkbenchStyle(unittest.TestCase):
             ed._reset_current()
             QApplication.processEvents()
             self.assertNotEqual(
-                gui_state._content(dock).axes_1d.title.get_fontsize(), 15.0)
+                gui_state._content(self._host(ed, dock)).axes_1d.title.get_fontsize(), 15.0)
             self.assertTrue(ed._apply_template("期刊样式A"))
             QApplication.processEvents()
-            ax = gui_state._content(dock).axes_1d
+            ax = gui_state._content(self._host(ed, dock)).axes_1d
             self.assertEqual(ax.title.get_fontsize(), 15.0)
             data_lines = [ln for ln in ax.lines
                           if not str(ln.get_gid() or "").startswith(
@@ -409,7 +445,7 @@ class TestWorkbenchStyle(unittest.TestCase):
             self.assertTrue(data_lines)
             self.assertTrue(all(abs(ln.get_linewidth() - 1.8) < 1e-6
                                 for ln in data_lines))
-            self.assertEqual(len(fs.get_style(dock)["ref_lines"]), 1)
+            self.assertEqual(len(fs.get_style(self._host(ed, dock))["ref_lines"]), 1)
             # 删除模板
             self.assertTrue(ed._delete_template("期刊样式A"))
             self.assertNotIn("期刊样式A", ed._plot_templates())
@@ -437,25 +473,25 @@ class TestWorkbenchStyle(unittest.TestCase):
         self.assertFalse(ed.undo_btn.isEnabled())
         ed._fields["title_size"].setValue(16.0)
         QApplication.processEvents()
-        self.assertEqual(gui_state._content(dock).axes_1d.title.get_fontsize(),
+        self.assertEqual(gui_state._content(self._host(ed, dock)).axes_1d.title.get_fontsize(),
                          16.0)
         self.assertTrue(ed.undo_btn.isEnabled())
         ed.undo_btn.click()
         QApplication.processEvents()
         self.assertNotEqual(
-            gui_state._content(dock).axes_1d.title.get_fontsize(), 16.0)
+            gui_state._content(self._host(ed, dock)).axes_1d.title.get_fontsize(), 16.0)
         self.assertTrue(ed.redo_btn.isEnabled())
         ed.redo_btn.click()
         QApplication.processEvents()
-        self.assertEqual(gui_state._content(dock).axes_1d.title.get_fontsize(),
+        self.assertEqual(gui_state._content(self._host(ed, dock)).axes_1d.title.get_fontsize(),
                          16.0)
         # 标注添加也可撤销
         ed.add_ref_line("v", 2.2, "undo me")
         QApplication.processEvents()
-        self.assertEqual(len(fs.get_style(dock)["ref_lines"]), 1)
+        self.assertEqual(len(fs.get_style(self._host(ed, dock))["ref_lines"]), 1)
         ed._undo_style()
         QApplication.processEvents()
-        self.assertEqual(len(fs.get_style(dock)["ref_lines"]), 0)
+        self.assertEqual(len(fs.get_style(self._host(ed, dock))["ref_lines"]), 0)
         # 预览按钮：放大/缩小/适应
         ed._render_preview()
         pv = ed.preview
@@ -509,43 +545,43 @@ class TestWorkbenchStyle(unittest.TestCase):
         mode = ed._fields["peak_label_mode"]
         mode.setCurrentIndex(mode.findData("both"))
         QApplication.processEvents()
-        ax = gui_state._content(dock).axes_1d
+        ax = gui_state._content(self._host(ed, dock)).axes_1d
         labels = [t for t in ax.texts
                   if str(t.get_gid() or "").endswith("style_peak_label")]
         self.assertGreaterEqual(len(labels), 1, "应标出至少一根峰")
         self.assertTrue(any("°" in t.get_text() and "Å" in t.get_text()
                             for t in labels))
         # 重画后仍在
-        gui_plot_refresh._redraw_panel(self.w, key)
-        ax = gui_state._content(dock).axes_1d
+        ed._rebuild_work_host(self._host(ed, dock))
+        ax = gui_state._content(self._host(ed, dock)).axes_1d
         self.assertTrue(any(str(t.get_gid() or "").endswith(
             "style_peak_label") for t in ax.texts))
         # 阴影区间
         ed.add_span("v", 2.0, 3.0, color="#3b82f6", alpha=0.2)
         QApplication.processEvents()
-        ax = gui_state._content(dock).axes_1d
+        ax = gui_state._content(self._host(ed, dock)).axes_1d
         spans = [p for p in ax.patches
                  if str(p.get_gid() or "").endswith("style_span")]
         self.assertEqual(len(spans), 1)
-        gui_plot_refresh._redraw_panel(self.w, key)
-        ax = gui_state._content(dock).axes_1d
+        ed._rebuild_work_host(self._host(ed, dock))
+        ax = gui_state._content(self._host(ed, dock)).axes_1d
         self.assertEqual(len([p for p in ax.patches
                               if str(p.get_gid() or "").endswith(
                                   "style_span")]), 1)
         # 删除一块
         ed.remove_span(0)
         QApplication.processEvents()
-        ax = gui_state._content(dock).axes_1d
+        ax = gui_state._content(self._host(ed, dock)).axes_1d
         self.assertEqual(len([p for p in ax.patches
                               if str(p.get_gid() or "").endswith(
                                   "style_span")]), 0)
         # 恢复默认：峰位标注也清掉
         ed._reset_current()
         QApplication.processEvents()
-        ax = gui_state._content(dock).axes_1d
+        ax = gui_state._content(self._host(ed, dock)).axes_1d
         self.assertFalse(any(str(t.get_gid() or "").endswith(
             "style_peak_label") for t in ax.texts))
-        self.assertEqual(fs.get_style(dock)["peak_label_mode"], "off")
+        self.assertEqual(fs.get_style(self._host(ed, dock))["peak_label_mode"], "off")
 
 
     def test_batch_edit_same_type_and_block_mixed_types(self):
@@ -567,7 +603,7 @@ class TestWorkbenchStyle(unittest.TestCase):
         ed._fields["title_size"].setValue(13.0)
         QApplication.processEvents()
         for f in self.FILES:
-            d = self.w.plot_docks[f"1D|{f}"]
+            d = self._host_key(ed, f"1D|{f}")
             self.assertEqual(fs.get_style(d)["title_size"], 13.0)
             ax = gui_state._content(d).axes_1d
             self.assertEqual(ax.title.get_fontsize(), 13.0)
@@ -575,19 +611,19 @@ class TestWorkbenchStyle(unittest.TestCase):
         ed.undo_btn.click()
         QApplication.processEvents()
         for f in self.FILES:
-            d = self.w.plot_docks[f"1D|{f}"]
+            d = self._host_key(ed, f"1D|{f}")
             self.assertEqual(fs.get_style(d)["title_size"], 0.0)
         ed.redo_btn.click()
         QApplication.processEvents()
         for f in self.FILES:
-            d = self.w.plot_docks[f"1D|{f}"]
+            d = self._host_key(ed, f"1D|{f}")
             self.assertEqual(fs.get_style(d)["title_size"], 13.0)
         # 显示参数（色系）也批量写快照
         fam = ed._fields["family"]
         fam.setCurrentIndex(fam.findData("浅色淡粉紫"))
         QApplication.processEvents()
         for f in self.FILES:
-            d = self.w.plot_docks[f"1D|{f}"]
+            d = self._host_key(ed, f"1D|{f}")
             self.assertEqual(d.params_snapshot.get("渐变色系"), "浅色淡粉紫")
             ax = gui_state._content(d).axes_1d
             self.assertEqual(ax.lines[0].get_color(), "#8866B8")
@@ -612,44 +648,44 @@ class TestWorkbenchStyle(unittest.TestCase):
     def test_top_d_axis_toggle_and_persist(self):
         ed, dock, key = self._open()
         self.assertIn("top_d_axis", ed._fields)
-        ax = gui_state._content(dock).axes_1d
+        ax = gui_state._content(self._host(ed, dock)).axes_1d
         self.assertFalse(any(a.get_xlabel() == "d (Å)"
                              for a in getattr(ax, "child_axes", [])))
         ed._fields["top_d_axis"].setChecked(True)
         QApplication.processEvents()
-        ax = gui_state._content(dock).axes_1d
+        ax = gui_state._content(self._host(ed, dock)).axes_1d
         d_axes = [a for a in getattr(ax, "child_axes", [])
                   if a.get_xlabel() == "d (Å)"]
         self.assertEqual(len(d_axes), 1)
         # 重画后保留
-        gui_plot_refresh._redraw_panel(self.w, key)
-        ax = gui_state._content(dock).axes_1d
+        ed._rebuild_work_host(self._host(ed, dock))
+        ax = gui_state._content(self._host(ed, dock)).axes_1d
         self.assertEqual(len([a for a in getattr(ax, "child_axes", [])
                               if a.get_xlabel() == "d (Å)"]), 1)
         # 关掉后移除
         ed._fields["top_d_axis"].setChecked(False)
         QApplication.processEvents()
-        ax = gui_state._content(dock).axes_1d
+        ax = gui_state._content(self._host(ed, dock)).axes_1d
         self.assertFalse(any(a.get_xlabel() == "d (Å)"
                              for a in getattr(ax, "child_axes", [])))
 
 
     def test_custom_ticks_labels_and_editable_annotations(self):
         ed, dock, key = self._open()
-        ax = gui_state._content(dock).axes_1d
+        ax = gui_state._content(self._host(ed, dock)).axes_1d
         ed._fields["x_ticks"].setText("2, 4, 6")
         ed._fields["x_ticks"].editingFinished.emit()
         ed._fields["x_tick_labels"].setText("low, mid, high")
         ed._fields["x_tick_labels"].editingFinished.emit()
         QApplication.processEvents()
-        ax = gui_state._content(dock).axes_1d
+        ax = gui_state._content(self._host(ed, dock)).axes_1d
         self.assertEqual(list(ax.get_xticks()), [2.0, 4.0, 6.0])
         self.assertEqual([t.get_text() for t in ax.get_xticklabels()][:3],
                          ["low", "mid", "high"])
         ed._fields["y_ticks"].setText("100, 200")
         ed._fields["y_ticks"].editingFinished.emit()
         QApplication.processEvents()
-        self.assertEqual(list(gui_state._content(dock).axes_1d.get_yticks()),
+        self.assertEqual(list(gui_state._content(self._host(ed, dock)).axes_1d.get_yticks()),
                          [100.0, 200.0])
         # 清空刻度 → 回自动刻度
         ed._fields["x_ticks"].setText("")
@@ -658,7 +694,7 @@ class TestWorkbenchStyle(unittest.TestCase):
         ed._fields["x_tick_labels"].editingFinished.emit()
         QApplication.processEvents()
         self.assertNotEqual(
-            list(gui_state._content(dock).axes_1d.get_xticks()), [2.0, 4.0, 6.0])
+            list(gui_state._content(self._host(ed, dock)).axes_1d.get_xticks()), [2.0, 4.0, 6.0])
 
         # 参考线 / 文字 / 阴影 / 箭头：添加后可选中改数值和文字
         ed.add_ref_line("v", 2.5, "old label")
@@ -672,26 +708,26 @@ class TestWorkbenchStyle(unittest.TestCase):
         ed._fields["ref_value"].setValue(3.5)
         ed._fields["ref_label"].setText("new label")
         ed._update_ref_line_from_fields()
-        st = fs.get_style(dock)
+        st = fs.get_style(self._host(ed, dock))
         self.assertEqual(st["ref_lines"][0]["value"], 3.5)
         self.assertEqual(st["ref_lines"][0]["label"], "new label")
         ed._fields["text_list"].setCurrentRow(0)
         QApplication.processEvents()
         ed._fields["text_text"].setText("new text")
         ed._update_text_from_fields()
-        self.assertEqual(fs.get_style(dock)["texts"][0]["text"], "new text")
+        self.assertEqual(fs.get_style(self._host(ed, dock))["texts"][0]["text"], "new text")
         ed._fields["span_list"].setCurrentRow(0)
         QApplication.processEvents()
         ed._fields["span_hi"].setValue(4.0)
         ed._update_span_from_fields()
-        self.assertEqual(fs.get_style(dock)["spans"][0]["hi"], 4.0)
+        self.assertEqual(fs.get_style(self._host(ed, dock))["spans"][0]["hi"], 4.0)
         ed._fields["arrow_list"].setCurrentRow(0)
         QApplication.processEvents()
         ed._fields["arrow_text"].setText("arrow B")
         ed._update_arrow_from_fields()
-        st = fs.get_style(dock)
+        st = fs.get_style(self._host(ed, dock))
         self.assertEqual(st["arrows"][0]["text"], "arrow B")
-        ax = gui_state._content(dock).axes_1d
+        ax = gui_state._content(self._host(ed, dock)).axes_1d
         self.assertTrue(any(str(getattr(t, "get_gid", lambda: "")() or "")
                             .endswith("style_arrow_text")
                             and t.get_text() == "arrow B"
@@ -707,19 +743,19 @@ class TestWorkbenchStyle(unittest.TestCase):
         item = plist.item(0)
         item.setText("Custom 001")
         QApplication.processEvents()
-        ax = gui_state._content(dock).axes_1d
+        ax = gui_state._content(self._host(ed, dock)).axes_1d
         self.assertTrue(any(t.get_text() == "Custom 001" for t in ax.texts))
         item.setCheckState(Qt.CheckState.Unchecked)
         QApplication.processEvents()
-        ax = gui_state._content(dock).axes_1d
+        ax = gui_state._content(self._host(ed, dock)).axes_1d
         self.assertFalse(any(t.get_text() == "Custom 001" for t in ax.texts))
         # 重画后保留自定义文字/隐藏状态
-        gui_plot_refresh._redraw_panel(self.w, key)
-        ax = gui_state._content(dock).axes_1d
+        ed._rebuild_work_host(self._host(ed, dock))
+        ax = gui_state._content(self._host(ed, dock)).axes_1d
         self.assertFalse(any(t.get_text() == "Custom 001" for t in ax.texts))
         item.setCheckState(Qt.CheckState.Checked)
         QApplication.processEvents()
-        ax = gui_state._content(dock).axes_1d
+        ax = gui_state._content(self._host(ed, dock)).axes_1d
         self.assertTrue(any(t.get_text() == "Custom 001" for t in ax.texts))
 
 
@@ -728,7 +764,7 @@ class TestWorkbenchStyle(unittest.TestCase):
         ed._render_preview()
         QApplication.processEvents()
         # 真实鼠标点标题：打开就地输入框，回车应用
-        regions = ed._collect_text_regions(dock)
+        regions = ed._collect_text_regions(self._host(ed, dock))
         title = next(r for r in regions
                      if r["kind"] == "axis_text" and r.get("which") == "title")
         pix = ed.preview._pix
@@ -741,18 +777,18 @@ class TestWorkbenchStyle(unittest.TestCase):
         QApplication.processEvents()
         self.assertTrue(ed._inline_active, "点标题应打开就地输入框")
         self.assertEqual(ed._inline_edit.text(),
-                         gui_state._content(dock).axes_1d.get_title())
+                         gui_state._content(self._host(ed, dock)).axes_1d.get_title())
         ed._inline_edit.setText("点击改标题")
         ed._inline_edit.returnPressed.emit()
         QApplication.processEvents()
         self.assertFalse(ed._inline_active)
-        self.assertEqual(gui_state._content(dock).axes_1d.get_title(),
+        self.assertEqual(gui_state._content(self._host(ed, dock)).axes_1d.get_title(),
                          "点击改标题")
         # 点文字标注并改内容
         ed.add_text_annotation(3.0, 120.0, "旧注释")
         QApplication.processEvents()
         ed._render_preview()
-        regions = ed._collect_text_regions(dock)
+        regions = ed._collect_text_regions(self._host(ed, dock))
         note = next(r for r in regions if r["kind"] == "text")
         x0, y0, x1, y1 = note["bbox"]
         pix = ed.preview._pix
@@ -763,10 +799,10 @@ class TestWorkbenchStyle(unittest.TestCase):
         ed._inline_edit.setText("新注释")
         ed._inline_edit.returnPressed.emit()
         QApplication.processEvents()
-        self.assertEqual(fs.get_style(dock)["texts"][0]["text"], "新注释")
+        self.assertEqual(fs.get_style(self._host(ed, dock))["texts"][0]["text"], "新注释")
         # 点 X 刻度文字 → 写入自定义刻度文字
         ed._render_preview()
-        regions = ed._collect_text_regions(dock)
+        regions = ed._collect_text_regions(self._host(ed, dock))
         tick = next(r for r in regions if r["kind"] == "xtick")
         x0, y0, x1, y1 = tick["bbox"]
         pix = ed.preview._pix
@@ -776,14 +812,14 @@ class TestWorkbenchStyle(unittest.TestCase):
         ed._inline_edit.setText("T1")
         ed._inline_edit.returnPressed.emit()
         QApplication.processEvents()
-        ax = gui_state._content(dock).axes_1d
+        ax = gui_state._content(self._host(ed, dock)).axes_1d
         self.assertIn("T1", [t.get_text() for t in ax.get_xticklabels()])
         # 点图例文字 → 改曲线显示名
         leg_chk = ed._fields["legend_show"]
         leg_chk.setCurrentIndex(leg_chk.findData("on"))
         QApplication.processEvents()
         ed._render_preview()
-        regions = ed._collect_text_regions(dock)
+        regions = ed._collect_text_regions(self._host(ed, dock))
         leg = next(r for r in regions if r["kind"] == "legend_label")
         x0, y0, x1, y1 = leg["bbox"]
         pix = ed.preview._pix
@@ -793,7 +829,7 @@ class TestWorkbenchStyle(unittest.TestCase):
         ed._inline_edit.setText("My Curve")
         ed._inline_edit.returnPressed.emit()
         QApplication.processEvents()
-        ax = gui_state._content(dock).axes_1d
+        ax = gui_state._content(self._host(ed, dock)).axes_1d
         self.assertIn("My Curve",
                       [t.get_text() for t in ax.get_legend().get_texts()])
         # 点峰位标签 → 改自定义峰名
@@ -801,7 +837,7 @@ class TestWorkbenchStyle(unittest.TestCase):
         mode.setCurrentIndex(mode.findData("both"))
         QApplication.processEvents()
         ed._render_preview()
-        regions = ed._collect_text_regions(dock)
+        regions = ed._collect_text_regions(self._host(ed, dock))
         pk = next(r for r in regions if r["kind"] == "peak_label")
         x0, y0, x1, y1 = pk["bbox"]
         pix = ed.preview._pix
@@ -811,7 +847,7 @@ class TestWorkbenchStyle(unittest.TestCase):
         ed._inline_edit.setText("PeakX")
         ed._inline_edit.returnPressed.emit()
         QApplication.processEvents()
-        ax = gui_state._content(dock).axes_1d
+        ax = gui_state._content(self._host(ed, dock)).axes_1d
         self.assertTrue(any(t.get_text() == "PeakX" for t in ax.texts))
 
 
@@ -822,13 +858,13 @@ class TestWorkbenchStyle(unittest.TestCase):
         ed.add_arrow(2.0, 40.0, 4.0, 130.0, "A")
         ed.add_box(4.8, 40.0, 1.5, 60.0, "Box", "#c0392b")
         QApplication.processEvents()
-        ax = gui_state._content(dock).axes_1d
+        ax = gui_state._content(self._host(ed, dock)).axes_1d
         self.assertEqual(len([p for p in ax.patches
                               if str(p.get_gid() or "").endswith("style_box")]), 1)
-        self.assertEqual(len(fs.get_style(dock)["boxes"]), 1)
+        self.assertEqual(len(fs.get_style(self._host(ed, dock))["boxes"]), 1)
         ed._render_preview()
         QApplication.processEvents()
-        regions = ed._collect_text_regions(dock)
+        regions = ed._collect_text_regions(self._host(ed, dock))
 
         def _click(region, u=None, v=None):
             pix = ed.preview._pix
@@ -852,48 +888,48 @@ class TestWorkbenchStyle(unittest.TestCase):
         ed._inline_edit.setText("6.8")
         ed._inline_edit.returnPressed.emit()
         QApplication.processEvents()
-        self.assertEqual(fs.get_style(dock)["ref_lines"][0]["value"], 6.8)
+        self.assertEqual(fs.get_style(self._host(ed, dock))["ref_lines"][0]["value"], 6.8)
         # 点箭头改坐标
         ed._render_preview(); QApplication.processEvents()
-        regions = ed._collect_text_regions(dock)
+        regions = ed._collect_text_regions(self._host(ed, dock))
         arrow = next(r for r in regions if r["kind"] == "arrow_geom")
         self.assertTrue(_click(arrow))
         ed._inline_edit.setText("2.2, 45, 4.2, 125")
         ed._inline_edit.returnPressed.emit()
         QApplication.processEvents()
-        a0 = fs.get_style(dock)["arrows"][0]
+        a0 = fs.get_style(self._host(ed, dock))["arrows"][0]
         self.assertEqual((a0["x0"], a0["y0"], a0["x1"], a0["y1"]),
                          (2.2, 45.0, 4.2, 125.0))
         # 点阴影边界改区间
         ed._render_preview(); QApplication.processEvents()
-        regions = ed._collect_text_regions(dock)
+        regions = ed._collect_text_regions(self._host(ed, dock))
         span = next(r for r in regions if r["kind"] == "span_geom")
         self.assertTrue(_click(span))
         ed._inline_edit.setText("1.3, 1.9")
         ed._inline_edit.returnPressed.emit()
         QApplication.processEvents()
-        sp = fs.get_style(dock)["spans"][0]
+        sp = fs.get_style(self._host(ed, dock))["spans"][0]
         self.assertEqual((sp["lo"], sp["hi"]), (1.3, 1.9))
         # 点矩形框边改位置/尺寸
         ed._render_preview(); QApplication.processEvents()
-        regions = ed._collect_text_regions(dock)
+        regions = ed._collect_text_regions(self._host(ed, dock))
         box_edge = next(r for r in regions if r["kind"] == "box_geom")
         self.assertTrue(_click(box_edge))
         ed._inline_edit.setText("4.6, 35, 1.8, 55")
         ed._inline_edit.returnPressed.emit()
         QApplication.processEvents()
-        bx = fs.get_style(dock)["boxes"][0]
+        bx = fs.get_style(self._host(ed, dock))["boxes"][0]
         self.assertEqual((bx["x"], bx["y"], bx["w"], bx["h"]),
                          (4.6, 35.0, 1.8, 55.0))
         # 点矩形框文字改文字
         ed._render_preview(); QApplication.processEvents()
-        regions = ed._collect_text_regions(dock)
+        regions = ed._collect_text_regions(self._host(ed, dock))
         box_txt = next(r for r in regions if r["kind"] == "box")
         self.assertTrue(_click(box_txt))
         ed._inline_edit.setText("New box")
         ed._inline_edit.returnPressed.emit()
         QApplication.processEvents()
-        self.assertEqual(fs.get_style(dock)["boxes"][0]["text"], "New box")
+        self.assertEqual(fs.get_style(self._host(ed, dock))["boxes"][0]["text"], "New box")
 
 
     def test_batch_tile_click_edits_only_that_figure(self):
@@ -906,7 +942,7 @@ class TestWorkbenchStyle(unittest.TestCase):
         target_dock = self.w.plot_docks[target_key]
         tile = ed._batch_tiles[target_key]
         pv = tile[1]
-        regions = ed._collect_text_regions(target_dock)
+        regions = ed._collect_text_regions(self._host_key(ed, target_key))
         title = next(r for r in regions
                      if r["kind"] == "axis_text" and r.get("which") == "title")
         pix = pv._pix
@@ -919,10 +955,10 @@ class TestWorkbenchStyle(unittest.TestCase):
         ed._inline_edit.returnPressed.emit()
         QApplication.processEvents()
         self.assertEqual(
-            gui_state._content(target_dock).axes_1d.get_title(),
+            gui_state._content(self._host_key(ed, target_key)).axes_1d.get_title(),
             "Only this tile")
         self.assertNotEqual(
-            gui_state._content(self.w.plot_docks[key]).axes_1d.get_title(),
+            gui_state._content(self._host_key(ed, key)).axes_1d.get_title(),
             "Only this tile")
         # 仍停留在批量选择/批量网格
         self.assertIs(ed.preview_stack.currentWidget(), ed.batch_scroll)
@@ -952,7 +988,7 @@ class TestWorkbenchStyle(unittest.TestCase):
             return QPointF(u * pix.width(), (1 - v) * pix.height())
 
         # 先单击文字选中（打开输入框后取消），再拖已选中的元素
-        regions = ed._collect_text_regions(dock)
+        regions = ed._collect_text_regions(self._host(ed, dock))
         note = next(r for r in regions if r["kind"] == "text")
         start = _sel_click(note)
         dest = QPointF(start.x() + 45, start.y() + 25)
@@ -960,19 +996,19 @@ class TestWorkbenchStyle(unittest.TestCase):
         ed._cancel_inline_edit()
         self.assertIsNotNone(ed._selected_edit)
         self.assertTrue(ed.preview._overlay_items)
-        old = dict(fs.get_style(dock)["texts"][0])
+        old = dict(fs.get_style(self._host(ed, dock))["texts"][0])
         self.assertTrue(ed._on_preview_drag_start(start, ed.preview))
         ed._on_preview_drag_move(dest, ed.preview)
         ed._on_preview_drag_end(dest, ed.preview)
         QApplication.processEvents()
-        new = fs.get_style(dock)["texts"][0]
+        new = fs.get_style(self._host(ed, dock))["texts"][0]
         self.assertGreater(new["x"], old["x"])
         self.assertLess(new["y"], old["y"])
         self.assertEqual(new["text"], "Drag me")
         # 箭头：选中后拖端点手柄只动该端点
         ed._render_preview(); QApplication.processEvents()
         pix = ed.preview._pix
-        regions = ed._collect_text_regions(dock)
+        regions = ed._collect_text_regions(self._host(ed, dock))
         arrow = next(r for r in regions if r["kind"] == "arrow_geom")
         astart = _sel_click(arrow)
         self.assertTrue(ed._on_preview_click(astart, ed.preview))
@@ -980,19 +1016,19 @@ class TestWorkbenchStyle(unittest.TestCase):
         a, b = arrow["segment"]
         p0_scene = QPointF(a[0] * pix.width(), (1 - a[1]) * pix.height())
         p0_dest = QPointF(p0_scene.x() + 30, p0_scene.y() - 20)
-        old_arr = dict(fs.get_style(dock)["arrows"][0])
+        old_arr = dict(fs.get_style(self._host(ed, dock))["arrows"][0])
         self.assertTrue(ed._on_preview_drag_start(p0_scene, ed.preview))
         ed._on_preview_drag_move(p0_dest, ed.preview)
         ed._on_preview_drag_end(p0_dest, ed.preview)
         QApplication.processEvents()
-        new_arr = fs.get_style(dock)["arrows"][0]
+        new_arr = fs.get_style(self._host(ed, dock))["arrows"][0]
         self.assertNotEqual(new_arr["x0"], old_arr["x0"])
         self.assertEqual(new_arr["x1"], old_arr["x1"])
         self.assertEqual(new_arr["y1"], old_arr["y1"])
         # 矩形框：拖角点改大小
         ed._render_preview(); QApplication.processEvents()
         pix = ed.preview._pix
-        regions = ed._collect_text_regions(dock)
+        regions = ed._collect_text_regions(self._host(ed, dock))
         boxr = next(r for r in regions if r["kind"] == "box_geom")
         bstart = _sel_click(boxr)
         self.assertTrue(ed._on_preview_click(bstart, ed.preview))
@@ -1001,12 +1037,12 @@ class TestWorkbenchStyle(unittest.TestCase):
         corner_scene = QPointF(x1 * pix.width(), (1 - y1) * pix.height())
         corner_dest = QPointF(corner_scene.x() + 25,
                               corner_scene.y() - 25)
-        old_box = dict(fs.get_style(dock)["boxes"][0])
+        old_box = dict(fs.get_style(self._host(ed, dock))["boxes"][0])
         self.assertTrue(ed._on_preview_drag_start(corner_scene, ed.preview))
         ed._on_preview_drag_move(corner_dest, ed.preview)
         ed._on_preview_drag_end(corner_dest, ed.preview)
         QApplication.processEvents()
-        new_box = fs.get_style(dock)["boxes"][0]
+        new_box = fs.get_style(self._host(ed, dock))["boxes"][0]
         self.assertGreater(new_box["w"], old_box["w"])
         self.assertGreater(new_box["h"], old_box["h"])
 
@@ -1029,11 +1065,11 @@ class TestWorkbenchStyle(unittest.TestCase):
         self.w.refine_editor = SimpleNamespace(
             result=fake_result, _fit_meta={"curve_key": key})
         ed, dock, key = self._open()
-        style = fs.get_style(dock)
+        style = fs.get_style(self._host(ed, dock))
         self.assertEqual(len(style["hkl_labels"]), 2)
         self.assertEqual(style["hkl_labels"][0]["label"], "(100)")
         self.assertEqual(style["hkl_labels"][0]["phase"], "TestPhase")
-        ax = gui_state._content(dock).axes_1d
+        ax = gui_state._content(self._host(ed, dock)).axes_1d
         hkl_texts = [t for t in ax.texts
                      if str(t.get_gid() or "").endswith("style_hkl_label")]
         self.assertGreaterEqual(len(hkl_texts), 2)
@@ -1041,26 +1077,26 @@ class TestWorkbenchStyle(unittest.TestCase):
         lst = ed._fields["hkl_list"]
         lst.item(0).setText("(200)")
         QApplication.processEvents()
-        ax = gui_state._content(dock).axes_1d
+        ax = gui_state._content(self._host(ed, dock)).axes_1d
         self.assertTrue(any(t.get_text() == "(200)" for t in ax.texts
                             if str(t.get_gid() or "").endswith(
                                 "style_hkl_label")))
         # 手动添加/更新/删除
         ed.add_hkl_label(mid + 1.0, "(111)")
-        self.assertEqual(len(fs.get_style(dock)["hkl_labels"]), 3)
+        self.assertEqual(len(fs.get_style(self._host(ed, dock))["hkl_labels"]), 3)
         ed.update_hkl_label(2, mid + 1.2, "(222)")
-        self.assertEqual(fs.get_style(dock)["hkl_labels"][2]["label"], "(222)")
-        self.assertEqual(fs.get_style(dock)["hkl_labels"][2]["x"], mid + 1.2)
+        self.assertEqual(fs.get_style(self._host(ed, dock))["hkl_labels"][2]["label"], "(222)")
+        self.assertEqual(fs.get_style(self._host(ed, dock))["hkl_labels"][2]["x"], mid + 1.2)
         ed.remove_hkl_label(2)
-        self.assertEqual(len(fs.get_style(dock)["hkl_labels"]), 2)
+        self.assertEqual(len(fs.get_style(self._host(ed, dock))["hkl_labels"]), 2)
         # 取消勾选隐藏
         lst = ed._fields["hkl_list"]
         lst.item(1).setCheckState(Qt.CheckState.Unchecked)
         QApplication.processEvents()
-        self.assertFalse(fs.get_style(dock)["hkl_labels"][1]["show"])
+        self.assertFalse(fs.get_style(self._host(ed, dock))["hkl_labels"][1]["show"])
         # 从数据源刷新恢复两条
         ed._refresh_hkl_from_source()
-        self.assertEqual(len(fs.get_style(dock)["hkl_labels"]), 2)
+        self.assertEqual(len(fs.get_style(self._host(ed, dock))["hkl_labels"]), 2)
 
 
     def test_zoom_inset_style_and_persistence(self):
@@ -1068,7 +1104,7 @@ class TestWorkbenchStyle(unittest.TestCase):
         chk = ed._fields["inset_show"]
         chk.setChecked(True)
         QApplication.processEvents()
-        ax = gui_state._content(dock).axes_1d
+        ax = gui_state._content(self._host(ed, dock)).axes_1d
         ins_axes = [a for a in ax.child_axes]
         self.assertGreaterEqual(len(ins_axes), 1, "应出现放大插图子坐标轴")
         rects = [p for p in ax.patches
@@ -1077,20 +1113,20 @@ class TestWorkbenchStyle(unittest.TestCase):
         ed._fields["inset_x0"].setValue(2.0)
         ed._fields["inset_x1"].setValue(3.2)
         QApplication.processEvents()
-        ax = gui_state._content(dock).axes_1d
+        ax = gui_state._content(self._host(ed, dock)).axes_1d
         ins = ax.child_axes[-1]
         self.assertAlmostEqual(ins.get_xlim()[0], 2.0, places=3)
         self.assertAlmostEqual(ins.get_xlim()[1], 3.2, places=3)
         # 重画后仍在
-        gui_plot_refresh._redraw_panel(self.w, key)
-        ax = gui_state._content(dock).axes_1d
+        ed._rebuild_work_host(self._host(ed, dock))
+        ax = gui_state._content(self._host(ed, dock)).axes_1d
         self.assertGreaterEqual(len(ax.child_axes), 1)
         self.assertTrue(any(str(p.get_gid() or "").endswith("style_inset_rect")
                             for p in ax.patches))
         # 关闭后移除
         chk.setChecked(False)
         QApplication.processEvents()
-        ax = gui_state._content(dock).axes_1d
+        ax = gui_state._content(self._host(ed, dock)).axes_1d
         self.assertEqual(
             len([p for p in ax.patches
                  if str(p.get_gid() or "").endswith("style_inset_rect")]), 0)
@@ -1141,25 +1177,50 @@ class TestWorkbenchStyle(unittest.TestCase):
         grid = ed._fields["grid_mode"]
         grid.setCurrentIndex(grid.findData("on"))
         QApplication.processEvents()
+        # 画图副本改样式；不回写外部图的 opts / 原图
         self.assertEqual(
-            opts.get("figure_style", {}).get("grid"), "on")
+            fs.get_style(ed._current_dock())["grid"], "on")
+        self.assertNotEqual(opts.get("figure_style", {}).get("grid"), "on")
+        # 基本页标题也只在副本上改
+        ed._fields["title"].setText("Only Work Copy")
+        ed._apply_axis_fields()
+        QApplication.processEvents()
+        self.assertEqual(ed._current_dock().content.axes_1d.get_title(),
+                         "Only Work Copy")
+        self.assertEqual(ax.get_title(), "")
+        self.assertNotIn("title", opts)
         ed.add_text_annotation(0.3, 1.0, "Ext note")
         QApplication.processEvents()
         self.assertEqual(
             len(fs.get_style(ed._current_dock())["texts"]), 1)
         self.assertTrue(any(str(t.get_gid() or "").endswith("style_text")
-                            for t in ax.texts))
-        # 宿主按保存的外观重画 → 样式与标注保留且不重复
+                            for t in ed._current_dock().content.axes_1d.texts))
+        self.assertFalse(any(str(t.get_gid() or "").endswith("style_text")
+                             for t in ax.texts))
+        # 原图按自己的外观重画不影响副本，也不重复叠加标注
         apply(opts)
         self.assertEqual(
-            len([t for t in ax.texts
+            len([t for t in ed._current_dock().content.axes_1d.texts
                  if str(t.get_gid() or "").endswith("style_text")]), 1)
+        self.assertEqual(
+            len([t for t in ax.texts
+                 if str(t.get_gid() or "").endswith("style_text")]), 0)
         # 撤销上一步标注修改
         ed.undo_btn.click()
         QApplication.processEvents()
         self.assertEqual(
             len(fs.get_style(ed._current_dock())["texts"]), 0)
-        # 恢复默认清空样式
+        # 再次从同一工作台登记同一张图：画图副本修改不丢
+        open_external_figure(
+            self.w, "external:full", "外部全样式图", lambda: fig,
+            lambda: dict(opts), apply)
+        QApplication.processEvents()
+        ed = self.w.draw_editor
+        host = ed._current_dock()
+        self.assertEqual(fs.get_style(host)["grid"], "on")
+        self.assertEqual(len(fs.get_style(host)["texts"]), 0)
+        self.assertEqual(opts, {})
+        # 恢复默认清空副本样式
         ed.reset_btn.click()
         QApplication.processEvents()
         self.assertEqual(fs.get_style(ed._current_dock())["grid"], "default")
@@ -1202,7 +1263,7 @@ class TestWorkbenchStyle(unittest.TestCase):
         for k in ("external:calib", "external:mask", "external:wh"):
             self.assertIn(k, ed._external, f"{k} 应自动进入转入图")
             self.assertIsNotNone(ed._find_item(k))
-        # 校准图也能用统一样式面板并加标注
+        # 校准图也能用统一样式面板并加标注（只改画图副本）
         ed.refresh_documents(select_key="external:calib")
         QApplication.processEvents()
         self.assertEqual(ed.props_tabs.count(), 4)
@@ -1210,22 +1271,27 @@ class TestWorkbenchStyle(unittest.TestCase):
         QApplication.processEvents()
         self.assertEqual(
             len(fs.get_style(ed._current_dock())["texts"]), 1)
-        # 掩膜图样式回调触发宿主
+        self.assertFalse(any(t.get_text() == "Calib note"
+                             for t in calib_fig.axes[0].texts))
+        # 掩膜图样式只改画图副本，不回写掩膜画布
         ed.refresh_documents(select_key="external:mask")
         QApplication.processEvents()
         ed.add_box(0.1, 0.1, 0.3, 0.3, "Mask box")
         QApplication.processEvents()
-        self.assertGreaterEqual(applied["mask"], 1)
+        self.assertEqual(applied["mask"], 0)
         self.assertEqual(
             len(fs.get_style(ed._current_dock())["boxes"]), 1)
-        # W-H 图样式面板可应用
+        # W-H 图样式面板可应用到副本，原弹窗图不动
         ed.refresh_documents(select_key="external:wh")
         QApplication.processEvents()
         ed.add_text_annotation(0.5, 0.5, "WH note")
         QApplication.processEvents()
         self.assertEqual(
             len(fs.get_style(ed._current_dock())["texts"]), 1)
-        self.assertTrue(any(t.get_text() == "WH note" for t in wh_fig.axes[0].texts))
+        self.assertTrue(any(t.get_text() == "WH note"
+                            for t in ed._current_dock().content.axes_1d.texts))
+        self.assertFalse(any(t.get_text() == "WH note"
+                             for t in wh_fig.axes[0].texts))
 
 
     def test_phase_and_fit_style_groups(self):
@@ -1385,25 +1451,28 @@ class TestWorkbenchStyle(unittest.TestCase):
         QApplication.processEvents()
         ed.add_text_annotation(0.5, 0.5, "Batch view note")
         QApplication.processEvents()
-        self.assertGreaterEqual(calls["n"], 1)
+        # 原位批处理视图不因画图工作台编辑而被回写重画
+        self.assertEqual(calls["n"], 0)
         self.assertEqual(
             len(fs.get_style(ed._current_dock())["texts"]), 1)
+        self.assertFalse(any(t.get_text() == "Batch view note"
+                             for t in figs[2].axes[0].texts))
 
 
     def test_spine_visibility_and_builtin_publication_templates(self):
         ed, dock, key = self._open()
-        ax = gui_state._content(dock).axes_1d
+        ax = gui_state._content(self._host(ed, dock)).axes_1d
         self.assertTrue(ax.spines["top"].get_visible())
         ed._fields["spine_top"].setChecked(False)
         ed._fields["spine_right"].setChecked(False)
         QApplication.processEvents()
-        ax = gui_state._content(dock).axes_1d
+        ax = gui_state._content(self._host(ed, dock)).axes_1d
         self.assertFalse(ax.spines["top"].get_visible())
         self.assertFalse(ax.spines["right"].get_visible())
-        self.assertFalse(fs.get_style(dock)["spine_top"])
+        self.assertFalse(fs.get_style(self._host(ed, dock))["spine_top"])
         # 重画后保持
-        gui_plot_refresh._redraw_panel(self.w, key)
-        ax = gui_state._content(dock).axes_1d
+        ed._rebuild_work_host(self._host(ed, dock))
+        ax = gui_state._content(self._host(ed, dock)).axes_1d
         self.assertFalse(ax.spines["top"].get_visible())
         # 内置简洁无框风格：无上/右框、无网格、朝外刻度、Arial 8pt
         combo = ed._fields["template_combo"]
@@ -1411,21 +1480,21 @@ class TestWorkbenchStyle(unittest.TestCase):
         self.assertGreaterEqual(nat, 0)
         self.assertTrue(ed._apply_template("内置 · 简洁无框风格"))
         QApplication.processEvents()
-        st = fs.get_style(dock)
+        st = fs.get_style(self._host(ed, dock))
         self.assertEqual(st["font_family"], "Arial")
         self.assertEqual(st["tick_direction"], "out")
         self.assertEqual(st["grid"], "off")
         self.assertFalse(st["spine_top"])
         self.assertFalse(st["legend_frame"])
-        ax = gui_state._content(dock).axes_1d
+        ax = gui_state._content(self._host(ed, dock)).axes_1d
         self.assertFalse(ax.spines["top"].get_visible())
         # 内置经典方框风格：四边框、朝内刻度
         self.assertTrue(ed._apply_template("内置 · 经典方框风格"))
         QApplication.processEvents()
-        st = fs.get_style(dock)
+        st = fs.get_style(self._host(ed, dock))
         self.assertEqual(st["tick_direction"], "in")
         self.assertTrue(st["spine_top"])
-        self.assertTrue(gui_state._content(dock).axes_1d.spines["top"].get_visible())
+        self.assertTrue(gui_state._content(self._host(ed, dock)).axes_1d.spines["top"].get_visible())
         # 内置模板不可删除
         self.assertFalse(ed._delete_template("内置 · 简洁无框风格"))
 
@@ -1548,7 +1617,7 @@ class TestWorkbenchStyle(unittest.TestCase):
         ed._render_preview()
         QApplication.processEvents()
         dock = ed._current_dock()
-        regions = ed._collect_text_regions(dock)
+        regions = ed._collect_text_regions(self._host(ed, dock))
         reg = next(r for r in regions if r["kind"] == "phase_curve")
         pix = ed.preview._pix
         u, v = reg["polyline"][1]
@@ -1560,8 +1629,173 @@ class TestWorkbenchStyle(unittest.TestCase):
         ed._on_preview_drag_move(p1, ed.preview)
         ed._on_preview_drag_end(p1, ed.preview)
         QApplication.processEvents()
-        offs = fs.get_style(dock)["phase"]["stack_offsets"]
+        offs = fs.get_style(self._host(ed, dock))["phase"]["stack_offsets"]
         self.assertGreater(offs.get("1D|a", 0.0), 0.0)
+
+    def _click_and_drag_region(self, ed, region, dx, dy):
+        """单击选中 region 再拖动 (dx, dy) 场景像素。"""
+        pix = ed.preview._pix
+        x0, y0, x1, y1 = region["bbox"]
+        sx = (x0 + x1) / 2.0 * pix.width()
+        sy = (1.0 - (y0 + y1) / 2.0) * pix.height()
+        start = QPointF(sx, sy)
+        dest = QPointF(sx + dx, sy + dy)
+        self.assertTrue(ed._on_preview_click(start, ed.preview))
+        if ed._inline_active:
+            ed._cancel_inline_edit()
+        self.assertIsNotNone(ed._selected_edit)
+        self.assertTrue(ed._on_preview_drag_start(start, ed.preview))
+        ed._on_preview_drag_move(dest, ed.preview)
+        ed._on_preview_drag_end(dest, ed.preview)
+        QApplication.processEvents()
+
+    def test_text_drag_title_axes_legend_peak_and_hkl(self):
+        ed, dock, key = self._open()
+        src_style = deepcopy(getattr(dock, "figure_style", None) or {})
+        # 标题：类 PPT 拖动 → 写入点偏移，重建后保留，源图不动
+        ed._render_preview()
+        regions = ed._collect_text_regions(ed._current_dock())
+        title = next(r for r in regions
+                     if r["kind"] == "axis_text"
+                     and r.get("which") == "title")
+        self._click_and_drag_region(ed, title, 36, 24)
+        host = self._host(ed, dock)
+        off = fs.get_style(host)["title_offset"]
+        self.assertIsNotNone(off)
+        self.assertGreater(off[0], 0)
+        self.assertLess(off[1], 0)
+        ed._rebuild_work_host(host)
+        QApplication.processEvents()
+        self.assertEqual(fs.get_style(host)["title_offset"], off)
+        ax = gui_state._content(host).axes_1d
+        self.assertTrue(hasattr(ax.title, "_xrd_base_transform"))
+        self.assertIsNot(ax.title.get_transform(),
+                          ax.title._xrd_base_transform)
+        self.assertNotIn("title_offset",
+                         (getattr(dock, "figure_style", None) or {}))
+        # Y 轴标签拖动
+        ed._render_preview()
+        regions = ed._collect_text_regions(host)
+        ylab = next(r for r in regions
+                    if r["kind"] == "axis_text"
+                    and r.get("which") == "ylabel")
+        self._click_and_drag_region(ed, ylab, -30, 0)
+        self.assertIsNotNone(fs.get_style(host)["ylabel_offset"])
+        # 图例：打开图例后拖动 → legend_anchor
+        show = ed._fields["legend_show"]
+        show.setCurrentIndex(show.findData("on"))
+        QApplication.processEvents()
+        ed._render_preview()
+        regions = ed._collect_text_regions(host)
+        leg = next(r for r in regions if r["kind"] == "legend_label")
+        before_anchor = leg.get("legend_anchor")
+        self.assertIsNotNone(before_anchor)
+        self._click_and_drag_region(ed, leg, -28, 20)
+        anchor = fs.get_style(host)["legend_anchor"]
+        self.assertIsNotNone(anchor)
+        self.assertLess(anchor[0], before_anchor[0])
+        self.assertLess(anchor[1], before_anchor[1])
+        ed._rebuild_work_host(host)
+        QApplication.processEvents()
+        self.assertEqual(fs.get_style(host)["legend_anchor"], anchor)
+        ax = gui_state._content(host).axes_1d
+        leg2 = ax.get_legend()
+        self.assertIsNotNone(leg2)
+        self.assertTrue(leg2.get_texts()[0].get_text())
+        # 峰位标签：拖动 → pos 覆盖；改文字不丢位置
+        mode = ed._fields["peak_label_mode"]
+        mode.setCurrentIndex(mode.findData("both"))
+        QApplication.processEvents()
+        ed._render_preview()
+        regions = ed._collect_text_regions(host)
+        pk = next(r for r in regions if r["kind"] == "peak_label")
+        pkey = pk["peak_key"]
+        self._click_and_drag_region(ed, pk, 22, -16)
+        host = self._host(ed, dock)
+        ov = fs.get_style(host)["peak_label_overrides"][pkey]
+        self.assertIn("pos", ov)
+        self.assertEqual(ov["pos"], fs.get_style(host)[
+            "peak_label_overrides"][pkey]["pos"])
+        pos_after_drag = list(ov["pos"])
+        plist = ed._fields["peak_label_list"]
+        for i in range(plist.count()):
+            if plist.item(i).data(Qt.ItemDataRole.UserRole) == pkey:
+                plist.item(i).setText("Dragged peak")
+                break
+        QApplication.processEvents()
+        self.assertEqual(
+            list(fs.get_style(host)["peak_label_overrides"][pkey]["pos"]),
+            pos_after_drag, "改峰位标签文字不应把拖过的位置冲掉")
+        # 晶面指数：拖动 → pos 覆盖
+        ax = gui_state._content(host).axes_1d
+        xlim = ax.get_xlim()
+        mid = (xlim[0] + xlim[1]) / 2.0
+        ed.add_hkl_label(mid, "(111)")
+        QApplication.processEvents()
+        ed._render_preview()
+        regions = ed._collect_text_regions(host)
+        hk = next(r for r in regions if r["kind"] == "hkl_label")
+        self._click_and_drag_region(ed, hk, 26, -18)
+        host = self._host(ed, dock)
+        hkl_items = fs.get_style(host)["hkl_labels"]
+        self.assertIn("pos", hkl_items[-1])
+        # 重建副本后峰位/晶面标注仍在拖到的位置
+        ed._rebuild_work_host(host)
+        QApplication.processEvents()
+        st = fs.get_style(host)
+        ax = gui_state._content(host).axes_1d
+        pk_txt = next(t for t in ax.texts
+                      if getattr(t, "_xrd_edit", None) == ("peak", pkey))
+        self.assertEqual(
+            tuple(round(float(v), 6) for v in pk_txt.get_position()),
+            tuple(round(float(v), 6)
+                  for v in st["peak_label_overrides"][pkey]["pos"]))
+        hk_idx = len(st["hkl_labels"]) - 1
+        hk_txt = next(t for t in ax.texts
+                      if getattr(t, "_xrd_edit", None)
+                      == ("hkl_label", hk_idx))
+        self.assertEqual(
+            tuple(round(float(v), 6) for v in hk_txt.get_position()),
+            tuple(round(float(v), 6)
+                  for v in st["hkl_labels"][hk_idx]["pos"]))
+        # 源图样式完全未被污染
+        self.assertEqual(getattr(dock, "figure_style", None) or {},
+                         src_style)
+
+    def test_workbench_edit_excludes_panel_from_analysis_inputs(self):
+        from types import SimpleNamespace
+        from xrd_toolkit.gui.phase_workbench import PhaseWorkbench
+        from xrd_toolkit.gui.refine_workbench import RefineWorkbench
+        ed, dock, key = self._open()
+        # 先确认未改时可被物相/精修选中
+        phase = PhaseWorkbench(self.w)
+        refine = RefineWorkbench(self.w)
+        phase.refresh_curves()
+        refine.refresh_curves()
+        data_phase = lambda: [phase.curve_combo.itemData(
+            i) for i in range(phase.curve_combo.count())]
+        data_ref = lambda: [refine.curve_combo.itemData(
+            i) for i in range(refine.curve_combo.count())]
+        self.assertIn(key, data_phase())
+        self.assertIn(key, data_ref())
+        # 在画图工作台改一个显示样式 → 该图不再进入分析输入
+        ed._fields["title_size"].setValue(14.0)
+        QApplication.processEvents()
+        self.assertIn(key, self.w._workbench_modified_panel_keys)
+        phase.refresh_curves()
+        refine.refresh_curves()
+        self.assertNotIn(key, data_phase())
+        self.assertNotIn(key, data_ref())
+        # 其他未改动的 1D 图仍在列表里
+        other = [k for k in self.w.plot_docks if k.startswith("1D")
+                 and k != key]
+        self.assertTrue(any(k in data_phase() for k in other))
+        self.assertTrue(any(k in data_ref() for k in other))
+        for obj in (phase, refine):
+            try:
+                obj.deleteLater()
+            except Exception:
+                pass
 
     def test_refine_library_button_opens_structure_picker(self):
         from PySide6.QtWidgets import QListWidget

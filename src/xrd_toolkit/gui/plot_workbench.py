@@ -374,10 +374,69 @@ class _InlineLineEdit(QLineEdit):
         super().keyPressEvent(event)
 
 
+_WORK_AXES_ATTRS = ("axes_1d", "axes_2d", "axes_profile",
+                    "axes_waterfall", "axes_heat")
+
+
+class _ColorbarCopy:
+    """在副本 Figure 上模拟 Colorbar 的 label/ticks 操作。"""
+
+    def __init__(self, ax, orientation: str = "vertical"):
+        self.ax = ax
+        self.orientation = "horizontal" if orientation == "horizontal" else "vertical"
+
+    def set_label(self, text):
+        if self.orientation == "horizontal":
+            self.ax.xaxis.label.set_text(str(text))
+        else:
+            self.ax.yaxis.label.set_text(str(text))
+
+    def set_ticks(self, ticks):
+        if self.orientation == "horizontal":
+            self.ax.set_xticks(list(ticks))
+        else:
+            self.ax.set_yticks(list(ticks))
+
+    def set_ticklabels(self, labels):
+        if self.orientation == "horizontal":
+            self.ax.set_xticklabels([str(x) for x in labels])
+        else:
+            self.ax.set_yticklabels([str(x) for x in labels])
+
+
+def _clone_figure_bundle(source_dock, source_content):
+    """深拷贝源 Figure，并记下 axes/colorbar 在副本里的对应下标。"""
+    src_fig = getattr(source_content, "figure", None)
+    if src_fig is None:
+        return None, {}, {}
+    base = deepcopy(src_fig)
+    src_axes = list(getattr(src_fig, "axes", ()) or ())
+    axes_idx = {}
+    for attr in _WORK_AXES_ATTRS:
+        ax = getattr(source_content, attr, None)
+        if ax is not None and ax in src_axes:
+            idx = src_axes.index(ax)
+            if idx < len(base.axes):
+                axes_idx[attr] = idx
+    if not axes_idx and base.axes:
+        axes_idx["axes_1d"] = 0
+    cb_info = {}
+    for attr in ("_colorbar_2d", "_heat_colorbar"):
+        cb = getattr(source_dock, attr, None) if source_dock is not None else None
+        if cb is None:
+            continue
+        cax = getattr(cb, "ax", None)
+        if cax in src_axes:
+            cb_info[attr] = (src_axes.index(cax),
+                             str(getattr(cb, "orientation", "vertical")))
+    return base, axes_idx, cb_info
+
+
 class _ExternalStyleProxy:
-    """把精修/物相/原位等外部工作台图接入统一样式面板的宿主代理。"""
+    """精修/物相/原位等外部工作台图的画图独立副本（不回写宿主）。"""
 
     def __init__(self, window, key: str, ext: dict):
+        from types import SimpleNamespace
         self.window = window
         self.key = str(key)
         self.ext = ext
@@ -385,6 +444,17 @@ class _ExternalStyleProxy:
         self._style_ann_artists = []
         self.figure_saved = False
         self.params_snapshot = {}
+        self.text_state = {}
+        self.modified = False
+        self.base_figure = None
+        self.figure = None
+        self._content_ns = SimpleNamespace(figure=None, axes_1d=None)
+        self._axes_indices = {}
+        self._cb_indices = {}
+        self._colorbar_2d = None
+        self._heat_colorbar = None
+        self.refresh_base()
+        self.rebuild()
 
     @property
     def figure_style(self):
@@ -398,16 +468,79 @@ class _ExternalStyleProxy:
     def figure_style(self, value):
         self.ext["style"] = value
 
-    @property
-    def content(self):
-        from types import SimpleNamespace
+    def refresh_base(self):
+        """从宿主当前 Figure 取一份快照副本（工作台不直接改宿主）。"""
         fig = None
         try:
             fig = self.ext["figure_getter"]()
         except Exception:                          # noqa: BLE001
             fig = None
-        ax = fig.axes[0] if fig is not None and fig.axes else None
-        return SimpleNamespace(figure=fig, axes_1d=ax)
+        if fig is None:
+            return
+        self.base_figure = deepcopy(fig)
+        self._axes_indices = {"axes_1d": 0} if self.base_figure.axes else {}
+        self._cb_indices = {}
+
+    def rebuild(self):
+        from types import SimpleNamespace
+        if self.base_figure is None:
+            self.figure = None
+            self._content_ns = SimpleNamespace(figure=None, axes_1d=None)
+            return
+        self.figure = deepcopy(self.base_figure)
+        ns = SimpleNamespace(figure=self.figure)
+        for attr in _WORK_AXES_ATTRS:
+            idx = self._axes_indices.get(attr)
+            setattr(ns, attr,
+                    self.figure.axes[idx]
+                    if idx is not None and idx < len(self.figure.axes)
+                    else None)
+        self._content_ns = ns
+        self._colorbar_2d = None
+        self._heat_colorbar = None
+        self._style_ann_artists = []
+        try:
+            apply_plot_style(self.window, self)
+        except Exception:                          # noqa: BLE001
+            pass
+        self.apply_text_state()
+
+    def apply_text_state(self):
+        ns = self._content_ns
+        ax = getattr(ns, "axes_1d", None)
+        fig = self.figure
+        if ax is None or fig is None:
+            return
+        ts = self.text_state or {}
+        try:
+            if "title" in ts:
+                ax.set_title(ts["title"])
+            if "xlabel" in ts:
+                ax.set_xlabel(ts["xlabel"])
+            if "ylabel" in ts:
+                ax.set_ylabel(ts["ylabel"])
+            scale = ts.get("scale")
+            if scale and scale != ax.get_yscale():
+                ax.set_yscale(scale)
+                if _panel_param(self.window, self, "纵轴自动", True):
+                    try:
+                        ax.relim()
+                        ax.autoscale_view(scaley=True)
+                    except Exception:              # noqa: BLE001
+                        pass
+            margins = ts.get("margins")
+            if isinstance(margins, (list, tuple)) and len(margins) == 4:
+                left, bottom, right, top = (float(v) for v in margins)
+                if left < right and bottom < top:
+                    fig.set_layout_engine(None)
+                    fig.subplots_adjust(left=left, bottom=bottom,
+                                        right=right, top=top)
+        except Exception:                          # noqa: BLE001
+            pass
+
+    @property
+    def content(self):
+        return self._content_ns
 
     def windowTitle(self) -> str:
         return str(self.ext.get("title") or self.key)
@@ -415,6 +548,208 @@ class _ExternalStyleProxy:
     @property
     def panel_display(self) -> str:
         return str(self.ext.get("title") or self.key)
+
+
+class _WorkPanelHost:
+    """普通图面板的画图独立副本（深度拷贝 Figure，不改原始面板）。"""
+
+    def __init__(self, window, key: str, dock):
+        self.window = window
+        self.key = str(key)
+        self.dock = dock
+        self.panel_key = str(getattr(dock, "panel_key", key))
+        orig_style = getattr(dock, "figure_style", None)
+        self._style = (deepcopy(orig_style) if isinstance(orig_style, dict)
+                       else deepcopy(default_style()))
+        self.snapshot = deepcopy(getattr(dock, "params_snapshot", None) or {})
+        self.text_state = {}
+        self.modified = False
+        self._style_ann_artists = []
+        self.figure_saved = False
+        self.detected_peaks = None
+        self.base_figure = None
+        self.figure = None
+        self._content_ns = None
+        self._axes_indices = {}
+        self._cb_indices = {}
+        self._colorbar_2d = None
+        self._heat_colorbar = None
+        self.refresh_base()
+        self.rebuild()
+
+    @property
+    def figure_style(self):
+        return self._style
+
+    @figure_style.setter
+    def figure_style(self, value):
+        self._style = value
+
+    def refresh_base(self, *, force: bool = False):
+        """重新从源面板取基础图（只在显示参数变化时临时借源重画并立刻还原）。"""
+        dock = self.dock
+        if dock is None:
+            return
+        content = _content(dock)
+        src_fig = getattr(content, "figure", None)
+        if src_fig is None:
+            return
+        orig_snap = deepcopy(getattr(dock, "params_snapshot", None))
+        need_redraw = force or (self.snapshot != (orig_snap or {}))
+        if not need_redraw:
+            base, idx, cbi = _clone_figure_bundle(dock, content)
+            self.base_figure = base
+            self._axes_indices = idx
+            self._cb_indices = cbi
+            return
+        # 临时把工作快照借给源面板重画 → 拷贝 → 还原源快照并重画回原样
+        from xrd_toolkit.gui.plot.refresh import _redraw_panel
+        guard_names = ("_title_ours", "_title_display", "_xlabel_ours",
+                       "_ylabel_ours", "_yscale_ours", "_yscale_param")
+        saved_guards = {}
+        missing = []
+        for name in guard_names:
+            if hasattr(dock, name):
+                saved_guards[name] = deepcopy(getattr(dock, name))
+            else:
+                missing.append(name)
+        try:
+            try:
+                dock.params_snapshot = deepcopy(self.snapshot)
+                _redraw_panel(self.window, self.key)
+                new_content = _content(dock)
+                new_fig = getattr(new_content, "figure", None)
+                if new_fig is not None:
+                    base, idx, cbi = _clone_figure_bundle(
+                        dock, new_content)
+                    self.base_figure = base
+                    self._axes_indices = idx
+                    self._cb_indices = cbi
+            except Exception:                      # noqa: BLE001
+                pass
+        finally:
+            dock.params_snapshot = orig_snap
+            try:
+                _redraw_panel(self.window, self.key)
+            except Exception:                      # noqa: BLE001
+                pass
+            for name in guard_names:
+                try:
+                    if name in saved_guards:
+                        setattr(dock, name, saved_guards[name])
+                    elif name in missing and hasattr(dock, name):
+                        delattr(dock, name)
+                except Exception:                  # noqa: BLE001
+                    pass
+
+    def rebuild(self):
+        from types import SimpleNamespace
+        if self.base_figure is None:
+            self.figure = None
+            self._content_ns = SimpleNamespace(figure=None, axes_1d=None)
+            return
+        self.figure = deepcopy(self.base_figure)
+        ns = SimpleNamespace(figure=self.figure)
+        for attr in _WORK_AXES_ATTRS:
+            idx = self._axes_indices.get(attr)
+            setattr(ns, attr,
+                    self.figure.axes[idx]
+                    if idx is not None and idx < len(self.figure.axes)
+                    else None)
+        self._content_ns = ns
+        self._colorbar_2d = None
+        self._heat_colorbar = None
+        for attr, (idx, orient) in (self._cb_indices or {}).items():
+            if idx < len(self.figure.axes):
+                setattr(self, attr,
+                        _ColorbarCopy(self.figure.axes[idx], orient))
+        self._style_ann_artists = []
+        # 峰位/晶面标注需要源面板已算出的峰（只读源数据）
+        self.detected_peaks = getattr(self.dock, "detected_peaks", None)
+        try:
+            style = self.figure_style
+            if (str(self.panel_key).startswith("1D|")
+                    and str(style.get("peak_label_mode") or "off")
+                    in ("theta", "d", "both")
+                    and not self.detected_peaks):
+                from xrd_toolkit.gui.peak_view import detect_peaks_for_dock
+                self.detected_peaks = detect_peaks_for_dock(
+                    self.window, self.dock, force=True)
+        except Exception:                          # noqa: BLE001
+            pass
+        try:
+            apply_plot_style(self.window, self)
+        except Exception:                          # noqa: BLE001
+            pass
+        self.apply_text_state()
+
+    def apply_text_state(self):
+        ax = None
+        if self._content_ns is not None:
+            ax = getattr(self._content_ns, "axes_1d", None)
+        fig = self.figure
+        if ax is None or fig is None:
+            return
+        ts = self.text_state or {}
+        try:
+            if "title" in ts:
+                ax.set_title(ts["title"])
+            if "xlabel" in ts:
+                ax.set_xlabel(ts["xlabel"])
+            if "ylabel" in ts:
+                ax.set_ylabel(ts["ylabel"])
+            scale = ts.get("scale")
+            if scale and scale != ax.get_yscale():
+                ax.set_yscale(scale)
+                view = str(self.panel_key or "").split("|", 1)[0]
+                if (view in ("1D", "对比", "剖面")
+                        and _panel_param(self.window, self, "纵轴自动", True)):
+                    try:
+                        ax.relim()
+                        ax.autoscale_view(scaley=True)
+                    except Exception:              # noqa: BLE001
+                        pass
+            margins = ts.get("margins")
+            if isinstance(margins, (list, tuple)) and len(margins) == 4:
+                left, bottom, right, top = (float(v) for v in margins)
+                if left < right and bottom < top:
+                    fig.set_layout_engine(None)
+                    fig.subplots_adjust(left=left, bottom=bottom,
+                                        right=right, top=top)
+        except Exception:                          # noqa: BLE001
+            pass
+
+    @property
+    def content(self):
+        return self._content_ns
+
+    @property
+    def params_snapshot(self):
+        return self.snapshot
+
+    @params_snapshot.setter
+    def params_snapshot(self, value):
+        self.snapshot = dict(value or {})
+
+    @property
+    def panel_file(self):
+        return getattr(self.dock, "panel_file", None)
+
+    @property
+    def last_tth(self):
+        return getattr(self.dock, "last_tth", None)
+
+    @property
+    def last_intensity(self):
+        return getattr(self.dock, "last_intensity", None)
+
+    def windowTitle(self) -> str:
+        return str(self.dock.windowTitle()
+                   or getattr(self.dock, "panel_display", self.key))
+
+    @property
+    def panel_display(self) -> str:
+        return str(getattr(self.dock, "panel_display", self.key))
 
 
 class _ColorCombo(QComboBox):
@@ -481,6 +816,9 @@ class PlotWorkbench(QWidget):
         self._doc_groups = {}
         self._doc_items = {}
         self._transferred_panel_keys = set()
+        self._work_hosts = {}
+        if not hasattr(self.window, "_workbench_modified_panel_keys"):
+            self.window._workbench_modified_panel_keys = set()
         self._batch_keys = []
         self._batch_tiles = {}
         self._inline_edit = None
@@ -974,6 +1312,22 @@ class PlotWorkbench(QWidget):
             self._transferred_panel_keys.add(str(transfer_key))
         self._transferred_panel_keys &= set(self.window.plot_docks)
         self._discover_external_documents()
+        # 清理已关闭图的工作副本；未修改过的副本跟随源图刷新
+        valid_keys = set(self.window.plot_docks) | set(self._external)
+        for hkey, host in list(self._work_hosts.items()):
+            if hkey not in valid_keys:
+                self._work_hosts.pop(hkey, None)
+                try:
+                    self.window._workbench_modified_panel_keys.discard(hkey)
+                except Exception:                  # noqa: BLE001
+                    pass
+                continue
+            if not getattr(host, "modified", False):
+                try:
+                    host.refresh_base()
+                    host.rebuild()
+                except Exception:                  # noqa: BLE001
+                    pass
         panel_docs, sent_panel_docs, external_docs = [], [], []
         self._doc_types = {}
         self._doc_groups = {}
@@ -1139,7 +1493,8 @@ class PlotWorkbench(QWidget):
                 self.preview_title.setText(
                     str(ext.get("title") or self._current_key or ""))
                 self.preview_sub.setText(
-                    f"{ext.get('view_label', '工作台图')} · 右侧修改即时生效")
+                    f"{ext.get('view_label', '工作台图')} · "
+                    "右侧修改即时生效；仅改画图副本")
             else:
                 dock = self._current_dock()
                 if dock is not None and self._current_key is not None:
@@ -1150,7 +1505,7 @@ class PlotWorkbench(QWidget):
                     self.preview_title.setText(str(title))
                     self.preview_sub.setText(
                         f"{_VIEW_NAMES.get(view, view)} · 右侧修改即时生效；"
-                        "退出后仍保留 · 预览可滚轮缩放/拖动/双击复位")
+                        "仅改画图副本、不回写源图 · 预览可滚轮缩放/拖动/双击复位")
         only_btn = getattr(self, "select_only_btn", None)
         if only_btn is not None:
             only_btn.setEnabled(len(keys) > 1)
@@ -1173,8 +1528,14 @@ class PlotWorkbench(QWidget):
         cur = self._current_key
         ordered = ([cur] if cur in keys else []) + [k for k in keys
                                                      if k != cur]
-        return [(k, self.window.plot_docks[k]) for k in ordered
-                if self.window.plot_docks.get(k) is not None]
+        out = []
+        for k in ordered:
+            if self.window.plot_docks.get(k) is None:
+                continue
+            host = self._work_host(k)
+            if host is not None:
+                out.append((k, host))
+        return out
 
     def _update_buttons(self) -> None:
         ok = self._current_key is not None and (
@@ -1207,22 +1568,33 @@ class PlotWorkbench(QWidget):
     def _current_dock(self):
         if self._current_key is None:
             return None
-        dock = self.window.plot_docks.get(self._current_key)
-        if dock is not None:
-            return dock
-        return self._external_proxy(self._current_key)
+        return self._work_host(self._current_key)
 
     def _host_for_key(self, key):
         if key is None:
             return None
-        dock = self.window.plot_docks.get(key)
-        if dock is not None:
-            return dock
-        return self._external_proxy(key)
+        return self._work_host(key)
 
-    def _external_proxy(self, key):
+    def _work_host(self, key):
+        """取得该图的画图独立副本宿主（懒创建；不改动源图）。"""
         if key is None:
             return None
+        key = str(key)
+        if key in self.window.plot_docks:
+            src = self.window.plot_docks.get(key)
+            if src is None:
+                return None
+            host = self._work_hosts.get(key)
+            if host is None or isinstance(host, _ExternalStyleProxy):
+                host = _WorkPanelHost(self.window, key, src)
+                self._work_hosts[key] = host
+            return host
+        host = self._hosts_external(key)
+        if host is not None:
+            self._work_hosts[key] = host
+        return host
+
+    def _hosts_external(self, key):
         ext = self._external.get(key)
         if ext is None:
             return None
@@ -1232,18 +1604,39 @@ class PlotWorkbench(QWidget):
             ext["_proxy"] = proxy
         return proxy
 
+    def _external_proxy(self, key):
+        return self._hosts_external(key)
+
+    def _mark_modified(self, host) -> None:
+        """记录该图画图副本已被修改 → 源面板不再进入分析输入。"""
+        if host is None:
+            return
+        try:
+            host.modified = True
+        except Exception:                          # noqa: BLE001
+            pass
+        key = getattr(host, "key", None)
+        if key is not None and key in self.window.plot_docks:
+            try:
+                self.window._workbench_modified_panel_keys.add(key)
+            except Exception:                      # noqa: BLE001
+                pass
+
+    def _rebuild_work_host(self, host) -> None:
+        if host is None:
+            return
+        try:
+            host.rebuild()
+        except Exception:                          # noqa: BLE001
+            pass
+        self._mark_modified(host)
+
     def _current_external(self):
         if self._current_key is None:
             return None
         return self._external.get(self._current_key)
 
     def _current_figure(self):
-        ext = self._current_external()
-        if ext is not None:
-            try:
-                return ext["figure_getter"]()
-            except Exception:                      # noqa: BLE001
-                return None
         dock = self._current_dock()
         if dock is None:
             return None
@@ -1254,9 +1647,20 @@ class PlotWorkbench(QWidget):
                           view_label: str = "工作台图") -> None:
         """登记一张外部工作台图（精修/物相/原位等）供画图工作台编辑。
 
-        外部图的可用外观项与原「图外观」对话框一致：标题/轴标签/范围/
-        对数/网格；apply_opts 回调负责写回宿主并重画。
+        外部图在画图工作台里只编辑独立副本：读取初始外观后不再调用
+        apply_opts 回写宿主（精修/物相/原位等原图保持原样）。
         """
+        key_s = str(key)
+        existing = self._external.get(key_s)
+        if existing is not None:
+            # 同一张转入图再次登记：保留画图副本里已经改过的样式/标注，
+            # 只更新回调与标题，避免再次点 [画图工作台…] 时丢失编辑。
+            existing["title"] = str(title)
+            existing["figure_getter"] = figure_getter
+            existing["get_opts"] = get_opts
+            existing["apply_opts"] = apply_opts
+            existing["view_label"] = str(view_label)
+            return
         try:
             init_opts = dict(get_opts() or {})
         except Exception:                          # noqa: BLE001
@@ -1268,7 +1672,7 @@ class PlotWorkbench(QWidget):
         for ok in ("title", "xlabel", "ylabel", "ylog", "grid"):
             if ok in init_opts:
                 overrides[ok] = init_opts[ok]
-        self._external[str(key)] = {
+        self._external[key_s] = {
             "title": str(title), "figure_getter": figure_getter,
             "get_opts": get_opts, "apply_opts": apply_opts,
             "view_label": str(view_label), "style": style,
@@ -1277,76 +1681,7 @@ class PlotWorkbench(QWidget):
             "view": "1D",
         }
 
-    def _external_redraw(self, ext, key=None, *, fresh: bool = False) -> None:
-        """把样式与外观覆盖写回外部工作台并重画；宿主回调后再补一次样式。"""
-        key = key or self._current_key
-        proxy = self._external_proxy(key)
-        if proxy is None or ext is None:
-            return
-        style = deepcopy(get_style(proxy))
-        if fresh:
-            opts = {}
-        else:
-            try:
-                opts = dict(ext.get("get_opts")() or {})
-            except Exception:                      # noqa: BLE001
-                opts = {}
-            overrides = ext.get("overrides") or {}
-            for ok in ("title", "xlabel", "ylabel", "ylog", "grid"):
-                if ok in overrides:
-                    opts[ok] = overrides[ok]
-        opts["figure_style"] = style
-        opts["style_view"] = proxy.panel_key
-        try:
-            ext["apply_opts"](opts)
-        except Exception as err:                   # noqa: BLE001
-            self.status_label.setText(f"图外观修改失败：{err}")
-            return
-        fig = None
-        try:
-            fig = ext["figure_getter"]()
-        except Exception:                          # noqa: BLE001
-            fig = None
-        margins = ext.get("margins")
-        if fig is not None and margins:
-            try:
-                fig.set_layout_engine(None)
-                fig.subplots_adjust(left=float(margins[0]),
-                                    bottom=float(margins[1]),
-                                    right=float(margins[2]),
-                                    top=float(margins[3]))
-            except Exception:                      # noqa: BLE001
-                pass
-        # 有些宿主回调不调用 apply_figure_appearance（如测试替身）；
-        # 统一在这里再套一次样式，确保预览与导出立即可见。
-        try:
-            prev = getattr(self.window, "_setting_limits", False)
-            self.window._setting_limits = True
-            try:
-                apply_plot_style(self.window, proxy)
-            finally:
-                self.window._setting_limits = prev
-        except Exception:                          # noqa: BLE001
-            pass
-        try:
-            fig = ext["figure_getter"]()
-            canvas = getattr(fig, "canvas", None) if fig is not None else None
-            if canvas is not None and hasattr(canvas, "draw_idle"):
-                canvas.draw_idle()
-        except Exception:                          # noqa: BLE001
-            pass
-        proxy.figure_saved = False
-
     def _get_current_axes_and_fig(self):
-        ext = self._current_external()
-        if ext is not None:
-            fig = None
-            try:
-                fig = ext["figure_getter"]()
-            except Exception:                      # noqa: BLE001
-                fig = None
-            ax = fig.axes[0] if fig is not None and fig.axes else None
-            return ax, fig
         dock = self._current_dock()
         if dock is None:
             return None, None
@@ -1366,11 +1701,20 @@ class PlotWorkbench(QWidget):
         self._style_baseline = None
         ext = self._external.get(key)
         if ext is not None:
-            host = self._external_proxy(key)
+            host = self._work_host(key)
+            if host is None:
+                self._show_empty_state()
+                return
+            if not getattr(host, "modified", False):
+                try:
+                    host.refresh_base()
+                    host.rebuild()
+                except Exception:                  # noqa: BLE001
+                    pass
             self.preview_title.setText(str(ext.get("title") or key))
             self.preview_sub.setText(
                 f"{ext.get('view_label', '工作台图')} · 右侧修改即时生效；"
-                "退出后仍保留 · 预览可滚轮缩放/拖动/双击复位")
+                "仅改画图副本、不回写源图 · 预览可滚轮缩放/拖动/双击复位")
             self.preview.reset_view()
             self._style_baseline = deepcopy(get_style(host))
             self._build_properties(host, key)
@@ -1378,7 +1722,7 @@ class PlotWorkbench(QWidget):
             self.status_label.setText("")
             self._update_buttons()
             return
-        dock = self.window.plot_docks.get(key)
+        dock = self._work_host(key)
         if dock is None:
             self._show_empty_state()
             return
@@ -1386,8 +1730,8 @@ class PlotWorkbench(QWidget):
         title = dock.windowTitle() or getattr(dock, "panel_display", key)
         self.preview_title.setText(str(title))
         self.preview_sub.setText(
-            f"{_VIEW_NAMES.get(view, view)} · 右侧修改即时生效；退出后仍保留 · "
-            "预览可滚轮缩放/拖动/双击复位")
+            f"{_VIEW_NAMES.get(view, view)} · 右侧修改即时生效；"
+            "仅改画图副本、不回写源图 · 预览可滚轮缩放/拖动/双击复位")
         self.preview.reset_view()
         self._style_baseline = deepcopy(get_style(dock))
         self._build_properties(dock, key)
@@ -1420,103 +1764,6 @@ class PlotWorkbench(QWidget):
         if tooltip:
             self.props_tabs.setTabToolTip(idx, tooltip)
         return lay
-
-    def _build_external_properties(self, ext) -> None:
-        """外部工作台图的属性面板（标题/轴标签/范围/对数/网格）。"""
-        fig = None
-        try:
-            fig = ext["figure_getter"]()
-        except Exception:                          # noqa: BLE001
-            fig = None
-        ax = fig.axes[0] if fig is not None and fig.axes else None
-        opts = {}
-        try:
-            opts = dict(ext["get_opts"]() or {})
-        except Exception:                          # noqa: BLE001
-            opts = {}
-        self._syncing = True
-        try:
-            self._clear_property_widget()
-            lay = self._new_prop_tab(
-                "图外观", "标题、轴标签、范围、纵轴对数、网格")
-            self._fields = {"external": True}
-            box = QGroupBox("图外观")
-            form = QFormLayout(box)
-            form.setLabelAlignment(Qt.AlignmentFlag.AlignLeft
-                                   | Qt.AlignmentFlag.AlignVCenter)
-            fields = {}
-            for key, label, default in (
-                    ("title", "标题",
-                     opts.get("title", ax.get_title() if ax else "")),
-                    ("xlabel", "X 轴标签",
-                     opts.get("xlabel", ax.get_xlabel() if ax else "")),
-                    ("ylabel", "Y 轴标签",
-                     opts.get("ylabel", ax.get_ylabel() if ax else "")),
-                    ("xmin", "X 最小", opts.get("xmin", "")),
-                    ("xmax", "X 最大", opts.get("xmax", "")),
-                    ("ymin", "Y 最小", opts.get("ymin", "")),
-                    ("ymax", "Y 最大", opts.get("ymax", ""))):
-                val = "" if default is None else str(default)
-                edit = QLineEdit(val)
-                edit.setCursorPosition(0)
-                fields[key] = edit
-                form.addRow(label, edit)
-            ylog = QCheckBox("纵轴对数刻度")
-            ylog.setChecked(bool(opts.get(
-                "ylog", ax is not None and ax.get_yscale() == "log")))
-            grid = QCheckBox("网格")
-            grid.setChecked(bool(opts.get("grid", False)))
-            form.addRow(ylog)
-            form.addRow(grid)
-            lay.addWidget(box)
-            tip = QLabel("留空的范围 = 保留自动/当前范围；修改即时生效，"
-                         "导出用下方 [导出图片…]。")
-            tip.setWordWrap(True)
-            theme.hint(tip)
-            lay.addWidget(tip)
-            lay.addStretch(1)
-            self.props_tabs.setCurrentIndex(0)
-            self._fields.update(fields)
-            self._fields["ylog"] = ylog
-            self._fields["grid"] = grid
-        finally:
-            self._syncing = False
-        for key, edit in self._fields.items():
-            if key in ("external", "ylog", "grid"):
-                continue
-            edit.textChanged.connect(self._schedule_text_apply)
-            edit.editingFinished.connect(self._apply_axis_fields)
-        self._fields["ylog"].toggled.connect(
-            lambda _on: self._apply_axis_fields())
-        self._fields["grid"].toggled.connect(
-            lambda _on: self._apply_axis_fields())
-
-    def _apply_external_fields(self, ext) -> None:
-        f = self._fields
-        if "title" not in f:
-            return
-        out = {}
-        for key in ("title", "xlabel", "ylabel"):
-            text = f[key].text().strip()
-            if text:
-                out[key] = text
-        for key in ("xmin", "xmax", "ymin", "ymax"):
-            text = f[key].text().strip()
-            if not text:
-                continue
-            try:
-                out[key] = float(text)
-            except ValueError:
-                continue
-        out["ylog"] = bool(f["ylog"].isChecked())
-        out["grid"] = bool(f["grid"].isChecked())
-        try:
-            ext["apply_opts"](out)
-        except Exception as err:                   # noqa: BLE001
-            self.status_label.setText(f"图外观修改失败：{err}")
-            return
-        self.status_label.setText("已应用外观修改")
-        self._schedule_preview()
 
     def _build_properties(self, dock, key: str) -> None:
         content = _content(dock)
@@ -1710,35 +1957,21 @@ class PlotWorkbench(QWidget):
         return changed
 
     def _redraw_other_batch(self, pairs) -> None:
-        from xrd_toolkit.gui.plot.refresh import _redraw_panel
-        for key, dock in pairs:
-            if key == self._current_key or dock is None:
+        for key, host in pairs:
+            if key == self._current_key or host is None:
                 continue
-            try:
-                _redraw_panel(self.window, key)
-            except Exception:                      # noqa: BLE001
-                pass
+            self._rebuild_work_host(host)
 
     def _restore_history_entry(self, entry) -> None:
-        from xrd_toolkit.gui.plot.refresh import _redraw_panel
         for key, state in entry:
-            if key in self._external:
-                proxy = self._external_proxy(key)
-                if proxy is None:
-                    continue
-                clear_style_artists(proxy)
-                proxy.figure_style = deepcopy(state)
-                get_style(proxy)
-                self._external_redraw(self._external[key], key)
+            host = self._host_for_key(key)
+            if host is None:
                 continue
-            dock = self.window.plot_docks.get(key)
-            if dock is None:
-                continue
-            clear_style_artists(dock)
-            dock.figure_style = deepcopy(state)
-            get_style(dock)
-            dock.figure_saved = False
-            _redraw_panel(self.window, key)
+            clear_style_artists(host)
+            host.figure_style = deepcopy(state)
+            get_style(host)
+            host.figure_saved = False
+            self._rebuild_work_host(host)
         primary = self._host_for_key(self._current_key)
         if primary is not None:
             self._style_baseline = deepcopy(get_style(primary))
@@ -1800,9 +2033,7 @@ class PlotWorkbench(QWidget):
             finally:
                 self.window._setting_limits = prev
             dock.figure_saved = False
-            if self._current_key in self._external:
-                self._external_redraw(self._external[self._current_key],
-                                      self._current_key)
+            self._mark_modified(dock)
             self._redraw_other_batch(pairs)
             self.status_label.setText(
                 f"已应用到 {len(pairs)} 张同类图的外观" if len(pairs) > 1
@@ -1822,6 +2053,7 @@ class PlotWorkbench(QWidget):
         self._record_and_propagate_change(dock)
         self._redraw_current()
         self._redraw_other_batch(pairs)
+        self._mark_modified(dock)
         dock.figure_saved = False
         self.status_label.setText(
             f"已应用到 {len(pairs)} 张同类图的外观" if len(pairs) > 1
@@ -2233,6 +2465,8 @@ class PlotWorkbench(QWidget):
         if dock is None:
             return
         get_style(dock)[key] = value
+        if key == "legend_loc":
+            get_style(dock).pop("legend_anchor", None)
         needs_redraw = (
             (key == "tick_direction" and value == "default")
             or (key == "minor_ticks" and value == "default")
@@ -3741,10 +3975,10 @@ class PlotWorkbench(QWidget):
             return
         style = get_style(dock)
         overrides = dict(style.get("peak_label_overrides") or {})
-        overrides[str(key)] = {
-            "text": item.text().strip(),
-            "show": item.checkState() == Qt.CheckState.Checked,
-        }
+        entry = dict(overrides.get(str(key)) or {})
+        entry["text"] = item.text().strip()
+        entry["show"] = item.checkState() == Qt.CheckState.Checked
+        overrides[str(key)] = entry
         style["peak_label_overrides"] = overrides
         self._apply_style()
         self.status_label.setText("已更新峰位标签")
@@ -4104,6 +4338,7 @@ class PlotWorkbench(QWidget):
         text = str(label or "").strip()
         entry = dict(items[index])
         entry["x"] = xv
+        entry.pop("pos", None)
         entry["label"] = text
         entry["show"] = bool(text)
         items[index] = entry
@@ -5307,17 +5542,20 @@ class PlotWorkbench(QWidget):
                 fig.set_layout_engine(None)
                 fig.subplots_adjust(left=left, bottom=bottom,
                                     right=right, top=top)
-            if self._current_key in self._external:
-                ext = self._external[self._current_key]
-                ov = dict(ext.get("overrides") or {})
-                ov["title"] = title.text()
-                ov["xlabel"] = f["xlabel"].text()
-                ov["ylabel"] = f["ylabel"].text()
-                if scale_w is not None:
-                    ov["ylog"] = (scale_w.currentData() == "log")
-                ext["overrides"] = ov
-                ext["margins"] = [left, bottom, right, top]
-                self._external_redraw(ext, self._current_key)
+            ts = getattr(dock, "text_state", None)
+            if not isinstance(ts, dict):
+                ts = {}
+                try:
+                    dock.text_state = ts
+                except Exception:                  # noqa: BLE001
+                    pass
+            ts["title"] = title.text()
+            ts["xlabel"] = f["xlabel"].text()
+            ts["ylabel"] = f["ylabel"].text()
+            if scale_w is not None:
+                ts["scale"] = scale_w.currentData()
+            ts["margins"] = [left, bottom, right, top]
+            self._mark_modified(dock)
             dock.figure_saved = False
             self.status_label.setText("已应用外观修改")
             self._schedule_preview()
@@ -5330,32 +5568,31 @@ class PlotWorkbench(QWidget):
         pairs = self._batch_pairs()
         if not pairs:
             return
-        from xrd_toolkit.gui.plot.refresh import _redraw_panel
-        reason = ""
-        for key, dock in pairs:
-            snap = dict(getattr(dock, "params_snapshot", None) or {})
-            snap.update(values)
-            dock.params_snapshot = snap
-            dock.figure_saved = False
-            reason = _redraw_panel(self.window, key) or reason
+        applied = 0
+        for key, host in pairs:
+            if not isinstance(host, _WorkPanelHost):
+                continue
+            host.snapshot = dict(host.snapshot or {})
+            host.snapshot.update(values)
+            host.refresh_base()
+            self._rebuild_work_host(host)
+            host.figure_saved = False
+            applied += 1
         self.status_label.setText(
             f"已应用到 {len(pairs)} 张同类图的显示外观" if len(pairs) > 1
             else "已应用外观修改")
-        if reason and len(pairs) == 1:
-            self.status_label.setText(f"暂时不能重画：{reason}")
+        if applied == 0 and len(pairs) == 1:
+            self.status_label.setText("这张图没有可写的显示快照")
         self._schedule_preview()
 
     def _redraw_current(self) -> None:
         key = self._current_key
         if key is None:
             return
-        if key in self._external:
-            self._external_redraw(self._external[key], key)
+        host = self._work_host(key)
+        if host is None:
             return
-        from xrd_toolkit.gui.plot.refresh import _redraw_panel
-        reason = _redraw_panel(self.window, key)
-        if reason:
-            self.status_label.setText(f"暂时不能重画：{reason}")
+        self._rebuild_work_host(host)
 
     # ── 点击图上文字就地编辑（2026-12-27 用户要求）─────────────
     def _cancel_inline_edit(self) -> None:
@@ -5528,9 +5765,16 @@ class PlotWorkbench(QWidget):
                 lines = _data_lines(ax)
                 ltexts = list(leg.get_texts())
                 if len(lines) == len(ltexts):
+                    leg_anchor = None
+                    try:
+                        lb = leg.get_window_extent(renderer)
+                        leg_anchor = (float(lb.x0) / W, float(lb.y1) / H)
+                    except Exception:              # noqa: BLE001
+                        leg_anchor = None
                     for idx, t in enumerate(ltexts):
                         _add(t, "legend_label", t.get_text(),
-                             legend_base=line_base_label(lines[idx], idx))
+                             legend_base=line_base_label(lines[idx], idx),
+                             legend_anchor=leg_anchor)
             for attr in ("_colorbar_2d", "_heat_colorbar"):
                 cb = getattr(dock, attr, None)
                 if cb is None:
@@ -5947,14 +6191,74 @@ class PlotWorkbench(QWidget):
             return False
         kind = region.get("kind")
         if kind not in ("text", "ref_line", "span_geom",
-                        "arrow_geom", "box_geom", "phase_curve"):
+                        "arrow_geom", "box_geom", "phase_curve",
+                        "axis_text", "legend_label", "peak_label",
+                        "hkl_label"):
             return False
         u, v = uv
         style = get_style(dock)
         idx = region.get("index")
         state = None
         try:
-            if kind == "text":
+            if kind == "axis_text":
+                x0, y0, x1, y1 = region["bbox"]
+                pad = 0.006
+                if not (x0 - pad <= u <= x1 + pad
+                        and y0 - pad <= v <= y1 + pad):
+                    return False
+                which = region.get("which")
+                if which not in ("title", "xlabel", "ylabel"):
+                    return False
+                state = {"kind": kind, "which": which, "mode": "offset",
+                         "start_uv": uv, "orig": {}}
+            elif kind == "legend_label":
+                x0, y0, x1, y1 = region["bbox"]
+                pad = 0.006
+                if not (x0 - pad <= u <= x1 + pad
+                        and y0 - pad <= v <= y1 + pad):
+                    return False
+                lregs = [r for r in self._collect_text_regions(dock)
+                         if r.get("kind") == "legend_label"]
+                if not lregs:
+                    return False
+                anchor = region.get("legend_anchor")
+                if not (isinstance(anchor, (list, tuple))
+                        and len(anchor) == 2):
+                    lx0 = min(r["bbox"][0] for r in lregs)
+                    ly1 = max(r["bbox"][3] for r in lregs)
+                    anchor = (lx0, ly1)
+                state = {"kind": kind, "mode": "legend", "start_uv": uv,
+                         "anchor": (float(anchor[0]), float(anchor[1])),
+                         "orig": {}}
+            elif kind in ("peak_label", "hkl_label"):
+                x0, y0, x1, y1 = region["bbox"]
+                pad = 0.006
+                if not (x0 - pad <= u <= x1 + pad
+                        and y0 - pad <= v <= y1 + pad):
+                    return False
+                ax = _first_axes(_content(dock))
+                if ax is None:
+                    return False
+                tag = (("peak", region.get("peak_key"))
+                       if kind == "peak_label"
+                       else ("hkl_label", region.get("index")))
+                start_frac = None
+                for t in ax.texts:
+                    if getattr(t, "_xrd_edit", None) != tag:
+                        continue
+                    try:
+                        tx, ty = t.get_position()
+                        start_frac = self._data_to_frac(dock, tx, ty)
+                    except Exception:              # noqa: BLE001
+                        start_frac = None
+                    break
+                if start_frac is None:
+                    return False
+                state = {"kind": kind, "mode": "move", "start_uv": uv,
+                         "start_frac": start_frac, "orig": {},
+                         "peak_key": region.get("peak_key"),
+                         "index": region.get("index")}
+            elif kind == "text":
                 x0, y0, x1, y1 = region["bbox"]
                 pad = 0.006
                 if not (x0 - pad <= u <= x1 + pad
@@ -6102,12 +6406,77 @@ class PlotWorkbench(QWidget):
             self._refresh_selection_overlay()
             return
         kind = st["kind"]
-        idx = st["index"]
+        idx = st.get("index")
         item = st["orig"]
         style = get_style(dock)
         changed = False
         try:
-            if kind == "text":
+            if kind == "axis_text":
+                which = st.get("which")
+                content = _content(dock)
+                fig = getattr(content, "figure", None)
+                if fig is None:
+                    return
+                w_in, h_in = fig.get_size_inches()
+                dx_pts = du * float(w_in) * 72.0
+                dy_pts = dv * float(h_in) * 72.0
+                skey = {"title": "title_offset",
+                        "xlabel": "xlabel_offset",
+                        "ylabel": "ylabel_offset"}.get(which)
+                if not skey:
+                    return
+                old_off = style.get(skey)
+                ox = oy = 0.0
+                if isinstance(old_off, (list, tuple)) and len(old_off) == 2:
+                    try:
+                        ox, oy = float(old_off[0]), float(old_off[1])
+                    except (TypeError, ValueError):
+                        ox = oy = 0.0
+                style[skey] = [ox + dx_pts, oy + dy_pts]
+                self._apply_style()
+                changed = True
+            elif kind == "legend_label":
+                anchor = st.get("anchor") or (0.0, 1.0)
+                style["legend_anchor"] = [float(anchor[0]) + du,
+                                          float(anchor[1]) + dv]
+                self._apply_style()
+                changed = True
+            elif kind == "peak_label":
+                f0 = st.get("start_frac")
+                if f0 is None:
+                    return
+                nd = self._frac_to_data(dock, f0[0] + du, f0[1] + dv)
+                if nd is None:
+                    return
+                pkey = str(st.get("peak_key") or "")
+                overrides = dict(style.get("peak_label_overrides") or {})
+                entry = dict(overrides.get(pkey) or {})
+                entry["pos"] = [nd[0], nd[1]]
+                overrides[pkey] = entry
+                style["peak_label_overrides"] = overrides
+                self._apply_style()
+                self._fill_peak_label_list()
+                changed = True
+            elif kind == "hkl_label":
+                f0 = st.get("start_frac")
+                if f0 is None:
+                    return
+                nd = self._frac_to_data(dock, f0[0] + du, f0[1] + dv)
+                if nd is None:
+                    return
+                idx2 = st.get("index")
+                if not isinstance(idx2, int):
+                    return
+                items = list(style.get("hkl_labels") or [])
+                if not (0 <= idx2 < len(items)):
+                    return
+                item = dict(items[idx2])
+                item["pos"] = [nd[0], nd[1]]
+                items[idx2] = item
+                style["hkl_labels"] = items
+                self._apply_style()
+                changed = True
+            elif kind == "text":
                 f0 = st["start_frac"]
                 nd = self._frac_to_data(dock, f0[0] + du, f0[1] + dv)
                 if nd is None:
@@ -6273,7 +6642,7 @@ class PlotWorkbench(QWidget):
 
     def _on_batch_tile_click(self, scene_pt, preview, key) -> bool:
         """批量网格里点某张图的元素：只编辑这一张（不批量同步）。"""
-        dock = self.window.plot_docks.get(key)
+        dock = self._work_host(key)
         if dock is None:
             return False
         uv = self._scene_uv(scene_pt, preview)
@@ -6520,7 +6889,7 @@ class PlotWorkbench(QWidget):
 
     def _apply_tile_edit(self, dock, key: str, hit, new_text: str) -> None:
         """批量网格里针对某一张图改文字/数字；只写这一张，不批量同步。"""
-        if dock is None or self.window.plot_docks.get(key) is not dock:
+        if dock is None or self._work_host(key) is not dock:
             return
         kind = hit.get("kind")
         text = str(new_text or "")
@@ -6541,6 +6910,9 @@ class PlotWorkbench(QWidget):
                 ax.set_ylabel(text)
             else:
                 return
+            ts = getattr(dock, "text_state", None)
+            if isinstance(ts, dict):
+                ts[which] = text
             changed_style = False
         elif kind in ("xtick", "ytick"):
             axis = "x" if kind == "xtick" else "y"
@@ -6636,9 +7008,13 @@ class PlotWorkbench(QWidget):
             style["hkl_labels"] = items
             changed_style = True
         elif kind == "scale_note":
-            snap = dict(getattr(dock, "params_snapshot", None) or {})
-            snap["色标说明"] = text.strip()
-            dock.params_snapshot = snap
+            if isinstance(dock, _WorkPanelHost):
+                snap = dict(dock.snapshot or {})
+                snap["色标说明"] = text.strip()
+                dock.snapshot = snap
+                dock.refresh_base()
+            else:
+                return
         elif kind == "ref_line":
             vals = self._parse_numbers(text, 1)
             idx = int(hit.get("index", -1))
@@ -6700,13 +7076,9 @@ class PlotWorkbench(QWidget):
             return
         dock.figure_saved = False
         if redraw:
-            from xrd_toolkit.gui.plot.refresh import _redraw_panel
-            reason = _redraw_panel(self.window, key)
-            if reason:
-                try:
-                    apply_plot_style(self.window, dock)
-                except Exception:                  # noqa: BLE001
-                    pass
+            self._rebuild_work_host(dock)
+        else:
+            self._mark_modified(dock)
         if changed_style and old_style != get_style(dock):
             self._style_undo.append([(key, old_style)])
             self._style_redo.clear()
@@ -6883,43 +7255,41 @@ class PlotWorkbench(QWidget):
 
     # ── 恢复默认 / 导出 / 退出 ────────────────────────────────────
     def _reset_current(self) -> None:
+        host = self._current_dock()
+        if host is None:
+            return
+        key = self._current_key
+        pairs = self._batch_pairs()
+        if not pairs:
+            pairs = [(key, host)]
         ext = self._current_external()
         if ext is not None:
-            host = self._external_proxy(self._current_key)
-            if host is None:
-                return
-            key = self._current_key
             old = deepcopy(get_style(host))
             new_state = default_style()
             clear_style_artists(host)
             host.figure_style = deepcopy(new_state)
-            ext["overrides"] = {}
-            ext["margins"] = None
+            try:
+                host.text_state = {}
+            except Exception:                      # noqa: BLE001
+                pass
             if old != new_state:
                 self._style_undo.append([(key, old)])
                 self._style_redo.clear()
             self._style_baseline = deepcopy(new_state)
-            self._external_redraw(ext, key, fresh=True)
+            self._rebuild_work_host(host)
             self._build_properties(host, key)
             self._render_preview()
             self._update_history_buttons()
             self.status_label.setText("已恢复默认外观")
             return
-        dock = self._current_dock()
-        if dock is None:
-            return
-        key = self._current_key
-        pairs = self._batch_pairs()
-        if not pairs:
-            pairs = [(key, dock)]
-        content = _content(dock)
-        fig = getattr(content, "figure", None)
+        content = _content(host)
         ax = _first_axes(content)
+        fig = getattr(content, "figure", None)
         if ax is None or fig is None:
             return
         view = key.split("|", 1)[0]
         title, xlabel, ylabel = _default_texts(
-            view, getattr(dock, "panel_display", dock.windowTitle()))
+            view, getattr(host, "panel_display", host.windowTitle()))
         f = self._fields
         self._syncing = True
         try:
@@ -6935,9 +7305,6 @@ class PlotWorkbench(QWidget):
                     f[name].setValue(value)
         finally:
             self._syncing = False
-        # 先把通用字段套回坐标轴（即时生效；只作用于当前图）
-        self._apply_axis_fields()
-        # 批量恢复默认：记下所有选中图的旧样式（一次撤销全回来）
         old_entry = [(k, deepcopy(get_style(d)))
                      for k, d in pairs if d is not None]
         new_state = default_style()
@@ -6946,55 +7313,49 @@ class PlotWorkbench(QWidget):
             self._style_redo.clear()
         self._style_baseline = deepcopy(new_state)
         self._update_history_buttons()
-        from xrd_toolkit.gui.plot.refresh import _redraw_panel
         for k, d in pairs:
             if d is None:
                 continue
-            c = _content(d)
-            a = _first_axes(c)
             dv = k.split("|", 1)[0]
-            snap = dict(getattr(d, "params_snapshot", None) or {})
-            for name in _RESET_KEYS.get(dv, ()):
-                if name in _DISPLAY_DEFAULTS:
-                    snap[name] = _DISPLAY_DEFAULTS[name]
-            d.params_snapshot = snap
-            if a is not None:
-                restore_base_line_props(a)
+            if isinstance(d, _WorkPanelHost):
+                snap = dict(d.snapshot or {})
+                for name in _RESET_KEYS.get(dv, ()):
+                    if name in _DISPLAY_DEFAULTS:
+                        snap[name] = _DISPLAY_DEFAULTS[name]
+                d.snapshot = snap
             clear_style_artists(d)
-            reset_style(d)
-            for attr in ("_colorbar_2d", "_heat_colorbar"):
-                cb = getattr(d, attr, None)
-                if cb is not None:
-                    try:
-                        cb.set_label("")
-                    except Exception:              # noqa: BLE001
-                        pass
+            d.figure_style = deepcopy(new_state)
+            try:
+                panel_display = getattr(d, "panel_display", k)
+                t, xl, yl = _default_texts(dv, panel_display)
+                d.text_state = {"title": t, "xlabel": xl, "ylabel": yl,
+                                "scale": "linear",
+                                "margins": [0.125, 0.11, 0.9, 0.88]}
+            except Exception:                      # noqa: BLE001
+                pass
+            if isinstance(d, _WorkPanelHost):
+                d.refresh_base()
+            self._rebuild_work_host(d)
             d.figure_saved = False
-            _redraw_panel(self.window, k)
-        self._build_properties(dock, key)
+        self._build_properties(host, key)
         self._render_preview()
         self.status_label.setText(
             f"已恢复默认外观（{len(pairs)} 张同类图）" if len(pairs) > 1
             else "已恢复默认外观")
 
     def _figure_and_host_for_key(self, key):
-        if key in self.window.plot_docks:
-            dock = self.window.plot_docks.get(key)
-            if dock is None:
-                return None, None, str(key)
-            fig = getattr(_content(dock), "figure", None)
-            title = str(dock.windowTitle()
-                        or getattr(dock, "panel_display", key))
-            return fig, dock, title
-        if key in self._external:
-            ext = self._external[key]
-            try:
-                fig = ext["figure_getter"]()
-            except Exception:                      # noqa: BLE001
-                fig = None
-            return fig, self._external_proxy(key), str(
-                ext.get("title") or key)
-        return None, None, str(key)
+        host = self._work_host(key)
+        if host is None:
+            return None, None, str(key)
+        fig = getattr(host, "figure", None)
+        if fig is None:
+            fig = getattr(_content(host), "figure", None)
+        try:
+            title = str(host.windowTitle()
+                        or getattr(host, "panel_display", key))
+        except Exception:                          # noqa: BLE001
+            title = str(key)
+        return fig, host, title
 
     def _build_collage_figure(self, keys, cols: int, labels: bool = True,
                               gap: float = 0.12, img_dpi: int = 220):
@@ -7251,14 +7612,12 @@ class PlotWorkbench(QWidget):
         saved = failed = 0
         used = set()
         for key, dock, title in docs:
-            if key in self.window.plot_docks:
-                if self.window.plot_docks.get(key) is not dock:
-                    continue
-            try:
-                fig = dock.ext["figure_getter"]() if hasattr(dock, "ext") \
-                    else getattr(_content(dock), "figure", None)
-            except Exception:                      # noqa: BLE001
-                fig = None
+            fig = getattr(dock, "figure", None)
+            if fig is None:
+                try:
+                    fig = getattr(_content(dock), "figure", None)
+                except Exception:                  # noqa: BLE001
+                    fig = None
             if fig is None:
                 continue
             title = str(title or key)
@@ -7326,7 +7685,11 @@ class PlotWorkbench(QWidget):
 def open_external_figure(window: QMainWindow, key: str, title: str,
                          figure_getter, get_opts, apply_opts,
                          view_label: str = "工作台图") -> None:
-    """从精修/物相/原位等专业工作台跳转画图工作台编辑其当前图。"""
+    """从精修/物相/原位等专业工作台跳转画图工作台编辑其当前图。
+
+    编辑只落在画图副本上，不调用 apply_opts 回写源图；同 key 再次登记
+    保留已做的画图修改。
+    """
     ensure = getattr(window, "ensure_draw_editor", None)
     if callable(ensure):
         ensure()

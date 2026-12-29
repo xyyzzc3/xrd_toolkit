@@ -124,7 +124,8 @@ class TestPlotWorkbench(unittest.TestCase):
         key = next(k for k in self.w.plot_docks if k.startswith("1D"))
         ed = self._open_editor(key)
         dock = self.w.plot_docks[key]
-        content = gui_state._content(dock)
+        host = ed._current_dock()
+        content = gui_state._content(host)
         ax = content.axes_1d
         ed._fields["title"].setText("我的标题")
         ed._fields["xlabel"].setText("角度")
@@ -144,14 +145,18 @@ class TestPlotWorkbench(unittest.TestCase):
         fam = ed._fields.get("family")
         fam.setCurrentIndex(fam.findData("浅色淡粉紫"))
         QApplication.processEvents()
-        ax = gui_state._content(dock).axes_1d
+        ax = gui_state._content(host).axes_1d
         self.assertEqual(ax.get_title(), "我的标题")
         self.assertEqual(ax.get_yscale(), "log")
         self.assertAlmostEqual(
             content.figure.subplotpars.left, 0.2, places=3)
         self.assertEqual(ax.lines[0].get_color(), "#8866B8")
         self.assertEqual(
-            dock.params_snapshot.get("渐变色系"), "浅色淡粉紫")
+            host.snapshot.get("渐变色系"), "浅色淡粉紫")
+        # 源面板保持原样（画图是独立副本）
+        src_ax = gui_state._content(dock).axes_1d
+        self.assertNotEqual(src_ax.get_title(), "我的标题")
+        self.assertEqual(src_ax.get_yscale(), "linear")
         # 预览有图
         ed._render_preview()
         self.assertIsNotNone(ed.preview._pix)
@@ -159,21 +164,25 @@ class TestPlotWorkbench(unittest.TestCase):
         # 恢复默认：标题/配色回默认
         ed._reset_current()
         QApplication.processEvents()
-        ax = gui_state._content(dock).axes_1d
+        ax = gui_state._content(host).axes_1d
         self.assertIn("full azimuthal", ax.get_title())
-        self.assertEqual(dock.params_snapshot.get("渐变色系"), "蓝")
+        self.assertEqual(host.snapshot.get("渐变色系"), "蓝")
         self.assertEqual(ax.lines[0].get_color(), "#2a78d6")
+        # 源面板仍未被改写
+        self.assertEqual(
+            gui_state._content(dock).axes_1d.get_yscale(), "linear")
 
     def test_compare_and_heatmap_appearance_controls(self):
         ed = self._open_editor()
         ckey = next(k for k in self.w.plot_docks if k.startswith("对比"))
         self._select(ckey)
         dock = self.w.plot_docks[ckey]
+        host = ed._current_dock()
         fam = ed._fields["family"]
         fam.setCurrentIndex(fam.findData("浅色淡粉紫"))
         QApplication.processEvents()
-        self.assertEqual(dock.params_snapshot.get("渐变色系"), "浅色淡粉紫")
-        ax = gui_state._content(dock).axes_1d
+        self.assertEqual(host.snapshot.get("渐变色系"), "浅色淡粉紫")
+        ax = gui_state._content(host).axes_1d
         colors = [ln.get_color() for ln in ax.lines]
         self.assertIn("#8866B8", colors)
         # 堆叠显示 checkbox
@@ -181,27 +190,31 @@ class TestPlotWorkbench(unittest.TestCase):
         stack_chk = next(c for c in checks if c.text() == "堆叠显示")
         stack_chk.setChecked(True)
         QApplication.processEvents()
-        self.assertTrue(dock.params_snapshot.get("对比堆叠"))
+        self.assertTrue(host.snapshot.get("对比堆叠"))
+        self.assertFalse(dock.params_snapshot.get("对比堆叠"))
         checks = ed.findChildren(QCheckBox)
         names_chk = next(c for c in checks if c.text() == "显示数据名")
         names_chk.setChecked(True)
         QApplication.processEvents()
-        self.assertTrue(dock.params_snapshot.get("显示数据名"))
+        self.assertTrue(host.snapshot.get("显示数据名"))
+        self.assertFalse(dock.params_snapshot.get("显示数据名"))
         # 热图：换色图 = 浅色淡粉紫连续色图
         hkey = next(k for k in self.w.plot_docks if k.startswith("热图"))
         self._select(hkey)
         hdock = self.w.plot_docks[hkey]
+        hhost = ed._current_dock()
         cmap = ed._fields["heat_cmap"]
         cmap.setCurrentIndex(cmap.findData("浅色淡粉紫"))
         QApplication.processEvents()
-        self.assertEqual(hdock.params_snapshot.get("热图色图"), "浅色淡粉紫")
-        hax = gui_state._content(hdock).axes_heat
+        self.assertEqual(hhost.snapshot.get("热图色图"), "浅色淡粉紫")
+        hax = gui_state._content(hhost).axes_heat
         self.assertEqual(hax.images[0].get_cmap().name, "soft_pink_purple")
         checks = ed.findChildren(QCheckBox)
         names = next(c for c in checks if c.text() == "显示行名")
         names.setChecked(True)
         QApplication.processEvents()
-        self.assertTrue(hdock.params_snapshot.get("热图显示数据名"))
+        self.assertTrue(hhost.snapshot.get("热图显示数据名"))
+        self.assertFalse((hdock.params_snapshot or {}).get("热图显示数据名"))
 
     def test_export_dialog_has_go_edit_button(self):
         called = []
@@ -258,6 +271,7 @@ class TestPlotWorkbench(unittest.TestCase):
         self.assertTrue(self.w._draw_active)
         self.assertEqual(ed._current_key, "external:test")
         self.assertEqual(ed._fields["title"].text(), "旧标题")
+        orig_xlim = ax.get_xlim()
         ed._fields["title"].setText("新标题")
         ed._fields["xlabel"].setText("2θ (°)")
         ed._apply_axis_fields()
@@ -268,11 +282,16 @@ class TestPlotWorkbench(unittest.TestCase):
         grid = ed._fields["grid_mode"]
         grid.setCurrentIndex(grid.findData("on"))
         QApplication.processEvents()
-        self.assertEqual(ax.get_title(), "新标题")
-        self.assertEqual(ax.get_xlabel(), "2θ (°)")
-        self.assertEqual(ax.get_xlim()[1], 5.0)
-        self.assertEqual(opts.get("title"), "新标题")
-        self.assertEqual(opts.get("figure_style", {}).get("grid"), "on")
+        host = ed._current_dock()
+        hax = host.content.axes_1d
+        self.assertEqual(hax.get_title(), "新标题")
+        self.assertEqual(hax.get_xlabel(), "2θ (°)")
+        self.assertEqual(hax.get_xlim()[1], 5.0)
+        self.assertEqual(host.figure_style.get("grid"), "on")
+        # 单向副本：源 Figure 与宿主 opts 都不被画图改写
+        self.assertEqual(ax.get_title(), "旧标题")
+        self.assertEqual(ax.get_xlim(), orig_xlim)
+        self.assertEqual(opts, {})
         ed._render_preview()
         self.assertIsNotNone(ed.preview._pix)
         ed.return_btn.click()

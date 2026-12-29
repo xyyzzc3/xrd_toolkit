@@ -1360,9 +1360,13 @@ class PhaseWorkbench(QWidget):
         self.curve_combo.clear()
         self._product_sources = {}
         docks = getattr(self.main, "plot_docks", {}) or {}
+        modified = set(getattr(
+            self.main, "_workbench_modified_panel_keys", ()) or ())
         for key, dock in docks.items():
             if not str(key).startswith("1D|"):
                 continue
+            if key in modified:
+                continue                      # 已进入画图修改的图不再进分析
             if getattr(dock, "last_tth", None) is None:
                 continue
             title = dock.windowTitle() or str(key).split("|", 1)[-1]

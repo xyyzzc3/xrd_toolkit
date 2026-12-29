@@ -2190,9 +2190,13 @@ class RefineWorkbench(QWidget):
         self.curve_combo.blockSignals(True)
         self.curve_combo.clear()
         seen = set()
+        modified = set(getattr(
+            self.main, "_workbench_modified_panel_keys", ()) or ())
         for key, dock in getattr(self.main, "plot_docks", {}).items():
             if not str(key).startswith("1D|"):
                 continue
+            if key in modified:
+                continue                      # 已进入画图修改的图不再进分析
             src = getattr(dock, "panel_source", None)
             if src is not None and src.kind == gui_sources.BG:
                 continue                    # 处理产物禁入精修（2026-12-02）

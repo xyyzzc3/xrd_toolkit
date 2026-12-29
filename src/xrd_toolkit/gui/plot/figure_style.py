@@ -99,6 +99,11 @@ def default_style() -> dict:
         "colorbar_tick_labels": None,
         "arrows": [],                # [{"x0","y0","x1","y1","text","color"}]
         "boxes": [],                 # [{"x","y","w","h","text","color"}]
+        # 文字类手工拖拽位置（点偏移 / 图例锚点 / 数据坐标）
+        "title_offset": None,        # [dx_pt, dy_pt]
+        "xlabel_offset": None,
+        "ylabel_offset": None,
+        "legend_anchor": None,       # [figure_fraction_x, figure_fraction_y]
     }
 
 
@@ -304,6 +309,31 @@ def _apply_fonts(ax, style: dict) -> None:
             text.set_fontsize(legend_size)
 
 
+def _apply_text_offset(artist, offset, fig) -> None:
+    """给标题/轴标签套手工点偏移（拖拽后位置可随重画保留）。"""
+    if artist is None:
+        return
+    try:
+        base = getattr(artist, "_xrd_base_transform", None)
+        if base is None:
+            base = artist.get_transform()
+            artist._xrd_base_transform = base
+        dx = dy = 0.0
+        if isinstance(offset, (list, tuple)) and len(offset) == 2:
+            try:
+                dx, dy = float(offset[0]), float(offset[1])
+            except (TypeError, ValueError):
+                dx = dy = 0.0
+        if abs(dx) < 1e-9 and abs(dy) < 1e-9:
+            artist.set_transform(base)
+            return
+        from matplotlib.transforms import offset_copy
+        artist.set_transform(offset_copy(base, fig=fig, x=dx, y=dy,
+                                         units="points"))
+    except Exception:                              # noqa: BLE001
+        pass
+
+
 def apply_plot_style(window, dock, ax=None) -> bool:
     """把 dock.figure_style 套到当前坐标轴；返回是否真的改了东西。
 
@@ -476,6 +506,15 @@ def apply_plot_style(window, dock, ax=None) -> bool:
                 leg.set_frame_on(bool(style.get("legend_frame", True)))
             except Exception:                      # noqa: BLE001
                 pass
+            anchor = style.get("legend_anchor")
+            if (isinstance(anchor, (list, tuple)) and len(anchor) == 2):
+                try:
+                    leg.set_loc("upper left")
+                    leg.set_bbox_to_anchor(
+                        (float(anchor[0]), float(anchor[1])),
+                        transform=fig.transFigure)
+                except Exception:                  # noqa: BLE001
+                    pass
             # 自定义显示名已套到线上：同步进现有图例文字。图例条目与
             # 数据曲线同序时按序号映射（对比图例用的是剥前缀后的短名，
             # 不能直接拿长 label 去比）；不匹配时再退回 handle 标签匹配。
@@ -510,6 +549,10 @@ def apply_plot_style(window, dock, ax=None) -> bool:
 
         # 4) 字体 / 字号（最后套，避免刻度/图例重建覆盖）
         _apply_fonts(ax, style)
+        for _ok, _artist in (("title_offset", ax.title),
+                             ("xlabel_offset", ax.xaxis.label),
+                             ("ylabel_offset", ax.yaxis.label)):
+            _apply_text_offset(_artist, style.get(_ok), fig)
 
         # 5) 色标标签 / 色标刻度（2D / 热图；文字为空时清空）
         cb_label = style.get("colorbar_label")
@@ -836,12 +879,19 @@ def apply_plot_style(window, dock, ax=None) -> bool:
                 pkey = f"{theta:.3f}"
                 ov = (overrides.get(pkey)
                       if isinstance(overrides, dict) else None)
+                px, py = theta, None
                 if isinstance(ov, dict):
                     if ov.get("show") is False:
                         continue
                     custom = str(ov.get("text") or "")
                     if custom.strip():
                         label = custom
+                    pos = ov.get("pos")
+                    if isinstance(pos, (list, tuple)) and len(pos) == 2:
+                        try:
+                            px = float(pos[0])
+                        except (TypeError, ValueError):
+                            px = theta
                 y_val = None
                 if curve_x and curve_y:
                     try:
@@ -854,8 +904,16 @@ def apply_plot_style(window, dock, ax=None) -> bool:
                         y_val = float(getattr(peak, "height", 0.0) or 0.0)
                     except Exception:              # noqa: BLE001
                         y_val = 0.0
+                py = y_val
+                if isinstance(ov, dict):
+                    pos = ov.get("pos")
+                    if isinstance(pos, (list, tuple)) and len(pos) == 2:
+                        try:
+                            py = float(pos[1])
+                        except (TypeError, ValueError):
+                            py = y_val
                 try:
-                    txt = ax.text(theta, y_val, label, rotation=90,
+                    txt = ax.text(px, py, label, rotation=90,
                                   fontsize=size, color=color, ha="center",
                                   va="bottom", clip_on=True, zorder=8,
                                   gid=_AUX_GID_PREFIX + "style_peak_label")
@@ -906,6 +964,12 @@ def apply_plot_style(window, dock, ax=None) -> bool:
                         hy = float(ax.get_ylim()[1]) * 0.92
                     except Exception:              # noqa: BLE001
                         continue
+                hpos = hitem.get("pos")
+                if isinstance(hpos, (list, tuple)) and len(hpos) == 2:
+                    try:
+                        hx, hy = float(hpos[0]), float(hpos[1])
+                    except (TypeError, ValueError):
+                        pass
                 try:
                     txt = ax.text(hx, hy, htext, rotation=90,
                                   fontsize=hsize, color=hcolor,
