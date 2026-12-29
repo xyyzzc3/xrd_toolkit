@@ -164,11 +164,55 @@ DANGER_SOFT = LIGHT_TOKENS["DANGER_SOFT"]
 DISABLED = LIGHT_TOKENS["DISABLED"]
 MDI_BG = LIGHT_TOKENS["MDI_BG"]
 
+# ── 跨平台统一 UI 字体 ─────────────────────────────────────────
+# Windows 的默认 UI 字体（Segoe UI）与 macOS 系统字体不同，而且 QSS 里
+# 用 pt 时 Windows(96dpi) 与 macOS(72dpi) 换算出的像素相差约 1/3，
+# 导致两边控件高度/字宽/换行不一致。这里统一用「固定像素字号 + 固定
+# 跨平台字体族列表」：Arial 两边都有（西文/数字），中文按平台回退到
+# 微软雅黑 / 苹方，布局比例一致。
+UI_FONT_FAMILIES = (
+    "Arial",
+    "Microsoft YaHei UI",
+    "Microsoft YaHei",
+    "PingFang SC",
+    "Hiragino Sans GB",
+    "Noto Sans CJK SC",
+    "DejaVu Sans",
+)
+UI_FONT_PX = 13          # 基准界面字号（像素；与平台 dpi 无关）
+UI_HINT_PX = 12          # 灰字说明默认字号（像素）
+
+
+def ui_font(pixel_size: int = UI_FONT_PX, weight=None) -> QFont:
+    """返回跨平台一致的 QFont（固定字体族列表 + 像素字号）。"""
+    font = QFont()
+    font.setFamilies(list(UI_FONT_FAMILIES))
+    font.setPixelSize(max(1, int(pixel_size)))
+    if weight is not None:
+        try:
+            font.setWeight(weight)
+        except Exception:                          # noqa: BLE001
+            pass
+    return font
+
+
+def _css_font_size(size) -> str:
+    """把字号统一成 px（兼容旧代码里传进来的 pt 字符串）。"""
+    text = str(size or f"{UI_HINT_PX}px").strip()
+    if text.endswith("pt"):
+        try:
+            px = max(1, round(float(text[:-2]) * 96.0 / 72.0))
+            return f"{px}px"
+        except (TypeError, ValueError):
+            return f"{UI_HINT_PX}px"
+    return text
+
+
 # 灰色说明文字模板；`HINT_CSS` 是日间渲染结果（旧测试按它比对，保持字面一致）
-HINT_TEMPLATE = "color: {MUTED}; font-size: 9pt;"
+HINT_TEMPLATE = "color: {MUTED}; font-size: 12px;"
 HINT_CSS = HINT_TEMPLATE.format(**LIGHT_TOKENS)
 
-# 字号：只在系统默认偏小时抬一档，避免把 macOS/Windows 的布局全改掉
+# 兼容旧引用（现在统一改用 UI_FONT_PX 像素字号）
 _MIN_POINT_SIZE = 9.5
 
 _PREFS = ("system", "light", "dark")
@@ -470,6 +514,7 @@ def build_stylesheet(mode: str | None = None) -> str:
     t = tokens(mode)
     up_url = _spin_arrow_path(t["MUTED"], True)
     down_url = _spin_arrow_path(t["MUTED"], False)
+    combo_down_url = down_url
     spin_arrows_qss = ""
     if up_url and down_url:
         spin_arrows_qss = (
@@ -577,7 +622,10 @@ QDoubleSpinBox:disabled {{
     color: {t['MUTED']};
     border-color: {t['BORDER']};
 }}
-QComboBox::drop-down {{ border: none; width: 15px; }}
+QComboBox::drop-down {{ border: none; width: 16px; }}
+QComboBox::down-arrow {{
+    image: url("{combo_down_url}"); width: 10px; height: 10px;
+}}
 QComboBox QAbstractItemView {{
     background: {t['SURFACE']};
     color: {t['TEXT']};
@@ -585,6 +633,10 @@ QComboBox QAbstractItemView {{
     selection-background-color: {t['SELECT']};
     selection-color: {t['SELECT_TEXT']};
     outline: 0;
+}}
+QCheckBox, QRadioButton {{ spacing: 6px; }}
+QCheckBox::indicator, QRadioButton::indicator {{
+    width: 14px; height: 14px;
 }}
 {spin_arrows_qss}QGroupBox {{
     background: transparent;
@@ -885,12 +937,13 @@ def style(widget, template) -> None:
     widget.setStyleSheet(_render(template, tokens()))
 
 
-def hint(widget, size: str = "9pt") -> None:
-    """灰字说明（替代旧的 HINT_CSS）。"""
-    if size == "9pt":
+def hint(widget, size: str | None = None) -> None:
+    """灰字说明（替代旧的 HINT_CSS；字号统一按 px 处理）。"""
+    if size is None or str(size) == "9pt":
         style(widget, HINT_TEMPLATE)
     else:
-        style(widget, f"color: {{MUTED}}; font-size: {size};")
+        style(widget,
+              f"color: {{MUTED}}; font-size: {_css_font_size(size)};")
 
 
 _TONE_TOKENS = {
@@ -1091,10 +1144,8 @@ def apply_app_theme(app: QApplication | None = None) -> QApplication | None:
         ensure_window_title_style(app)
     except Exception:                                  # noqa: BLE001
         app.setStyle("Fusion")
-    font = QFont(app.font())
-    if font.pointSizeF() < _MIN_POINT_SIZE:
-        font.setPointSizeF(_MIN_POINT_SIZE)
-    app.setFont(font)
+    # 所有平台统一用同一套字体族与像素字号（见 ui_font 说明）
+    app.setFont(ui_font())
     _preference = load_preference()
     _install_system_listener(app)
     mode = resolve_mode(_preference, app)

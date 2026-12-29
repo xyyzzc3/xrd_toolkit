@@ -5,9 +5,9 @@ from PySide6.QtCore import QEvent, QPointF, QRect, QRectF, QSize, Qt
 from PySide6.QtGui import (QBrush, QColor, QFont, QLinearGradient,
                            QPainter, QPainterPath, QPen, QRegion)
 from PySide6.QtWidgets import (
-    QAbstractButton, QApplication, QGraphicsDropShadowEffect, QHBoxLayout, QLabel,
-    QMdiSubWindow, QProxyStyle, QSizePolicy, QSplitter, QSplitterHandle,
-    QStyle, QStyleFactory, QWidget)
+    QAbstractButton, QAbstractSpinBox, QApplication, QGraphicsDropShadowEffect,
+    QHBoxLayout, QLabel, QMdiSubWindow, QProxyStyle, QSizePolicy, QSplitter,
+    QSplitterHandle, QStyle, QStyleFactory, QWidget)
 
 from xrd_toolkit.gui import theme
 
@@ -560,6 +560,15 @@ class WindowTitleStyle(QProxyStyle):
                 and isinstance(w, QMdiSubWindow)):
             return self.TITLE_H
         return self.baseStyle().pixelMetric(pm, opt, w)
+
+    def sizeFromContents(self, ct, opt, contentsSize, w=None):  # noqa: N802
+        sz = self.baseStyle().sizeFromContents(ct, opt, contentsSize, w)
+        if isinstance(w, QAbstractSpinBox):
+            # 数字框高度在不同平台 dpi 下会差 2px；统一成固定高度，
+            # 让 Windows / macOS 的工具栏、参数行高度一致。
+            # 外层 QStyleSheetStyle 还会补 6px（边框/内边距），这里给 20。
+            sz.setHeight(20)
+        return sz
 
     def _button_rects(self, opt):
         r = opt.rect

@@ -979,7 +979,7 @@ class PhaseWorkbench(QWidget):
             "内置库是通用精选；专业方向相（如 MXene/MAX、盐类）"
             "可在 [相库…] 安装对应方向库后切换。")
         self.lib_hint.setWordWrap(True)
-        theme.hint(self.lib_hint, size="8.5pt")
+        theme.hint(self.lib_hint, size="11px")
         self.lib_hint.setVisible(False)
         root.addWidget(self.lib_hint)
         # 物相模式里参数坞是收起的，坞顶那行「几何」看不见；这里给一个
@@ -1178,7 +1178,7 @@ class PhaseWorkbench(QWidget):
         self.phase_info.setSizePolicy(QSizePolicy.Ignored,
                                              QSizePolicy.Preferred)
         self.phase_info.setWordWrap(True)
-        theme.hint(self.phase_info, size="8.5pt")
+        theme.hint(self.phase_info, size="11px")
         self.phase_info.setVisible(False)
         left_lay.addWidget(self.phase_info)
         self.near_label = QLabel("")

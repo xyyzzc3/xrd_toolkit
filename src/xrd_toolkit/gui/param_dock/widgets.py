@@ -92,7 +92,7 @@ def add_collapsible_hint(form, text, title="说明"):
         lambda t: (
             "QToolButton { border: none; border-radius: 5px;"
             " background: transparent;"
-            f" color: {t['MUTED']}; font-size: 9pt; padding: 2px 4px;"
+            f" color: {t['MUTED']}; font-size: 12px; padding: 2px 4px;"
             " }"
             "QToolButton:hover {"
             f" background: {theme.css_rgba(t['ACCENT'], 0.12)};"

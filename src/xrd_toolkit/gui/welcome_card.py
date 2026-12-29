@@ -41,7 +41,7 @@ class WelcomeCard(QWidget):
         top.setSpacing(6)
         top.addStretch(1)
         version = QLabel(f"v{__version__}")
-        theme.style(version, "color: {MUTED}; font-size: 9pt;")
+        theme.style(version, "color: {MUTED}; font-size: 12px;")
         top.addWidget(version, 0, Qt.AlignmentFlag.AlignVCenter)
         close_btn = QPushButton("×")
         close_btn.setObjectName("welcomeCloseBtn")
@@ -56,7 +56,7 @@ class WelcomeCard(QWidget):
                 "QPushButton#welcomeCloseBtn {"
                 f" color: {t['MUTED']}; background: transparent;"
                 " border: none; border-radius: 11px;"
-                " font-size: 13pt; padding: 0px; }"
+                " font-size: 17px; padding: 0px; }"
                 "QPushButton#welcomeCloseBtn:hover {"
                 f" background: {theme.css_rgba(t['ACCENT'], 0.16)};"
                 f" color: {t['TEXT']}; }}"))
@@ -67,12 +67,12 @@ class WelcomeCard(QWidget):
         title = QLabel("XRD Toolkit")
         title.setAlignment(Qt.AlignmentFlag.AlignHCenter)
         theme.style(
-            title, "color: {TEXT}; font-size: 22pt; font-weight: 600;")
+            title, "color: {TEXT}; font-size: 29px; font-weight: 600;")
         lay.addWidget(title)
 
         subtitle = QLabel("粉末衍射数据处理与 Rietveld 分析")
         subtitle.setAlignment(Qt.AlignmentFlag.AlignHCenter)
-        theme.style(subtitle, "color: {MUTED}; font-size: 10.5pt;")
+        theme.style(subtitle, "color: {MUTED}; font-size: 14px;")
         lay.addWidget(subtitle)
 
         lay.addSpacing(14)
@@ -90,7 +90,7 @@ class WelcomeCard(QWidget):
                 f" background: {t['PRIMARY_BG']}; color: #ffffff;"
                 f" border: 1px solid {t['PRIMARY_BG']};"
                 " border-radius: 8px; padding: 8px 22px;"
-                " font-weight: 600; font-size: 10pt; }"
+                " font-weight: 600; font-size: 13px; }"
                 "QPushButton#welcomeOpenBtn:hover {"
                 f" background: {t['PRIMARY_HOVER']};"
                 f" border-color: {t['PRIMARY_HOVER']}; }}"
@@ -104,7 +104,7 @@ class WelcomeCard(QWidget):
 
         drag_hint = QLabel("或把 1D 曲线 / 2D 图像直接拖进窗口")
         drag_hint.setAlignment(Qt.AlignmentFlag.AlignHCenter)
-        theme.style(drag_hint, "color: {MUTED}; font-size: 9pt;")
+        theme.style(drag_hint, "color: {MUTED}; font-size: 12px;")
         lay.addWidget(drag_hint)
 
         lay.addSpacing(16)
@@ -128,11 +128,11 @@ class WelcomeCard(QWidget):
                 badge,
                 "background: {ACCENT_SOFT}; color: {ACCENT_TEXT};"
                 " border-radius: 9px; font-weight: 600;"
-                " font-size: 8.5pt;")
+                " font-size: 11px;")
             grid.addWidget(badge, index, 0,
                            Qt.AlignmentFlag.AlignVCenter)
             line = QLabel(text_line)
-            theme.style(line, "color: {TEXT}; font-size: 9pt;")
+            theme.style(line, "color: {TEXT}; font-size: 12px;")
             grid.addWidget(line, index, 1,
                            Qt.AlignmentFlag.AlignVCenter)
         steps_row = QHBoxLayout()
@@ -161,7 +161,7 @@ class WelcomeCard(QWidget):
                 f" color: {t['ACCENT_TEXT']};"
                 f" border: 1px solid {t['ACCENT']};"
                 " border-radius: 8px; padding: 6px 18px;"
-                " font-weight: 600; font-size: 9.5pt; }"
+                " font-weight: 600; font-size: 13px; }"
                 "QPushButton#welcomeGuideBtn:hover {"
                 f" background: {theme.css_rgba(t['ACCENT'], 0.26)};"
                 f" border-color: {t['ACCENT_HOVER']};"
@@ -170,7 +170,7 @@ class WelcomeCard(QWidget):
                 f" background: {theme.css_rgba(t['ACCENT'], 0.36)}; }}"))
         guide_row.addWidget(guide_btn)
         f1_hint = QLabel("或按 F1")
-        theme.style(f1_hint, "color: {MUTED}; font-size: 8.5pt;")
+        theme.style(f1_hint, "color: {MUTED}; font-size: 11px;")
         guide_row.addWidget(f1_hint)
         guide_row.addStretch(1)
         self.guide_button = guide_btn
@@ -188,7 +188,7 @@ class WelcomeCard(QWidget):
         lay.addSpacing(10)
         note = QLabel("所有数据只在本机处理")
         note.setAlignment(Qt.AlignmentFlag.AlignHCenter)
-        theme.style(note, "color: {MUTED}; font-size: 8.5pt;")
+        theme.style(note, "color: {MUTED}; font-size: 11px;")
         lay.addWidget(note)
 
         self.adjustSize()
@@ -243,7 +243,7 @@ class WelcomeReopenButton(QPushButton):
                 " border: 1px solid"
                 f" {theme.css_rgba(t['BORDER_STRONG'], 0.65)};"
                 " border-radius: 12px; padding: 5px 14px;"
-                " font-size: 9.5pt; }"
+                " font-size: 13px; }"
                 "QPushButton#welcomeReopenBtn:hover {"
                 f" background: {theme.css_rgba(t['ACCENT_SOFT'], 0.96)};"
                 f" border-color: {t['ACCENT']}; }}"))

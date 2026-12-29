@@ -698,7 +698,7 @@ class _PainterCanvas(QWidget):
                            "arrows": 0, "hidden": 0, "items": 0}
             if scene is not None or background:
                 painter.setPen(palette["muted"])
-                painter.setFont(QFont("Sans Serif", 11))
+                painter.setFont(theme.ui_font(15))
                 painter.drawText(QRect(0, 0, width, height),
                                  Qt.AlignCenter, "No structure")
             return empty_stats
@@ -890,8 +890,7 @@ class _PainterCanvas(QWidget):
                 arrow_count += 1
         # 6) 晶轴标签置顶（细描边，不用白底方块）
         if axis_endpoints:
-            font = QFont("Sans Serif", 9)
-            font.setWeight(QFont.DemiBold)
+            font = theme.ui_font(12, weight=QFont.Weight.DemiBold)
             painter.setFont(font)
             halo_color = palette["halo"]
             for q1, color, label in axis_endpoints:
@@ -935,8 +934,7 @@ class _PainterCanvas(QWidget):
             elements = seen
         if not elements:
             return
-        font = QFont("Sans Serif", 9)
-        font.setWeight(QFont.DemiBold)
+        font = theme.ui_font(12, weight=QFont.Weight.DemiBold)
         painter.setFont(font)
         fm = painter.fontMetrics()
         entries = []

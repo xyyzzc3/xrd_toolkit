@@ -150,8 +150,8 @@ def _build_center(window: QMainWindow) -> None:
     # 实时坐标读数（2026-10-07 从状态行搬来）：看图时眼睛往下扫一点就到
     # （原来在窗口最底部的状态行里，太远）。固定宽度 + 中部省略：悬停读数
     # 长短变化不会把右边的按钮挤着左右跳（完整文字在悬停提示里）。
-    # 等宽字体 + 中文回退：Windows 的 Consolas 没有中文字形，不写回退时
-    # "2θ 3.335°"里的中文会是方框（2026-10-04 试用反馈）
+    # 统一用应用字体族（Arial + 中文回退），不再按平台换成
+    # Menlo/Consolas，保证 Windows 与 macOS 观感一致。
     window.coord_label = _CoordReadout()
     window.coord_label.setObjectName("coord_label")
     window.coord_label.setFrameShape(QFrame.Shape.StyledPanel)
@@ -161,8 +161,8 @@ def _build_center(window: QMainWindow) -> None:
         window.coord_label,
         lambda t: (
             "QLabel#coord_label {"
-            " font-family: Menlo, Consolas, 'Microsoft YaHei',"
-            " 'PingFang SC', monospace;"
+            " font-family: Arial, 'Microsoft YaHei UI', 'Microsoft YaHei',"
+            " 'PingFang SC', 'Hiragino Sans GB', sans-serif;"
             " padding: 2px 8px;"
             f" background: {theme.css_rgba(t['SURFACE'], 0.42)};"
             f" color: {t['TEXT']};"

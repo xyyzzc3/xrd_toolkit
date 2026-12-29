@@ -3552,7 +3552,7 @@ class PlotWorkbench(QWidget):
         cur = str(style.get("peak_label_mode") or "off")
         idx = mode.findData(cur)
         mode.setCurrentIndex(idx if idx >= 0 else 0)
-        mode.setToolTip("用 1D 寻峰参数自动标峰；不需要先在参数坞勾选"
+        mode.setToolTip("用 1D 寻峰参数自动标峰；不需要先在参数面板勾选"
                         "「显示峰位」。与原有峰位标签互斥（二选一）")
         form.addRow("标注内容", mode)
         hint = QLabel("自动使用当前 1D 寻峰参数；下方可双击改标签文字、"
@@ -4735,7 +4735,7 @@ class PlotWorkbench(QWidget):
         v.addLayout(form)
         row = QHBoxLayout()
         apply_btn = QPushButton("套用")
-        save_btn = QPushButton("保存当前…")
+        save_btn = QPushButton("存为模板…")
         del_btn = QPushButton("删除")
         row.addWidget(apply_btn)
         row.addWidget(save_btn)

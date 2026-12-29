@@ -171,6 +171,49 @@ class TestThemeTokens(unittest.TestCase):
             window.close()
             window.deleteLater()
 
+    def test_cross_platform_ui_font_uses_fixed_pixels_and_families(self):
+        # Windows/macOS 统一：固定像素字号（不随平台逻辑 dpi 的 pt 换算漂移）
+        # + 固定跨平台字体族列表（Arial 打头，中文按平台回退）。
+        from PySide6.QtGui import QFontInfo
+        font = theme.ui_font()
+        self.assertEqual(font.pixelSize(), theme.UI_FONT_PX)
+        self.assertEqual(font.pixelSize(), 13)
+        self.assertEqual(font.families()[0], "Arial")
+        self.assertIn("Microsoft YaHei UI", font.families())
+        self.assertIn("PingFang SC", font.families())
+        self.assertEqual(QFontInfo(font).pixelSize(), 13)
+        big = theme.ui_font(15)
+        self.assertEqual(big.pixelSize(), 15)
+        self.assertEqual(big.families()[0], "Arial")
+
+    def test_theme_css_font_sizes_are_pixel_based(self):
+        qss = theme.build_stylesheet("light")
+        self.assertNotIn("font-size: 9pt", qss)
+        self.assertEqual(theme.HINT_TEMPLATE,
+                         "color: {MUTED}; font-size: 12px;")
+        label = QLabel()
+        try:
+            theme.hint(label)
+            self.assertIn("font-size: 12px", label.styleSheet())
+            theme.hint(label, "8.5pt")
+            self.assertIn("font-size: 11px", label.styleSheet())
+            theme.hint(label, "10px")
+            self.assertIn("font-size: 10px", label.styleSheet())
+        finally:
+            label.deleteLater()
+
+    def test_gui_source_has_no_point_font_sizes(self):
+        # 防止后续又在界面里写 pt 字号（Windows 96dpi / macOS 72dpi 会差 1/3）。
+        import re
+        gui_dir = Path(__file__).resolve().parents[1] / "src" / "xrd_toolkit" / "gui"
+        offenders = []
+        pat = re.compile(r"font-size:\s*[0-9.]+pt")
+        for file in gui_dir.rglob("*.py"):
+            text = file.read_text(encoding="utf-8")
+            if pat.search(text):
+                offenders.append(str(file.relative_to(gui_dir)))
+        self.assertEqual(offenders, [], f"界面字号必须用 px：{offenders}")
+
 
 if __name__ == "__main__":
     unittest.main()
