@@ -287,6 +287,50 @@ class TestPlotWorkbench(unittest.TestCase):
         QApplication.processEvents()
         self.assertIn(self.w._workspace_card, self.w._card_shadow_targets())
 
+    def test_narrow_window_does_not_grow_when_opening_workbench(self):
+        """窄窗口进画图工作台不能被长标题/提示词的最小宽度硬撑宽。"""
+        self.w.resize(1000, 760)
+        self.w.show()
+        QApplication.processEvents()
+        before = (self.w.width(), self.w.height())
+        ed = self._open_editor()
+        self.assertEqual((self.w.width(), self.w.height()), before)
+        ed.return_btn.click()
+        QApplication.processEvents()
+        self.assertEqual((self.w.width(), self.w.height()), before)
+
+    def test_closing_all_panels_in_workbench_shows_empty_state(self):
+        """工作台开着时关掉全部图：空态能显示，且排除键被清掉。"""
+        from xrd_toolkit.gui import panels as gui_panels
+        key = next(k for k in self.w.plot_docks if k.startswith("1D"))
+        ed = self._open_editor(key)
+        ed._fields["title_size"].setValue(14.0)
+        QApplication.processEvents()
+        self.assertIn(key, self.w._workbench_modified_panel_keys)
+        for k in list(self.w.plot_docks):
+            gui_panels._close_panel(self.w, k, quiet=True)
+        QApplication.processEvents()
+        ed.refresh_documents()
+        QApplication.processEvents()
+        self.assertEqual(ed._docs, [])
+        self.assertNotIn(key, self.w._workbench_modified_panel_keys)
+        # 空态提示文字确实画出来了（旧版 QGraphicsSimpleTextItem 无
+        # setTextWidth 会直接抛 AttributeError）
+        self.assertIsNotNone(ed.preview._text_item)
+        self.assertIn("还没有可以修改的图", ed.preview._text_item.toPlainText())
+
+    def test_workbench_snapshot_edit_keeps_source_saved_flag(self):
+        """工作台改配色触发源面板临时重画后，源面板的「已保存」记号不变。"""
+        key = next(k for k in self.w.plot_docks if k.startswith("1D"))
+        dock = self.w.plot_docks[key]
+        dock.figure_saved = True
+        ed = self._open_editor(key)
+        fam = ed._fields["family"]
+        fam.setCurrentIndex(fam.findData("浅色淡粉紫"))
+        QApplication.processEvents()
+        self.assertTrue(dock.figure_saved,
+                        "工作台临时重画把源面板标成了未保存")
+
     def test_export_dialog_has_go_edit_button(self):
         called = []
 

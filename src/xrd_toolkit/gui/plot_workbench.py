@@ -270,8 +270,10 @@ class _FigurePreview(QGraphicsView):
         self._scene.clear()
         self._text_item = None
         if text:
-            item = self._scene.addSimpleText(text)
-            item.setBrush(QColor(theme.tokens()["MUTED"]))
+            # QGraphicsSimpleTextItem 没有 setTextWidth（会抛 AttributeError，
+            # 关掉最后一张图时工作台空态直接崩）；用可换行的 QGraphicsTextItem。
+            item = self._scene.addText(text)
+            item.setDefaultTextColor(QColor(theme.tokens()["MUTED"]))
             item.setTextWidth(420)
             self._text_item = item
             rect = item.sceneBoundingRect()
@@ -624,6 +626,7 @@ class _WorkPanelHost:
         if src_fig is None:
             return
         orig_snap = deepcopy(getattr(dock, "params_snapshot", None))
+        orig_saved = getattr(dock, "figure_saved", None)
         need_redraw = force or (self.snapshot != (orig_snap or {}))
         if not need_redraw:
             base, idx, cbi = _clone_figure_bundle(dock, content)
@@ -670,6 +673,13 @@ class _WorkPanelHost:
                         delattr(dock, name)
                 except Exception:                  # noqa: BLE001
                     pass
+            # 临时借源面板重画只是为了克隆工作副本；重画回原样后把「已保存」
+            # 记号也还回去，别让源面板凭空变成未保存/关窗弹确认。
+            try:
+                if orig_saved is not None:
+                    dock.figure_saved = orig_saved
+            except Exception:                      # noqa: BLE001
+                pass
 
     def rebuild(self):
         from types import SimpleNamespace
@@ -934,7 +944,17 @@ class PlotWorkbench(QWidget):
         theme.style(self.preview_title,
                     lambda t: f"color: {t['TEXT']}; font-size: 15px;"
                               " font-weight: 600;")
+        # 长文件名/长提示词不参与最小宽度：否则窗口 < ~1230px 时，
+        # 切到画图工作台会把主窗口硬撑宽（退出后图被拉变形）。
+        for lbl in (self.preview_title,):
+            lbl.setSizePolicy(QSizePolicy.Policy.Ignored,
+                              QSizePolicy.Policy.Preferred)
+            lbl.setMinimumWidth(0)
         self.preview_sub = QLabel("")
+        self.preview_sub.setWordWrap(True)
+        self.preview_sub.setSizePolicy(QSizePolicy.Policy.Ignored,
+                                       QSizePolicy.Policy.Preferred)
+        self.preview_sub.setMinimumWidth(0)
         theme.hint(self.preview_sub)
         c_lay.addWidget(self.preview_title)
         phead = QHBoxLayout()
