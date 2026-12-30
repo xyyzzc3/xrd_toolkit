@@ -257,39 +257,38 @@ class TestBackdrop(unittest.TestCase):
         shot = w.grab().toImage()
         self.assertEqual(self._mdi_pixel(w, shot, 8, 8).name(), "#ff00ff")
 
-    def test_workspace_is_uniform_blurred_backdrop_without_sharp_seam(self):
-        """中央工作区与窗口底图同一层柔焦壁纸：不再框内清晰/框外模糊。"""
-        # 左右黑白硬边照片：清晰时中线两侧是纯黑/纯白，柔焦后中线是灰
-        img = QImage(64, 16, QImage.Format.Format_RGB32)
-        for x in range(64):
-            c = QColor("#000000") if x < 32 else QColor("#ffffff")
-            for y in range(16):
-                img.setPixelColor(x, y, c)
-        split = self.tmpdir / "split.png"
-        self.assertTrue(img.save(str(split)))
-        ok, msg = backdrop.install_photo(split)
-        self.assertTrue(ok, msg)
+    def test_workspace_has_no_sharp_frame_and_blank_work_uses_hero_photo(self):
+        """空工作区=清晰主壁纸（无框/无遮罩）；打开图/工作台后自动柔化。"""
+        from PySide6.QtWidgets import QWidget
+        backdrop.install_photo(self.photo)
         backdrop.save_settings(opacity=1.0, dim=0.0)
         w = self._window(show=True)
-        w.grab()
-        shot = w.grab().toImage()
-        vp = w.mdi.viewport()
-        c = self._mdi_pixel(w, shot, vp.width() // 2, vp.height() // 2)
-        self.assertGreater(c.red(), 30,
-                           "MDI 应显示柔焦底图，不能是清晰硬边照片")
-        self.assertLess(c.red(), 225)
+        bd = w._photo_backdrop
+        self.assertTrue(bd.empty_mode, "空工作区/欢迎页用主壁纸模式")
         self.assertTrue(w.mdi.mask().isEmpty(),
                         "中央工作区不再用圆角遮罩切壁纸")
         self.assertFalse(hasattr(w._workspace_card, "_card_rim"),
                          "中央工作区不再挂一圈卡片描边框")
+        sub = w.mdi.addSubWindow(QWidget())
+        sub.resize(200, 150)
+        sub.show()
+        QApplication.processEvents()
+        QApplication.processEvents()
+        self.assertFalse(bd.empty_mode, "打开图面板后切回工作柔焦模式")
+        sub.close()
+        sub.deleteLater()
+        QApplication.processEvents()
+        QApplication.processEvents()
+        self.assertTrue(bd.empty_mode, "图关完回到空工作区主壁纸模式")
 
     def test_blur_slider_persists_and_updates_backdrop(self):
         backdrop.install_photo(self.photo)
         w = self._window(show=True)
         dlg = AppearanceDialog(w)
         try:
+            # 测试图是暗色洋红：首次安装按暗图质感档（柔化 0.32）
             self.assertAlmostEqual(
-                backdrop.load_settings()["photo_blur"], 0.55, places=2)
+                backdrop.load_settings()["photo_blur"], 0.32, places=2)
             dlg.blur_slider.setValue(85)
             QApplication.processEvents()
             self.assertAlmostEqual(

@@ -16,11 +16,15 @@ class FlowLayout(QLayout):
     """
 
     def __init__(self, parent=None, *, hspacing: int = 6,
-                 vspacing: int = 6):
+                 vspacing: int = 6, min_col_width: int | None = None):
         super().__init__(parent)
         self._items = []
         self._h = int(hspacing)
         self._v = int(vspacing)
+        # 设置后改走等宽卡片网格（2026-12-31 批处理顶部三框均分）：按
+        # 可用宽度选列数，每列等宽填满整行，不够宽自动降列。
+        self._min_col = (int(min_col_width)
+                         if min_col_width is not None else None)
         self.setContentsMargins(0, 0, 0, 0)
 
     def addItem(self, item):                      # noqa: N802
@@ -68,6 +72,8 @@ class FlowLayout(QLayout):
         margins = self.contentsMargins()
         area = rect.adjusted(margins.left(), margins.top(),
                              -margins.right(), -margins.bottom())
+        if self._min_col is not None:
+            return self._do_equal_grid(area, rect, test_only, margins)
         x = area.x()
         y = area.y()
         line_height = 0
@@ -84,6 +90,27 @@ class FlowLayout(QLayout):
             x += w + self._h
             line_height = max(line_height, h)
         return (y + line_height - rect.y() + margins.bottom())
+
+    def _do_equal_grid(self, area, rect, test_only, margins):
+        """等宽列网格：每行按列数均分可用宽度（最后一个不满行也保持同列宽）。"""
+        n = len(self._items)
+        if n <= 0:
+            return 0
+        gap = self._h
+        cols = max(1, min(n, (area.width() + gap) // (self._min_col + gap)))
+        cell = max(1, (area.width() - (cols - 1) * gap) // cols)
+        y = area.y()
+        for start in range(0, n, cols):
+            row = self._items[start:start + cols]
+            row_h = max(max(item.sizeHint().height(),
+                            item.minimumSize().height())
+                        for item in row)
+            for col, item in enumerate(row):
+                if not test_only:
+                    item.setGeometry(QRect(
+                        area.x() + col * (cell + gap), y, cell, row_h))
+            y += row_h + self._v
+        return y - self._v - rect.y() + margins.bottom()
 
 
 class _BelowCombo(QComboBox):

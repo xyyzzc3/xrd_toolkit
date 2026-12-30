@@ -575,7 +575,9 @@ class InSituWorkbench(QWidget):
 
         top = QWidget()
         top.setObjectName("insitu_top_bar")
-        top_lay = FlowLayout(top, hspacing=8, vspacing=6)
+        # 三张卡片等宽均分（够宽三列并排；窄了自动降成两列/一列）
+        top_lay = FlowLayout(top, hspacing=8, vspacing=6,
+                             min_col_width=330)
 
         data_group, data_lay = _top_card("数据 · 帧序列")
         # 长路径用省略号标签，固定显示宽度；完整路径在悬停提示里。

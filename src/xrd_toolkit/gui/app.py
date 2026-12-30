@@ -328,21 +328,36 @@ class _MainWindow(QMainWindow):
             painter.end()
 
     def _dock_connector_rects(self):
-        """日志坞与左右侧栏之间 6px 分隔热区的矩形（方案 A 无缝玻璃）。"""
-        log = getattr(self, "log_dock", None)
-        if log is None:
-            return []
-        try:
-            if log.isHidden() or log.isFloating() or log.width() <= 0:
-                return []
-            log_top = log.mapTo(self, QPoint(0, 0))
-            log_left = float(log_top.x())
-            log_right = log_left + log.width()
-            log_y1 = float(log_top.y())
-            log_y2 = log_y1 + log.height()
-        except RuntimeError:
-            return []
+        """各处 6px 分隔热区的矩形（2026-12-31 统一玻璃接缝）。
+
+        不再只补日志坞两边的缝：文件栏/参数栏与中央区之间的整条竖缝、
+        中央区与日志坞之间的横缝，也用同一档玻璃填平，避免壁纸在卡片
+        和侧栏之间露出一条黑缝（工作台尤其明显）。
+        """
         rects = []
+        win_w = float(self.width())
+        win_h = float(self.height())
+        log = getattr(self, "log_dock", None)
+        log_rect = None
+        try:
+            if (log is not None and not log.isHidden()
+                    and not log.isFloating() and log.width() > 0):
+                lt = log.mapTo(self, QPoint(0, 0))
+                log_rect = (float(lt.x()), float(lt.y()),
+                            float(lt.x() + log.width()),
+                            float(lt.y() + log.height()))
+        except RuntimeError:
+            log_rect = None
+        stack = getattr(self, "center_stack", None)
+        center_rect = None
+        try:
+            if stack is not None and not stack.isHidden() and stack.width() > 0:
+                ct = stack.mapTo(self, QPoint(0, 0))
+                center_rect = (float(ct.x()), float(ct.y()),
+                               float(ct.x() + stack.width()),
+                               float(ct.y() + stack.height()))
+        except RuntimeError:
+            center_rect = None
         for attr, side in (("file_dock", "left"),
                            ("param_dock", "right")):
             dock = getattr(self, attr, None)
@@ -356,20 +371,38 @@ class _MainWindow(QMainWindow):
                 d_left = float(top.x())
                 d_right = d_left + dock.width()
                 d_y1 = float(top.y())
-                d_y2 = d_y1 + dock.height()
+                d_y2 = min(win_h, d_y1 + dock.height())
             except RuntimeError:
                 continue
-            y1 = max(log_y1, d_y1)
-            y2 = min(log_y2, d_y2)
-            if y2 <= y1:
-                continue
             if side == "left":
-                x1, x2 = d_right, log_left
+                targets = []
+                if center_rect is not None and center_rect[0] > d_right + 0.5:
+                    targets.append(center_rect[0])
+                if log_rect is not None and log_rect[0] > d_right + 0.5:
+                    targets.append(log_rect[0])
+                if not targets:
+                    continue
+                x1, x2 = d_right, min(targets)
             else:
-                x1, x2 = log_right, d_left
+                targets = []
+                if center_rect is not None and center_rect[2] < d_left - 0.5:
+                    targets.append(center_rect[2])
+                if log_rect is not None and log_rect[2] < d_left - 0.5:
+                    targets.append(log_rect[2])
+                if not targets:
+                    continue
+                x1, x2 = max(targets), d_left
             if x2 <= x1:
                 continue
-            rects.append(QRectF(x1, y1, x2 - x1, y2 - y1))
+            rects.append(QRectF(x1, d_y1, x2 - x1, d_y2 - d_y1))
+        # 中央区与日志坞之间的 6px 横缝：整条补成玻璃，不露壁纸
+        if center_rect is not None and log_rect is not None:
+            y1 = center_rect[3]
+            y2 = log_rect[1]
+            if y2 > y1 + 0.5:
+                rects.append(QRectF(center_rect[0], y1,
+                                    center_rect[2] - center_rect[0],
+                                    y2 - y1))
         return rects
 
     def _paint_dock_connectors(self):                 # noqa: N802
@@ -386,16 +419,39 @@ class _MainWindow(QMainWindow):
         tokens = gui_theme.tokens()
         glass = QColor(tokens["BG"])
         glass.setAlpha(int(round(0.66 * 255)))
+        log = getattr(self, "log_dock", None)
+        log_y1 = log_y2 = None
+        try:
+            if (log is not None and not log.isHidden()
+                    and not log.isFloating() and log.width() > 0):
+                lt = log.mapTo(self, QPoint(0, 0))
+                log_y1 = float(lt.y())
+                log_y2 = float(lt.y() + log.height())
+        except RuntimeError:
+            pass
         painter = QPainter(self)
         try:
             painter.setPen(Qt.PenStyle.NoPen)
             for rect in rects:
                 painter.fillRect(rect, glass)
-            # 分隔热区上下边补上同款侧栏描边，和日志坞上下边接成一条线
-            # （否则日志顶边在 6px 热区处会断一截、看着像露缝）
-            for rect in rects:
-                paint_card_rim(painter, rect, radii=(0.0, 0.0, 0.0, 0.0),
-                               sides=("top", "bottom"), emphasis=True)
+            # 侧栏竖缝经过日志坞的那一段：在日志顶/底边补同款描边，
+            # 让线条跨过 6px 热区连成一条（否则像露缝）。
+            if log_y1 is not None and log_y2 is not None:
+                for rect in rects:
+                    if rect.height() > 80.0 and rect.width() <= 12.0:
+                        if rect.top() <= log_y1 <= rect.bottom():
+                            paint_card_rim(
+                                painter,
+                                QRectF(rect.x(), log_y1, rect.width(), 1.0),
+                                radii=(0.0, 0.0, 0.0, 0.0),
+                                sides=("top",), emphasis=True)
+                        if rect.top() <= log_y2 - 1.0 <= rect.bottom():
+                            paint_card_rim(
+                                painter,
+                                QRectF(rect.x(), log_y2 - 1.0,
+                                       rect.width(), 1.0),
+                                radii=(0.0, 0.0, 0.0, 0.0),
+                                sides=("bottom",), emphasis=True)
         finally:
             painter.end()
 
@@ -2144,6 +2200,9 @@ def create_window() -> QMainWindow:
     # 用户背景照片 / 内置渐变风格（2026-12-18）：全窗毛玻璃背景
     from xrd_toolkit.gui import backdrop as gui_backdrop
     window._photo_backdrop = gui_backdrop.attach_backdrop(window)
+    cb = getattr(window, "_sync_bottom_strip_cb", None)
+    if callable(cb):
+        cb()
     # 2026-12-18：用户澄清重点是文件/参数/日志三栏外轮廓——侧栏用加重
     # 版双层玻璃边（emphasis=True）；日志坞只画上下边，左右由侧栏的
     # 右边/左边作为单条接缝线。

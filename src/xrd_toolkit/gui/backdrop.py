@@ -14,7 +14,7 @@
       photo         文件名（空 = 不启用；只允许纯文件名，防路径穿越）
       photo_opacity 0..1（默认 0.80）
       photo_dim     0..1（默认 0.35）
-      photo_blur    0..1（默认 0.55；0=最清晰，1=最朦胧）
+      photo_blur    0..1（默认 0.45；0=最清晰，1=最朦胧）
   * 文件丢失 / 损坏 / 读不出来 → 自动回退纯色主题（MDI_BG），不抛错；
     外观对话框会提示失效原因；
   * `photo_theme`（默认 True）：界面配色跟随照片主色调——由
@@ -35,7 +35,7 @@ from xrd_toolkit.gui import theme
 
 _DEFAULT_OPACITY = 0.80
 _DEFAULT_DIM = 0.35
-_DEFAULT_BLUR = 0.55
+_DEFAULT_BLUR = 0.45
 _ALLOWED_EXTS = {".png", ".jpg", ".jpeg", ".bmp", ".webp", ".tif", ".tiff"}
 _STORED_PREFIX = "theme_background"
 _MAX_SOURCE_SIDE = 4096   # 超大原图加载前限一下长边，防吃内存
@@ -216,6 +216,21 @@ def set_theme_follow_photo(enabled: bool) -> None:
 
 
 # ── 选图 / 清除 ────────────────────────────────────────────────
+def _image_brightness(image: QImage) -> float:
+    """照片平均明度（0..1，采样缩小到 32px 估算，不逐像素扫描大图）。"""
+    if image is None or image.isNull():
+        return 0.5
+    small = image.scaled(32, 32).convertToFormat(QImage.Format.Format_RGB32)
+    total = 0.0
+    count = 0
+    for y in range(small.height()):
+        for x in range(small.width()):
+            c = small.pixelColor(x, y)
+            total += 0.2126 * c.redF() + 0.7152 * c.greenF() + 0.0722 * c.blueF()
+            count += 1
+    return total / count if count else 0.5
+
+
 def install_photo(source: str | Path) -> tuple[bool, str]:
     """校验并复制用户照片到用户目录；成功返回 (True, 说明)。"""
     src = Path(source).expanduser()
@@ -256,7 +271,18 @@ def install_photo(source: str | Path) -> tuple[bool, str]:
                 old_path.unlink()
             except OSError:
                 pass
-    save_settings(photo=dest.name, photo_theme=True)
+    # 首次设置照片时按明暗给一套合适的初始质感参数（之后用户拖滑块
+    # 的选择会保留；暗色夜景少压暗一点、柔化轻一点，亮图多压一点）。
+    tune = {}
+    if not old:
+        bright = _image_brightness(image)
+        if bright < 0.36:
+            tune = {"opacity": 0.92, "dim": 0.18, "blur": 0.32}
+        elif bright > 0.70:
+            tune = {"opacity": 0.82, "dim": 0.30, "blur": 0.45}
+        else:
+            tune = {"opacity": 0.88, "dim": 0.26, "blur": 0.38}
+    save_settings(photo=dest.name, photo_theme=True, **tune)
     notify_photo_changed()
     return True, f"已设置背景照片（已复制到用户目录：{dest.name}）"
 
@@ -280,16 +306,17 @@ def clear_photo() -> None:
 def _blur_pixmap(pixmap: QPixmap, strength: float = _DEFAULT_BLUR) -> QPixmap:
     """把照片缩到小图做 3 轮均值模糊再放大：低成本毛玻璃底图。
 
-    strength 0..1：默认 0.55 对应原来的 96px 底图；0 = 原图（清晰），
-    1 = 更小底图（更朦胧）。全窗（窗口底 + 中央工作区 + 玻璃面板）都用
-    同一份模糊底图，避免清晰/模糊在框线处被切开。
+    strength 0..1：0 = 原图（清晰），越大底图越小越朦胧；默认 0.45 用
+    约 192px 底图（保留更多城市灯光/轮廓，不再糊成一团泥）。全窗（窗口
+    底 + 中央工作区 + 玻璃面板）都用同一份模糊底图，避免清晰/模糊在
+    框线处被切开。
     """
     if pixmap.isNull() or pixmap.width() <= 0 or pixmap.height() <= 0:
         return QPixmap()
     s = _clamp01(strength, _DEFAULT_BLUR)
     if s <= 0.0:
         return QPixmap(pixmap)
-    base = max(16, int(round(140 - 80 * s)))   # 0.55 -> 96
+    base = max(16, int(round(420 - 330 * s)))   # 0.45 -> 271；1.0 -> 90
     w, h = pixmap.width(), pixmap.height()
     if w >= h:
         sw = base
@@ -325,6 +352,35 @@ def _blur_pixmap(pixmap: QPixmap, strength: float = _DEFAULT_BLUR) -> QPixmap:
         return QPixmap.fromImage(tiny.toImage())
 
 
+def _vivid_pixmap(pixmap: QPixmap, amount: float = 0.18) -> QPixmap:
+    """轻微提高照片饱和度（约 +18%）：夜景灯光更透亮，灰片不会变脏。
+
+    只做亮度保持的饱和度增强；纯色（测试用洋红等）保持原色不变。
+    """
+    if pixmap.isNull():
+        return pixmap
+    try:
+        import numpy as np
+        image = pixmap.toImage().convertToFormat(QImage.Format.Format_RGB32)
+        w, h = image.width(), image.height()
+        if w <= 0 or h <= 0:
+            return pixmap
+        bpl = image.bytesPerLine()
+        buf = np.frombuffer(image.constBits(), dtype=np.uint8,
+                            count=bpl * h).reshape(h, bpl)[:, :w * 4] \
+            .reshape(h, w, 4).astype(np.float32)
+        rgb = buf[:, :, :3]
+        lum = (rgb[:, :, 0] * 0.2126 + rgb[:, :, 1] * 0.7152
+               + rgb[:, :, 2] * 0.0722)[:, :, None]
+        rgb = np.clip(lum + (rgb - lum) * (1.0 + float(amount)), 0, 255)
+        buf[:, :, :3] = rgb
+        out = QImage(buf.astype(np.uint8).tobytes(), w, h, w * 4,
+                     QImage.Format.Format_RGB32).copy()
+        return QPixmap.fromImage(out)
+    except Exception:                                  # noqa: BLE001
+        return pixmap
+
+
 class PhotoBackdrop(QObject):
     """一个主窗口的背景照片：窗口模糊底 + 工作区清晰底 + 玻璃面板。"""
 
@@ -341,6 +397,10 @@ class PhotoBackdrop(QObject):
         self.opacity = _DEFAULT_OPACITY
         self.dim = _DEFAULT_DIM
         self.blur = _DEFAULT_BLUR
+        # 空工作区/欢迎页：壁纸是主角（显示清晰/微调照片）；打开图或
+        # 工作台后回到柔化照片，让纸面卡片和文字更稳。玻璃栏始终用
+        # 柔化底图，保持毛玻璃质感。
+        self.empty_mode = True
         self.active = False
         self.filename = ""
         self.style = "default"
@@ -373,6 +433,7 @@ class PhotoBackdrop(QObject):
                      window_rect: QRect | None = None,
                      offset: QPoint | None = None,
                      blurred: bool = False,
+                     vivid: bool | None = None,
                      base_color: str | None = None,
                      opacity: float | None = None,
                      dim: float | None = None) -> None:
@@ -388,8 +449,18 @@ class PhotoBackdrop(QObject):
         dm = self.dim if dim is None else dim
         painter.save()
         painter.fillRect(rect, QColor(base))
-        pm = (self._blurred if (blurred and not self._blurred.isNull())
-              else self._pixmap)
+        if blurred:
+            if vivid is None:
+                vivid = self.empty_mode
+            if vivid and not self._pixmap.isNull():
+                # 空态主壁纸：直接用增强后的清晰照片（玻璃栏仍传 vivid=False）
+                pm = self._pixmap
+            elif not self._blurred.isNull():
+                pm = self._blurred
+            else:
+                pm = self._pixmap
+        else:
+            pm = self._pixmap
         if not pm.isNull() and op > 0.0:
             win_rect = window_rect if window_rect is not None else QRect(rect)
             off = offset if offset is not None else QPoint(0, 0)
@@ -428,7 +499,8 @@ class PhotoBackdrop(QObject):
             return False
         self.paint_region(
             painter, rect, window_rect=rect, offset=QPoint(0, 0),
-            blurred=True, base_color=theme.tokens()["BG"])
+            blurred=True, vivid=self.empty_mode,
+            base_color=theme.tokens()["BG"])
         return True
 
     def paint_frosted_widget(self, painter: QPainter, widget,
@@ -451,7 +523,7 @@ class PhotoBackdrop(QObject):
             painter.setClipPath(path)
         self.paint_region(
             painter, rect, window_rect=win_rect, offset=off, blurred=True,
-            base_color=theme.tokens()["BG"])
+            vivid=False, base_color=theme.tokens()["BG"])
         overlay = QColor(tint_hex)
         overlay.setAlpha(int(round(
             max(0.0, min(1.0, tint_alpha)) * 255)))
@@ -509,7 +581,7 @@ class PhotoBackdrop(QObject):
                                            max(1, int(size.height() * scale))))
             image = reader.read()
             if not image.isNull():
-                pm = QPixmap.fromImage(image)
+                pm = _vivid_pixmap(QPixmap.fromImage(image))
                 self._photo_failed_key = None
             else:
                 self._photo_failed_key = photo_key
@@ -524,6 +596,21 @@ class PhotoBackdrop(QObject):
         if not pm.isNull():
             self._pixmap = pm
             self._blurred = _blur_pixmap(pm, self.blur)
+
+    def set_empty_mode(self, empty: bool) -> None:
+        """空工作区（壁纸为主） vs 有图/工作台（内容为主）切换壁纸柔化。"""
+        empty = bool(empty)
+        if empty == self.empty_mode:
+            return
+        self.empty_mode = empty
+        try:
+            self.update_workspace()
+            self.window.update()
+            for child in self.window.findChildren(QWidget):
+                if getattr(child, "_frosted", False):
+                    child.update()
+        except RuntimeError:
+            pass
 
     def refresh(self) -> None:
         """重读设置/图片，重画工作区与窗口底图（换主题/改滑块时调用）。"""
@@ -570,7 +657,8 @@ class PhotoBackdrop(QObject):
                 self.paint_region(
                     painter, QRectF(0, 0, size.width(), size.height()),
                     window_rect=self.window.rect(), offset=off,
-                    blurred=True, base_color=tokens["MDI_BG"])
+                    blurred=True, vivid=self.empty_mode,
+                    base_color=tokens["MDI_BG"])
             finally:
                 painter.end()
             self.mdi.setBackground(QBrush(pm))

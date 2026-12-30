@@ -318,6 +318,12 @@ def _sync_bottom_strip(window: QMainWindow) -> None:
     mdi = getattr(window, "mdi", None)
     has_panels = bool(mdi is not None and visible_subwindows(mdi))
     strip.setVisible(bool(allowed and on_workspace and has_panels))
+    bd = getattr(window, "_photo_backdrop", None)
+    if bd is not None:
+        try:
+            bd.set_empty_mode(bool(on_workspace and not has_panels))
+        except RuntimeError:
+            pass
 
 
 def _empty_workspace_menu(window: QMainWindow) -> QMenu:

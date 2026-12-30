@@ -573,6 +573,28 @@ class TestInSituWorkbench(unittest.TestCase):
             self.assertIn("≥ 25%", strip.get_title(loc="left"))
             self.assertIn("25%", editor.status.text())
 
+    def test_top_cards_equal_width_and_fill_row(self):
+        """宽窗下三张顶部卡片等宽均分整行（2026-12-31）。"""
+        from PySide6.QtWidgets import QWidget
+        self.w.resize(1500, 950)
+        self.w.show()
+        self.w.insitu_btn.click()
+        QApplication.processEvents()
+        editor = self.w.insitu_editor
+        top = editor.findChild(QWidget, "insitu_top_bar")
+        lay = top.layout()
+        self.assertEqual(lay.count(), 3)
+        widths = []
+        rights = []
+        for i in range(lay.count()):
+            g = lay.itemAt(i).widget()
+            widths.append(g.width())
+            rights.append(g.x() + g.width())
+        self.assertLessEqual(max(widths) - min(widths), 2,
+                             f"三张卡片应等宽：{widths}")
+        self.assertGreaterEqual(max(rights), top.width() - 12,
+                                "三张卡片应铺满整行")
+
     def test_top_bar_wraps_instead_of_squeezing(self):
         """窄窗口顶部按组换行，不压扁按钮、不相互遮挡（2026-12-21）。"""
         from PySide6.QtWidgets import QPushButton, QWidget

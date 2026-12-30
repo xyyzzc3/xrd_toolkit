@@ -200,11 +200,11 @@ class TestThemeStyleIntegration(unittest.TestCase):
         QApplication.processEvents()
         QApplication.processEvents()
         rects = w._dock_connector_rects()
-        self.assertEqual(len(rects), 2,
-                         "左右两个分隔热区都应补画连接玻璃")
+        self.assertEqual(len(rects), 3,
+                         "左右两个竖向热区 + 中央与日志之间的横向热区都应补玻璃")
         for r in rects:
-            self.assertGreaterEqual(r.width(), 5.0,
-                                    "拖动热区宽度要保留")
+            self.assertGreaterEqual(min(r.width(), r.height()), 5.0,
+                                    "拖动热区宽度/高度要保留")
         shot = w.grab().toImage()
         log = w.log_dock
         log_left = log.mapTo(w, QPoint(0, 0)).x()
