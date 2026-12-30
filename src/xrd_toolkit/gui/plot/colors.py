@@ -52,15 +52,20 @@ _CLASSIC_LIGHT_CAP = 0.5            # 压不动的改往白提亮，混白 50% �
 # 第八个色系「浅色淡粉紫」（2026-12-27 用户确认）：淡粉紫 / 浅色柔和
 # 风。固定串色（8 色，序按相邻可辨性排过：深雾紫→淡薰衣草→雾湖蓝→蜜桃杏
 # →豆沙玫瑰→鼠尾草绿→蓝灰→珊瑚粉），单条曲线取第一档深雾紫；超过 8 条
-# 每轮压暗一档（与经典色同思路，但压暗幅度更轻，保留粉紫的柔和感）。
+# 在柔和浅/深档位间小幅轮换（绝不压成黑色）。
 # 旧版存档里可能仍是旧名，读取时统一归一到新名。
 _PASTEL_FAMILY = "浅色淡粉紫"
 _LEGACY_PALETTE_ALIASES = {"子刊粉紫": _PASTEL_FAMILY}
 _PASTEL_COLORS = (
     "#8866B8", "#C0A9E0", "#5E9FB0", "#E8A67E",
     "#D5697F", "#8FB996", "#4C6C9A", "#F38A7E")
-_PASTEL_DARK_PER_ROUND = 0.82
-_PASTEL_DARK_FLOOR = 0.48
+# 2026-12-30 用户："浅色淡粉紫怎么大体都成黑色了"——之前超过 8 条每轮压暗
+# 一直压到 48%（52% 黑），81 条时大半条线接近黑色。改成在柔和的浅/深档位
+# 间小幅轮换：只做有限的提亮/微暗，绝不压成黑色。
+_PASTEL_LIGHT_STEP = 0.14
+_PASTEL_LIGHT_CAP = 0.50
+_PASTEL_DARK_STEP = 0.08
+_PASTEL_DARK_CAP = 0.20
 
 # 2D / 热图的连续色图选项（含新增「浅色淡粉紫」；默认仍 magma）
 _PASTEL_CMAP_NAME = "浅色淡粉紫"
@@ -151,9 +156,15 @@ def _gradient_color(family: str, i: int, n: int) -> str:
         color = _PASTEL_COLORS[i % len(_PASTEL_COLORS)]
         rnd = i // len(_PASTEL_COLORS)
         if rnd:
-            factor = max(_PASTEL_DARK_FLOOR,
-                         _PASTEL_DARK_PER_ROUND ** rnd)
-            color = _mix_hex(color, "#000000", 1.0 - factor)
+            # 奇数轮往白提亮，偶数轮轻压一点（都封顶，保持淡粉紫柔和观感）
+            if rnd % 2:
+                k = (rnd + 1) // 2
+                t = min(_PASTEL_LIGHT_CAP, _PASTEL_LIGHT_STEP * k)
+                color = _mix_hex(color, "#ffffff", t)
+            else:
+                k = rnd // 2
+                t = min(_PASTEL_DARK_CAP, _PASTEL_DARK_STEP * k)
+                color = _mix_hex(color, "#000000", t)
         return color
     base = _GRADIENT_FAMILIES.get(family) or _GRADIENT_FAMILIES["蓝"]
     if n <= 1:

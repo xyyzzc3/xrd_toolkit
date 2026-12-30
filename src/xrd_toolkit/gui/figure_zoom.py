@@ -30,6 +30,7 @@ ZOOM_TOOLTIP = ("<b>点亮</b> = 左键拖 = 框选放大、滚轮 = 以光标�
                 "<b>熄灭</b> = 恢复普通操作（左键平移/滚动等）；"
                 "中键或 ⌥/Shift + 左键拖 = 平移")
 RESET_TOOLTIP = "复原默认视野（回到最初或图外观设定的范围；只动视野，不动设置）"
+DRAW_TOOLTIP = "在画图工作台编辑这张图（改外观/标注，并从那里导出）"
 
 
 def make_zoom_button(text: str = "放大镜", *, parent=None,
@@ -54,17 +55,19 @@ def make_icon_nav_button(kind: str, *, parent=None,
                          checkable: bool | None = None,
                          size: int = 28) -> QToolButton:
     """紧凑 icon-only 导航按钮（贴着图的悬浮角标/窄角落用）。"""
-    if kind not in ("zoom", "reset"):
+    if kind not in ("zoom", "reset", "draw"):
         raise ValueError(f"未知导航按钮类型：{kind!r}")
     btn = QToolButton(parent)
     btn.setCheckable(bool(kind == "zoom") if checkable is None else checkable)
     btn.setAutoRaise(True)
     btn.setFixedSize(int(size), int(size))
-    # 图标字号统一：不管按钮容器多大，放大镜/复原都画成同尺寸小图标
+    # 图标字号统一：不管按钮容器多大，放大镜/复原/画图都画成同尺寸小图标
     btn.setIconSize(QSize(theme.NAV_ICON_PX, theme.NAV_ICON_PX))
-    btn.setToolTip(tooltip or (ZOOM_TOOLTIP if kind == "zoom"
-                               else RESET_TOOLTIP))
-    btn.setAccessibleName("放大镜" if kind == "zoom" else "复原")
+    default_tip = {"zoom": ZOOM_TOOLTIP, "reset": RESET_TOOLTIP,
+                   "draw": DRAW_TOOLTIP}.get(kind, "")
+    btn.setToolTip(tooltip or default_tip)
+    btn.setAccessibleName({"zoom": "放大镜", "reset": "复原",
+                           "draw": "画图工作台"}.get(kind, kind))
     theme.style_nav_button(btn, kind)
     theme.style(
         btn,
@@ -82,7 +85,7 @@ def make_icon_nav_button(kind: str, *, parent=None,
 
 
 class CanvasNavOverlay(QWidget):
-    """贴着画布右上角悬浮的小工具条：放大镜 + 复原。
+    """贴着画布右上角悬浮的小工具条：放大镜 + 复原（可选 + 画图）。
 
     不参与父布局、不占行高，也不改变画布大小/图区；按钮图标与普通面板
     一致，背景用主题令牌半透明小胶囊保证日/夜间都看得清。画布 resize
@@ -90,7 +93,8 @@ class CanvasNavOverlay(QWidget):
     """
 
     def __init__(self, canvas, *, align: str = "top-right",
-                 margin: int = 2, button_size: int = 22, parent=None):
+                 margin: int = 2, button_size: int = 22, parent=None,
+                 on_draw=None, draw_tooltip: str | None = None):
         super().__init__(canvas if parent is None else parent)
         self.canvas = canvas
         self._align = str(align)
@@ -108,6 +112,14 @@ class CanvasNavOverlay(QWidget):
         self.home_btn.setObjectName("canvas_reset_btn")
         lay.addWidget(self.zoom_btn)
         lay.addWidget(self.home_btn)
+        self.draw_btn = None
+        if callable(on_draw):
+            self.draw_btn = make_icon_nav_button(
+                "draw", parent=self, size=button_size,
+                tooltip=draw_tooltip or DRAW_TOOLTIP)
+            self.draw_btn.setObjectName("canvas_draw_btn")
+            self.draw_btn.clicked.connect(on_draw)
+            lay.addWidget(self.draw_btn)
         theme.style(
             self,
             lambda t: (
@@ -147,10 +159,11 @@ class CanvasNavOverlay(QWidget):
 
 def attach_canvas_nav(canvas, controller, *, align: str = "top-right",
                       margin: int = 2, button_size: int = 22,
-                      on_reset=None):
-    """在画布右上角贴一个悬浮放大镜/复原条，并接上控制器。"""
+                      on_reset=None, on_draw=None, draw_tooltip=None):
+    """在画布右上角贴一个悬浮放大镜/复原（可选画图）条，并接上控制器。"""
     overlay = CanvasNavOverlay(
-        canvas, align=align, margin=margin, button_size=button_size)
+        canvas, align=align, margin=margin, button_size=button_size,
+        on_draw=on_draw, draw_tooltip=draw_tooltip)
     overlay.zoom_btn.toggled.connect(controller.set_enabled)
     if on_reset is None:
         overlay.home_btn.clicked.connect(controller.reset_view)

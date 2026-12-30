@@ -755,6 +755,30 @@ QPushButton[role="save"]:disabled {{
     border-color: {t['BORDER']};
     color: {t['MUTED']};
 }}
+QPushButton[role="subtle"] {{
+    background: transparent;
+    color: {t['TEXT']};
+    border: 1px solid transparent;
+    border-radius: 6px;
+    padding: 3px 8px;
+}}
+QPushButton[role="subtle"]:hover {{
+    background: {t['HOVER_BG']};
+    border-color: {t['BORDER_STRONG']};
+}}
+QPushButton[role="subtle"]:pressed {{
+    background: {t['PRESS_BG']};
+}}
+QPushButton[role="subtle"]:checked {{
+    background: {t['ACCENT_SOFT']};
+    border-color: {css_rgba(t['ACCENT'], 0.35)};
+    color: {t['ACCENT_TEXT']};
+}}
+QPushButton[role="subtle"]:disabled {{
+    background: transparent;
+    border-color: transparent;
+    color: {t['MUTED']};
+}}
 
 QHeaderView::section {{
     background: {t['SURFACE_ALT']};
@@ -1196,7 +1220,7 @@ def tinted_icon(path: str, color: str | None = None) -> QIcon:
 
 
 def set_role(button: QPushButton, role: str) -> None:
-    """按钮层级：primary（主操作）/ danger（删除类）。
+    """按钮层级：primary（主操作）/ danger（删除类）/ subtle（低干扰次级按钮）。
 
     用动态属性而不是 objectName，避免影响现有测试/样式钩子。
     """
@@ -1287,12 +1311,12 @@ NAV_ICON_PX = 14          # 所有图的放大镜/复原统一小图标尺寸（
 
 
 def nav_icon(kind: str) -> QIcon:
-    """主题感知的细线导航图标：kind = "zoom"（放大镜）/ "reset"（环形箭头复原）。
+    """主题感知的细线导航图标：zoom / reset / draw（画图工作台）。
 
     与 save_icon() 同一套笔触（32 px 画布、2.4 线宽、圆头、随主题取色），
     所有图面板/工作台/校准/掩膜共用，避免 mpl 自带 PNG 与文字按钮混搭。
     """
-    if kind not in ("zoom", "reset"):
+    if kind not in ("zoom", "reset", "draw"):
         raise ValueError(f"未知导航图标：{kind!r}")
     t = tokens()
     key = (kind, t["TEXT"], t["MUTED"])
@@ -1315,6 +1339,14 @@ def nav_icon(kind: str) -> QIcon:
             p.drawLine(QPointF(18.5, 18.5), QPointF(26.2, 26.2))
             p.drawLine(QPointF(10.1, 13.3), QPointF(16.5, 13.3))
             p.drawLine(QPointF(13.3, 10.1), QPointF(13.3, 16.5))
+        elif kind == "draw":
+            # 铅笔：画图 / 编辑外观（与放大镜、复原同一套细线笔触）
+            p.drawLine(QPointF(7.5, 24.5), QPointF(9.0, 18.3))
+            p.drawLine(QPointF(9.0, 18.3), QPointF(20.3, 7.0))
+            p.drawLine(QPointF(20.3, 7.0), QPointF(25.0, 11.7))
+            p.drawLine(QPointF(25.0, 11.7), QPointF(13.7, 23.0))
+            p.drawLine(QPointF(13.7, 23.0), QPointF(7.5, 24.5))
+            p.drawLine(QPointF(9.0, 18.3), QPointF(13.7, 23.0))
         else:
             # 环形箭头：左侧缺口 + 顶部箭头，语义等于“复原默认视野/视角”
             p.drawArc(QRectF(5.5, 5.5, 21.0, 21.0), 110 * 16, 290 * 16)

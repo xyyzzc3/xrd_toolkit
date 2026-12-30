@@ -29,7 +29,7 @@ from pathlib import Path
 import numpy as np
 from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg
 from matplotlib.figure import Figure
-from PySide6.QtCore import QPoint, Qt, QTimer
+from PySide6.QtCore import QPoint, QSize, Qt, QTimer
 from PySide6.QtWidgets import (
     QAbstractItemView, QApplication, QCheckBox, QComboBox, QDialog,
     QDialogButtonBox, QDoubleSpinBox,
@@ -1269,8 +1269,12 @@ class PhaseWorkbench(QWidget):
         self.save_fig_btn.clicked.connect(self._save_figure)
         left_lay.addWidget(self.save_fig_btn)
         self.appearance_btn = QPushButton("画图工作台…")
+        self.appearance_btn.setIcon(theme.nav_icon("draw"))
+        self.appearance_btn.setIconSize(QSize(theme.NAV_ICON_PX,
+                                              theme.NAV_ICON_PX))
         self.appearance_btn.setToolTip(
-            "跳到画图工作台改标题/轴标签/Y 轴对数/网格/范围，并从那里导出")
+            "跳到画图工作台改标题/轴标签/物相外观，并从那里导出"
+            "（也可点图右上角的铅笔图标）")
         self.appearance_btn.setEnabled(False)
         self.appearance_btn.clicked.connect(self._edit_appearance)
         left_lay.addWidget(self.appearance_btn)
@@ -1285,11 +1289,15 @@ class PhaseWorkbench(QWidget):
         self._zoom = FigureZoomController(self.canvas, pan_when_off=True)
         # 贴着图右上角悬浮（不另占一行，也不放到远处表头/标签栏）
         self._nav = attach_canvas_nav(
-            self.canvas, self._zoom, on_reset=self._reset_zoom)
+            self.canvas, self._zoom, on_reset=self._reset_zoom,
+            on_draw=self._edit_appearance)
         self.zoom_btn = self._nav.zoom_btn
         self.home_btn = self._nav.home_btn
+        self.draw_btn = self._nav.draw_btn
         self.zoom_btn.setObjectName("phase_zoom_btn")
         self.home_btn.setObjectName("phase_home_btn")
+        self.draw_btn.setObjectName("phase_draw_btn")
+        self.draw_btn.setEnabled(False)      # 同左栏 [画图工作台…]：有曲线才亮
 
         self.table = QTableWidget(0, 8)
         self.table.setHorizontalHeaderLabels(
@@ -1467,6 +1475,8 @@ class PhaseWorkbench(QWidget):
                 self.curve = None
                 self._draw_placeholder()
         self.appearance_btn.setEnabled(self.curve is not None)
+        if getattr(self, "draw_btn", None) is not None:
+            self.draw_btn.setEnabled(self.curve is not None)
 
     def showEvent(self, event):
         """重新显示时补一次绘制（MDI 隐藏期间 draw_idle 可能被吞）。"""
@@ -2503,6 +2513,67 @@ class PhaseWorkbench(QWidget):
         self._zoom.after_redraw()
         self.canvas.draw_idle()
 
+    def render_copy_for_workbench(self, style):
+        """在独立 Figure 上重画一份当前物相图（供画图工作台副本用）。
+
+        2026-12-30 用户："物相图改物相图外观没反应"——画图工作台里改的是
+        副本的样式档案；这里用源工作台同一套渲染代码，把最新 style.phase
+        画进一个全新 Figure，不改源 figure / 控件。
+        """
+        if self.curve is None:
+            return None
+        from copy import deepcopy as _deepcopy
+        from matplotlib.figure import Figure
+        from matplotlib.backends.backend_agg import FigureCanvasAgg
+
+        class _SilentCanvas:
+            def draw_idle(self, *a, **k):
+                pass
+
+            def draw(self, *a, **k):
+                pass
+
+        class _SilentZoom:
+            def after_redraw(self, *a, **k):
+                pass
+
+        class _RenderProxy:
+            # 不能 shallow-copy QWidget（PySide 不可 pickle）；只把重画方法
+            # 绑到本代理，其余只读数据/辅助函数转给源工作台。
+            def __init__(self, src, fig, opts):
+                self._src = src
+                self.fig = fig
+                self._appearance = opts
+                self.canvas = _SilentCanvas()
+                self._zoom = _SilentZoom()
+
+            def __getattr__(self, name):
+                return getattr(self._src, name)
+
+            def _draw(self, *a, **k):
+                return type(self._src)._draw(self, *a, **k)
+
+            def _draw_stacked(self, *a, **k):
+                return type(self._src)._draw_stacked(self, *a, **k)
+
+        fig = Figure(figsize=tuple(self.fig.get_size_inches()),
+                     dpi=float(getattr(self.fig, "dpi", 100.0) or 100.0))
+        FigureCanvasAgg(fig)
+        opts = dict(self._appearance or {})
+        phase_cfg = (style or {}).get("phase") if isinstance(style, dict) \
+            else None
+        opts["figure_style"] = {"phase": _deepcopy(phase_cfg or {})}
+        proxy = _RenderProxy(self, fig, opts)
+        rows = self.rows
+        sel = getattr(self, "_selected_rows", None)
+        if callable(sel):
+            try:
+                rows = sel()
+            except Exception:                      # noqa: BLE001
+                rows = self.rows
+        proxy._draw(self.curve, rows)
+        return fig
+
     def _edit_appearance(self):
         """[画图工作台…]：跳到画图工作台编辑物相筛选图的外观。"""
         if self.curve is None:
@@ -2517,7 +2588,8 @@ class PhaseWorkbench(QWidget):
         open_external_figure(
             self.main, "external:phase", "物相筛选图",
             lambda: self.fig, lambda: dict(self._appearance), _apply,
-            view_label="物相工作台图")
+            view_label="物相工作台图",
+            render_copy=lambda style: self.render_copy_for_workbench(style))
 
     # ── 候选表复制 ──────────────────────────────────────────
     def _table_tsv(self, selected_only=False):

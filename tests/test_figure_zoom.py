@@ -48,7 +48,7 @@ def _fire(canvas, name, x, y, **kw):
 
 class TestUnifiedNavIcons(unittest.TestCase):
     def test_icons_and_buttons_are_available(self):
-        for kind in ("zoom", "reset"):
+        for kind in ("zoom", "reset", "draw"):
             icon = theme.nav_icon(kind)
             self.assertFalse(icon.isNull())
             self.assertTrue(icon.pixmap(16, 16).width() > 0)
@@ -61,9 +61,30 @@ class TestUnifiedNavIcons(unittest.TestCase):
         # 所有按钮（带文字/悬浮图标）图标尺寸统一为同一个小尺寸
         self.assertEqual(theme.NAV_ICON_PX, 14)
         for btn in (z, h, make_icon_nav_button("zoom"),
-                    make_icon_nav_button("reset")):
+                    make_icon_nav_button("reset"),
+                    make_icon_nav_button("draw")):
             self.assertEqual((btn.iconSize().width(),
                               btn.iconSize().height()), (14, 14))
+        d = make_icon_nav_button("draw")
+        self.assertFalse(d.isCheckable())
+        self.assertIn("画图工作台", d.toolTip())
+
+    def test_nav_overlay_optional_draw_button_uses_same_icon(self):
+        from PySide6.QtWidgets import QWidget
+        from xrd_toolkit.gui.figure_zoom import CanvasNavOverlay
+        canvas = QWidget()
+        canvas.resize(300, 200)
+        called = []
+        overlay = CanvasNavOverlay(canvas, on_draw=lambda: called.append(1))
+        self.assertIsNotNone(overlay.draw_btn)
+        self.assertEqual(overlay.draw_btn.objectName(), "canvas_draw_btn")
+        self.assertFalse(overlay.draw_btn.icon().isNull())
+        self.assertEqual((overlay.draw_btn.iconSize().width(),
+                          overlay.draw_btn.iconSize().height()), (14, 14))
+        overlay.draw_btn.click()
+        self.assertEqual(called, [1])
+        overlay2 = CanvasNavOverlay(canvas)
+        self.assertIsNone(overlay2.draw_btn)
 
     def test_unknown_icon_raises(self):
         with self.assertRaises(ValueError):

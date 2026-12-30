@@ -200,7 +200,12 @@ def _open_calib_panel(window: QMainWindow, path: Path) -> None:
     fit_row.addStretch(1)
     lay.addLayout(fit_row)
     lay.addWidget(canvas)
-    nav = CanvasNavOverlay(canvas)
+    def _open_calib_in_draw():
+        opener = getattr(window, "open_draw_workbench", None)
+        if callable(opener):
+            opener("external:calib")
+
+    nav = CanvasNavOverlay(canvas, on_draw=_open_calib_in_draw)
     chk_zoom = nav.zoom_btn
     chk_zoom.setObjectName("calib_zoom_btn")
     chk_zoom.setToolTip("<b>点亮</b> = 左键拖 = 框选放大、滚轮 = 以光标为"
@@ -210,6 +215,7 @@ def _open_calib_panel(window: QMainWindow, path: Path) -> None:
     chk_zoom.toggled.connect(lambda on: _set_calib_zoom(window, on))
     btn_home = nav.home_btn
     btn_home.setObjectName("calib_home_btn")
+    nav.draw_btn.setObjectName("calib_draw_btn")
     btn_home.setToolTip("复原最初的视野（清掉 [放大镜] 的框选/滚轮缩放；"
                         "Home 键同效）。[看环全貌] 是视野模式，这个按钮不翻它")
     btn_home.clicked.connect(lambda: reset_calib_view(window))

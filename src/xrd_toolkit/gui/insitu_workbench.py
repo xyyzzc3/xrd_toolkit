@@ -28,7 +28,7 @@ from pathlib import Path
 import numpy as np
 from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg
 from matplotlib.figure import Figure
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QSize, Qt
 from PySide6.QtGui import QBrush, QColor
 from PySide6.QtWidgets import (
     QAbstractItemView, QApplication, QCheckBox, QComboBox, QDialog,
@@ -538,17 +538,45 @@ class InSituWorkbench(QWidget):
         root.setContentsMargins(10, 8, 10, 8)
         root.setSpacing(6)
 
-        # 顶部工具区按组放进 FlowLayout：窗口缩窄或字体变大时整组换行，
-        # 不再把按钮/文字压扁或互相遮挡（2026-12-21 用户反馈）。
+        # 顶部工具区按组放进 FlowLayout：窗口缩窄或字体变大时整组换行。
+        # 2026-12-30 用户："批处理的按钮太多太乱、还丑、不好找"——按
+        # 数据 / 批处理设置 / 掩膜与视图 三张小卡片分类，卡片有标题、底色
+        # 和圆角；次级按钮统一用低干扰的 subtle 样式，不再一排散按钮。
+        def _top_card(title: str):
+            card = QFrame()
+            card.setObjectName("insituTopCard")
+            card.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+            theme.style(
+                card,
+                lambda t: (
+                    "QFrame#insituTopCard {"
+                    f" background: {t['SURFACE_ALT']};"
+                    f" border: 1px solid {t['BORDER']};"
+                    " border-radius: 8px; }"))
+            v = QVBoxLayout(card)
+            v.setContentsMargins(8, 3, 8, 5)
+            v.setSpacing(2)
+            cap = QLabel(title)
+            theme.style(
+                cap,
+                lambda t: f"color: {t['SECTION_TEXT']};"
+                          " font-size: 11px; font-weight: 600;")
+            v.addWidget(cap)
+            row = QHBoxLayout()
+            row.setContentsMargins(0, 0, 0, 0)
+            row.setSpacing(6)
+            v.addLayout(row)
+            return card, row
+
+        def _subtle(btn):
+            theme.set_role(btn, "subtle")
+            return btn
+
         top = QWidget()
         top.setObjectName("insitu_top_bar")
-        top_lay = FlowLayout(top, hspacing=6, vspacing=6)
+        top_lay = FlowLayout(top, hspacing=8, vspacing=6)
 
-        data_group = QWidget()
-        data_lay = QHBoxLayout(data_group)
-        data_lay.setContentsMargins(0, 0, 0, 0)
-        data_lay.setSpacing(6)
-        data_lay.addWidget(QLabel("帧序列"))
+        data_group, data_lay = _top_card("数据 · 帧序列")
         # 长路径用省略号标签，固定显示宽度；完整路径在悬停提示里。
         self.data_label = _ElideLabel("", Qt.ElideMiddle)
         theme.hint(self.data_label)
@@ -556,10 +584,10 @@ class InSituWorkbench(QWidget):
         self.data_label.setSizePolicy(QSizePolicy.Preferred,
                                       QSizePolicy.Preferred)
         data_lay.addWidget(self.data_label)
-        self.data_btn = QPushButton("选文件夹…")
+        self.data_btn = _subtle(QPushButton("选文件夹…"))
         self.data_btn.clicked.connect(self._choose_data)
         data_lay.addWidget(self.data_btn)
-        self.checked_btn = QPushButton("用勾选的帧")
+        self.checked_btn = _subtle(QPushButton("用勾选的帧"))
         self.checked_btn.setObjectName("insitu_use_checked_btn")
         self.checked_btn.setToolTip(
             "把文件栏中勾选的原始图像按帧号排序作为帧序列"
@@ -569,11 +597,7 @@ class InSituWorkbench(QWidget):
         top_lay.addWidget(data_group)
 
         # 一个入口、一份通用页面：方案只替换相表/策略/视图，不另开界面。
-        scheme_group = QWidget()
-        scheme_lay = QHBoxLayout(scheme_group)
-        scheme_lay.setContentsMargins(0, 0, 0, 0)
-        scheme_lay.setSpacing(6)
-        scheme_lay.addWidget(QLabel("批处理设置"))
+        scheme_group, scheme_lay = _top_card("批处理设置")
         self.preset_combo = QComboBox()
         self.preset_combo.setObjectName("insitu_preset_combo")
         self.preset_combo.addItem("通用（默认）", "generic")
@@ -590,47 +614,78 @@ class InSituWorkbench(QWidget):
             "把当前相表 + 策略 + 视图 + 仪器来源存成 .json 批处理设置文件")
         self.save_scheme_btn.clicked.connect(self._save_scheme)
         scheme_lay.addWidget(self.save_scheme_btn)
-        self.load_scheme_btn = QPushButton("载入批处理设置…")
+        self.load_scheme_btn = _subtle(QPushButton("载入批处理设置…"))
         self.load_scheme_btn.setToolTip(
             "载入批处理设置文件并当场替换相表；载入过的批处理设置会留在下拉里")
         self.load_scheme_btn.clicked.connect(self._load_scheme)
         scheme_lay.addWidget(self.load_scheme_btn)
         top_lay.addWidget(scheme_group)
 
-        view_group = QWidget()
-        view_lay = QHBoxLayout(view_group)
-        view_lay.setContentsMargins(0, 0, 0, 0)
-        view_lay.setSpacing(6)
-        self.side_toggle = QPushButton("侧栏")
-        self.side_toggle.setCheckable(True)
-        self.side_toggle.setChecked(True)
-        self.side_toggle.setToolTip("显示/收起右侧参数栏（窄窗口给图让地方）")
-        self.side_toggle.toggled.connect(self._on_side_toggle)
-        view_lay.addWidget(self.side_toggle)
+        view_group, view_lay = _top_card("掩膜与视图")
         self.mask_label = _ElideLabel("掩膜：不遮", Qt.ElideMiddle)
         theme.hint(self.mask_label)
         self.mask_label.setFixedWidth(170)
         self.mask_label.setSizePolicy(QSizePolicy.Preferred,
                                       QSizePolicy.Preferred)
         view_lay.addWidget(self.mask_label)
-        self.mask_btn = QPushButton("选掩膜…")
+        self.mask_btn = _subtle(QPushButton("选掩膜…"))
         self.mask_btn.clicked.connect(self._choose_mask)
         view_lay.addWidget(self.mask_btn)
-        self.mask_clear_btn = QPushButton("清除")
+        self.mask_clear_btn = _subtle(QPushButton("清除"))
         self.mask_clear_btn.clicked.connect(self._clear_mask)
         view_lay.addWidget(self.mask_clear_btn)
+        self.side_toggle = _subtle(QPushButton("侧栏"))
+        self.side_toggle.setCheckable(True)
+        self.side_toggle.setChecked(True)
+        self.side_toggle.setToolTip("显示/收起右侧参数栏（窄窗口给图让地方）")
+        self.side_toggle.toggled.connect(self._on_side_toggle)
+        view_lay.addWidget(self.side_toggle)
         top_lay.addWidget(view_group)
 
-        # 2026-12-16 窗口化：顶部按钮默认 min 80 会让批处理最小内容宽到
-        # 976，1024 屏默认 960 宽窗口比它窄；压紧按钮 padding/min-width。
-        for _btn in (self.data_btn, self.checked_btn, self.preset_combo,
-                     self.save_scheme_btn, self.load_scheme_btn,
-                     self.side_toggle, self.mask_btn, self.mask_clear_btn):
-            if hasattr(_btn, "setStyleSheet"):
-                _btn.setStyleSheet("padding: 2px 6px; min-width: 0px;")
         root.addWidget(top)
 
         # 相表（全宽）：通用页面默认空表，LMFP 预设一键填三行。
+        # 2026-12-30：原先右侧竖着 7 颗按钮又高又乱——只保留常用
+        # [加 CIF…]，其余操作收进「相操作 ▾」菜单，按 编辑 / 顺序 分组。
+        phase_head = QHBoxLayout()
+        phase_head.setSpacing(6)
+        phase_cap = QLabel("相表（第一条样品相走完整结构精修）")
+        theme.hint(phase_cap)
+        phase_cap.setMinimumWidth(0)
+        phase_cap.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+        phase_head.addWidget(phase_cap, 1)
+        add_cif_btn = _subtle(QPushButton("加 CIF…"))
+        add_cif_btn.setToolTip("加相（默认样品相）")
+        add_cif_btn.clicked.connect(self._add_phases)
+        phase_head.addWidget(add_cif_btn)
+        self.phase_ops_btn = _subtle(QPushButton("相操作 ▾"))
+        self.phase_ops_btn.setToolTip(
+            "选中相后可移除 / 切换角色 / 改名 / 细节 / 上移 / 下移")
+        phase_menu = QMenu(self.phase_ops_btn)
+        for text, slot, tip in (
+                ("移除选中相", self._remove_phase, "移除选中的相"),
+                ("切换角色（样品 ↔ 参考）", self._toggle_phase_role,
+                 "样品相 ↔ 参考相（参考相默认固定晶胞 + Le Bail + 不计入分数）"),
+                ("改名…", self._rename_phase,
+                 "改界面显示名与图内名称（图例、布拉格刻度行）"),
+                ("细节…", self._edit_phase_details,
+                 "每相细节：B、尺寸、应变、晶胞范围、跳变容差、颜色")):
+            act = phase_menu.addAction(text)
+            act.setToolTip(tip)
+            act.triggered.connect(lambda _checked=False, f=slot: f())
+        phase_menu.addSeparator()
+        for text, slot, tip in (
+                ("上移", lambda: self.phase_table.move_selected(-1),
+                 "上移一位（第一条样品相走完整结构精修）"),
+                ("下移", lambda: self.phase_table.move_selected(1),
+                 "下移一位")):
+            act = phase_menu.addAction(text)
+            act.setToolTip(tip)
+            act.triggered.connect(lambda _checked=False, f=slot: f())
+        self.phase_ops_btn.setMenu(phase_menu)
+        phase_head.addWidget(self.phase_ops_btn)
+        root.addLayout(phase_head)
+
         phase_row = QHBoxLayout()
         phase_row.setSpacing(6)
         self.phase_table = InsituPhaseTable()
@@ -638,27 +693,6 @@ class InSituWorkbench(QWidget):
         self.phase_table.cellDoubleClicked.connect(
             self._on_phase_double_clicked)
         phase_row.addWidget(self.phase_table, 1)
-        phase_side = QVBoxLayout()
-        phase_side.setSpacing(4)
-        for text, slot, tip in (
-                ("加 CIF…", self._add_phases, "加相（默认样品相）"),
-                ("移除", self._remove_phase, "移除选中的相"),
-                ("切换角色", self._toggle_phase_role,
-                 "样品相 ↔ 参考相（参考相默认固定晶胞 + Le Bail + 不计入分数）"),
-                ("改名…", self._rename_phase,
-                 "改界面显示名与图内名称（图例、布拉格刻度行）"),
-                ("细节…", self._edit_phase_details,
-                 "每相细节：B、尺寸、应变、晶胞范围、跳变容差、颜色"),
-                ("上移", lambda: self.phase_table.move_selected(-1),
-                 "上移一位（第一条样品相走完整结构精修）"),
-                ("下移", lambda: self.phase_table.move_selected(1),
-                 "下移一位")):
-            btn = QPushButton(text)
-            btn.setToolTip(tip)
-            btn.clicked.connect(slot)
-            phase_side.addWidget(btn)
-        phase_side.addStretch(1)
-        phase_row.addLayout(phase_side)
         root.addLayout(phase_row)
 
         split = GlassSplitter(Qt.Horizontal)
@@ -681,7 +715,40 @@ class InSituWorkbench(QWidget):
         left_lay.setContentsMargins(8, 2, 2, 2)
         left_lay.setSpacing(6)
 
-        left_lay.addWidget(section_header("仪器", first=True))
+        # 2026-12-30：左栏按「运行 → 仪器 → 背景 → 参数 → 视图 → 导出」
+        # 重排，运行按钮固定在最上面一眼可见；次级按钮统一 subtle 样式。
+        left_lay.addWidget(section_header("运行", first=True))
+        self.out_label = QLabel(str(self.outdir))
+        theme.hint(self.out_label)
+        self.out_label.setWordWrap(True)
+        self.out_label.setMinimumWidth(0)
+        self.out_label.setSizePolicy(QSizePolicy.Ignored,
+                                     QSizePolicy.Preferred)
+        out_row = QHBoxLayout()
+        out_row.setContentsMargins(0, 0, 0, 0)
+        out_row.setSpacing(6)
+        out_row.addWidget(self.out_label, 1)
+        self.out_btn = _subtle(QPushButton("选目录…"))
+        self.out_btn.setToolTip("选择批次结果 CSV 与汇总输出目录")
+        self.out_btn.clicked.connect(self._choose_outdir)
+        out_row.addWidget(self.out_btn)
+        left_lay.addLayout(out_row)
+
+        run_row = QHBoxLayout()
+        run_row.setContentsMargins(0, 0, 0, 0)
+        run_row.setSpacing(6)
+        self.start_btn = QPushButton("开始")
+        set_role(self.start_btn, "primary")
+        self.start_btn.clicked.connect(self._start)
+        run_row.addWidget(self.start_btn, 2)
+        self.stop_btn = _subtle(QPushButton("停止"))
+        self.stop_btn.setEnabled(False)
+        self.stop_btn.setToolTip("当前帧算完后停，已完成的帧保留")
+        self.stop_btn.clicked.connect(self._stop_run)
+        run_row.addWidget(self.stop_btn, 1)
+        left_lay.addLayout(run_row)
+
+        left_lay.addWidget(section_header("仪器"))
         # 仪器来源三选一（2026-11-19 手测：通用页原先只能跟着方案走，
         # 没有已保存基线时也切不到标样帧路径）。
         self.instrument_mode = QComboBox()
@@ -702,7 +769,7 @@ class InSituWorkbench(QWidget):
         self.instrument_label.setSizePolicy(QSizePolicy.Ignored,
                                             QSizePolicy.Preferred)
         left_lay.addWidget(self.instrument_label)
-        self.lab6_btn = QPushButton("换标样帧…")
+        self.lab6_btn = _subtle(QPushButton("换标样帧…"))
         self.lab6_btn.setToolTip("用标样帧现拟合仪器峰形（zero/U/V/W/X/Y）")
         self.lab6_btn.clicked.connect(self._choose_lab6)
         left_lay.addWidget(self.lab6_btn)
@@ -815,44 +882,31 @@ class InSituWorkbench(QWidget):
             self._on_presence_threshold_changed)
         left_lay.addLayout(_labeled_row(
             "存在阈值", self.presence_threshold))
-        self.display_btn = QPushButton("显示…")
+        view_btns = QHBoxLayout()
+        view_btns.setContentsMargins(0, 0, 0, 0)
+        view_btns.setSpacing(6)
+        self.display_btn = _subtle(QPushButton("显示…"))
         self.display_btn.setToolTip(
             "选择图上要显示的图层、参与绘图的相、结构页的四个面板；"
             "设置随批处理设置保存")
         self.display_btn.clicked.connect(self._open_display_dialog)
-        left_lay.addWidget(self.display_btn)
-        self.maximize_btn = QPushButton("放大图（收起结果表）")
+        view_btns.addWidget(self.display_btn)
+        self.maximize_btn = _subtle(QPushButton("放大图"))
         self.maximize_btn.setCheckable(True)
         self.maximize_btn.setToolTip(
-            "把下方结果表收起来，让趋势/汇总/结构图占满高度")
+            "把下方结果表收起来，让趋势/汇总/结构图占满高度（再点恢复结果表）")
         self.maximize_btn.toggled.connect(self._toggle_result_table)
-        left_lay.addWidget(self.maximize_btn)
+        view_btns.addWidget(self.maximize_btn)
+        left_lay.addLayout(view_btns)
 
-        left_lay.addWidget(section_header("输出"))
-        self.out_label = QLabel(str(self.outdir))
-        theme.hint(self.out_label)
-        self.out_label.setWordWrap(True)
-        self.out_label.setMinimumWidth(0)
-        self.out_label.setSizePolicy(QSizePolicy.Ignored,
-                                     QSizePolicy.Preferred)
-        left_lay.addWidget(self.out_label)
-        self.out_btn = QPushButton("选目录…")
-        self.out_btn.clicked.connect(self._choose_outdir)
-        left_lay.addWidget(self.out_btn)
-
-        self.start_btn = QPushButton("开始")
-        set_role(self.start_btn, "primary")
-        self.start_btn.clicked.connect(self._start)
-        left_lay.addWidget(self.start_btn)
-        self.stop_btn = QPushButton("停止")
-        self.stop_btn.setEnabled(False)
-        self.stop_btn.setToolTip("当前帧算完后停，已完成的帧保留")
-        self.stop_btn.clicked.connect(self._stop_run)
-        left_lay.addWidget(self.stop_btn)
-        self.appearance_btn = QPushButton("画图工作台…")
+        left_lay.addWidget(section_header("导出与图片"))
+        self.appearance_btn = _subtle(QPushButton("画图工作台…"))
+        self.appearance_btn.setIcon(theme.nav_icon("draw"))
+        self.appearance_btn.setIconSize(QSize(theme.NAV_ICON_PX,
+                                              theme.NAV_ICON_PX))
         self.appearance_btn.setToolTip(
             "跳到画图工作台改当前标签页的标题/轴标签/Y 轴对数/网格/范围，"
-            "并从那里导出")
+            "并从那里导出（也可点图上角的铅笔图标）")
         self.appearance_btn.clicked.connect(self._edit_appearance)
         left_lay.addWidget(self.appearance_btn)
         self.save_btn = QPushButton("保存当前图…")
@@ -862,7 +916,7 @@ class InSituWorkbench(QWidget):
         self.save_btn.setEnabled(False)
         self.save_btn.clicked.connect(self._save_view)
         left_lay.addWidget(self.save_btn)
-        self.copy_report_btn = QPushButton("复制这一帧报告")
+        self.copy_report_btn = _subtle(QPushButton("复制这一帧报告"))
         self.copy_report_btn.setToolTip(
             "复制单帧拟合的完整参数报告（先在表格里双击一帧）")
         self.copy_report_btn.setEnabled(False)
@@ -918,13 +972,16 @@ class InSituWorkbench(QWidget):
         self._navs = [
             attach_canvas_nav(
                 canvas, ctrl,
-                on_reset=lambda c=ctrl: self._reset_zoom_for(c))
+                on_reset=lambda c=ctrl: self._reset_zoom_for(c),
+                on_draw=self._edit_appearance)
             for canvas, ctrl in zip(canvases, self._zooms)]
         self.zoom_btns = [nav.zoom_btn for nav in self._navs]
         self.home_btns = [nav.home_btn for nav in self._navs]
+        self.draw_btns = [nav.draw_btn for nav in self._navs]
         for i, nav in enumerate(self._navs):
             nav.zoom_btn.setObjectName(f"insitu_zoom_btn_{i}")
             nav.home_btn.setObjectName(f"insitu_home_btn_{i}")
+            nav.draw_btn.setObjectName(f"insitu_draw_btn_{i}")
 
         self.table = QTableWidget(0, len(self._table_keys))
         self.table.setHorizontalHeaderLabels(
@@ -2009,8 +2066,7 @@ class InSituWorkbench(QWidget):
         if box is None:
             return
         box.setVisible(not hidden)
-        self.maximize_btn.setText(
-            "恢复结果表" if hidden else "放大图（收起结果表）")
+        self.maximize_btn.setText("恢复结果表" if hidden else "放大图")
 
     def _fit_title(self):
         total = len(self.frames) or self._fit_frame

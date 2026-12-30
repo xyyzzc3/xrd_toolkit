@@ -246,9 +246,20 @@ class TestWorkbenchStyle(unittest.TestCase):
         QApplication.processEvents()
         self.assertTrue(all(abs(ln.get_linewidth() - 1.5) < 1e-6
                             for ln in ax.lines))
+        # 默认全部曲线统一设置；取消勾选后可单条改
+        all_chk = ed._fields["series_all"]
+        self.assertTrue(all_chk.isChecked())
+        self.assertFalse(ed._fields["series_target"].isEnabled())
+        target0 = ed._fields["series_target"]
+        self.assertNotIn("__all__", [target0.itemData(i)
+                                    for i in range(target0.count())],
+                         "全部曲线应独立成常显复选框，不再藏在长下拉里")
+        self.assertEqual(target0.count(), len(ax.lines))
+        all_chk.setChecked(False)
+        QApplication.processEvents()
         # 单条：颜色 + 线型 + 标记 + 图例名
         target = ed._fields["series_target"]
-        target.setCurrentIndex(2)             # 第 2 条曲线
+        target.setCurrentIndex(1)             # 第 2 条曲线
         QApplication.processEvents()
         ed._set_series_color("#00aa00")
         ed._fields["series_label"].setText("My Sample")
@@ -669,7 +680,8 @@ class TestWorkbenchStyle(unittest.TestCase):
         self.assertTrue(any(str(t.get_gid() or "").endswith("peak_label")
                             for t in src_ax.texts))
         # 曲线样式只调数据曲线：线宽/线型/颜色即时生效
-        ed._fields["series_target"].setCurrentIndex(1)
+        ed._fields["series_all"].setChecked(False)
+        ed._fields["series_target"].setCurrentIndex(0)
         QApplication.processEvents()
         ed._fields["series_lw"].setValue(2.5)
         ls = ed._fields["series_ls"]
@@ -857,6 +869,52 @@ class TestWorkbenchStyle(unittest.TestCase):
         ax = gui_state._content(self._host(ed, dock)).axes_1d
         self.assertTrue(any(t.get_text() == "Custom 001" for t in ax.texts))
 
+
+    def test_axis_labels_and_ticks_click_edit_and_focus_params(self):
+        """X/Y 轴标签与刻度都能点：弹就地输入框 + 右侧切到对应参数。"""
+        ed, dock, key = self._open()
+        host = ed._current_dock()
+        ed._render_preview()
+        QApplication.processEvents()
+        cases = [
+            ("xlabel", "axis_text", "xlabel", "xlabel"),
+            ("ylabel", "axis_text", "ylabel", "ylabel"),
+            ("xtick", "xtick", None, "x_tick_labels"),
+            ("ytick", "ytick", None, "y_tick_labels"),
+        ]
+        for name, kind, which, field in cases:
+            ed._cancel_inline_edit()
+            ed._clear_prop_highlight()
+            ed.props_tabs.setCurrentIndex(3)
+            ed._render_preview()
+            QApplication.processEvents()
+            regs = ed._collect_text_regions(host)
+            r = next(x for x in regs
+                     if x.get("kind") == kind
+                     and (which is None or x.get("which") == which))
+            pix = ed.preview._pix
+            x0, y0, x1, y1 = r["bbox"]
+            scene = QPointF((x0 + x1) / 2 * pix.width(),
+                            (1 - (y0 + y1) / 2) * pix.height())
+            vp = ed.preview.mapFromScene(scene)
+            QTest.mouseClick(ed.preview.viewport(),
+                             Qt.MouseButton.LeftButton,
+                             Qt.KeyboardModifier.NoModifier, vp)
+            QApplication.processEvents()
+            self.assertTrue(ed._inline_active, f"{name} 应能就地编辑")
+            self.assertEqual(ed.props_tabs.currentIndex(), 0, name)
+            self.assertIn("border", ed._fields[field].styleSheet(), name)
+            # 切页/滚动完成后再确认目标参数进入可视区域
+            QTest.qWait(30)
+            sa = ed._prop_scroll_area(ed._fields[field])
+            if sa is not None:
+                vp_rect = sa.viewport().rect()
+                top_left = ed._fields[field].mapTo(sa.viewport(),
+                                                   QPoint(0, 0))
+                self.assertGreaterEqual(top_left.y(), -4, name)
+                self.assertLessEqual(
+                    top_left.y() + ed._fields[field].height(),
+                    vp_rect.height() + 4, name)
 
     def test_click_text_on_preview_opens_inline_edit(self):
         ed, dock, key = self._open()
@@ -1252,6 +1310,69 @@ class TestWorkbenchStyle(unittest.TestCase):
         dlg.reject()
         QApplication.processEvents()
 
+
+    def test_imported_refine_appearance_rebuilds_copy(self):
+        """「精修图外观」改颜色/线宽要真的改画图副本，源精修图不动。"""
+        from types import SimpleNamespace
+        from matplotlib.figure import Figure
+        from xrd_toolkit.gui.refine_workbench import RefineWorkbench
+        from xrd_toolkit.gui.plot_workbench import open_external_figure
+        from xrd_toolkit.simulation.plots import draw_fit
+
+        class FakeRefine:
+            _draw = RefineWorkbench._draw
+            _draw_observed = RefineWorkbench._draw_observed
+            _apply_fit_style = RefineWorkbench._apply_fit_style
+            _zoom_for = RefineWorkbench._zoom_for
+            _fit_hkl_text = staticmethod(RefineWorkbench._fit_hkl_text)
+
+            def render_copy_for_workbench(self, style):
+                return RefineWorkbench.render_copy_for_workbench(self, style)
+
+            def __init__(self):
+                self.fig = Figure(figsize=(5, 4))
+                self._appearance = {}
+                self.result = SimpleNamespace(
+                    tth=np.linspace(1, 8, 80),
+                    y_obs=np.ones(80) * 10, y_calc=np.ones(80) * 10,
+                    background=np.ones(80) * 1, residual=np.zeros(80),
+                    rwp=2.0, rp=1.5, phase_label="Main",
+                    peak_tth=np.array([2.0, 5.0]),
+                    peak_hkl=np.array([[1, 0, 0], [2, 0, 0]]),
+                    extra_peak_tth={}, extra_peak_hkl={})
+                draw_fit(self.fig, self.result, "Main")
+                self.zoom_combo = SimpleNamespace(currentData=lambda: "off")
+                self.resid_combo = SimpleNamespace(currentData=lambda: 1.0)
+                self.yscale_combo = SimpleNamespace(
+                    currentData=lambda: "linear")
+
+        fake = FakeRefine()
+        src_calc = next(ln for ln in fake.fig.axes[0].lines
+                        if ln.get_label() == "Calculated")
+        src_lw = src_calc.get_linewidth()
+        open_external_figure(
+            self.w, "external:refine", "精修图",
+            lambda: fake.fig, lambda: dict(fake._appearance),
+            lambda o: fake._appearance.update(o or {}),
+            render_copy=lambda style: fake.render_copy_for_workbench(style))
+        QApplication.processEvents()
+        ed = self.w.draw_editor
+        ed.refresh_documents(select_key="external:refine")
+        QApplication.processEvents()
+        self.assertIn("fit_calc_lw", ed._fields)
+        host = ed._current_dock()
+        ed._fields["fit_calc_lw"].setValue(2.4)
+        cb = ed._fields["fit_calc_color"]
+        idx = cb.findData("#1baf7a")
+        self.assertGreaterEqual(idx, 0)
+        cb.setCurrentIndex(idx)
+        QApplication.processEvents()
+        hax = gui_state._content(host).axes_1d
+        calc = next(ln for ln in hax.lines if ln.get_label() == "Calculated")
+        self.assertAlmostEqual(calc.get_linewidth(), 2.4, places=2)
+        self.assertEqual(calc.get_color(), "#1baf7a")
+        # 源精修图不变
+        self.assertAlmostEqual(src_calc.get_linewidth(), src_lw, places=2)
 
     def test_external_full_style_persists_and_undoes(self):
         from matplotlib.figure import Figure
@@ -1927,6 +2048,94 @@ class TestWorkbenchStyle(unittest.TestCase):
             sx = x0 * pix.width()
             sy = (1.0 - (y0 + y1) / 2.0) * pix.height()
         return ed._on_preview_click(QPointF(sx, sy), ed.preview)
+
+    def test_ppt_style_direct_drag_legend_box_and_box_interior(self):
+        """不用先点选，按住图例框/矩形框就能直接拖（像 PPT）。"""
+        ed, dock, key = self._open()
+        host = ed._current_dock()
+        show = ed._fields["legend_show"]
+        show.setCurrentIndex(show.findData("on"))
+        QApplication.processEvents()
+        ed._render_preview()
+        QApplication.processEvents()
+        regions = ed._collect_text_regions(host)
+        lb = next(r for r in regions if r["kind"] == "legend_box")
+        self.assertIsNotNone(lb.get("legend_anchor"))
+        before_anchor = list(lb["legend_anchor"])
+        # 选图例框内、避开文字 bbox 的空白边距点
+        label_boxes = [r["bbox"] for r in regions
+                       if r["kind"] == "legend_label"]
+        x0, y0, x1, y1 = lb["bbox"]
+        cand = None
+        for u, v in ((x0 + 0.004, y1 - 0.004),
+                     (x1 - 0.004, y0 + 0.004),
+                     (x0 + 0.004, (y0 + y1) / 2),
+                     ((x0 + x1) / 2, y1 - 0.004)):
+            if not any(b[0] <= u <= b[2] and b[1] <= v <= b[3]
+                       for b in label_boxes):
+                cand = (u, v)
+                break
+        self.assertIsNotNone(cand, "图例框内应有可拖的空白边距")
+        pix = ed.preview._pix
+        start = QPointF(cand[0] * pix.width(),
+                        (1 - cand[1]) * pix.height())
+        dest = QPointF(start.x() - 30, start.y() + 20)
+        ed._selected_edit = None
+        self.assertTrue(ed._on_preview_drag_start(start, ed.preview),
+                        "按在图例框空白处应直接开始拖动")
+        ed._on_preview_drag_move(dest, ed.preview)
+        ed._on_preview_drag_end(dest, ed.preview)
+        QApplication.processEvents()
+        anchor = fs.get_style(host)["legend_anchor"]
+        self.assertIsNotNone(anchor)
+        self.assertNotEqual(anchor, before_anchor)
+        self.assertLess(anchor[0], before_anchor[0])
+        self.assertLess(anchor[1], before_anchor[1])
+        # 矩形框：直接按住框内（不先选中）拖动整体
+        ed.add_box(2.0, 40.0, 1.5, 60.0, "Box drag")
+        QApplication.processEvents()
+        ed._render_preview()
+        regions = ed._collect_text_regions(host)
+        br = next(r for r in regions if r["kind"] == "box_geom")
+        bx0, by0, bx1, by1 = br["rect"]
+        pix = ed.preview._pix
+        start = QPointF((bx0 + bx1) / 2 * pix.width(),
+                        (1 - (by0 + by1) / 2) * pix.height())
+        dest = QPointF(start.x() + 26, start.y() - 18)
+        old = dict(fs.get_style(host)["boxes"][0])
+        ed._selected_edit = None
+        self.assertTrue(ed._on_preview_drag_start(start, ed.preview))
+        ed._on_preview_drag_move(dest, ed.preview)
+        ed._on_preview_drag_end(dest, ed.preview)
+        QApplication.processEvents()
+        new = fs.get_style(host)["boxes"][0]
+        self.assertGreater(float(new["x"]), float(old["x"]))
+        self.assertGreater(float(new["y"]), float(old["y"]))
+        # 真鼠标按下→移动→松手也能直接拖标题（不弹就地输入框）
+        ed.add_text_annotation(3.0, 120.0, "DragMe")
+        QApplication.processEvents()
+        ed._render_preview()
+        regions = ed._collect_text_regions(host)
+        note = next(r for r in regions if r["kind"] == "text")
+        x0, y0, x1, y1 = note["bbox"]
+        pix = ed.preview._pix
+        p0 = ed.preview.mapFromScene(QPointF(
+            (x0 + x1) / 2 * pix.width(),
+            (1 - (y0 + y1) / 2) * pix.height()))
+        p1 = p0 + QPoint(28, -16)
+        ed._selected_edit = None
+        QTest.mousePress(ed.preview.viewport(),
+                         Qt.MouseButton.LeftButton,
+                         Qt.KeyboardModifier.NoModifier, p0)
+        QTest.mouseMove(ed.preview.viewport(), p1)
+        QTest.mouseRelease(ed.preview.viewport(),
+                           Qt.MouseButton.LeftButton,
+                           Qt.KeyboardModifier.NoModifier, p1)
+        QApplication.processEvents()
+        self.assertFalse(ed._inline_active,
+                         "拖过阈值应直接移动，不弹就地输入框")
+        moved = fs.get_style(host)["texts"][-1]
+        self.assertGreater(float(moved["x"]), 3.0)
 
     def test_preview_click_focuses_matching_property_control(self):
         ed, dock, key = self._open()

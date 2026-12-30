@@ -54,7 +54,8 @@ from xrd_toolkit.gui.plot.colors import (
     _GRADIENT_DARK_MIX, _GRADIENT_FAMILIES, _GRADIENT_FAMILY_ORDER,
     _GRADIENT_LIGHT_MIX, _RAINBOW_FAMILY, _RAINBOW_SINGLE_POS,
     PLOT_CMAP_CHOICES, _PASTEL_CMAP_NAME, _PASTEL_COLORS,
-    _PASTEL_DARK_FLOOR, _PASTEL_DARK_PER_ROUND, _PASTEL_FAMILY,
+    _PASTEL_DARK_CAP, _PASTEL_DARK_STEP, _PASTEL_FAMILY,
+    _PASTEL_LIGHT_CAP, _PASTEL_LIGHT_STEP,
     _family_label, _gradient_color, _mix_hex, _normalize_palette,
     _resolve_cmap)
 # 基础层（2026-10-21 从本文件原样搬出；再导出）

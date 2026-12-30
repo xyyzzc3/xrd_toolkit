@@ -92,6 +92,16 @@ class TestWorkbenchStackedPages(unittest.TestCase):
             self.assertTrue(page.isMaximized())
             self.assertGreater(page._title_label.width(), 0,
                                f"{name}页标题栏应有标题文字")
+            # 放大镜悬浮条上应有统一铅笔图标的「跳转画图」
+            editor = getattr(self.w, {
+                "refine_btn": "refine_editor",
+                "phase_btn": "phase_editor",
+                "insitu_btn": "insitu_editor"}[attr])
+            draw_btn = getattr(editor, "draw_btn", None)
+            if draw_btn is None:
+                draw_btn = (getattr(editor, "draw_btns", None) or [None])[0]
+            self.assertIsNotNone(draw_btn, f"{name}缺少悬浮条画图按钮")
+            self.assertFalse(draw_btn.icon().isNull(), f"{name}画图图标为空")
             panels = [gui_state._content(d).canvas for d in self.subs]
             mocks = [mock.patch.object(c, "draw") for c in panels]
             started = [m.start() for m in mocks]

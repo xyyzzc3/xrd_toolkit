@@ -409,11 +409,17 @@ def show_wh_dialog(window, dock):
     canvas = FigureCanvasQTAgg(fig)
     lay.addWidget(canvas, 1)
     zoom = FigureZoomController(canvas, pan_when_off=True)
-    nav = attach_canvas_nav(canvas, zoom)
+    def _open_wh_in_draw():
+        opener = getattr(window, "open_draw_workbench", None)
+        if callable(opener):
+            opener("external:wh")
+
+    nav = attach_canvas_nav(canvas, zoom, on_draw=_open_wh_in_draw)
     zoom_btn = nav.zoom_btn
     home_btn = nav.home_btn
     zoom_btn.setObjectName("wh_zoom_btn")
     home_btn.setObjectName("wh_home_btn")
+    nav.draw_btn.setObjectName("wh_draw_btn")
     dlg._zoom = zoom
     ax = fig.add_subplot(111)
     x = np.asarray(result.x, dtype=float)

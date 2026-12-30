@@ -103,7 +103,10 @@ def apply_figure_appearance(fig, opts):
         ax.set_yscale("log" if opts.get("ylog") else "linear")
     except (ValueError, TypeError):
         pass
-    ax.grid(bool(opts.get("grid")), alpha=0.25, linestyle=":")
+    if opts.get("grid"):
+        ax.grid(True, alpha=0.25, linestyle=":")
+    else:
+        ax.grid(False)
     style = opts.get("figure_style")
     if isinstance(style, dict) and style:
         try:

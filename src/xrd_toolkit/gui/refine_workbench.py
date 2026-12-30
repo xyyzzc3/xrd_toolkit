@@ -36,7 +36,7 @@ from pathlib import Path
 import numpy as np
 from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg
 from matplotlib.figure import Figure
-from PySide6.QtCore import Qt, QTimer
+from PySide6.QtCore import QSize, Qt, QTimer
 from PySide6.QtGui import QBrush, QColor
 from PySide6.QtWidgets import (
     QAbstractItemView, QApplication, QCheckBox, QComboBox, QDialog,
@@ -1941,8 +1941,12 @@ class RefineWorkbench(QWidget):
         self.history_btn.clicked.connect(self._show_history_dialog)
         left_lay.addWidget(self.history_btn)
         self.appearance_btn = QPushButton("画图工作台…")
+        self.appearance_btn.setIcon(theme.nav_icon("draw"))
+        self.appearance_btn.setIconSize(QSize(theme.NAV_ICON_PX,
+                                              theme.NAV_ICON_PX))
         self.appearance_btn.setToolTip(
-            "跳到画图工作台改标题/轴标签/Y 轴对数/网格/范围，并从那里导出")
+            "跳到画图工作台改标题/轴标签/精修图外观，并从那里导出"
+            "（也可点图右上角的铅笔图标）")
         self.appearance_btn.setEnabled(False)
         self.appearance_btn.clicked.connect(self._edit_appearance)
         left_lay.addWidget(self.appearance_btn)
@@ -2015,11 +2019,15 @@ class RefineWorkbench(QWidget):
         right.addWidget(fig_box)
         self._zoom = FigureZoomController(self.canvas, pan_when_off=True)
         self._nav = attach_canvas_nav(
-            self.canvas, self._zoom, on_reset=self._reset_zoom)
+            self.canvas, self._zoom, on_reset=self._reset_zoom,
+            on_draw=self._edit_appearance)
         self.zoom_btn = self._nav.zoom_btn
         self.home_btn = self._nav.home_btn
+        self.draw_btn = self._nav.draw_btn
         self.zoom_btn.setObjectName("refine_zoom_btn")
         self.home_btn.setObjectName("refine_home_btn")
+        self.draw_btn.setObjectName("refine_draw_btn")
+        self.draw_btn.setEnabled(False)      # 同左栏 [画图工作台…]：有曲线才亮
 
         self.tabs = QTabWidget()
         self.param_table = QTableWidget(0, 4)
@@ -3231,6 +3239,8 @@ class RefineWorkbench(QWidget):
             self.copy_btn.setEnabled(False)
             self._update_result_diagnosis(None)
         self.appearance_btn.setEnabled(curve is not None)
+        if getattr(self, "draw_btn", None) is not None:
+            self.draw_btn.setEnabled(curve is not None)
         self._update_curve_mode()
         if self.result is None:
             self._draw_observed()
@@ -4602,6 +4612,71 @@ class RefineWorkbench(QWidget):
         self._zoom.after_redraw()
         self.canvas.draw_idle()
 
+    def render_copy_for_workbench(self, style):
+        """在独立 Figure 上重画一份当前精修图（供画图工作台副本用）。"""
+        from copy import deepcopy as _deepcopy
+        from matplotlib.figure import Figure
+        from matplotlib.backends.backend_agg import FigureCanvasAgg
+
+        class _SilentCanvas:
+            def draw_idle(self, *a, **k):
+                pass
+
+            def draw(self, *a, **k):
+                pass
+
+        class _SilentZoom:
+            def after_redraw(self, *a, **k):
+                pass
+
+        class _RenderProxy:
+            def __init__(self, src, fig, opts):
+                self._src = src
+                self.fig = fig
+                self._appearance = opts
+                self.canvas = _SilentCanvas()
+                self._zoom = _SilentZoom()
+
+            def __getattr__(self, name):
+                return getattr(self._src, name)
+
+            def _draw(self, *a, **k):
+                return type(self._src)._draw(self, *a, **k)
+
+            def _draw_observed(self, *a, **k):
+                return type(self._src)._draw_observed(self, *a, **k)
+
+            def _apply_fit_style(self, *a, **k):
+                return type(self._src)._apply_fit_style(self, *a, **k)
+
+        fig = Figure(figsize=tuple(self.fig.get_size_inches()),
+                     dpi=float(getattr(self.fig, "dpi", 100.0) or 100.0))
+        FigureCanvasAgg(fig)
+        opts = dict(self._appearance or {})
+        fit_cfg = (style or {}).get("fit") if isinstance(style, dict) else None
+        opts["figure_style"] = {"fit": _deepcopy(fit_cfg or {})}
+        proxy = _RenderProxy(self, fig, opts)
+        if getattr(self, "result", None) is not None:
+            proxy._draw(self.result)
+        else:
+            proxy._draw_observed()
+        # _draw 先套通用外观（会记下默认曲线属性），再套精修专用颜色/线宽；
+        # 画图工作台之后还会再套一次通用样式，这里把"基线"刷成专用样式
+        # 后的值，否则 Calculated 等线会被旧基线打回默认线宽/颜色。
+        for ax in fig.axes:
+            for ln in ax.lines:
+                if not hasattr(ln, "_xrd_base_lw"):
+                    continue
+                try:
+                    ln._xrd_base_lw = ln.get_linewidth()
+                    ln._xrd_base_ls = ln.get_linestyle()
+                    ln._xrd_base_marker = ln.get_marker()
+                    ln._xrd_base_color = ln.get_color()
+                    ln._xrd_base_text = str(ln.get_label() or "")
+                except Exception:                  # noqa: BLE001
+                    pass
+        return fig
+
     def _edit_appearance(self):
         """[画图工作台…]：跳到画图工作台编辑这张精修图的外观。"""
         from xrd_toolkit.gui.plot_workbench import open_external_figure
@@ -4622,7 +4697,8 @@ class RefineWorkbench(QWidget):
         open_external_figure(
             self.main, "external:refine", "精修图",
             lambda: self.fig, lambda: dict(self._appearance), _apply,
-            view_label="精修工作台图")
+            view_label="精修工作台图",
+            render_copy=lambda style: self.render_copy_for_workbench(style))
 
     def _fill_params(self, result):
         skip = {"scale", "size_mix", "strain_mix"}

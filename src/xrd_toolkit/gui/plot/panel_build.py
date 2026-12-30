@@ -132,6 +132,9 @@ class _SlimToolbar(QWidget):
             return theme.nav_icon("reset")
         if name == "zoom":
             return theme.nav_icon("zoom")
+        if name == "plot_workbench":
+            # 2026-12-30：与工作台悬浮导航条同一套细线铅笔图标
+            return theme.nav_icon("draw")
         if name == "save_figure":
             return theme.save_icon()
         return theme.tinted_icon(path)

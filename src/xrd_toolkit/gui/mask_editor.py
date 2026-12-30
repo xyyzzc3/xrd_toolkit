@@ -297,11 +297,13 @@ class MaskWorkbench(QWidget):
         self.canvas.mpl_connect("draw_event", self._on_draw)
         self.canvas.mpl_connect("key_press_event", self._on_canvas_key)
         root.addWidget(self.canvas, stretch=1)
-        nav = CanvasNavOverlay(self.canvas)
+        nav = CanvasNavOverlay(self.canvas, on_draw=self._open_in_draw)
         self.btn_home = nav.home_btn
         self.btn_zoom = nav.zoom_btn
+        self.btn_draw = nav.draw_btn
         self.btn_home.setObjectName("mask_home_btn")
         self.btn_zoom.setObjectName("mask_zoom_btn")
+        self.btn_draw.setObjectName("mask_draw_btn")
         self.btn_home.setToolTip("复原 2D 视图（Home 键同效）")
         self.btn_zoom.setToolTip(
             "点亮 = 滚轮以光标为中心缩放、左键拖 = 框选放大；"
@@ -957,6 +959,17 @@ class MaskWorkbench(QWidget):
                         and Path(path) == Path(self.image_path)):
             return
         self.load_image(Path(path))
+
+    def _open_in_draw(self):
+        """悬浮角标的 [画图]：把掩膜画布图送进画图工作台编辑外观/导出。"""
+        main = getattr(self, "main", None)
+        opener = getattr(main, "open_draw_workbench", None) if main else None
+        if not callable(opener):
+            return
+        if getattr(self, "image", None) is None:
+            self._say("先在参数栏载入一张 original/掩膜图，再进画图工作台")
+            return
+        opener("external:mask")
 
     def prefer_checked_image(self):
         """进入掩膜：文件栏勾选的第一张原始图优先（2026-11-12 用户口径）。

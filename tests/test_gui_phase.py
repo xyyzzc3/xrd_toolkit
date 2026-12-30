@@ -151,6 +151,48 @@ class TestPhaseWorkbench(unittest.TestCase):
         self.assertEqual(combo.view().verticalScrollBar().value(), 0)
         combo.hidePopup()
 
+    def test_phase_appearance_updates_inside_draw_workbench(self):
+        """画图工作台改「物相图外观」要真的改画图副本，源图不动。"""
+        from xrd_toolkit.gui import panel_state as gui_state
+        from xrd_toolkit.gui import phase_workbench as gp
+        self.w.phase_btn.click()
+        QApplication.processEvents()
+        editor = self.w.phase_editor
+        row = gp.PhaseRow(
+            ROOT / "data" / "phase_library" / "LaB6.cif",
+            1.0, 1.0, 1.0, 1.0,
+            np.asarray([10.0, 20.0, 30.0]),
+            np.asarray([1.0, 0.8, 0.6]))
+        editor.curve = (np.linspace(5, 90, 200), np.ones(200) * 10)
+        editor.rows = [row]
+        editor._last_wavelength = 1.5406
+        editor._selected_rows = lambda: [row]
+        editor._draw_selected()
+        QApplication.processEvents()
+        src_line = editor.fig.axes[0].lines[0]
+        src_lw, src_color = src_line.get_linewidth(), src_line.get_color()
+        self.w.open_draw_workbench("external:phase")
+        QApplication.processEvents()
+        ed = self.w.draw_editor
+        self.assertEqual(ed._current_key, "external:phase")
+        host = ed._current_dock()
+        ed._fields["phase_obs_lw"].setValue(4.0)
+        cb = ed._fields["phase_obs_color"]
+        idx = cb.findData("#c0392b")
+        self.assertGreaterEqual(idx, 0)
+        cb.setCurrentIndex(idx)
+        QApplication.processEvents()
+        hax = gui_state._content(host).axes_1d
+        obs = next(ln for ln in hax.lines if ln.get_label() == "Observed")
+        self.assertAlmostEqual(obs.get_linewidth(), 4.0, places=2)
+        self.assertEqual(obs.get_color(), "#c0392b")
+        from xrd_toolkit.gui.plot import figure_style as fs
+        self.assertAlmostEqual(fs.get_style(host)["phase"]["obs_lw"],
+                               4.0, places=2)
+        # 源工作台图保持原样
+        self.assertEqual(src_line.get_linewidth(), src_lw)
+        self.assertEqual(src_line.get_color(), src_color)
+
     def test_auto_find_does_not_refine_automatically(self):
         """自动找峰只填峰/点亮精修按钮，不能替用户直接精修。"""
         from xrd_toolkit.gui import phase_workbench as gp

@@ -182,10 +182,12 @@ class _FigurePreview(QGraphicsView):
         self._fit_mode = True
         self.on_view_changed = None
         self.on_click = None
+        self.on_probe = None
         self.on_drag_start = None
         self.on_drag_move = None
         self.on_drag_end = None
         self._dragging = False
+        self._pending_press = None
         self._overlay_items = []
         self._click_consumed = False
         self.setRenderHint(QPainter.RenderHint.Antialiasing, True)
@@ -199,7 +201,9 @@ class _FigurePreview(QGraphicsView):
         self.setSizePolicy(QSizePolicy.Policy.Expanding,
                            QSizePolicy.Policy.Expanding)
         self.setMinimumSize(320, 220)
-        self.setToolTip("滚轮缩放 · 左键拖动平移 · 双击恢复适应窗口")
+        self.setToolTip(
+            "滚轮缩放 · 左键拖动平移 · 双击恢复适应窗口\n"
+            "点文字 / 坐标轴 / 刻度直接改；按住文字 / 图例 / 标注框可直接拖动")
         self.viewport().setAutoFillBackground(False)
         theme.style(
             self,
@@ -316,30 +320,31 @@ class _FigurePreview(QGraphicsView):
         event.accept()
 
     def mousePressEvent(self, event):                # noqa: N802
+        """左键按下先记候选：松手未拖 = 点击编辑；拖过阈值 = 直接拖动。
+
+        2026-12-30 用户要"像 PPT 一样直接拖动"：以前必须先点一次选中、
+        再按住拖，第一次点击还会弹出就地输入框挡住拖动。现在按下时探一下
+        是否命中图元（on_probe），命中就先不出输入框；拖动超过系统阈值直接
+        进拖拽；没拖就在松手时按点击处理（就地编辑 + 右侧跳转）。
+        """
+        self._click_consumed = False
         if event.button() == Qt.MouseButton.LeftButton:
             try:
                 scene_pt = self.mapToScene(event.position().toPoint())
             except Exception:                      # noqa: BLE001
                 scene_pt = None
-            if scene_pt is not None and callable(self.on_drag_start):
-                try:
-                    if bool(self.on_drag_start(scene_pt, self)):
-                        self._dragging = True
-                        self._click_consumed = True
-                        event.accept()
-                        return
-                except Exception:                  # noqa: BLE001
-                    self._dragging = False
-            if scene_pt is not None and callable(self.on_click):
-                try:
-                    consumed = bool(self.on_click(scene_pt, self))
-                except Exception:                  # noqa: BLE001
-                    consumed = False
-                if consumed:
-                    self._click_consumed = True
+            if scene_pt is not None:
+                interactive = False
+                if callable(self.on_probe):
+                    try:
+                        interactive = bool(self.on_probe(scene_pt, self))
+                    except Exception:              # noqa: BLE001
+                        interactive = False
+                self._pending_press = (
+                    QPointF(scene_pt), event.position().toPoint(), interactive)
+                if interactive:
                     event.accept()
                     return
-        self._click_consumed = False
         super().mousePressEvent(event)
 
     def mouseMoveEvent(self, event):                 # noqa: N802
@@ -349,9 +354,64 @@ class _FigurePreview(QGraphicsView):
                 self.on_drag_move(scene_pt, self)
             except Exception:                      # noqa: BLE001
                 pass
+            self.viewport().setCursor(Qt.CursorShape.ClosedHandCursor)
             event.accept()
             return
+        pending = self._pending_press
+        if pending is not None:
+            try:
+                scene_pt = self.mapToScene(event.position().toPoint())
+            except Exception:                      # noqa: BLE001
+                scene_pt = None
+            orig_scene, orig_view, interactive = pending
+            moved = (event.position().toPoint() - orig_view
+                     ).manhattanLength() >= QApplication.startDragDistance()
+            if scene_pt is not None and moved:
+                if interactive:
+                    self._pending_press = None
+                    started = False
+                    if callable(self.on_drag_start):
+                        try:
+                            started = bool(self.on_drag_start(
+                                QPointF(orig_scene), self))
+                        except Exception:          # noqa: BLE001
+                            started = False
+                    if started:
+                        self._dragging = True
+                        self._click_consumed = True
+                        self.viewport().setCursor(
+                            Qt.CursorShape.ClosedHandCursor)
+                        if callable(self.on_drag_move):
+                            try:
+                                self.on_drag_move(scene_pt, self)
+                            except Exception:      # noqa: BLE001
+                                pass
+                        event.accept()
+                        return
+                    # 命中但不可拖（例如点击曲线本体）→ 结束候选，不触发点击
+                    event.accept()
+                    return
+                # 空白处拖动：交给 QGraphicsView 平移
+                self._pending_press = None
         super().mouseMoveEvent(event)
+        # 悬停在可点/可拖的文字、图例、标注框、曲线上时给手形提示
+        if not self._dragging and self._pending_press is None \
+                and callable(self.on_probe):
+            try:
+                hit = bool(self.on_probe(
+                    self.mapToScene(event.position().toPoint()), self))
+            except Exception:                      # noqa: BLE001
+                hit = False
+            self.viewport().setCursor(
+                Qt.CursorShape.PointingHandCursor if hit
+                else Qt.CursorShape.OpenHandCursor)
+
+    def leaveEvent(self, event):                     # noqa: N802
+        try:
+            self.viewport().setCursor(Qt.CursorShape.OpenHandCursor)
+        except Exception:                          # noqa: BLE001
+            pass
+        super().leaveEvent(event)
 
     def mouseReleaseEvent(self, event):              # noqa: N802
         if self._dragging and event.button() == Qt.MouseButton.LeftButton:
@@ -363,6 +423,28 @@ class _FigurePreview(QGraphicsView):
                 except Exception:                  # noqa: BLE001
                     pass
             event.accept()
+            return
+        pending = self._pending_press
+        self._pending_press = None
+        if pending is not None and event.button() == Qt.MouseButton.LeftButton:
+            orig_scene, orig_view, interactive = pending
+            try:
+                moved = (event.position().toPoint() - orig_view
+                         ).manhattanLength() >= QApplication.startDragDistance()
+            except Exception:                      # noqa: BLE001
+                moved = False
+            consumed = False
+            if not moved and callable(self.on_click):
+                try:
+                    consumed = bool(self.on_click(QPointF(orig_scene), self))
+                except Exception:                  # noqa: BLE001
+                    consumed = False
+            self._click_consumed = bool(consumed)
+            if interactive:
+                event.accept()
+                return
+            # 空白处按下时 super 已经接手平移，这里必须把 release 还给它
+            super().mouseReleaseEvent(event)
             return
         super().mouseReleaseEvent(event)
 
@@ -552,6 +634,20 @@ class _ExternalStyleProxy:
 
     def rebuild(self):
         from types import SimpleNamespace
+        # 2026-12-30：物相/精修等转入图有专用渲染器时，用当前样式档案在
+        # 独立 Figure 上重画一份底图，专用外观控件（物相棒线/精修曲线颜色
+        # 等）才会真正跟着画图工作台里的修改走；源图不动。
+        render = self.ext.get("render_copy")
+        if callable(render):
+            try:
+                fresh = render(deepcopy(self.figure_style))
+                if fresh is not None:
+                    self.base_figure = deepcopy(fresh)
+                    self._axes_indices = (
+                        {"axes_1d": 0} if self.base_figure.axes else {})
+                    self._cb_indices = {}
+            except Exception:                      # noqa: BLE001
+                pass
         if self.base_figure is None:
             self.figure = None
             self._content_ns = SimpleNamespace(figure=None, axes_1d=None)
@@ -1027,6 +1123,8 @@ class PlotWorkbench(QWidget):
         self.preview.setObjectName("preview")
         self.preview.on_click = (
             lambda scene_pt, pv: self._on_preview_click(scene_pt, pv))
+        self.preview.on_probe = (
+            lambda scene_pt, pv: self._on_preview_probe(scene_pt, pv))
         self.preview.on_view_changed = self._schedule_preview
         self.preview.on_drag_start = (
             lambda scene_pt, pv: self._on_preview_drag_start(scene_pt, pv))
@@ -1226,7 +1324,9 @@ class PlotWorkbench(QWidget):
                     "external:refine", "精修图",
                     lambda e=ed: getattr(e, "fig", None),
                     lambda e=ed: dict(getattr(e, "_appearance", {}) or {}),
-                    _apply_refine, "精修工作台图")
+                    _apply_refine, "精修工作台图",
+                    render_copy=lambda style, e=ed: (
+                        e.render_copy_for_workbench(style)))
 
                 def _apply_weight(opts, e=ed):
                     e._weight_appearance = dict(opts or {})
@@ -1268,7 +1368,9 @@ class PlotWorkbench(QWidget):
                     "external:phase", "物相筛选图",
                     lambda e=ed: getattr(e, "fig", None),
                     lambda e=ed: dict(getattr(e, "_appearance", {}) or {}),
-                    _apply_phase, "物相工作台图")
+                    _apply_phase, "物相工作台图",
+                    render_copy=lambda style, e=ed: (
+                        e.render_copy_for_workbench(style)))
         except Exception:                          # noqa: BLE001
             pass
 
@@ -1754,7 +1856,8 @@ class PlotWorkbench(QWidget):
 
     def register_external(self, key: str, title: str,
                           figure_getter, get_opts, apply_opts,
-                          view_label: str = "工作台图") -> None:
+                          view_label: str = "工作台图",
+                          render_copy=None) -> None:
         """登记一张外部工作台图（精修/物相/原位等）供画图工作台编辑。
 
         外部图在画图工作台里只编辑独立副本：读取初始外观后不再调用
@@ -1770,6 +1873,8 @@ class PlotWorkbench(QWidget):
             existing["get_opts"] = get_opts
             existing["apply_opts"] = apply_opts
             existing["view_label"] = str(view_label)
+            if render_copy is not None:
+                existing["render_copy"] = render_copy
             return
         try:
             init_opts = dict(get_opts() or {})
@@ -1790,6 +1895,8 @@ class PlotWorkbench(QWidget):
             "margins": init_opts.get("margins"),
             "view": "1D",
         }
+        if render_copy is not None:
+            self._external[key_s]["render_copy"] = render_copy
 
     def _get_current_axes_and_fig(self):
         dock = self._current_dock()
@@ -2302,10 +2409,19 @@ class PlotWorkbench(QWidget):
         if scroll is None:
             scroll = self._prop_scroll_area(widget)
         if scroll is not None:
+            target = scroll_target or widget
             try:
-                scroll.ensureWidgetVisible(scroll_target or widget, 24, 40)
+                scroll.ensureWidgetVisible(target, 24, 40)
             except Exception:                      # noqa: BLE001
                 pass
+            # 切页后布局可能还没算完：下一轮事件循环再滚一次，确保被点中的
+            # 参数真的滚到视野里（用户"没有显示跳转参数"）。
+            def _scroll_later(sa=scroll, tw=target):
+                try:
+                    sa.ensureWidgetVisible(tw, 24, 40)
+                except RuntimeError:
+                    pass
+            QTimer.singleShot(0, _scroll_later)
         if self._prop_highlighted:
             self._prop_highlight_timer.start(2400)
 
@@ -2370,14 +2486,14 @@ class PlotWorkbench(QWidget):
             base = hit.get("legend_base")
             combo = f.get("series_target")
             if select and combo is not None and base:
-                try:
-                    idx = combo.findData(base)
-                    if idx >= 0 and combo.currentIndex() != idx:
-                        combo.setCurrentIndex(idx)
-                except Exception:                  # noqa: BLE001
-                    pass
+                self._select_series_target(base)
             target = field("series_label", "series_target", "legend_loc")
             scroll_target = combo if combo is not None else target
+        elif kind == "legend_box":
+            tab = 1
+            target = field("legend_loc", "legend_show",
+                           "legend_frame", "series_label")
+            scroll_target = target
         elif kind == "colorbar_label":
             tab = 1
             target = field("colorbar_label")
@@ -2440,12 +2556,7 @@ class PlotWorkbench(QWidget):
             combo = f.get("series_target")
             if combo is not None:
                 if select and base:
-                    try:
-                        idx = combo.findData(base)
-                        if idx >= 0 and combo.currentIndex() != idx:
-                            combo.setCurrentIndex(idx)
-                    except Exception:              # noqa: BLE001
-                        pass
+                    self._select_series_target(base)
                 target = combo
             else:
                 # 物相/精修等专用图没有通用曲线组 → 高亮对应外观控件
@@ -2606,7 +2717,13 @@ class PlotWorkbench(QWidget):
             prev = getattr(self.window, "_setting_limits", False)
             self.window._setting_limits = True
             try:
-                apply_plot_style(self.window, dock)
+                if (getattr(dock, "ext", None) is not None
+                        and hasattr(dock, "rebuild")):
+                    # 外部工作台图（物相/精修等）：重建会按当前样式重画
+                    # 独立底图并套统一样式，专用外观控件也会生效。
+                    dock.rebuild()
+                else:
+                    apply_plot_style(self.window, dock)
             finally:
                 self.window._setting_limits = prev
             dock.figure_saved = False
@@ -3126,7 +3243,6 @@ class PlotWorkbench(QWidget):
         target.setMinimumContentsLength(8)
         target.setSizePolicy(QSizePolicy.Policy.Ignored,
                              QSizePolicy.Policy.Fixed)
-        target.addItem("全部曲线（统一设置）", "__all__")
         self._series_lines = []
         for i, line in enumerate(lines):
             base = line_base_label(line, i)
@@ -3134,7 +3250,22 @@ class PlotWorkbench(QWidget):
             self._series_lines.append((base, disp))
             short = disp if len(disp) <= 34 else disp[:31] + "…"
             target.addItem(f"{i + 1}. {short}", base)
-        form.addRow("应用到", target)
+        # 2026-12-30 用户："对比堆叠图曲线样式选不中所有的线，只能一条一条
+        # 改"——之前「全部曲线」混在几十条曲线下拉的顶部，点了某条线后
+        # 下拉展开到当前项，要翻很久才找得到。改成单独一个常显复选框。
+        all_chk = QCheckBox("全部曲线（统一设置）")
+        all_chk.setObjectName("draw_series_all")
+        all_chk.setChecked(True)
+        all_chk.setToolTip(
+            "勾选 = 一次修改所有数据曲线的线宽/线型/标记点；"
+            "取消勾选后在右侧选具体某一条（可单独改颜色/显示名）")
+        apply_row = QWidget()
+        ar_lay = QHBoxLayout(apply_row)
+        ar_lay.setContentsMargins(0, 0, 0, 0)
+        ar_lay.setSpacing(4)
+        ar_lay.addWidget(all_chk)
+        ar_lay.addWidget(target, 1)
+        form.addRow("应用到", apply_row)
 
         color_btn = QPushButton("按配色")
         color_btn.setToolTip("单条曲线的自定义颜色；选「全部曲线」时批量不改颜色")
@@ -3171,10 +3302,12 @@ class PlotWorkbench(QWidget):
         form.addRow("标记点", marker_combo)
         lay.addWidget(box)
         self._fields.update({
-            "series_target": target, "series_color_btn": color_btn,
+            "series_target": target, "series_all": all_chk,
+            "series_color_btn": color_btn,
             "series_label": label_edit, "series_lw": lw_spin,
             "series_ls": ls_combo, "series_marker": marker_combo})
         self._load_series_fields()
+        all_chk.toggled.connect(self._on_series_all_toggled)
         target.currentIndexChanged.connect(
             lambda _i: self._load_series_fields())
         color_btn.clicked.connect(self._choose_series_color)
@@ -3190,8 +3323,38 @@ class PlotWorkbench(QWidget):
                 "marker", c.currentData()))
 
     def _series_target_key(self):
-        combo = self._fields.get("series_target")
+        f = self._fields
+        chk = f.get("series_all")
+        if chk is None or chk.isChecked():
+            return "__all__"
+        combo = f.get("series_target")
         return combo.currentData() if combo is not None else "__all__"
+
+    def _on_series_all_toggled(self, _checked: bool) -> None:
+        if self._syncing:
+            return
+        self._load_series_fields()
+
+    def _select_series_target(self, base: str | None) -> None:
+        """点图例/曲线时：切到单条模式并选中对应曲线。"""
+        if not base:
+            return
+        f = self._fields
+        combo = f.get("series_target")
+        chk = f.get("series_all")
+        if combo is None:
+            return
+        idx = combo.findData(base)
+        if idx < 0:
+            return
+        self._syncing = True
+        try:
+            if chk is not None:
+                chk.setChecked(False)
+            combo.setCurrentIndex(idx)
+        finally:
+            self._syncing = False
+        self._load_series_fields()
 
     def _load_series_fields(self) -> None:
         f = self._fields
@@ -3199,10 +3362,15 @@ class PlotWorkbench(QWidget):
         if dock is None or "series_target" not in f:
             return
         style = get_style(dock)
-        target = f["series_target"].currentData() or "__all__"
+        all_chk = f.get("series_all")
+        all_mode = all_chk is None or all_chk.isChecked()
+        target = "__all__" if all_mode else (
+            f["series_target"].currentData() or "__all__")
         self._syncing = True
         try:
-            if target == "__all__":
+            if "series_target" in f and f["series_target"] is not None:
+                f["series_target"].setEnabled(not all_mode)
+            if all_mode:
                 src = style.get("series_bulk") or {}
                 f["series_color_btn"].setEnabled(False)
                 f["series_color_btn"].setText("批量不改颜色")
@@ -3232,7 +3400,7 @@ class PlotWorkbench(QWidget):
         f = self._fields
         if dock is None or "series_target" not in f:
             return
-        target = f["series_target"].currentData() or "__all__"
+        target = self._series_target_key()
         style = get_style(dock)
         if target == "__all__":
             if key not in ("lw", "ls", "marker"):
@@ -3261,7 +3429,7 @@ class PlotWorkbench(QWidget):
         f = self._fields
         if dock is None or "series_target" not in f:
             return
-        target = f["series_target"].currentData() or "__all__"
+        target = self._series_target_key()
         if target == "__all__":
             return
         style = get_style(dock)
@@ -3288,7 +3456,7 @@ class PlotWorkbench(QWidget):
         dock = self._current_dock()
         if dock is None or f.get("series_color_btn") is None:
             return
-        target = f["series_target"].currentData() or "__all__"
+        target = self._series_target_key()
         if target == "__all__":
             return
         cur = (get_style(dock).get("series") or {}).get(target, {}).get(
@@ -5871,7 +6039,9 @@ class PlotWorkbench(QWidget):
             _panel_param(self.window, dock, "渐变色系", "蓝"))
         idx = combo.findData(cur)
         combo.setCurrentIndex(idx if idx >= 0 else 0)
-        combo.setToolTip("曲线配色；选「浅色淡粉紫」使用柔和的 8 色淡粉紫配色")
+        combo.setToolTip(
+            "曲线配色；「浅色淡粉紫」使用柔和的 8 色淡粉紫配色"
+            "（超过 8 条在浅/深档位轮换，不会压成黑色）")
         return combo
 
     def _build_family_group(self, lay, dock, title: str) -> None:
@@ -6321,7 +6491,8 @@ class PlotWorkbench(QWidget):
             "axis_text": {"title": "标题", "xlabel": "X 轴标签",
                           "ylabel": "Y 轴标签"}.get(hit.get("which"), "文字"),
             "xtick": "X 刻度文字", "ytick": "Y 刻度文字",
-            "legend_label": "图例文字", "text": "文字标注",
+            "legend_label": "图例文字", "legend_box": "图例框",
+            "text": "文字标注",
             "ref": "参考线标签", "arrow": "箭头文字",
             "peak_label": "峰位标签", "colorbar_label": "色标标题",
             "scale_note": "色标说明", "ref_line": "参考线数值",
@@ -6421,17 +6592,30 @@ class PlotWorkbench(QWidget):
                     pass
                 lines = _data_lines(ax)
                 ltexts = list(leg.get_texts())
-                if len(lines) == len(ltexts):
+                leg_anchor = None
+                leg_bbox = None
+                try:
+                    lb = leg.get_window_extent(renderer)
+                    leg_anchor = (float(lb.x0) / W, float(lb.y1) / H)
+                    lx0 = max(0.0, float(lb.x0) / W)
+                    lx1 = min(1.0, float(lb.x1) / W)
+                    ly0 = max(0.0, float(lb.y0) / H)
+                    ly1 = min(1.0, float(lb.y1) / H)
+                    if lx1 > lx0 and ly1 > ly0:
+                        leg_bbox = (lx0, ly0, lx1, ly1)
+                except Exception:                  # noqa: BLE001
                     leg_anchor = None
-                    try:
-                        lb = leg.get_window_extent(renderer)
-                        leg_anchor = (float(lb.x0) / W, float(lb.y1) / H)
-                    except Exception:              # noqa: BLE001
-                        leg_anchor = None
+                if len(lines) == len(ltexts):
                     for idx, t in enumerate(ltexts):
                         _add(t, "legend_label", t.get_text(),
                              legend_base=line_base_label(lines[idx], idx),
                              legend_anchor=leg_anchor)
+                # 2026-12-30 用户要"像 PPT 一样直接拖图例框"：整个图例矩形也
+                # 注册成可命中区域（按在边框/空白处也能拖，不必须点中某个字）
+                if leg_bbox is not None:
+                    regions.append({
+                        "kind": "legend_box", "bbox": leg_bbox,
+                        "text": "图例", "legend_anchor": leg_anchor})
             _colorbar_drawn = False
             for attr in ("_colorbar_2d", "_heat_colorbar"):
                 cb = getattr(dock, attr, None)
@@ -6701,6 +6885,9 @@ class PlotWorkbench(QWidget):
                 dist = min(self._seg_dist(u, v, a, b) for a, b in edges)
                 if dist <= tol:
                     score = (2.0, dist)
+                elif x0 <= u <= x1 and y0 <= v <= y1:
+                    # PPT 式：矩形框内部也能按住整体拖动（边框/角优先调尺寸）
+                    score = (2.5, 0.0)
             if score is None and "polyline" in region:
                 dist = self._polyline_dist(u, v, region["polyline"])
                 if dist <= float(region.get("tol", 0.022)):
@@ -6725,6 +6912,18 @@ class PlotWorkbench(QWidget):
             return None
         return sx / w, 1.0 - sy / h
 
+    def _on_preview_probe(self, scene_pt, preview) -> bool:
+        """按下探针：命中了可点/可拖的图元？只判命中，不打开输入框。"""
+        if preview is not self.preview:
+            return False
+        dock = self._current_dock()
+        if dock is None:
+            return False
+        uv = self._scene_uv(scene_pt, preview)
+        if uv is None:
+            return False
+        return self._find_text_hit(dock, uv[0], uv[1]) is not None
+
     def _on_preview_click(self, scene_pt, preview) -> bool:
         """预览区单击：命中图上文字 → 就地输入框；没命中交给平移/复位。"""
         if preview is not self.preview:
@@ -6746,6 +6945,13 @@ class PlotWorkbench(QWidget):
             self._focus_property_for_hit(hit)
             self.status_label.setText(
                 "已选中曲线：右侧已切到曲线样式（颜色/线宽/线型/显示名）")
+            return True
+        if hit.get("kind") == "legend_box":
+            # 图例框：点框（非文字）只选中并提示拖动，不弹文字输入
+            self._select_edit(dock, hit)
+            self._focus_property_for_hit(hit)
+            self.status_label.setText(
+                "已选中图例框：按住拖动可移动位置（点文字改图例名）")
             return True
         self._select_edit(dock, hit)
         self._focus_property_for_hit(hit)
@@ -6883,24 +7089,41 @@ class PlotWorkbench(QWidget):
     def _on_preview_drag_start(self, scene_pt, preview) -> bool:
         if preview is not self.preview:
             return False
-        sel = self._selected_edit
-        if not sel or sel.get("dock_key") != self._current_key:
-            return False
         dock = self._current_dock()
         if dock is None:
             return False
         uv = self._scene_uv(scene_pt, preview)
         if uv is None:
             return False
-        region = self._selected_region(dock)
+        # PPT 式直接拖：按下点命中的图元就是拖拽对象（不必先点一次选中）
+        hit = self._find_text_hit(dock, uv[0], uv[1])
+        region = hit
         if region is None:
-            return False
+            sel = self._selected_edit
+            if not sel or sel.get("dock_key") != self._current_key:
+                return False
+            region = self._selected_region(dock)
+            if region is None:
+                return False
         kind = region.get("kind")
+        if kind == "box":
+            # 矩形框文字：按住直接拖整个框（与框内部/边同一条路径）
+            idx_box = region.get("index")
+            box_reg = next(
+                (r for r in self._collect_text_regions(dock)
+                 if r.get("kind") == "box_geom"
+                 and r.get("index") == idx_box), None)
+            if box_reg is None:
+                return False
+            region = box_reg
+            kind = "box_geom"
         if kind not in ("text", "ref_line", "span_geom",
                         "arrow_geom", "box_geom", "phase_curve",
-                        "axis_text", "legend_label", "peak_label",
-                        "hkl_label"):
+                        "axis_text", "legend_label", "legend_box",
+                        "peak_label", "hkl_label"):
             return False
+        self._select_edit(dock, hit or region)
+        self._cancel_inline_edit()
         u, v = uv
         style = get_style(dock)
         idx = region.get("index")
@@ -6917,7 +7140,7 @@ class PlotWorkbench(QWidget):
                     return False
                 state = {"kind": kind, "which": which, "mode": "offset",
                          "start_uv": uv, "orig": {}}
-            elif kind == "legend_label":
+            elif kind in ("legend_label", "legend_box"):
                 x0, y0, x1, y1 = region["bbox"]
                 pad = 0.006
                 if not (x0 - pad <= u <= x1 + pad
@@ -6925,15 +7148,19 @@ class PlotWorkbench(QWidget):
                     return False
                 lregs = [r for r in self._collect_text_regions(dock)
                          if r.get("kind") == "legend_label"]
-                if not lregs:
+                if not lregs and kind == "legend_label":
                     return False
                 anchor = region.get("legend_anchor")
                 if not (isinstance(anchor, (list, tuple))
                         and len(anchor) == 2):
-                    lx0 = min(r["bbox"][0] for r in lregs)
-                    ly1 = max(r["bbox"][3] for r in lregs)
+                    if lregs:
+                        lx0 = min(r["bbox"][0] for r in lregs)
+                        ly1 = max(r["bbox"][3] for r in lregs)
+                    else:
+                        lx0, ly1 = x0, y1
                     anchor = (lx0, ly1)
-                state = {"kind": kind, "mode": "legend", "start_uv": uv,
+                state = {"kind": "legend_label", "mode": "legend",
+                         "start_uv": uv,
                          "anchor": (float(anchor[0]), float(anchor[1])),
                          "orig": {}}
             elif kind in ("peak_label", "hkl_label"):
@@ -7063,7 +7290,9 @@ class PlotWorkbench(QWidget):
                     d = min(self._seg_dist(u, v, ea, eb)
                             for ea, eb in edges)
                     if d > 0.02:
-                        return False
+                        inside = (x0 <= u <= x1 and y0 <= v <= y1)
+                        if not inside:
+                            return False
                     mode, ci, f0 = "move", -1, None
                 items = list(style.get("boxes") or [])
                 if not (isinstance(idx, int) and 0 <= idx < len(items)):
@@ -8401,7 +8630,8 @@ class PlotWorkbench(QWidget):
 
 def open_external_figure(window: QMainWindow, key: str, title: str,
                          figure_getter, get_opts, apply_opts,
-                         view_label: str = "工作台图") -> None:
+                         view_label: str = "工作台图",
+                         render_copy=None) -> None:
     """从精修/物相/原位等专业工作台跳转画图工作台编辑其当前图。
 
     编辑只落在画图副本上，不调用 apply_opts 回写源图；同 key 再次登记
@@ -8419,7 +8649,7 @@ def open_external_figure(window: QMainWindow, key: str, title: str,
     if editor is None:
         return
     editor.register_external(key, title, figure_getter, get_opts,
-                             apply_opts, view_label)
+                             apply_opts, view_label, render_copy=render_copy)
     opener(key)
 
 
