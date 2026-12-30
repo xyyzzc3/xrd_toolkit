@@ -32,7 +32,7 @@ from PySide6.QtWidgets import (
     QDialog, QDoubleSpinBox, QFileDialog, QFormLayout, QFrame,
     QGraphicsRectItem, QGraphicsScene, QGraphicsView, QGridLayout, QGroupBox,
     QHBoxLayout, QInputDialog, QLabel,
-    QLineEdit, QListWidget, QListWidgetItem, QMainWindow, QMdiSubWindow,
+    QLineEdit, QListWidget, QListWidgetItem, QMainWindow,
     QPushButton, QScrollArea, QSizePolicy, QSpinBox, QSplitter,
     QStackedWidget, QTabWidget, QTreeWidget, QTreeWidgetItem, QVBoxLayout,
     QWidget)
@@ -8336,19 +8336,118 @@ def open_external_figure(window: QMainWindow, key: str, title: str,
     opener(key)
 
 
-class DrawSubWindow(QMdiSubWindow):
-    """画图工作台的中央子窗口：× 只退出模式，不销毁工作台状态。"""
+class DrawPage(QWidget):
+    """画图工作台的中央页面（方案 C：QStackedWidget 第 2 页，不再进 MDI）。
+
+    以前画图工作台是 QMdiSubWindow 并 showMaximized()：进入/退出会抢
+    MDI 的最大化槽、把底层图子窗口改尺寸，再用伪造 resize + 全量同步
+    draw 补救，结果退出既卡又把图拉变形。改成堆叠页后，进出只切页，
+    底层 MDI、子窗口几何、最大化状态和画布一像素都不动。
+    """
 
     def __init__(self, window):
         super().__init__()
         self._window = window
         self.panel_key = "Draw|workbench"
+        self._editor = None
+        self.setObjectName("drawWorkbenchPage")
+        root = QVBoxLayout(self)
+        root.setContentsMargins(0, 6, 0, 4)
+        root.setSpacing(4)
+        holder = QWidget()
+        holder.setObjectName("drawCardHolder")
+        hl = QVBoxLayout(holder)
+        hl.setContentsMargins(6, 0, 6, 0)
+        hl.setSpacing(0)
+        card = QFrame()
+        card.setObjectName("drawWorkspaceCard")
+        card.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+        theme.style(
+            card,
+            "QFrame#drawWorkspaceCard { background: transparent;"
+            " border: none; }")
+        cl = QVBoxLayout(card)
+        cl.setContentsMargins(1, 1, 1, 1)
+        cl.setSpacing(0)
+        # 轻标题栏：保持原来 MDI 子窗口「画图工作台 + ×」的观感
+        bar = QWidget(card)
+        bar.setObjectName("drawPageTitleBar")
+        bar.setFixedHeight(30)
+        bar.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+        theme.style(
+            bar,
+            lambda t: (
+                "QWidget#drawPageTitleBar {"
+                f" background: {t['SURFACE_ALT']};"
+                f" border-bottom: 1px solid {t['BORDER']};"
+                " }"))
+        hb = QHBoxLayout(bar)
+        hb.setContentsMargins(8, 0, 6, 0)
+        hb.setSpacing(2)
+        left_pad = QWidget(bar)
+        left_pad.setFixedWidth(22)
+        title = QLabel("画图工作台", bar)
+        title.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        theme.style(
+            title,
+            lambda t: f"color: {t['TEXT']}; font-size: 13px;"
+                      " font-weight: 600;")
+        close_btn = QPushButton("×", bar)
+        close_btn.setObjectName("drawPageCloseBtn")
+        close_btn.setFixedSize(22, 22)
+        close_btn.setFlat(True)
+        close_btn.setToolTip("退出画图工作台")
+        theme.style(
+            close_btn,
+            lambda t: (
+                "QPushButton#drawPageCloseBtn { border: none;"
+                " border-radius: 4px;"
+                f" color: {t['SECTION_TEXT']}; font-size: 15px;"
+                " padding: 0; }"
+                "QPushButton#drawPageCloseBtn:hover {"
+                f" background: {theme.css_rgba(t['ACCENT'], 0.13)};"
+                f" color: {t['TEXT']}; }}"))
+        close_btn.clicked.connect(self._close_clicked)
+        hb.addWidget(left_pad)
+        hb.addStretch(1)
+        hb.addWidget(title)
+        hb.addStretch(1)
+        hb.addWidget(close_btn)
+        cl.addWidget(bar)
+        hl.addWidget(card)
+        root.addWidget(holder, 1)
+        self._card = card
+        self._card_layout = cl
+        self._close_btn = close_btn
+        try:
+            from xrd_toolkit.gui.polish import install_card_rim
+            install_card_rim(card, radius=8.0, emphasis=False)
+        except Exception:                          # noqa: BLE001
+            pass
+
+    def setWidget(self, widget):
+        self._editor = widget
+        self._card_layout.addWidget(widget, 1)
+
+    def widget(self):
+        return self._editor
+
+    def _close_clicked(self):
+        window = self._window
+        if getattr(window, "_closing", False):
+            return
+        btn = getattr(window, "draw_btn", None)
+        if btn is not None and btn.isChecked():
+            btn.setChecked(False)
+            return
+        closer = getattr(window, "exit_draw_workbench", None)
+        if callable(closer):
+            closer()
 
     def closeEvent(self, event):                   # noqa: N802
-        window = self._window
-        if (not getattr(window, "_closing", False)
-                and getattr(window, "draw_btn", None) is not None
-                and window.draw_btn.isChecked()):
-            window.draw_btn.setChecked(False)
+        self._close_clicked()
         event.ignore()
-        self.hide()
+
+
+# 兼容旧导入名（工作台本身不再使用 QMdiSubWindow）
+DrawSubWindow = DrawPage

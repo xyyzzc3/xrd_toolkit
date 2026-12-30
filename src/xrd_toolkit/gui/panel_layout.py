@@ -8,7 +8,7 @@ from PySide6.QtGui import (QBrush, QColor, QPainterPath, QRegion,
                             QResizeEvent)
 from PySide6.QtWidgets import (
     QApplication, QFrame, QHBoxLayout, QLabel, QMainWindow, QMdiArea,
-    QMdiSubWindow, QPushButton, QVBoxLayout, QWidget)
+    QMdiSubWindow, QPushButton, QStackedWidget, QVBoxLayout, QWidget)
 
 from xrd_toolkit.gui.panel_state import _content, _log
 from xrd_toolkit.gui import theme
@@ -19,6 +19,24 @@ from xrd_toolkit.gui.panel_widgets import _CoordReadout
 from xrd_toolkit.gui.welcome_card import (
     WelcomeCard, WelcomeCardFilter, WelcomeReopenButton, dismiss_welcome,
     show_welcome, sync_welcome)
+
+
+class _CenterStack(QStackedWidget):
+    """中央两页堆叠：尺寸提示只看当前页。
+
+    默认 QStackedWidget 的 sizeHint/minimumSizeHint 会取**所有页**的最大值；
+    画图工作台页隐藏时也会把主窗口最小宽度顶大，退出后窗口/底层 MDI
+    被一起撑宽（图就“变形”了）。这里只按当前页算。
+    """
+
+    def sizeHint(self):                              # noqa: N802
+        cur = self.currentWidget()
+        return cur.sizeHint() if cur is not None else super().sizeHint()
+
+    def minimumSizeHint(self):                       # noqa: N802
+        cur = self.currentWidget()
+        return (cur.minimumSizeHint() if cur is not None
+                else super().minimumSizeHint())
 
 
 class _RoundedMdiArea(QMdiArea):
@@ -250,7 +268,15 @@ def _build_center(window: QMainWindow) -> None:
     lay.addWidget(strip)
     window._workspace_card = card
     window._bottom_strip = strip
-    window.setCentralWidget(center)
+    # C 方案（2026-12-30）：中央区改成两页堆叠——
+    # 第 0 页 = 现有 MDI 分析工作区；第 1 页（用时才创建）= 画图工作台。
+    # 进出画图工作台只切换当前页，MDI/子窗口/画布尺寸完全不动，
+    # 既不会把底下的图挤变形，也不用退出时逐个强制重画。
+    window._center_workspace_page = center
+    window.center_stack = _CenterStack()
+    window.center_stack.setObjectName("centerStack")
+    window.center_stack.addWidget(center)
+    window.setCentralWidget(window.center_stack)
     sync_welcome(window)
 
 

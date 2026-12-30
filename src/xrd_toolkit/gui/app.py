@@ -1258,24 +1258,44 @@ _DRAW_TIP = ("画图工作台：选一张图 → 修改标题/坐标轴/配色/�
 
 
 def _open_draw_workbench_dock(window: QMainWindow):
-    """创建/取得画图工作台的中央子窗口（内容常驻，关闭只隐藏）。"""
-    from xrd_toolkit.gui.plot_workbench import PlotWorkbench, DrawSubWindow
+    """创建/取得画图工作台页面（方案 C：中央堆叠页，不进 MDI）。"""
+    from xrd_toolkit.gui.plot_workbench import PlotWorkbench, DrawPage
     if getattr(window, "draw_editor", None) is None:
         window.draw_editor = PlotWorkbench(window)
     dock = getattr(window, "draw_dock", None)
     if dock is None:
-        dock = DrawSubWindow(window)
+        dock = DrawPage(window)
         dock.setObjectName("draw_workbench")
         dock.setWidget(window.draw_editor)
-        window.mdi.addSubWindow(dock)
-        brand_subwindow(dock)
+        stack = getattr(window, "center_stack", None)
+        if stack is not None:
+            stack.addWidget(dock)
         window.draw_dock = dock
         dock.setWindowTitle("画图工作台")
-        area = window.mdi.viewport().size()
-        dock.resize(max(720, area.width() - 40),
-                    max(520, area.height() - 40))
-        dock.move(12, 12)
     return dock
+
+
+def _show_draw_workbench_page(window: QMainWindow, dock=None) -> None:
+    """把中央堆叠页切到画图工作台并确保首帧已画（底层 MDI 完全不动）。"""
+    if dock is None:
+        dock = getattr(window, "draw_dock", None)
+    if dock is None:
+        return
+    stack = getattr(window, "center_stack", None)
+    if stack is not None and stack.indexOf(dock) >= 0:
+        if stack.currentWidget() is not dock:
+            stack.setCurrentWidget(dock)
+    dock.setVisible(True)
+    dock.raise_()
+    widget = dock.widget() if hasattr(dock, "widget") else None
+    if widget is not None:
+        widget.ensurePolished()
+        layout = widget.layout()
+        if layout is not None:
+            layout.activate()
+        render = getattr(widget, "render_now", None)
+        if callable(render):
+            render()
 
 
 def _open_draw_workbench(window: QMainWindow, select_key=None) -> None:
@@ -1297,7 +1317,7 @@ def _open_draw_workbench(window: QMainWindow, select_key=None) -> None:
         window._draw_pending_transfer = None
         window.draw_editor.refresh_documents(
             select_key=pending, transfer_key=transfer_key)
-        _show_workbench_window(dock)
+        _show_draw_workbench_page(window, dock)
         return
     btn = getattr(window, "draw_btn", None)
     if btn is not None and not btn.isChecked():
@@ -1324,8 +1344,8 @@ def _enter_draw_mode(window: QMainWindow) -> None:
     _resync_docks(window)
     _highlight_entrance(window, None)
     window.mode_label.setText("画图模式")
-    _set_bottom_strip_visible(window, False)
-    _remember_plot_layout(window)
+    # 不再隐藏底栏/记 MDI 几何/最大化子窗口：只切中央堆叠页，底层
+    # MDI 子窗口的尺寸与画布一像素不动。
     dock = _open_draw_workbench_dock(window)
     pending = getattr(window, "_draw_pending_key", None)
     transfer_key = getattr(window, "_draw_pending_transfer", None)
@@ -1333,7 +1353,7 @@ def _enter_draw_mode(window: QMainWindow) -> None:
     window._draw_pending_transfer = None
     window.draw_editor.refresh_documents(
         select_key=pending, transfer_key=transfer_key)
-    _show_workbench_window(dock)
+    _show_draw_workbench_page(window, dock)
     btn = getattr(window, "draw_btn", None)
     if btn is not None:
         btn.setText("退出画图")
@@ -1342,7 +1362,7 @@ def _enter_draw_mode(window: QMainWindow) -> None:
 
 
 def _exit_draw_mode(window: QMainWindow) -> None:
-    """退出画图工作台：隐藏子窗口（保留编辑状态）+ 恢复分析界面。"""
+    """退出画图工作台：切回分析页 + 恢复坞（底层 MDI 完全不动）。"""
     if not getattr(window, "_draw_active", False):
         return
     window._draw_active = False
@@ -1353,15 +1373,19 @@ def _exit_draw_mode(window: QMainWindow) -> None:
             timer = getattr(editor, attr, None)
             if timer is not None and timer.isActive():
                 timer.stop()
-    dock = getattr(window, "draw_dock", None)
-    if dock is not None:
-        dock.hide()
     saved = getattr(window, "_draw_dock_saved", None) or {}
     for name, want in saved.items():
         window._dock_intent[name] = want
     window._draw_dock_saved = None
+    # 先切回分析页，再恢复坞：若反过来（画图页还前台时把文件坞露出），
+    # 画图页最小宽度 + 文件坞会把主窗口撑宽，退出后窗口/图就“变形”。
+    # 底层 MDI 子窗口从未被改尺寸/最大化状态，所以不需要几何快照
+    # 恢复，也不需要逐个伪造 resize 或同步重画（方案 C）。
+    stack = getattr(window, "center_stack", None)
+    page = getattr(window, "_center_workspace_page", None)
+    if stack is not None and page is not None:
+        stack.setCurrentWidget(page)
     _resync_docks(window)
-    _restore_workspace_after_workbench(window)
     prev = getattr(window, "_draw_prev_entrance", None)
     if prev is not None:
         _highlight_entrance(window, prev)

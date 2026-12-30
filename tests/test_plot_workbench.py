@@ -216,6 +216,62 @@ class TestPlotWorkbench(unittest.TestCase):
         self.assertTrue(hhost.snapshot.get("热图显示数据名"))
         self.assertFalse((hdock.params_snapshot or {}).get("热图显示数据名"))
 
+    def test_exit_restores_mdi_without_touching_panels_or_redrawing(self):
+        """方案 C：画图工作台是中央堆叠页，进出不应改 MDI 面板尺寸/画布。"""
+        import time
+        key = next(k for k in self.w.plot_docks if k.startswith("1D"))
+        other = [k for k in self.w.plot_docks if k.startswith("1D")
+                 and k != key][0]
+        big = self.w.plot_docks[key]
+        small = self.w.plot_docks[other]
+        big.showMaximized()
+        QApplication.processEvents()
+        time.sleep(0.05)
+        QApplication.processEvents()
+
+        def _snap(dock):
+            content = gui_state._content(dock)
+            canvas = content.canvas
+            ax = content.axes_1d
+            return dict(x=dock.x(), y=dock.y(), w=dock.width(),
+                        h=dock.height(), maxz=dock.isMaximized(),
+                        canvas=(canvas.width(), canvas.height()),
+                        fig=tuple(round(float(v), 4)
+                                  for v in content.figure.get_size_inches()),
+                        axes=tuple(round(float(v), 4)
+                                   for v in ax.get_position().bounds),
+                        xlim=tuple(round(float(v), 4) for v in ax.get_xlim()))
+
+        before_big, before_small = _snap(big), _snap(small)
+        before_win = (self.w.width(), self.w.height())
+        from xrd_toolkit.gui import app as app_mod
+        ed = self._open_editor(key)
+        # 进入工作台：只切堆叠页，MDI 子窗口与画布原封不动
+        self.assertEqual(self.w.center_stack.currentIndex(), 1)
+        self.assertIs(self.w.center_stack.currentWidget(), self.w.draw_dock)
+        self.assertNotIn(self.w.draw_dock, self.w.mdi.subWindowList())
+        self.assertEqual(_snap(big), before_big, "进入画图工作台改了底层面板")
+        self.assertEqual(_snap(small), before_small)
+        # 退出：不调用旧的几何恢复/全量刷新，也不同步重画底层图
+        big_content = gui_state._content(big)
+        with mock.patch.object(app_mod, "_restore_workspace_after_workbench",
+                               side_effect=AssertionError("画图工作台不该走旧恢复")) as old_restore, \
+             mock.patch.object(app_mod, "_refresh_plot_after_workbench",
+                               side_effect=AssertionError("画图工作台不该全量刷新")), \
+             mock.patch.object(big_content.canvas, "draw") as draw_mock:
+            ed.return_btn.click()
+        self.assertFalse(old_restore.called)
+        self.assertFalse(draw_mock.called, "退出画图工作台不应同步重画底层图")
+        QApplication.processEvents()
+        self.assertEqual(self.w.center_stack.currentIndex(), 0)
+        self.assertFalse(self.w._draw_active)
+        self.assertEqual(_snap(big), before_big, "退出画图工作台后最大化图变形")
+        self.assertEqual(_snap(small), before_small)
+        self.assertEqual((self.w.width(), self.w.height()), before_win,
+                         "退出后主窗口尺寸被撑大/缩小")
+        self.assertFalse(self.w._bottom_strip.isHidden())
+        self.assertFalse(self.w.draw_dock.isVisible())
+
     def test_export_dialog_has_go_edit_button(self):
         called = []
 
