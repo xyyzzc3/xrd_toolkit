@@ -47,13 +47,14 @@ class WorkbenchPage(QWidget):
         card.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         # 工作台 = 壁纸上的纸面卡片：不透明内容底（不是会把壁纸切开的
         # 透明洞），标题栏用同一档 SURFACE_ALT。
+        # 直角纸面：圆角卡片贴着深色壁纸/玻璃缝时四角会露黑三角，
+        # 描边也容易变成一圈白边；直角 + 单层细线更干净（2026-12-31）。
         theme.style(
             card,
             lambda t: (
                 "QFrame#workbenchWorkspaceCard {"
                 f" background: {t['SURFACE']};"
-                f" border: 1px solid {t['BORDER']};"
-                " border-radius: 8px; }"))
+                " border: none; border-radius: 0; }"))
         cl = QVBoxLayout(card)
         cl.setContentsMargins(1, 1, 1, 1)
         cl.setSpacing(0)
@@ -67,8 +68,7 @@ class WorkbenchPage(QWidget):
                 "QWidget#workbenchPageTitleBar {"
                 f" background: {t['SURFACE_ALT']};"
                 f" border-bottom: 1px solid {t['BORDER']};"
-                " border-top-left-radius: 7px;"
-                " border-top-right-radius: 7px;"
+                " border-radius: 0;"
                 " }"))
         hb = QHBoxLayout(bar)
         hb.setContentsMargins(8, 0, 6, 0)
@@ -97,7 +97,7 @@ class WorkbenchPage(QWidget):
         self._card_layout = cl
         self._close_btn = close_btn
         try:
-            install_card_rim(card, radius=8.0, emphasis=False)
+            install_card_rim(card, radius=0.0, emphasis=False)
         except Exception:                          # noqa: BLE001
             pass
 

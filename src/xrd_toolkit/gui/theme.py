@@ -912,12 +912,10 @@ QDockWidget#log_dock::title {{
 /* 2026-12-18 阶段 2 轮廓统一：圆角只决定玻璃背景裁切形状；1px 外线+
    内高光线由 polish.CardRimOverlay 覆盖层画（支持焦点强调色）。 */
 QDockWidget#file_dock::title {{
-    border-top-left-radius: 0;
-    border-top-right-radius: 8px;
+    border-radius: 0;
 }}
 QDockWidget#param_dock::title {{
-    border-top-left-radius: 8px;
-    border-top-right-radius: 0;
+    border-radius: 0;
 }}
 QDockWidget#log_dock::title {{ border-radius: 0; }}
 QWidget#file_dock_content {{

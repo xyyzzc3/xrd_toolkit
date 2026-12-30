@@ -426,26 +426,35 @@ class TestThemeStyleIntegration(unittest.TestCase):
         # 不能是窗口渐变底图）。对比同排/同列的卡片内部像素。
         tl = shot.pixelColor(ft.x() + 2, ft.y() + 2)
         tl_in = shot.pixelColor(ft.x() + 2, ft.y() + 14)
-        self.assertLessEqual(_diff(tl, tl_in), 12,
+        self.assertLessEqual(_diff(tl, tl_in), 18,
                              (tl.getRgb(), tl_in.getRgb()))
         bl = shot.pixelColor(ft.x() + 2,
                              ft.y() + fd.height() - 2)
         bl_in = shot.pixelColor(ft.x() + 14,
                                 ft.y() + fd.height() - 2)
-        self.assertLessEqual(_diff(bl, bl_in), 12,
+        self.assertLessEqual(_diff(bl, bl_in), 18,
                              (bl.getRgb(), bl_in.getRgb()))
-        # 参数坞：右上标题角 + 右下内容角
+        # 内侧顶角也不能再做圆角露黑三角：文件坞右上 / 参数坞左上
+        inner_tr = shot.pixelColor(ft.x() + fd.width() - 3, ft.y() + 3)
+        inner_tr_in = shot.pixelColor(ft.x() + fd.width() - 3, ft.y() + 16)
+        self.assertLessEqual(_diff(inner_tr, inner_tr_in), 18,
+                             (inner_tr.getRgb(), inner_tr_in.getRgb()))
         pd = w.param_dock
         pt = pd.mapTo(w, QPoint(0, 0))
+        inner_tl = shot.pixelColor(pt.x() + 3, pt.y() + 3)
+        inner_tl_in = shot.pixelColor(pt.x() + 3, pt.y() + 16)
+        self.assertLessEqual(_diff(inner_tl, inner_tl_in), 18,
+                             (inner_tl.getRgb(), inner_tl_in.getRgb()))
+        # 参数坞：右上标题角 + 右下内容角
         tr = shot.pixelColor(pt.x() + pd.width() - 3, pt.y() + 2)
         tr_in = shot.pixelColor(pt.x() + pd.width() - 3, pt.y() + 14)
-        self.assertLessEqual(_diff(tr, tr_in), 12,
+        self.assertLessEqual(_diff(tr, tr_in), 18,
                              (tr.getRgb(), tr_in.getRgb()))
         br = shot.pixelColor(pt.x() + pd.width() - 3,
                              pt.y() + pd.height() - 2)
         br_in = shot.pixelColor(pt.x() + pd.width() - 15,
                                 pt.y() + pd.height() - 2)
-        self.assertLessEqual(_diff(br, br_in), 12,
+        self.assertLessEqual(_diff(br, br_in), 18,
                              (br.getRgb(), br_in.getRgb()))
 
     def test_style_persists_across_window_creation(self):

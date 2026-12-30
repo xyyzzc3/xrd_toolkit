@@ -138,6 +138,18 @@ class TestWorkbenchStackedPages(unittest.TestCase):
         self.w.refine_btn.click()
         QApplication.processEvents()
 
+    def test_workbench_card_corners_are_square_without_dark_triangles(self):
+        """工作台纸面卡片用直角 + 单层细边，不再出现圆角黑三角/白边。"""
+        self.w.refine_btn.click()
+        QApplication.processEvents()
+        dock = self.w.refine_dock
+        self.assertIn("border-radius: 0", dock._card.styleSheet())
+        self.assertEqual(tuple(dock._card._card_rim._radii),
+                         (0.0, 0.0, 0.0, 0.0))
+        for dock_attr in ("file_dock", "param_dock", "log_dock"):
+            bar = getattr(self.w, dock_attr).titleBarWidget()
+            self.assertEqual(tuple(bar._radii), (0.0, 0.0, 0.0, 0.0))
+
     def test_close_button_on_page_exits_mode(self):
         btn = self.w.refine_btn
         btn.click()

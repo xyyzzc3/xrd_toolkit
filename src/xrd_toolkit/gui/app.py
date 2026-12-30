@@ -731,13 +731,10 @@ def _build_menu(window: QMainWindow) -> None:
     必须有地方可看；F1 开说明书是 Windows 侧的通用习惯（QKeySequence.
     HelpContents），macOS 上系统还会给帮助菜单配搜索框。
 
-    **Windows/Linux 上这条菜单栏是隐藏的**（2026-10-07 用户："windows 是在
-    功能栏的上方多出一行，仅有帮助一个选项"——它只装一个「帮助」，白占
-    窗口里一整条）。帮助全走工具栏的 [帮助▾]（同一批 QAction，见
-    _build_toolbar）。**macOS 保留**：那里的菜单栏是系统级的（屏幕顶部
-    全局那条），不占窗口，也是 Apple 惯例里「关于」该住的地方
-    （AboutRole 靠它搬到应用菜单）。隐藏后 F1 照常生效（动作显式挂到
-    窗口上保底，离屏实测过）。
+    2026-12-31 用户反馈：窗口最上方仍会多出一条只有「帮助」的菜单栏，
+    而工具栏已有 [帮助▾]，重复且占高度。现在**所有平台都不显示窗口菜单栏**
+    （Windows/macOS 均隐藏；macOS 系统菜单栏也不再依赖这条 QMenuBar，
+    关于/使用说明全在工具栏 [帮助▾] 里），F1 动作显式挂到窗口上保底。
     """
     help_menu = window.menuBar().addMenu("帮助")
     act_update = help_menu.addAction("检查更新…")
@@ -759,11 +756,11 @@ def _build_menu(window: QMainWindow) -> None:
                            "update": act_update,
                            "manual": act_manual,
                            "feedback": act_feedback, "about": act_about}
-    if sys.platform != "darwin":
-        window.menuBar().setVisible(False)
-        # F1 保底：动作既在（隐藏的）菜单里、也在 [帮助▾] 菜单里，这里再
-        # 挂到窗口这一级——实测"隐藏菜单栏"后它仍能触发
-        window.addAction(act_manual)
+    # 所有平台都隐藏窗口内菜单栏：工具栏 [帮助▾] 已提供同一批入口
+    window.menuBar().setVisible(False)
+    # F1 保底：动作既在（隐藏的）菜单里、也在 [帮助▾] 菜单里，这里再
+    # 挂到窗口这一级——实测"隐藏菜单栏"后它仍能触发
+    window.addAction(act_manual)
 
 _MASK_TIP = ("掩膜工作台：画掩膜/自动检测 beamstop/模块缝/坏点，"
              "生成掩膜后的 2D 数据（原图 + 掩膜），再去做 1D")
@@ -2210,9 +2207,9 @@ def create_window() -> QMainWindow:
     # 柔焦壁纸连续，框线会像把壁纸割开；图面板/工作台本身就是纸面卡片。
     install_card_rim(window._bottom_strip, radius=8.0,
                      emphasis=False)
-    install_card_rim(window.file_dock, radii=(0.0, 8.0, 0.0, 0.0),
+    install_card_rim(window.file_dock, radii=(0.0, 0.0, 0.0, 0.0),
                      emphasis=True)
-    install_card_rim(window.param_dock, radii=(8.0, 0.0, 0.0, 0.0),
+    install_card_rim(window.param_dock, radii=(0.0, 0.0, 0.0, 0.0),
                      emphasis=True)
     install_card_rim(window.log_dock, radii=(0.0, 0.0, 0.0, 0.0),
                      sides=("top", "bottom"), emphasis=True)

@@ -44,20 +44,15 @@ class TestHelpMenu(unittest.TestCase):
         self.assertEqual(acts["manual"].text(), "使用说明")
         self.assertIn("关于", acts["about"].text())
 
-    def test_menu_bar_hidden_off_macos(self):
-        """菜单栏平台分叉（用户 2026-10-07："windows 是在功能栏的上方多出
-        一行，仅有帮助一个选项"）：Windows/Linux 上隐藏那条窗口内横条
-        （帮助全走工具栏 [帮助▾]）；macOS 的系统菜单保留（不占窗口，
-        Apple 惯例的「关于」位）。CI 两个平台都会真跑到各自的分支。"""
-        import sys
-        if sys.platform == "darwin":
-            self.assertFalse(self.w.menuBar().isHidden(),
-                             "macOS 上菜单栏该保留（系统级、不占窗口）")
-        else:
-            self.assertTrue(self.w.menuBar().isHidden(),
-                            "Windows/Linux 上那条只装「帮助」的横条该隐藏")
-            self.assertIn(self.w.menu_actions["manual"], self.w.actions(),
-                          "F1 的动作要挂到窗口上保底")
+    def test_menu_bar_is_hidden_on_all_platforms(self):
+        """窗口最上方不再出现重复的「帮助」菜单栏（2026-12-31 用户）。
+
+        工具栏已有 [帮助▾]，所有平台都隐藏窗口内菜单栏；F1 动作显式挂到
+        窗口上保底。"""
+        self.assertTrue(self.w.menuBar().isHidden(),
+                        "窗口顶部只装「帮助」的菜单栏该在所有平台隐藏")
+        self.assertIn(self.w.menu_actions["manual"], self.w.actions(),
+                      "F1 的动作要挂到窗口上保底")
 
     def test_f1_still_works_with_the_menu_bar_hidden(self):
         """菜单栏隐藏后 F1 照常开说明书（真按键事件，实测过的组合）。"""

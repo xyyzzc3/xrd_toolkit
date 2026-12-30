@@ -62,11 +62,12 @@ def rim_colors(tokens=None, *, emphasis: bool = False):
     if emphasis:
         outer = _mix(base, QColor(t["TEXT"]), 0.22 if dark else 0.20)
         outer.setAlpha(248 if dark else 242)
-        hi.setAlpha(50 if dark else 230)
     else:
         outer = base
         outer.setAlpha(235 if dark else 220)
-        hi.setAlpha(36 if dark else 190)
+    # 2026-12-31 用户："各个区角落有白边"——去掉内圈近白高光线，只保留
+    # 1px 外轮廓分界线，角落不再出现一圈亮白边。
+    hi.setAlpha(0)
     return outer, hi, t
 
 
@@ -521,9 +522,11 @@ class DockTitleBar(QWidget):
 
 def install_dock_titlebars(window) -> None:
     """给文件/参数/日志三个侧栏换成统一的轻风格标题栏。"""
+    # 所有停靠区都做直角卡片：圆角处原本会露出深色壁纸形成“黑角”，
+    # 和白边描线一起去掉（2026-12-31）。
     specs = (
-        ("file_dock", (0.0, 8.0, 0.0, 0.0), "文件"),
-        ("param_dock", (8.0, 0.0, 0.0, 0.0), "参数"),
+        ("file_dock", (0.0, 0.0, 0.0, 0.0), "文件"),
+        ("param_dock", (0.0, 0.0, 0.0, 0.0), "参数"),
         ("log_dock", (0.0, 0.0, 0.0, 0.0), "日志"),
     )
     for attr, radii, title in specs:
