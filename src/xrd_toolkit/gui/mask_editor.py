@@ -48,7 +48,7 @@ from PySide6.QtWidgets import (
     QApplication, QButtonGroup, QCheckBox, QComboBox, QDialog,
     QDoubleSpinBox, QFileDialog, QFormLayout, QFrame, QGridLayout,
     QHBoxLayout, QLabel, QListWidget, QListWidgetItem,
-    QMessageBox, QPushButton, QMdiSubWindow, QScrollArea, QSizePolicy,
+    QMessageBox, QPushButton, QScrollArea, QSizePolicy,
     QSpinBox, QVBoxLayout, QWidget)
 
 from xrd_toolkit import __version__
@@ -2438,27 +2438,3 @@ class MaskWorkbench(QWidget):
             ax.legend(fontsize=8, loc="best")
         self._apply_figure_appearance()
         self.canvas.draw_idle()
-
-
-class _MaskSubWindow(QMdiSubWindow):
-    """掩膜工作台的中央子窗口（2026-10-30）。
-
-    2026-11-14 起这里只装图（MaskWorkbench = 画布 + 状态行）；调整
-    控件在参数坞「掩膜」页。× 关闭 = 退出掩膜模式（参数坞/日志坞恢复），
-    但**不销毁内容**：mask、撤销栈和掩膜文件路径都留着，下次点 [掩膜]
-    原样继续。子窗口只是 hide，真正的销毁随主窗口一起走。
-    """
-
-    def __init__(self, window):
-        super().__init__()
-        self._window = window
-        self.panel_key = "Mask|workbench"
-
-    def closeEvent(self, event):
-        window = self._window
-        if (not getattr(window, "_closing", False)
-                and getattr(window, "mask_btn", None) is not None
-                and window.mask_btn.isChecked()):
-            window.mask_btn.setChecked(False)   # toggled → 退出掩膜模式
-        event.ignore()
-        self.hide()

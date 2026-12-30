@@ -48,6 +48,15 @@ sys.path.insert(0, str(ROOT / "src"))
 _SCRATCH = Path(tempfile.mkdtemp(prefix="xrd_probe_"))
 os.environ.setdefault("XRD_STAGE_CACHE", str(_SCRATCH / "stage"))
 os.environ.setdefault("XRD_RECIPES", str(_SCRATCH / "recipes.json"))
+# 用户状态隔离（与测试夹具同口径）：探针默认从 lmfp1_lab6 起步，
+# 不读开发机真实的方案/窗口状态，否则用户改过默认几何就连 2θ 范围都不对。
+_STATE = Path(tempfile.mkdtemp(prefix="xrd_probe_state_"))
+os.environ.setdefault("XRD_USER_PRESETS", str(_STATE / "presets_user.json"))
+os.environ.setdefault("XRD_USER_CONFIG", str(_STATE / "config_user.json"))
+os.environ.setdefault("XRD_MASK_PARAMS", str(_STATE / "mask_params.json"))
+os.environ.setdefault("XRD_INSTRUMENT_BASELINE",
+                      str(_STATE / "instrument_baseline.json"))
+os.environ.setdefault("XRD_UI_STATE", str(_STATE / "ui_state.json"))
 
 import numpy as np                                       # noqa: E402
 from matplotlib.backend_bases import MouseEvent          # noqa: E402
@@ -958,6 +967,8 @@ def main() -> int:
     print(f"产物缓存：{_SCRATCH}（临时目录——探测不往 outputs/ 里写东西）\n")
     app = QApplication.instance() or QApplication([])
     apply_app_theme(app)
+    # 与测试夹具同一套合成曲线口径（1–8° 同步辐射几何）
+    gui_app.STARTUP_GEOMETRY = "lmfp1_lab6"
     window = create_window()
     try:
         # 传**绝对路径**：应用按进程工作目录解析相对路径，脚本要能在任何

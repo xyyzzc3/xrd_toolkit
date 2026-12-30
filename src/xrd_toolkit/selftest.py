@@ -159,6 +159,7 @@ def run() -> int:
         import xrd_toolkit.gui.refine_workbench    # noqa: F401
         import xrd_toolkit.gui.phase_workbench     # noqa: F401
         import xrd_toolkit.gui.insitu_workbench    # noqa: F401
+        import xrd_toolkit.gui.workbench_page      # noqa: F401
         import xrd_toolkit.gui.wh_view             # noqa: F401
         import xrd_toolkit.gui.report_export       # noqa: F401
         import xrd_toolkit.services.analysis_report  # noqa: F401

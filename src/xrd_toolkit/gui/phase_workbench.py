@@ -34,7 +34,7 @@ from PySide6.QtWidgets import (
     QAbstractItemView, QApplication, QCheckBox, QComboBox, QDialog,
     QDialogButtonBox, QDoubleSpinBox,
     QFileDialog, QFrame, QHBoxLayout, QHeaderView, QLabel, QLineEdit,
-    QMdiSubWindow, QMenu, QMessageBox, QPlainTextEdit, QProgressBar,
+    QMenu, QMessageBox, QPlainTextEdit, QProgressBar,
     QPushButton, QScrollArea, QSizePolicy, QSplitter, QTableWidget,
     QTableWidgetItem, QVBoxLayout, QWidget)
 
@@ -3241,21 +3241,3 @@ def _labeled_row(text, widget):
     row.addWidget(QLabel(text))
     row.addWidget(widget, 1)
     return row
-
-
-class _PhaseSubWindow(QMdiSubWindow):
-    """物相工作台的中央子窗口：× 关闭 = 退出物相模式，内容不销毁。"""
-
-    def __init__(self, window):
-        super().__init__()
-        self._window = window
-        self.panel_key = "Phase|workbench"
-
-    def closeEvent(self, event):
-        window = self._window
-        if (not getattr(window, "_closing", False)
-                and getattr(window, "phase_btn", None) is not None
-                and window.phase_btn.isChecked()):
-            window.phase_btn.setChecked(False)     # toggled → 退出物相模式
-        event.ignore()
-        self.hide()

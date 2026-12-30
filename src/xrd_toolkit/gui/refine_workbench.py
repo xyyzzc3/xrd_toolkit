@@ -42,7 +42,7 @@ from PySide6.QtWidgets import (
     QAbstractItemView, QApplication, QCheckBox, QComboBox, QDialog,
     QDialogButtonBox, QDoubleSpinBox, QFileDialog, QFrame, QGroupBox,
     QHBoxLayout, QHeaderView, QLabel, QInputDialog, QLineEdit, QListWidget,
-    QMdiSubWindow, QMenu, QMessageBox, QPlainTextEdit, QProgressBar,
+    QMenu, QMessageBox, QPlainTextEdit, QProgressBar,
     QPushButton, QScrollArea, QSizePolicy, QSplitter, QTabWidget,
     QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
@@ -4743,25 +4743,3 @@ class RefineWorkbench(QWidget):
 
     def _set_status(self, text):
         self.status.setText(text)
-
-
-class _RefineSubWindow(QMdiSubWindow):
-    """精修工作台的中央子窗口。
-
-    × 关闭 = 退出精修模式（参数坞/日志坞恢复），但**不销毁内容**：
-    选中的曲线、CIF 和上一次结果都留着，下次点 [精修] 原样继续。
-    """
-
-    def __init__(self, window):
-        super().__init__()
-        self._window = window
-        self.panel_key = "Refine|workbench"
-
-    def closeEvent(self, event):
-        window = self._window
-        if (not getattr(window, "_closing", False)
-                and getattr(window, "refine_btn", None) is not None
-                and window.refine_btn.isChecked()):
-            window.refine_btn.setChecked(False)   # toggled → 退出精修模式
-        event.ignore()
-        self.hide()
