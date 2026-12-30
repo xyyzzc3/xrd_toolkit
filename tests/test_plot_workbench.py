@@ -332,8 +332,12 @@ class TestPlotWorkbench(unittest.TestCase):
         called = []
 
         def fake_exec(dlg):
+            from xrd_toolkit.gui import theme
             btn = dlg.findChild(QPushButton, "save_go_edit_btn")
             self.assertIsNotNone(btn, "导出弹窗应有 去画图继续编辑")
+            self.assertEqual(btn.icon().cacheKey(),
+                             theme.nav_icon("draw").cacheKey(),
+                             "去画图继续编辑也要用统一小铅笔")
             btn.click()
             return dlg.result()
 

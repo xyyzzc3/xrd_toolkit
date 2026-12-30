@@ -109,8 +109,9 @@ class _SlimToolbar(QWidget):
     `save_figure()`——**不能把这个类删成局部变量**。
     """
 
-    # (键, 文本, 悬停提示, 图标名)；放大镜/复原用 theme.nav_icon 统一细线
-    # 矢量图标（2026-12-23 用户要求所有图一套图标），画图/保存仍用原图标。
+    # (键, 文本, 悬停提示, 图标名)；放大镜/复原/画图统一用 theme.nav_icon
+    # 的细线矢量图标（2026-12-30 用户要求跳转画图所有入口统一小铅笔），
+    # 保存仍用主题保存图标。
     # 2026-12-27：原「外观…」入口统一换成「画图」——跳到画图工作台改图；
     # 保存图片保留，导出弹窗里也能点「去画图继续编辑」。
     ACTION_SPECS = (
@@ -123,7 +124,7 @@ class _SlimToolbar(QWidget):
          "调好后用 [保存图片…] 存下的就是当前画面", "zoom_to_rect"),
         ("plot_workbench", "画图",
          "把这张图送到画图工作台：改标题/坐标轴/配色/外观，并从那里导出",
-         "qt4_editor_options"),
+         "draw"),
         ("save_figure", "保存图片…", "把这张图另存为图片", "filesave"),
     )
 
@@ -148,9 +149,9 @@ class _SlimToolbar(QWidget):
         self._actions = {}
         self._icon_paths = {}
         for name, text, tip, icon in self.ACTION_SPECS:
-            path = str(icon_dir / f"{icon}.png")
-            if name in ("plot_workbench",):
-                self._icon_paths[name] = path
+            path = ("" if icon == "draw"
+                    else str(icon_dir / f"{icon}.png"))
+            self._icon_paths[name] = path
             action = QAction(self._icon_for(name, path), text, self)
             action.setToolTip(tip)
             self._actions[name] = action
