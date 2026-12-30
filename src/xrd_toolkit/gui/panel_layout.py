@@ -4,8 +4,7 @@
 panels 再导出，plot_panels 与 app 照旧经 gui_panels 取用。
 """
 from PySide6.QtCore import QEvent, QObject, QRectF, Qt
-from PySide6.QtGui import (QBrush, QColor, QPainterPath, QRegion,
-                            QResizeEvent)
+from PySide6.QtGui import (QBrush, QColor, QPainterPath, QRegion)
 from PySide6.QtWidgets import (
     QApplication, QFrame, QHBoxLayout, QLabel, QMainWindow, QMdiArea,
     QMdiSubWindow, QPushButton, QStackedWidget, QVBoxLayout, QWidget)
@@ -507,126 +506,6 @@ def _toggle_pop_out(window: QMainWindow, key: str) -> None:
             btn.setText("弹出")
         _log(window, f"已收回面板：{sub.windowTitle()}")
 
-
-
-# ══ 工作台子窗口最大化（2026-11-12 用户口径）══════════════════
-def _maximize_subwindow(dock) -> None:
-    """进入工作台时把它的中央子窗口铺满绘图区。
-
-    2026-11-11 的初版最大化的主窗口，用户 2026-11-12 纠正：要的是
-    **工作区的子窗口**（如校准的那张 2D 图）最大化，主窗口大小由用户
-    自己掌握。子窗口只是 QMdiSubWindow：showMaximized 让它在 MDI 里
-    铺满，原生最大化按钮仍然可用；退出工作台时子窗口只是 hide（状态
-    保留），再进来仍是最大化。
-    """
-    if dock is None:
-        return
-    if not dock.isMaximized():
-        dock.showMaximized()
-
-
-def _show_workbench_window(dock) -> None:
-    """工作台子上屏：关更新 → 显示/最大化 → 同步画一帧 → 开更新。
-
-    2026-11-18（用户："点精修会先出一瞬间的空白，占满整个工作台"）：
-    新建的大画布工作台先 show 再 maximize 时，系统会先合成一帧白底，
-    matplotlib 的首次绘制（实测 ~120 ms）排在它后面，于是整块空白一闪。
-    这里在隐藏状态先关更新，布局定型后让工作台自己同步画（工作台可选
-    提供 `render_now()`），最后一次性重绘——白帧不提交给系统。交互时
-    的 `draw_idle` 不受影响。
-    """
-    if dock is None:
-        return
-    if dock.isVisible():
-        dock.show()
-        dock.raise_()
-        _maximize_subwindow(dock)
-        return
-    dock.setUpdatesEnabled(False)
-    try:
-        dock.show()
-        dock.raise_()
-        _maximize_subwindow(dock)
-        widget = dock.widget()
-        if widget is not None:
-            widget.ensurePolished()
-            layout = widget.layout()
-            if layout is not None:
-                layout.activate()
-            render = getattr(widget, "render_now", None)
-            if callable(render):
-                render()
-    finally:
-        dock.setUpdatesEnabled(True)
-    dock.repaint()
-
-
-def _snapshot_plot_layout(window) -> dict:
-    """进入工作台前记下每个 1D/2D 子窗口的几何与最大化状态（2026-11-18）。
-
-    最大化工作台会抢 Qt 的"最大化槽位"，把原本最大化的图还原、把其它
-    子窗口的几何交给 Qt 自己记；退出后不一定回得去。这里自己记一份，
-    退出时按它还原（窗口层面），内容层面再由 `_refresh_plot_after_workbench`
-    收口。
-    """
-    layout = {}
-    for key, dock in list(getattr(window, "plot_docks", {}).items()):
-        if isinstance(dock, QMdiSubWindow):
-            layout[key] = (dock.geometry().getRect(), dock.isMaximized())
-    return layout
-
-
-def _restore_plot_layout(window, layout) -> None:
-    """按进入工作台前的快照还原子窗口几何与最大化状态。"""
-    if not layout:
-        return
-    for key, (rect, maximized) in layout.items():
-        dock = getattr(window, "plot_docks", {}).get(key)
-        if not isinstance(dock, QMdiSubWindow):
-            continue
-        if maximized:
-            dock.showMaximized()
-        else:
-            dock.showNormal()
-            dock.setGeometry(*rect)
-
-
-def _refresh_plot_after_workbench(dock) -> None:
-    """工作台退出后，让面板按当前尺寸重排、重算 DPI 并同步重画一次。
-
-    2026-11-18（用户："关掉精修工作台后 1D 图整体放大，子窗口大小没变"）：
-    面板被最大化工作台遮住期间，matplotlib 画布缓存的像素比或图形尺寸
-    可能停在隐藏前的值——Retina 上会按旧缓冲放大绘制。这里依次：
-    布局定型 → 刷新缓存 DPR（变化时它自己会触发 resize）→ 合成一次
-    resize（重算 figure 的英寸尺寸）→ 同步 draw。不依赖具体哪一步落后，
-    隐藏/显示的各种路径都能收口。
-    """
-    content = _content(dock)
-    if content is None:
-        return
-    layout = content.layout()
-    if layout is not None:
-        layout.activate()
-    canvas = getattr(content, "canvas", None)
-    if canvas is None:
-        return
-    update = getattr(canvas, "_update_pixel_ratio", None)
-    if callable(update):
-        try:
-            update()
-        except RuntimeError:
-            return
-    try:
-        canvas.resizeEvent(QResizeEvent(canvas.size(), canvas.size()))
-    except Exception:                              # noqa: BLE001
-        pass
-    try:
-        canvas.draw()
-    except Exception:                              # noqa: BLE001
-        try:
-            canvas.draw_idle()
-        except Exception:                          # noqa: BLE001
-            pass
 
 
 # ══ 校准 / 掩膜：参数坞按"不缩小中央 2D 图"拉宽（2026-11-14 用户口径）══

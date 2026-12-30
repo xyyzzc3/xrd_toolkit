@@ -1337,7 +1337,7 @@ class TestCompare(unittest.TestCase):
             w.close()
 
     def test_compare_three_files(self):
-        """三个文件也能叠：三条曲线、图例齐全、标题 = A 等 3 个文件。"""
+        """三个文件也能叠：三条曲线、图例齐全、图内标题 = XRD comparison · 3 patterns。"""
         def fake3(path_str, geom, npt):
             scale = {"fake_a.tif": 1, "fake_b.tif": 10,
                      "fake_c.tif": 100}[Path(path_str).name]
@@ -1352,7 +1352,7 @@ class TestCompare(unittest.TestCase):
             self.assertTrue(_wait_until(lambda: len(ax.lines) >= 3))
             self.assertEqual([line.get_label() for line in ax.lines],
                              ["fake_a.tif", "fake_b.tif", "fake_c.tif"])
-            self.assertIn("等 3 个文件", ax.get_title())
+            self.assertIn("3 patterns", ax.get_title())
             self.assertIn("对比完成：3 条曲线", w.log_text.toPlainText())
             # 颜色循环不重样（前三条 = C0/C1/C2）
             self.assertEqual(len({line.get_color() for line in ax.lines}), 3)

@@ -81,7 +81,7 @@ from PySide6.QtWidgets import (
 from xrd_toolkit import config, paths
 from xrd_toolkit.cli import CURVE_EXTS, SUPPORTED_EXTS   # 文件夹导入的格式白名单（与 CLI 菜单一致）
 from xrd_toolkit.gui.appearance_dialog import _open_appearance_dialog
-from xrd_toolkit.gui.theme import apply_app_theme, brand_subwindow
+from xrd_toolkit.gui.theme import apply_app_theme
 from xrd_toolkit.gui import theme as gui_theme
 from xrd_toolkit.gui.polish import (
     ToolbarSeparator, install_card_rim, install_dock_titlebars, paint_card_rim)
@@ -119,9 +119,7 @@ from xrd_toolkit.gui.panel_state import (
     _note_user_edit, _param_box_set, _pending_names, _proc_settings,
     _reload_config_combo, _set_focus, set_geometry)
 from xrd_toolkit.gui.panel_layout import (
-    _maximize_subwindow, _refresh_plot_after_workbench,
-    _restore_param_dock_width, _restore_plot_layout, _settle,
-    _show_workbench_window, _snapshot_plot_layout, _widen_param_dock_for_task)
+    _restore_param_dock_width, _settle, _widen_param_dock_for_task)
 from xrd_toolkit.gui.panel_state import _proc_curve
 from xrd_toolkit.gui.plot_compare import (
     _plot_compare, _plot_heatmap, _refresh_compare, _refresh_compare_family,
@@ -797,11 +795,12 @@ def _open_entry_in_workbench(window: QMainWindow, item) -> bool:
 def _open_mask_workbench(window: QMainWindow) -> None:
     """打开/前置中央掩膜工作台（工具栏 [掩膜]）。
 
-    内容（MaskWorkbench）常驻主窗口；子窗口只是显示容器。× 关闭 =
+    内容（MaskWorkbench）常驻主窗口；中央堆叠页只是显示容器。× 关闭 =
     退出掩膜模式（参数坞/日志坞恢复），内容不销毁，下次原样继续。
     模块级延迟导入避开 app ↔ mask_editor 的环。
     """
-    from xrd_toolkit.gui.mask_editor import MaskWorkbench, _MaskSubWindow
+    from xrd_toolkit.gui.mask_editor import MaskWorkbench
+    from xrd_toolkit.gui.workbench_page import WorkbenchPage
     if getattr(window, "mask_editor", None) is None:
         window.mask_editor = MaskWorkbench(window)
         pending_mask = getattr(window, "_legacy_mask_preset", None)
@@ -813,21 +812,23 @@ def _open_mask_workbench(window: QMainWindow) -> None:
                 apply_legacy(pending_mask)
     dock = getattr(window, "mask_dock", None)
     if dock is None:
-        dock = _MaskSubWindow(window)
-        dock.setObjectName("mask_workbench")
+        def _close():
+            btn = getattr(window, "mask_btn", None)
+            if btn is not None and btn.isChecked():
+                btn.setChecked(False)
+            else:
+                _exit_mask_mode(window)
+
+        dock = WorkbenchPage(
+            window, "掩膜工作台", on_close=_close,
+            panel_key="Mask|workbench", object_name="mask_workbench")
         dock.setWidget(window.mask_editor)
-        window.mdi.addSubWindow(dock)
-        brand_subwindow(dock)
+        stack = getattr(window, "center_stack", None)
+        if stack is not None:
+            stack.addWidget(dock)
         window.mask_dock = dock
-        dock.setWindowTitle("掩膜工作台")
-        area = window.mdi.viewport().size()
-        dock.resize(max(640, area.width() - 40),
-                    max(480, area.height() - 40))
-        dock.move(12, 12)
-    dock.show()
-    dock.raise_()
     window.mask_editor.prefer_checked_image()
-    _maximize_subwindow(dock)
+    _show_workbench_page(window, dock)
 
 
 def _enter_mask_mode(window: QMainWindow) -> None:
@@ -854,7 +855,6 @@ def _enter_mask_mode(window: QMainWindow) -> None:
     # 五个分析入口熄灯（参数页不动，退出时按 _mask_prev_entrance 复原）
     _highlight_entrance(window, None)
     window.mode_label.setText("掩膜模式")
-    _set_bottom_strip_visible(window, False)
     # 首次构建掩膜台/载入 2048² 图要几百毫秒：亮等待光标
     QApplication.setOverrideCursor(Qt.WaitCursor)
     try:
@@ -887,9 +887,6 @@ def _exit_mask_mode(window: QMainWindow) -> None:
         return
     window._mask_active = False
     set_workbench_open(window, None)   # 工作台图不再显示：蓝点收回
-    dock = getattr(window, "mask_dock", None)
-    if dock is not None:
-        dock.hide()
     # Home 键还给主窗口（工作台隐藏后它的快捷键不该再抢）
     editor = getattr(window, "mask_editor", None)
     if editor is not None:
@@ -913,12 +910,15 @@ def _exit_mask_mode(window: QMainWindow) -> None:
     for name, want in saved.items():
         window._dock_intent[name] = want
     window._mask_dock_saved = None
+    stack = getattr(window, "center_stack", None)
+    page = getattr(window, "_center_workspace_page", None)
+    if stack is not None and page is not None:
+        stack.setCurrentWidget(page)
     _resync_docks(window)
     prev = getattr(window, "_mask_prev_entrance", None)
     if prev is not None:
         _highlight_entrance(window, prev)
     window.mode_label.setText("分析模式")
-    _set_bottom_strip_visible(window, True)
     window.mask_btn.setText("掩膜")
     window.mask_btn.setToolTip(_MASK_TIP)
     _log(window, "退出掩膜模式")
@@ -929,24 +929,6 @@ def _on_mask_mode(window: QMainWindow, on: bool) -> None:
         _enter_mask_mode(window)
     else:
         _exit_mask_mode(window)
-
-
-def _remember_plot_layout(window: QMainWindow) -> None:
-    """进入工作台前记下工作区里每个图子窗口（2026-11-18）。"""
-    window._workbench_plot_layout = _snapshot_plot_layout(window)
-
-
-def _restore_workspace_after_workbench(window: QMainWindow) -> None:
-    """退出工作台后：按进入前快照还原图子窗口，再刷新每个可见图内容。"""
-    _settle(window)
-    _restore_plot_layout(window,
-                         getattr(window, "_workbench_plot_layout", None))
-    window._workbench_plot_layout = None
-    for plot_dock in list(getattr(window, "plot_docks", {}).values()):
-        if plot_dock is not None:
-            # 包括此刻隐藏的面板：它们被工作台遮过，画布状态也可能停在
-            # 隐藏前；重画一次不贵，下次显示就不会带着旧尺寸。
-            _refresh_plot_after_workbench(plot_dock)
 
 
 def prepare_refine_source(window: QMainWindow, curve_key, cif_path):
@@ -988,35 +970,38 @@ _REFINE_TIP = ("精修工作台：选一条 1D 曲线和一张 CIF，"
 def _open_refine_workbench(window: QMainWindow) -> None:
     """打开/前置中央精修工作台（工具栏 [精修]）。
 
-    与掩膜工作台同一套做法：内容常驻，子窗口只是显示容器；× 关闭
+    与掩膜工作台同一套做法：内容常驻，中央堆叠页只是显示容器；× 关闭
     = 退出精修模式，内容不销毁。模块级延迟导入避开 app ↔
     refine_workbench 的环。
     """
-    from xrd_toolkit.gui.refine_workbench import (
-        RefineWorkbench, _RefineSubWindow)
+    from xrd_toolkit.gui.refine_workbench import RefineWorkbench
+    from xrd_toolkit.gui.workbench_page import WorkbenchPage
     if getattr(window, "refine_editor", None) is None:
         window.refine_editor = RefineWorkbench(window)
         from xrd_toolkit.gui import ui_state
         ui_state.restore_workbench_layout(window.refine_editor, "refine")
     dock = getattr(window, "refine_dock", None)
     if dock is None:
-        dock = _RefineSubWindow(window)
-        dock.setObjectName("refine_workbench")
+        def _close():
+            btn = getattr(window, "refine_btn", None)
+            if btn is not None and btn.isChecked():
+                btn.setChecked(False)
+            else:
+                _exit_refine_mode(window)
+
+        dock = WorkbenchPage(
+            window, "精修工作台", on_close=_close,
+            panel_key="Refine|workbench", object_name="refine_workbench")
         dock.setWidget(window.refine_editor)
-        window.mdi.addSubWindow(dock)
-        brand_subwindow(dock)
+        stack = getattr(window, "center_stack", None)
+        if stack is not None:
+            stack.addWidget(dock)
         window.refine_dock = dock
-        dock.setWindowTitle("精修工作台")
-        area = window.mdi.viewport().size()
-        dock.resize(max(720, area.width() - 40),
-                    max(520, area.height() - 40))
-        dock.move(12, 12)
     window.refine_editor.refresh_curves()
     window.refine_editor.refresh_cifs()
     _select_checked_curve(window, window.refine_editor)
-    # 关更新 → 显示/最大化 → 同步画一帧 → 开更新：首帧不再闪白
-    # （2026-11-18 用户："点精修会先出一瞬间的空白，占满整个工作台"）。
-    _show_workbench_window(dock)
+    # 堆叠页显示：切页 + 同步画一帧（render_now），首帧不再闪白。
+    _show_workbench_page(window, dock)
 
 
 def _enter_refine_mode(window: QMainWindow) -> None:
@@ -1038,8 +1023,6 @@ def _enter_refine_mode(window: QMainWindow) -> None:
     _resync_docks(window)
     _highlight_entrance(window, None)
     window.mode_label.setText("精修模式")
-    _set_bottom_strip_visible(window, False)
-    _remember_plot_layout(window)
     _open_refine_workbench(window)
     window.refine_btn.setText("退出精修")
     window.refine_btn.setToolTip("退出精修工作台，回到分析模式")
@@ -1052,20 +1035,19 @@ def _exit_refine_mode(window: QMainWindow) -> None:
         return
     window._refine_active = False
     set_workbench_open(window, None)
-    dock = getattr(window, "refine_dock", None)
-    if dock is not None:
-        dock.hide()
     saved = getattr(window, "_refine_dock_saved", None) or {}
     for name, want in saved.items():
         window._dock_intent[name] = want
     window._refine_dock_saved = None
+    stack = getattr(window, "center_stack", None)
+    page = getattr(window, "_center_workspace_page", None)
+    if stack is not None and page is not None:
+        stack.setCurrentWidget(page)
     _resync_docks(window)
-    _restore_workspace_after_workbench(window)
     prev = getattr(window, "_refine_prev_entrance", None)
     if prev is not None:
         _highlight_entrance(window, prev)
     window.mode_label.setText("分析模式")
-    _set_bottom_strip_visible(window, True)
     window.refine_btn.setText("精修")
     window.refine_btn.setToolTip(_REFINE_TIP)
     _log(window, "退出精修模式")
@@ -1083,28 +1065,32 @@ _PHASE_TIP = ("物相工作台：选一条 1D 曲线，对相库里的 CIF 打�
 
 def _open_phase_workbench(window: QMainWindow) -> None:
     """打开/前置中央物相工作台（工具栏 [物相]）。"""
-    from xrd_toolkit.gui.phase_workbench import (
-        PhaseWorkbench, _PhaseSubWindow)
+    from xrd_toolkit.gui.phase_workbench import PhaseWorkbench
+    from xrd_toolkit.gui.workbench_page import WorkbenchPage
     if getattr(window, "phase_editor", None) is None:
         window.phase_editor = PhaseWorkbench(window)
         from xrd_toolkit.gui import ui_state
         ui_state.restore_workbench_layout(window.phase_editor, "phase")
     dock = getattr(window, "phase_dock", None)
     if dock is None:
-        dock = _PhaseSubWindow(window)
-        dock.setObjectName("phase_workbench")
+        def _close():
+            btn = getattr(window, "phase_btn", None)
+            if btn is not None and btn.isChecked():
+                btn.setChecked(False)
+            else:
+                _exit_phase_mode(window)
+
+        dock = WorkbenchPage(
+            window, "物相工作台", on_close=_close,
+            panel_key="Phase|workbench", object_name="phase_workbench")
         dock.setWidget(window.phase_editor)
-        window.mdi.addSubWindow(dock)
-        brand_subwindow(dock)
+        stack = getattr(window, "center_stack", None)
+        if stack is not None:
+            stack.addWidget(dock)
         window.phase_dock = dock
-        dock.setWindowTitle("物相工作台")
-        area = window.mdi.viewport().size()
-        dock.resize(max(720, area.width() - 40),
-                    max(520, area.height() - 40))
-        dock.move(12, 12)
     window.phase_editor.refresh_curves()
     _select_checked_curve(window, window.phase_editor)
-    _show_workbench_window(dock)
+    _show_workbench_page(window, dock)
 
 
 def _enter_phase_mode(window: QMainWindow) -> None:
@@ -1126,8 +1112,6 @@ def _enter_phase_mode(window: QMainWindow) -> None:
     _resync_docks(window)
     _highlight_entrance(window, None)
     window.mode_label.setText("物相模式")
-    _set_bottom_strip_visible(window, False)
-    _remember_plot_layout(window)
     _open_phase_workbench(window)
     window.phase_btn.setText("退出物相")
     window.phase_btn.setToolTip("退出物相工作台，回到分析模式")
@@ -1140,20 +1124,19 @@ def _exit_phase_mode(window: QMainWindow) -> None:
         return
     window._phase_active = False
     set_workbench_open(window, None)
-    dock = getattr(window, "phase_dock", None)
-    if dock is not None:
-        dock.hide()
     saved = getattr(window, "_phase_dock_saved", None) or {}
     for name, want in saved.items():
         window._dock_intent[name] = want
     window._phase_dock_saved = None
+    stack = getattr(window, "center_stack", None)
+    page = getattr(window, "_center_workspace_page", None)
+    if stack is not None and page is not None:
+        stack.setCurrentWidget(page)
     _resync_docks(window)
-    _restore_workspace_after_workbench(window)
     prev = getattr(window, "_phase_prev_entrance", None)
     if prev is not None:
         _highlight_entrance(window, prev)
     window.mode_label.setText("分析模式")
-    _set_bottom_strip_visible(window, True)
     window.phase_btn.setText("物相")
     window.phase_btn.setToolTip(_PHASE_TIP)
     _log(window, "退出物相模式")
@@ -1173,26 +1156,30 @@ _INSITU_TIP = ("序列批处理工作台（通用多相·批处理设置）：�
 
 def _open_insitu_workbench(window: QMainWindow) -> None:
     """打开/前置中央序列批处理工作台（工具栏 [序列批处理]）。"""
-    from xrd_toolkit.gui.insitu_workbench import (
-        InSituWorkbench, _InSituSubWindow)
+    from xrd_toolkit.gui.insitu_workbench import InSituWorkbench
+    from xrd_toolkit.gui.workbench_page import WorkbenchPage
     if getattr(window, "insitu_editor", None) is None:
         window.insitu_editor = InSituWorkbench(window)
         from xrd_toolkit.gui import ui_state
         ui_state.restore_workbench_layout(window.insitu_editor, "insitu")
     dock = getattr(window, "insitu_dock", None)
     if dock is None:
-        dock = _InSituSubWindow(window)
-        dock.setObjectName("insitu_workbench")
+        def _close():
+            btn = getattr(window, "insitu_btn", None)
+            if btn is not None and btn.isChecked():
+                btn.setChecked(False)
+            else:
+                _exit_insitu_mode(window)
+
+        dock = WorkbenchPage(
+            window, "序列批处理工作台（通用多相）", on_close=_close,
+            panel_key="InSitu|workbench", object_name="insitu_workbench")
         dock.setWidget(window.insitu_editor)
-        window.mdi.addSubWindow(dock)
-        brand_subwindow(dock)
+        stack = getattr(window, "center_stack", None)
+        if stack is not None:
+            stack.addWidget(dock)
         window.insitu_dock = dock
-        dock.setWindowTitle("序列批处理工作台（通用多相）")
-        area = window.mdi.viewport().size()
-        dock.resize(max(720, area.width() - 40),
-                    max(520, area.height() - 40))
-        dock.move(12, 12)
-    _show_workbench_window(dock)
+    _show_workbench_page(window, dock)
 
 
 def _enter_insitu_mode(window: QMainWindow) -> None:
@@ -1214,8 +1201,6 @@ def _enter_insitu_mode(window: QMainWindow) -> None:
     _resync_docks(window)
     _highlight_entrance(window, None)
     window.mode_label.setText("序列批处理模式")
-    _set_bottom_strip_visible(window, False)
-    _remember_plot_layout(window)
     _open_insitu_workbench(window)
     editor = window.insitu_editor
     checked_raw = [s for s in gui_sources.checked_sources(window)
@@ -1239,20 +1224,19 @@ def _exit_insitu_mode(window: QMainWindow) -> None:
         return
     window._insitu_active = False
     set_workbench_open(window, None)
-    dock = getattr(window, "insitu_dock", None)
-    if dock is not None:
-        dock.hide()
     saved = getattr(window, "_insitu_dock_saved", None) or {}
     for name, want in saved.items():
         window._dock_intent[name] = want
     window._insitu_dock_saved = None
+    stack = getattr(window, "center_stack", None)
+    page = getattr(window, "_center_workspace_page", None)
+    if stack is not None and page is not None:
+        stack.setCurrentWidget(page)
     _resync_docks(window)
-    _restore_workspace_after_workbench(window)
     prev = getattr(window, "_insitu_prev_entrance", None)
     if prev is not None:
         _highlight_entrance(window, prev)
     window.mode_label.setText("分析模式")
-    _set_bottom_strip_visible(window, True)
     window.insitu_btn.setText("序列批处理")
     window.insitu_btn.setToolTip(_INSITU_TIP)
     _log(window, "退出序列批处理模式")
@@ -1287,10 +1271,8 @@ def _open_draw_workbench_dock(window: QMainWindow):
     return dock
 
 
-def _show_draw_workbench_page(window: QMainWindow, dock=None) -> None:
-    """把中央堆叠页切到画图工作台并确保首帧已画（底层 MDI 完全不动）。"""
-    if dock is None:
-        dock = getattr(window, "draw_dock", None)
+def _show_workbench_page(window: QMainWindow, dock=None) -> None:
+    """把中央堆叠页切到某个工作台并确保首帧已画（底层 MDI 完全不动）。"""
     if dock is None:
         return
     stack = getattr(window, "center_stack", None)
@@ -1307,7 +1289,17 @@ def _show_draw_workbench_page(window: QMainWindow, dock=None) -> None:
             layout.activate()
         render = getattr(widget, "render_now", None)
         if callable(render):
-            render()
+            try:
+                render()
+            except Exception:                  # noqa: BLE001
+                pass
+
+
+def _show_draw_workbench_page(window: QMainWindow, dock=None) -> None:
+    """画图工作台版本：保持旧函数名，转调通用堆叠页显示。"""
+    if dock is None:
+        dock = getattr(window, "draw_dock", None)
+    _show_workbench_page(window, dock)
 
 
 def _open_draw_workbench(window: QMainWindow, select_key=None) -> None:

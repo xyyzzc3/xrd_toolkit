@@ -7899,7 +7899,7 @@ class PlotWorkbench(QWidget):
             preview.clear(f"预览渲染失败：{err}")
 
     def render_now(self) -> None:
-        """工作台上屏时由 _show_workbench_window 调用：确保首帧有图。"""
+        """工作台堆叠页上屏时由 _show_workbench_page 调用：确保首帧有图。"""
         if self._current_key is not None:
             self._render_preview()
 

@@ -734,8 +734,7 @@ class TestMaskEditor(unittest.TestCase):
                                msg="参数坞拉宽不许缩小中央 2D 图")
         self.assertEqual(w.mode_label.text(), "掩膜模式")
         self.assertEqual(w.mask_btn.text(), "退出掩膜")
-        self.assertTrue(w._bottom_strip.isHidden(),
-                        "工作台里底部横带应隐藏")
+        self.assertTrue(w._center_workspace_page.isHidden(), "工作台里分析页（含底部横带）应隐藏")
         w.mask_btn.click()
         QApplication.processEvents()
         self.assertTrue(w.param_dock.isVisible())

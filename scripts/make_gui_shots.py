@@ -848,7 +848,7 @@ def _mask_editor_setup(window, *, zoom=0.45):
             _SCRATCH / "lmfp_mask.mask.npz", editor.mask,
             source=editor._ensure_source(), meta=editor._recipe_meta())
         editor._update_status()
-    window.mask_dock.resize(1400, 1000)
+    # 方案 C：工作台是中央堆叠页，自动铺满中央区（不再手动 resize MDI 子窗口）
     settle(600)
     if zoom:
         editor._zoom_about(c, r, zoom)           # 放大到能看清 mask
@@ -945,7 +945,7 @@ def shot_refine(window) -> None:
         editor._set_status("仪器基线已保存")
     window.resize(1600, 1000)
     settle(400)
-    fit_dock(window, window.refine_dock)
+    settle(300)  # 方案 C：堆叠页已自动铺满中央区
     save(window, "gui_refine")
 
 
@@ -980,7 +980,7 @@ def shot_phase(window) -> None:
         settle(400)
     window.resize(1600, 1000)
     settle(400)
-    fit_dock(window, window.phase_dock)
+    settle(300)  # 方案 C：堆叠页已自动铺满中央区
     save(window, "gui_phase")
 
 
@@ -1036,7 +1036,7 @@ def shot_insitu(window) -> None:
     settle(500)
     window.resize(1600, 1000)
     settle(400)
-    fit_dock(window, window.insitu_dock)
+    settle(300)  # 方案 C：堆叠页已自动铺满中央区
     save(window, "gui_insitu")
 
 

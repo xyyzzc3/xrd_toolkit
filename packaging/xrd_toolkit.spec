@@ -129,6 +129,7 @@ hiddenimports += collect_submodules("spglib")
 # 函数内延迟导入的新工作台（显式钉住，别指望静态分析全收）
 hiddenimports += ["xrd_toolkit.gui.refine_workbench",
                   "xrd_toolkit.gui.phase_workbench",
+                  "xrd_toolkit.gui.workbench_page",
                   "xrd_toolkit.gui.insitu_workbench",
                   "xrd_toolkit.gui.wh_view",
                   "xrd_toolkit.gui.report_export",

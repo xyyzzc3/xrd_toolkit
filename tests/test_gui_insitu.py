@@ -179,8 +179,7 @@ class TestInSituWorkbench(unittest.TestCase):
         self.assertFalse(self.w.isMaximized(), "主窗口不应被最大化")
         self.assertFalse(self.w.param_dock.isVisible())
         self.assertFalse(self.w.log_dock.isVisible())
-        self.assertTrue(self.w._bottom_strip.isHidden(),
-                        "工作台里底部横带应隐藏")
+        self.assertTrue(self.w._center_workspace_page.isHidden(), "工作台里分析页（含底部横带）应隐藏")
 
         self.w.refine_btn.click()
         QApplication.processEvents()

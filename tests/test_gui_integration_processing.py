@@ -1959,6 +1959,10 @@ class TestLongNames(unittest.TestCase):
         w = create_window()
         try:
             w.show()
+            # 2026-12-16 窗口化后参数坞默认收起；本用例量的是参数坞布局，
+            # 必须先展开并让布局跑完，否则标签停在默认 640×480、量不到缩略行高。
+            w.param_dock.show()
+            QApplication.processEvents()
             width_before = w.param_dock.width()
             self._plot_long(w)
             title = f"1D_{Path(self.LONG).name}"
@@ -1969,7 +1973,8 @@ class TestLongNames(unittest.TestCase):
             self.assertLessEqual(w.param_dock.width(), width_before + 5)
             # 显示层面是单行（不换行占两行）
             one_line = w.focus_label.fontMetrics().height()
-            self.assertLessEqual(w.focus_label.height(), one_line + 4)
+            # 单行高度允许样式上下留白；两行/未布局（旧 480）都会远超这里
+            self.assertLessEqual(w.focus_label.height(), one_line + 8)
         finally:
             with mock.patch.object(gui_app, "_confirm_close",
                                    return_value="discard"):

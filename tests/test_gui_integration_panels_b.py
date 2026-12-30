@@ -2090,7 +2090,7 @@ class TestStatusBarPartition(unittest.TestCase):
         w = create_window()
         try:
             self.assertEqual(w.coord_label.frameShape(), QFrame.StyledPanel)
-            self.assertIn("monospace", w.coord_label.styleSheet())
+            self.assertIn("Arial", w.coord_label.styleSheet())
             self.assertFalse(w.statusBar().isAncestorOf(w.coord_label),
                              "坐标读数已搬去绘图区横带")
             self.assertTrue(w.centralWidget().isAncestorOf(w.coord_label))
@@ -2158,7 +2158,8 @@ class TestPlotStripLayout(unittest.TestCase):
             self.assertGreater(slot, 260, "宽敞时该比旧上限 230 宽得多")
             # 造一段"刚好放得下"的长文本：起点本身比旧上限 230 长
             fm = w.coord_label.fontMetrics()
-            base = "LMFP_1_atten0-00029.tif · 2θ 3.214°"
+            base = ("LMFP_1_atten0-00029.tif · 2θ 3.214° · "
+                    "4.567° · 5.678°")
             self.assertGreater(fm.horizontalAdvance(base), 230,
                                "前置：这段比旧上限长（旧行为必被裁）")
             long_text = base

@@ -456,8 +456,8 @@ class TestRefineWorkbench(unittest.TestCase):
         self.assertTrue(self.w.refine_dock.isVisible())
         self.assertFalse(self.w.param_dock.isVisible())
         self.assertFalse(self.w.log_dock.isVisible())
-        self.assertTrue(self.w._bottom_strip.isHidden(),
-                        "工作台里底部横带（坐标/排列/缩放/全关）应隐藏")
+        self.assertTrue(self.w._center_workspace_page.isHidden(),
+                        "工作台里分析页（含底部横带）应隐藏")
 
         self.w.refine_btn.click()
         QApplication.processEvents()
@@ -467,8 +467,8 @@ class TestRefineWorkbench(unittest.TestCase):
         self.assertEqual(self.w.mode_label.text(), "分析模式")
         self.assertFalse(self.w.param_dock.isVisible())
         self.assertTrue(self.w.log_dock.isVisible())
-        self.assertFalse(self.w._bottom_strip.isHidden(),
-                         "退出工作台应恢复底部横带")
+        self.assertFalse(self.w._center_workspace_page.isHidden(),
+                         "退出工作台应回到分析页")
 
     def test_first_entry_renders_before_showing(self):
         """进入精修先同步渲染一帧（2026-11-18：整块白闪现）。"""
@@ -481,30 +481,28 @@ class TestRefineWorkbench(unittest.TestCase):
         self.assertTrue(self.w.refine_dock.isVisible())
         self.assertTrue(self.w.refine_dock.updatesEnabled())
 
-    def test_exit_refreshes_open_plots(self):
-        """退出精修后，原本打开的 1D 面板要按当前尺寸重排重画（2026-11-18）。"""
+    def test_exit_refine_returns_without_redrawing_or_touching_panels(self):
+        """退出精修只切回堆叠页，不强制重画/改尺寸底层图（方案 C 同款）。"""
         dock = self._open_panel()
-        from xrd_toolkit.gui import app as app_mod
-        with mock.patch.object(
-                app_mod, "_refresh_plot_after_workbench") as refresh:
-            self._enter()
-            self.w.refine_btn.click()
-            QApplication.processEvents()
-        self.assertTrue(refresh.called, "退出工作台没刷新已打开的面板")
-        self.assertTrue(
-            any(call.args and call.args[0] is dock
-                for call in refresh.call_args_list),
-            "刷新调用没带上这条 1D 面板")
-
-    def test_refresh_plot_helper_draws_synchronously(self):
-        dock = self._open_panel()
-        from xrd_toolkit.gui.panel_layout import _refresh_plot_after_workbench
         content = dock.widget()
-        size = content.canvas.size()
-        with mock.patch.object(content.canvas, "draw") as draw:
-            _refresh_plot_after_workbench(dock)
-        self.assertTrue(draw.called, "刷新必须同步重画画布")
-        self.assertEqual(content.canvas.size(), size, "刷新不该改变画布尺寸")
+        canvas = content.canvas
+        size = (canvas.width(), canvas.height())
+        geo = dock.geometry().getRect()
+        fig = tuple(round(float(v), 3)
+                    for v in content.figure.get_size_inches())
+        self._enter()
+        self.assertTrue(self.w.refine_dock.isVisible())
+        with mock.patch.object(canvas, "draw") as draw:
+            self.w.refine_btn.click()
+        self.assertFalse(draw.called, "退出精修不该强制同步重画底层图")
+        QApplication.processEvents()
+        self.assertEqual(self.w.center_stack.currentIndex(), 0)
+        self.assertFalse(self.w.refine_dock.isVisible())
+        self.assertEqual((canvas.width(), canvas.height()), size)
+        self.assertEqual(dock.geometry().getRect(), geo)
+        self.assertEqual(tuple(round(float(v), 3)
+                               for v in content.figure.get_size_inches()), fig)
+        self.assertFalse(self.w._center_workspace_page.isHidden())
 
     def test_prepare_refine_source_before_entry(self):
         """[送去精修] 先进编辑器选好曲线、再显示（2026-11-18：闪空白）。"""

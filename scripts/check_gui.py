@@ -774,7 +774,7 @@ def check_mask_editor(window, lmfp: str) -> None:
     走用户路径：按钮 click + 画布真鼠标事件；不直接改 `editor.mask`。
     """
     print("\nI. 掩膜工作台（真图 + 真画布事件）")
-    # 工作台住在主窗口的 MDI 区：主窗口没 show 时子窗口不可见、
+    # 工作台住在中央堆叠页：主窗口没 show 时页面不可见、
     # showEvent（自动载入勾选图）也不会发——探针必须走真实的显示路径
     window.show()
     QApplication.processEvents()
@@ -793,8 +793,8 @@ def check_mask_editor(window, lmfp: str) -> None:
     editor = window.mask_editor
     report(window.mask_dock is not None
            and window.mask_dock.isVisible()
-           and window.mask_dock.mdiArea() is window.mdi,
-           "工作台住在中央 MDI 区（不是独立窗口）")
+           and window.center_stack.currentWidget() is window.mask_dock,
+           "工作台住在中央堆叠页（不占用 MDI 图子窗口）")
     report(window.param_dock.isVisible()
            and window.param_stack.currentIndex()
            == window.PARAM_PAGES.get("掩膜")

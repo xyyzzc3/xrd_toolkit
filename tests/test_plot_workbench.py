@@ -252,15 +252,12 @@ class TestPlotWorkbench(unittest.TestCase):
         self.assertNotIn(self.w.draw_dock, self.w.mdi.subWindowList())
         self.assertEqual(_snap(big), before_big, "进入画图工作台改了底层面板")
         self.assertEqual(_snap(small), before_small)
-        # 退出：不调用旧的几何恢复/全量刷新，也不同步重画底层图
+        # 旧的几何恢复/全量刷新已删除；退出也不同步重画底层图
+        self.assertFalse(hasattr(app_mod, "_restore_workspace_after_workbench"))
+        self.assertFalse(hasattr(app_mod, "_refresh_plot_after_workbench"))
         big_content = gui_state._content(big)
-        with mock.patch.object(app_mod, "_restore_workspace_after_workbench",
-                               side_effect=AssertionError("画图工作台不该走旧恢复")) as old_restore, \
-             mock.patch.object(app_mod, "_refresh_plot_after_workbench",
-                               side_effect=AssertionError("画图工作台不该全量刷新")), \
-             mock.patch.object(big_content.canvas, "draw") as draw_mock:
+        with mock.patch.object(big_content.canvas, "draw") as draw_mock:
             ed.return_btn.click()
-        self.assertFalse(old_restore.called)
         self.assertFalse(draw_mock.called, "退出画图工作台不应同步重画底层图")
         QApplication.processEvents()
         self.assertEqual(self.w.center_stack.currentIndex(), 0)

@@ -64,20 +64,21 @@ class TestWelcomeCard(unittest.TestCase):
                          "关掉全部子窗口后欢迎卡应回来")
         self.assertFalse(self.w.mdi.subWindowList())
 
-    def test_hidden_workbench_subwindow_does_not_block_welcome(self):
-        """退出工作台后子窗口只 hide、仍在 subWindowList，欢迎页要回来。"""
+    def test_stacked_workbench_page_does_not_block_welcome(self):
+        """工作台住中央堆叠页：进工作台藏分析页，退出回分析页欢迎卡还在。"""
         self.w.mask_btn.click()
         self._settle()
-        self.assertTrue(self.w.mdi.subWindowList())
-        self.assertTrue(self.w.welcome_card.isHidden(),
-                        "进入掩膜工作台后欢迎页应隐藏")
+        self.assertIs(self.w.center_stack.currentWidget(), self.w.mask_dock)
+        self.assertEqual(self.w.mdi.subWindowList(), [],
+                         "工作台不再占用 MDI 图子窗口")
+        self.assertTrue(self.w._center_workspace_page.isHidden())
+        self.assertFalse(self.w.welcome_card.isVisible(),
+                         "进入掩膜工作台后欢迎页不可见")
         self.w.mask_btn.click()
         self._settle()
-        subs = self.w.mdi.subWindowList()
-        self.assertTrue(subs, "退出后掩膜子窗口应保留（只隐藏）")
-        self.assertTrue(all(sub.isHidden() for sub in subs))
-        self.assertFalse(self.w.welcome_card.isHidden(),
-                         "隐藏的工作台子窗口不应挡住欢迎页")
+        self.assertFalse(self.w._center_workspace_page.isHidden())
+        self.assertTrue(self.w.welcome_card.isVisible(),
+                        "回到分析页后欢迎页应回来")
         # 有真正显示着的图面板时，欢迎页仍要隐藏
         sub = self.w.mdi.addSubWindow(QWidget())
         sub.resize(200, 150)

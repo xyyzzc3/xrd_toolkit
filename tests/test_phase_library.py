@@ -106,8 +106,11 @@ class TestBundledLibraryButtons(unittest.TestCase):
         self.w.refine_btn.click()
         QApplication.processEvents()
         editor = self.w.refine_editor
-        editor.bundled_lib_btn.click()
-        QApplication.processEvents()
+        # 2026-12-22 起 [内置相库] 会直接弹结构选择框；离屏测试必须拦掉模态框
+        with mock.patch.object(editor, "_choose_structure_dialog") as choose:
+            editor.bundled_lib_btn.click()
+            QApplication.processEvents()
+        choose.assert_called_once()
         self.assertEqual(editor.lib_dir, paths.phase_library_dir())
         self.assertIn("内置精选相库", editor.status.text())
         # 结构下拉里应有库里的 CIF（按文件名排序，LaB6 只是其中之一）
