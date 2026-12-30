@@ -272,6 +272,21 @@ class TestPlotWorkbench(unittest.TestCase):
         self.assertFalse(self.w._bottom_strip.isHidden())
         self.assertFalse(self.w.draw_dock.isVisible())
 
+    def test_hidden_workspace_card_not_painted_as_ghost_shadow(self):
+        """画图堆叠页在前台时，隐藏的分析页卡片不该在主窗口上画残影阴影。"""
+        self.w.resize(1450, 880)
+        self.w.show()
+        QApplication.processEvents()
+        self.assertIn(self.w._workspace_card, self.w._card_shadow_targets())
+        ed = self._open_editor()
+        self.assertFalse(self.w._workspace_card.isVisible())
+        targets = self.w._card_shadow_targets()
+        self.assertNotIn(self.w._workspace_card, targets,
+                         "隐藏页的卡片仍被当成阴影目标 → 主窗口露出竖线残影")
+        ed.return_btn.click()
+        QApplication.processEvents()
+        self.assertIn(self.w._workspace_card, self.w._card_shadow_targets())
+
     def test_export_dialog_has_go_edit_button(self):
         called = []
 

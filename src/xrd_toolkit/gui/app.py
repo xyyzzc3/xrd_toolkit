@@ -259,11 +259,25 @@ class _MainWindow(QMainWindow):
         self._paint_card_shadows()
         self._paint_dock_connectors()
 
+    def _card_shadow_targets(self):
+        """真正可见的卡片/侧栏（isVisible 会看父级：堆叠页隐藏时不算）。"""
+        targets = []
+        for attr in ("file_dock", "param_dock", "log_dock",
+                     "_workspace_card"):
+            w = getattr(self, attr, None)
+            if w is None:
+                continue
+            try:
+                if not w.isVisible() or w.width() <= 0 or w.height() <= 0:
+                    continue
+            except RuntimeError:
+                continue
+            targets.append(w)
+        return targets
+
     def _paint_card_shadows(self):                    # noqa: N802
         """在卡片/侧栏圆角玻璃后面画很淡的柔和阴影（阶段 2）。"""
-        targets = [getattr(self, attr, None) for attr in
-                   ("file_dock", "param_dock", "log_dock",
-                    "_workspace_card")]
+        targets = self._card_shadow_targets()
         connectors = []
         for rect in self._dock_connector_rects():
             pth = QPainterPath()
@@ -277,8 +291,6 @@ class _MainWindow(QMainWindow):
                 if w is None:
                     continue
                 try:
-                    if w.isHidden() or w.width() <= 0 or w.height() <= 0:
-                        continue
                     top = w.mapTo(self, QPoint(0, 0))
                     rect = QRectF(top.x(), top.y(), w.width(), w.height())
                     if w is getattr(self, "_bottom_strip", None):
