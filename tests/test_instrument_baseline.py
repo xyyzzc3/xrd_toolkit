@@ -116,6 +116,26 @@ class TestInstrumentBaseline(unittest.TestCase):
         with self.assertRaises(ValueError):
             ib.save_named_baseline("", {"params": {"w": 1}}, path=self.path)
 
+    def test_explicit_no_active_baseline_is_remembered(self):
+        """用户选「不使用已保存基线」后 active 写空；重启必须保持不选，
+        不能自动退回第一份基线（2026-12-31 用户：精修下拉老默认 LaB6）。"""
+        ib.save_named_baseline("LaB6", {
+            "params": {"w": 1.0}, "wavelength": 0.1223,
+            "source": "LaB6.cif"}, path=self.path)
+        self.assertEqual(ib.active_baseline_name(self.path), "LaB6")
+        ib.set_active_baseline("", path=self.path)
+        raw = json.loads(self.path.read_text(encoding="utf-8"))
+        self.assertEqual(raw["active"], "")
+        self.assertEqual(ib.active_baseline_name(self.path), "")
+        self.assertIsNone(ib.load_baseline(self.path))
+        state = ib.load_baselines(self.path)
+        self.assertEqual(state["active"], "")
+        self.assertIn("LaB6", state["baselines"])
+        # 失效的非空名字仍退回第一份（旧行为不变）
+        raw["active"] = "gone"
+        self.path.write_text(json.dumps(raw), encoding="utf-8")
+        self.assertEqual(ib.active_baseline_name(self.path), "LaB6")
+
     def test_legacy_single_record_is_migrated_read_only(self):
         self.path.parent.mkdir(parents=True)
         self.path.write_text(json.dumps({

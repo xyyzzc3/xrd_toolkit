@@ -129,8 +129,12 @@ def _read_state(path=None) -> dict:
             except ValueError:
                 continue
         active = str(raw.get("active") or "").strip()
-        state["active"] = (active if active in state["baselines"]
-                           else next(iter(state["baselines"]), ""))
+        if active and active not in state["baselines"]:
+            # 失效/改名的非空选择退回第一份；显式 ""（用户选过
+            # 「不使用已保存基线」）必须保留为“不选”，不能又自动选回
+            # 第一份（否则每次启动精修页都默认 LaB₆——2026-12-31 用户）。
+            active = next(iter(state["baselines"]), "")
+        state["active"] = active
         return state
     # 旧版：顶层直接是 {params, wavelength, source, saved_at}
     try:

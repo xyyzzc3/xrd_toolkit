@@ -377,6 +377,35 @@ class TestPhaseWorkbench(unittest.TestCase):
             self.assertEqual(item.toolTip(), row.path.name,
                              "相名悬停应显示完整文件名")
 
+    def test_candidate_note_cell_shows_full_note_on_hover(self):
+        """备注列被截断时，悬停显示完整备注；最佳行也不能被摘要覆盖。"""
+        from xrd_toolkit.gui import phase_workbench as gp
+        self.w.phase_btn.click()
+        QApplication.processEvents()
+        editor = self.w.phase_editor
+        long_note = "峰位与第一名接近，需化学/晶胞区分；同时含少量杂相峰，建议核对元素表与第二相"
+        second_note = "含未选元素，只能作为疑似；请补充样品元素后再筛一次"
+        row0 = gp.PhaseRow(
+            ROOT / "data" / "phase_library" / "LaB6.cif",
+            1.0, 0.9, 0.5, 0.5,
+            np.asarray([10.0]), np.asarray([1.0]), raw_score=0.5,
+            note=long_note)
+        row1 = gp.PhaseRow(
+            ROOT / "data" / "phase_library" / "Al_fcc.cif",
+            0.5, 0.4, 0.5, 0.5,
+            np.asarray([11.0]), np.asarray([0.8]), raw_score=0.4,
+            note=second_note)
+        editor._on_screen_done(np.asarray([10.0]), [row0, row1], 0.0, [])
+        QApplication.processEvents()
+        self.assertEqual(editor.table.item(0, 7).toolTip(), long_note)
+        self.assertEqual(editor.table.item(1, 7).toolTip(), second_note)
+        editor._refresh_candidate_tooltips()
+        self.assertEqual(editor.table.item(0, 7).toolTip(), long_note)
+        self.assertEqual(editor.table.item(1, 7).toolTip(), second_note)
+        # 摘要仍保留在其它列/最佳标签的悬停里
+        self.assertIn("最佳匹配", editor.table.item(0, 1).toolTip())
+        self.assertIn("最佳匹配", editor.best_label.toolTip())
+
     def test_default_library_is_builtin(self):
         from xrd_toolkit import paths
         self.w.phase_btn.click()

@@ -594,6 +594,26 @@ class TestInSituWorkbench(unittest.TestCase):
             for b in rects[i + 1:]:
                 self.assertFalse(a.intersects(b))
 
+    def test_mask_card_and_sidebar_toggle_are_separated(self):
+        """掩膜独立成卡；侧栏按钮放到视图标签栏右上角，不再混在掩膜里。"""
+        from PySide6.QtCore import Qt
+        from PySide6.QtWidgets import QLabel, QWidget
+        self.w.insitu_btn.click()
+        QApplication.processEvents()
+        editor = self.w.insitu_editor
+        top = editor.findChild(QWidget, "insitu_top_bar")
+        self.assertIsNotNone(top)
+        self.assertIs(
+            editor.view_tabs.cornerWidget(Qt.Corner.TopRightCorner),
+            editor.side_toggle)
+        self.assertFalse(top.isAncestorOf(editor.side_toggle),
+                         "侧栏按钮不应在顶部卡片里")
+        self.assertTrue(top.isAncestorOf(editor.mask_btn))
+        self.assertTrue(top.isAncestorOf(editor.mask_label))
+        texts = [lb.text() for lb in top.findChildren(QLabel)]
+        self.assertIn("掩膜", texts)
+        self.assertNotIn("掩膜与视图", texts)
+
     def test_view_canvases_are_scrollable_with_minimum_size(self):
         """画布有可读最小尺寸，窗口不够大时滚动而不叠字（2026-12-21）。"""
         self.w.insitu_btn.click()

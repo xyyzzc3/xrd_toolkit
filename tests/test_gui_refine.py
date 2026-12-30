@@ -1411,6 +1411,79 @@ class TestRefineWorkbench(unittest.TestCase):
         self.assertIn("仪器基线：", editor.instrument_label.text())
         self.assertTrue(editor.chk_fix_instrument.isEnabled())
 
+    def test_refine_baseline_dropdown_remembers_last_choice(self):
+        """仪器下拉记住上次选择：选过「不使用已保存基线」后重启不再选回 LaB₆。"""
+        from xrd_toolkit.services.instrument_baseline import (
+            active_baseline_name, load_baseline, save_named_baseline)
+        save_named_baseline("LaB6", {
+            "params": {"zero": 0.0, "u": 0.0, "v": 0.0,
+                       "w": 1.0, "x": 0.0, "y": 0.0},
+            "wavelength": 0.1223, "source": "LaB6.cif",
+        }, path=self._baseline_path)
+        save_named_baseline("Cu", {
+            "params": {"zero": 0.0, "u": 0.0, "v": 0.0,
+                       "w": 2.0, "x": 0.0, "y": 0.0},
+            "wavelength": 0.1223, "source": "Cu.cif",
+        }, path=self._baseline_path)
+        self.w.close()
+        QApplication.processEvents()
+        self.w = create_window()
+        self.w.show()
+        QApplication.processEvents()
+        self._enter()
+        editor = self.w.refine_editor
+        self.assertEqual(editor.baseline_combo.currentData(), "Cu")
+        idx = editor.baseline_combo.findData("")
+        self.assertGreaterEqual(idx, 0)
+        editor.baseline_combo.setCurrentIndex(idx)
+        QApplication.processEvents()
+        self.assertEqual(active_baseline_name(self._baseline_path), "")
+        self.assertIsNone(load_baseline(self._baseline_path))
+        # 重启后应记住“不使用”，不能退回第一份 LaB6
+        self.w.close()
+        QApplication.processEvents()
+        self.w = create_window()
+        self.w.show()
+        QApplication.processEvents()
+        self._enter()
+        editor2 = self.w.refine_editor
+        self.assertEqual(editor2.baseline_combo.currentData(), "",
+                         "上次选『不使用已保存基线』重启后应保持，不再默认 LaB6")
+        self.assertIsNone(editor2._instrument)
+        self.assertFalse(editor2.chk_fix_instrument.isChecked())
+
+    def test_extra_phase_options_dialog_shows_full_wrapped_text(self):
+        """其他相 [选项…] 弹窗的换行说明要按宽度撑高，不能被裁掉。"""
+        from PySide6.QtWidgets import QDialog
+        from xrd_toolkit.gui.panel_widgets import _WrappedLabel
+        self._enter()
+        editor = self.w.refine_editor
+        al = ROOT / "data" / "phase_library" / "Al_fcc.cif"
+        self.assertTrue(editor.add_extra_phase(al))
+        editor.extra_list.setCurrentRow(0)
+        seen = {}
+
+        def fake_exec(dlg):
+            dlg.show()
+            QApplication.processEvents()
+            seen["dlg"] = dlg
+            labels = dlg.findChildren(_WrappedLabel)
+            seen["labels"] = [
+                (lb.text(), lb.width(), lb.height(),
+                 lb.heightForWidth(lb.width())) for lb in labels]
+            dlg.hide()
+            return QDialog.Rejected
+
+        with mock.patch.object(QDialog, "exec", fake_exec):
+            editor._edit_extra_options()
+        self.assertIn("dlg", seen)
+        self.assertGreaterEqual(seen["dlg"].width(), 380)
+        self.assertEqual(len(seen["labels"]), 2)
+        for text, width, height, need in seen["labels"]:
+            self.assertTrue(text.strip())
+            self.assertGreaterEqual(
+                height, need, f"说明文字被裁（需要 {need}px，实际 {height}px）")
+
     def test_instrument_off_still_refines_constant_width(self):
         """关整套仪器峰形时仍修常数 W，避免窄峰固定初值导致 Rwp 虚高。"""
         self._enter()

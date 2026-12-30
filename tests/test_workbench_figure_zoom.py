@@ -94,9 +94,10 @@ class TestWorkbenchFigureZoom(unittest.TestCase):
         editor = self.w.insitu_editor
         self.assertEqual(len(editor._zooms), 5)
         self.assertEqual(len(editor._navs), 5)
-        # 每张图画布右上角贴着悬浮条，不放到标签栏角落等远处
-        self.assertIsNone(editor.view_tabs.cornerWidget(
-            Qt.Corner.TopRightCorner))
+        # 缩放悬浮条仍贴在每张图画布右上角；标签栏角落只放「侧栏」
+        # 开关（2026-12-31），不是缩放控件。
+        self.assertIs(editor.view_tabs.cornerWidget(
+            Qt.Corner.TopRightCorner), editor.side_toggle)
         self.assertIs(editor._navs[0].parentWidget(), editor.canvas)
         self.assertIs(editor.canvas._nav_overlay, editor._navs[0])
         self.assertIsInstance(editor.zoom_btns[0], QToolButton)

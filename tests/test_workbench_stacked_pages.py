@@ -124,8 +124,8 @@ class TestWorkbenchStackedPages(unittest.TestCase):
             img = icon.pixmap(16, 16).toImage()
             return (img.width(), img.height(), bytes(img.constBits()))
         exp = sig(theme.nav_icon("draw"))
-        self.assertEqual(sig(self.w.draw_btn.icon()), exp,
-                         "顶部工具栏 [画图] 应使用统一小铅笔")
+        self.assertTrue(self.w.draw_btn.icon().isNull(),
+                        "顶部工具栏 [画图] 不带小铅笔图标")
         dock = self.subs[0]
         tb = dock.widget().toolbar
         self.assertEqual(sig(tb._actions["plot_workbench"].icon()), exp,

@@ -1903,6 +1903,12 @@ class PhaseWorkbench(QWidget):
                     # 2026-12-03 用户："相的名字太长会显示不全"——列宽跟着
                     # 窗口走，长 CIF 名会被省略号截断；悬停显示完整文件名
                     item.setToolTip(row.path.name)
+                elif col == 7:
+                    # 备注列经常被列宽截断：悬停始终显示完整备注文本
+                    # （2026-12-31 用户反馈：悬停也不全显示）。
+                    note = str(getattr(row, "note", "") or "").strip()
+                    if note:
+                        item.setToolTip(note)
                 elif col == 2:
                     # 绝对分（纯峰位分）偏低：橙字提醒 / 很低：红字强提醒
                     tone = _abs_score_tone(row.raw_score)
@@ -2023,7 +2029,12 @@ class PhaseWorkbench(QWidget):
                     item = table.item(i, col)
                     if item is None:
                         continue
-                    if i == 0:
+                    if col == 7:
+                        # 备注列只显示完整备注，不能被最佳匹配摘要覆盖
+                        note = str(getattr(row, "note", "") or "").strip()
+                        item.setToolTip(note if note else (
+                            summary if i == 0 else ""))
+                    elif i == 0:
                         item.setToolTip(summary)
                     elif col == 2:
                         item.setToolTip(self._abs_tooltip_text(row))

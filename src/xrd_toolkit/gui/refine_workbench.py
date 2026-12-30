@@ -55,7 +55,7 @@ from xrd_toolkit.gui.figure_appearance import (
 from xrd_toolkit.gui.figure_zoom import (
     FigureZoomController, attach_canvas_nav)
 from xrd_toolkit.gui.panel_state import _collect_geometry, _log, set_geometry
-from xrd_toolkit.gui.panel_widgets import _BelowCombo
+from xrd_toolkit.gui.panel_widgets import _BelowCombo, _WrappedLabel
 from xrd_toolkit.gui.plot_export import save_figure_with_options
 from xrd_toolkit.gui.refine_history import (
     HISTORY_LIMIT, HistoryDialog, append_history, make_history_entry,
@@ -2606,8 +2606,6 @@ class RefineWorkbench(QWidget):
         path = self._extra_phase_paths[row]
         opts = dict(self._extra_options.get(str(path)) or {})
         dlg = QDialog(self.extra_dialog)
-        dialog_style.prepare_dialog(
-            dlg, title=f"其他相选项：{path.stem}", modal=True)
         lay = QVBoxLayout(dlg)
         lay.setContentsMargins(10, 10, 10, 10)
         lay.setSpacing(6)
@@ -2619,8 +2617,9 @@ class RefineWorkbench(QWidget):
             "refine_intensities", self.chk_extra_lebail.isChecked()))
         kind.setCurrentIndex(1 if current_kind else 0)
         lay.addWidget(kind)
-        kind_hint = QLabel("")
-        kind_hint.setWordWrap(True)
+        # 自动换行的灰字说明：按实际宽度撑高（普通 QLabel.setWordWrap
+        # 在弹窗里只算一行高，下面的说明会被裁掉——2026-12-31 用户）。
+        kind_hint = _WrappedLabel("")
         theme.hint(kind_hint)
         lay.addWidget(kind_hint)
         chk_cell = QCheckBox("精修晶胞（按晶系放开允许参数）")
@@ -2662,12 +2661,17 @@ class RefineWorkbench(QWidget):
 
         kind.currentIndexChanged.connect(_sync_kind)
         _sync_kind()
-        hint = QLabel("原子坐标/占位：其他相暂不支持；主相在 [结构参数] 里改。"
-                      "多相定量会自动出现在 wt% 表。")
-        hint.setWordWrap(True)
+        hint = _WrappedLabel("原子坐标/占位：其他相暂不支持；主相在 [结构参数] 里改。"
+                             "多相定量会自动出现在 wt% 表。")
         theme.hint(hint)
         lay.addWidget(hint)
         dialog_style.footer(dlg, lay, accept_text="确定", cancel_text="取消")
+        # 布局与控件全部建好后再按 sizeHint/屏幕夹取尺寸；原先在布局
+        # 之前调用会把弹窗先缩成 100×30，文字显示不全。
+        dlg.setMinimumWidth(380)
+        dialog_style.prepare_dialog(
+            dlg, title=f"其他相选项：{path.stem}", modal=True)
+        dlg.adjustSize()
         if dlg.exec() != QDialog.Accepted:
             return
         values = dict(opts)

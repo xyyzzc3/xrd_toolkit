@@ -540,7 +540,7 @@ class InSituWorkbench(QWidget):
 
         # 顶部工具区按组放进 FlowLayout：窗口缩窄或字体变大时整组换行。
         # 2026-12-30 用户："批处理的按钮太多太乱、还丑、不好找"——按
-        # 数据 / 批处理设置 / 掩膜与视图 三张小卡片分类，卡片有标题、底色
+        # 数据 / 掩膜 / 批处理设置 三张小卡片分类，卡片有标题、底色
         # 和圆角；次级按钮统一用低干扰的 subtle 样式，不再一排散按钮。
         def _top_card(title: str):
             card = QFrame()
@@ -596,6 +596,22 @@ class InSituWorkbench(QWidget):
         data_lay.addWidget(self.checked_btn)
         top_lay.addWidget(data_group)
 
+        # 掩膜是数据输入的一部分，独立成一张卡，不再和视图/侧栏混在一起。
+        mask_group, mask_lay = _top_card("掩膜")
+        self.mask_label = _ElideLabel("掩膜：不遮", Qt.ElideMiddle)
+        theme.hint(self.mask_label)
+        self.mask_label.setFixedWidth(170)
+        self.mask_label.setSizePolicy(QSizePolicy.Preferred,
+                                      QSizePolicy.Preferred)
+        mask_lay.addWidget(self.mask_label)
+        self.mask_btn = _subtle(QPushButton("选掩膜…"))
+        self.mask_btn.clicked.connect(self._choose_mask)
+        mask_lay.addWidget(self.mask_btn)
+        self.mask_clear_btn = _subtle(QPushButton("清除"))
+        self.mask_clear_btn.clicked.connect(self._clear_mask)
+        mask_lay.addWidget(self.mask_clear_btn)
+        top_lay.addWidget(mask_group)
+
         # 一个入口、一份通用页面：方案只替换相表/策略/视图，不另开界面。
         scheme_group, scheme_lay = _top_card("批处理设置")
         self.preset_combo = QComboBox()
@@ -620,27 +636,6 @@ class InSituWorkbench(QWidget):
         self.load_scheme_btn.clicked.connect(self._load_scheme)
         scheme_lay.addWidget(self.load_scheme_btn)
         top_lay.addWidget(scheme_group)
-
-        view_group, view_lay = _top_card("掩膜与视图")
-        self.mask_label = _ElideLabel("掩膜：不遮", Qt.ElideMiddle)
-        theme.hint(self.mask_label)
-        self.mask_label.setFixedWidth(170)
-        self.mask_label.setSizePolicy(QSizePolicy.Preferred,
-                                      QSizePolicy.Preferred)
-        view_lay.addWidget(self.mask_label)
-        self.mask_btn = _subtle(QPushButton("选掩膜…"))
-        self.mask_btn.clicked.connect(self._choose_mask)
-        view_lay.addWidget(self.mask_btn)
-        self.mask_clear_btn = _subtle(QPushButton("清除"))
-        self.mask_clear_btn.clicked.connect(self._clear_mask)
-        view_lay.addWidget(self.mask_clear_btn)
-        self.side_toggle = _subtle(QPushButton("侧栏"))
-        self.side_toggle.setCheckable(True)
-        self.side_toggle.setChecked(True)
-        self.side_toggle.setToolTip("显示/收起右侧参数栏（窄窗口给图让地方）")
-        self.side_toggle.toggled.connect(self._on_side_toggle)
-        view_lay.addWidget(self.side_toggle)
-        top_lay.addWidget(view_group)
 
         root.addWidget(top)
 
@@ -938,6 +933,16 @@ class InSituWorkbench(QWidget):
         right = GlassSplitter(Qt.Vertical)
         self.view_tabs = QTabWidget()
         self.view_tabs.setObjectName("insitu_view_tabs")
+        # 「侧栏」按钮放到视图标签栏右上角：它控制右侧参数栏显隐，
+        # 属于视图区域，不再挤在顶部数据/掩膜卡片里。
+        self.side_toggle = _subtle(QPushButton("侧栏"))
+        self.side_toggle.setObjectName("insitu_side_toggle")
+        self.side_toggle.setCheckable(True)
+        self.side_toggle.setChecked(True)
+        self.side_toggle.setToolTip("显示/收起右侧参数栏（窄窗口给图让地方）")
+        self.side_toggle.toggled.connect(self._on_side_toggle)
+        self.view_tabs.setCornerWidget(self.side_toggle,
+                                       Qt.Corner.TopRightCorner)
         # figsize 与脚本产物一致：画布缩小显示，[保存当前图…] 仍按
         # 同一套尺寸/字体出报告图（2026-11-02）。
         self.fig = Figure(figsize=(11.0, 7.0))
