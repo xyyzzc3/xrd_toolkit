@@ -124,6 +124,27 @@ class TestPrimaryRoles(unittest.TestCase):
             _APP.processEvents()
             phase = w.phase_editor
             self.assertEqual(phase.screen_btn.property("role"), "primary")
+            # 2026-12-31 统一：工作台里的次级按钮统一 subtle、删除 danger
+            self.assertEqual(editor.baseline_delete_btn.property("role"),
+                             "danger")
+            self.assertEqual(editor.site_btn.property("role"), "subtle")
+            self.assertEqual(editor.extra_btn.property("role"), "subtle")
+            self.assertEqual(editor.appearance_btn.property("role"), "subtle")
+            w.refine_btn.click()
+            _APP.processEvents()
+            w.phase_btn.click()
+            _APP.processEvents()
+            phase2 = w.phase_editor
+            self.assertEqual(phase2.auto_peak_btn.property("role"), "subtle")
+            self.assertEqual(phase2.appearance_btn.property("role"), "subtle")
+            w.phase_btn.click()
+            _APP.processEvents()
+            w.insitu_btn.click()
+            _APP.processEvents()
+            ins = w.insitu_editor
+            self.assertEqual(ins.data_btn.property("role"), "subtle")
+            self.assertEqual(ins.start_btn.property("role"), "primary")
+            self.assertEqual(ins.save_scheme_btn.property("role"), "save")
         finally:
             w.close()
 

@@ -15,6 +15,7 @@ from PySide6.QtWidgets import (
 
 from xrd_toolkit import __version__
 from xrd_toolkit.gui import theme
+from xrd_toolkit.gui.polish import ChromeButton
 
 
 class WelcomeCard(QWidget):
@@ -43,23 +44,11 @@ class WelcomeCard(QWidget):
         version = QLabel(f"v{__version__}")
         theme.style(version, "color: {MUTED}; font-size: 12px;")
         top.addWidget(version, 0, Qt.AlignmentFlag.AlignVCenter)
-        close_btn = QPushButton("×")
+        close_btn = ChromeButton(
+            "close", size=18,
+            tooltip="关闭欢迎页（可在 帮助 → 显示欢迎页 或空工作区右键"
+                    "重新打开）")
         close_btn.setObjectName("welcomeCloseBtn")
-        close_btn.setFixedSize(24, 24)
-        close_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        close_btn.setToolTip(
-            "关闭欢迎页（可在 帮助 → 显示欢迎页 或空工作区的"
-            " [显示欢迎页] 重新打开）")
-        theme.style(
-            close_btn,
-            lambda t: (
-                "QPushButton#welcomeCloseBtn {"
-                f" color: {t['MUTED']}; background: transparent;"
-                " border: none; border-radius: 12px;"
-                " font-size: 17px; padding: 0px; }"
-                "QPushButton#welcomeCloseBtn:hover {"
-                f" background: {theme.css_rgba(t['ACCENT'], 0.16)};"
-                f" color: {t['TEXT']}; }}"))
         top.addWidget(close_btn, 0, Qt.AlignmentFlag.AlignTop)
         self.close_button = close_btn
         lay.addLayout(top)
@@ -83,19 +72,8 @@ class WelcomeCard(QWidget):
         open_btn.setObjectName("welcomeOpenBtn")
         open_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         open_btn.setToolTip("选择要分析的 1D 曲线 / 2D 衍射图像（可多选）")
-        theme.style(
-            open_btn,
-            lambda t: (
-                "QPushButton#welcomeOpenBtn {"
-                f" background: {t['PRIMARY_BG']}; color: #ffffff;"
-                f" border: 1px solid {t['PRIMARY_BG']};"
-                " border-radius: 8px; padding: 8px 22px;"
-                " font-weight: 600; font-size: 13px; }"
-                "QPushButton#welcomeOpenBtn:hover {"
-                f" background: {t['PRIMARY_HOVER']};"
-                f" border-color: {t['PRIMARY_HOVER']}; }}"
-                "QPushButton#welcomeOpenBtn:pressed {"
-                f" background: {t['PRIMARY_PRESS']}; }}"))
+        open_btn.setMinimumHeight(34)
+        theme.set_role(open_btn, "primary")
         btn_row.addWidget(open_btn)
         btn_row.addStretch(1)
         self.open_button = open_btn
@@ -153,21 +131,7 @@ class WelcomeCard(QWidget):
         guide_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         guide_btn.setToolTip(
             "打开随包《使用说明》（也可按 F1，或点顶部 [帮助] → 使用说明）")
-        theme.style(
-            guide_btn,
-            lambda t: (
-                "QPushButton#welcomeGuideBtn {"
-                f" background: {t['ACCENT_SOFT']};"
-                f" color: {t['ACCENT_TEXT']};"
-                f" border: 1px solid {t['ACCENT']};"
-                " border-radius: 8px; padding: 6px 18px;"
-                " font-weight: 600; font-size: 13px; }"
-                "QPushButton#welcomeGuideBtn:hover {"
-                f" background: {theme.css_rgba(t['ACCENT'], 0.26)};"
-                f" border-color: {t['ACCENT_HOVER']};"
-                f" color: {t['TEXT']}; }}"
-                "QPushButton#welcomeGuideBtn:pressed {"
-                f" background: {theme.css_rgba(t['ACCENT'], 0.36)}; }}"))
+        theme.set_role(guide_btn, "secondary")
         guide_row.addWidget(guide_btn)
         f1_hint = QLabel("或按 F1")
         theme.style(f1_hint, "color: {MUTED}; font-size: 11px;")
@@ -226,29 +190,6 @@ class WelcomeCard(QWidget):
         self.update()
 
 
-class WelcomeReopenButton(QPushButton):
-    """欢迎页关掉后空工作区中央的小入口：[显示欢迎页]。"""
-
-    def __init__(self, parent=None):
-        super().__init__("显示欢迎页", parent)
-        self.setObjectName("welcomeReopenBtn")
-        self.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.setToolTip("重新显示欢迎页（也可在 [帮助] 菜单里打开）")
-        theme.style(
-            self,
-            lambda t: (
-                "QPushButton#welcomeReopenBtn {"
-                f" background: {theme.css_rgba(t['SURFACE'], 0.90)};"
-                f" color: {t['ACCENT_TEXT']};"
-                " border: 1px solid"
-                f" {theme.css_rgba(t['BORDER_STRONG'], 0.65)};"
-                " border-radius: 12px; padding: 5px 14px;"
-                " font-size: 13px; }"
-                "QPushButton#welcomeReopenBtn:hover {"
-                f" background: {theme.css_rgba(t['ACCENT_SOFT'], 0.96)};"
-                f" border-color: {t['ACCENT']}; }}"))
-
-
 def _persist_welcome_state(window) -> None:
     """真实主入口会话里即时记住欢迎页开关（测试/脚本不碰磁盘）。"""
     if not getattr(window, "_session_enabled", False):
@@ -289,9 +230,8 @@ def show_welcome(window) -> None:
 
 
 def sync_welcome(window) -> None:
-    """按 MDI 子窗口数量 + 是否手动关闭来显示/定位欢迎卡或重开入口。"""
+    """按 MDI 子窗口数量 + 是否手动关闭来显示/定位欢迎卡。"""
     card = getattr(window, "welcome_card", None)
-    reopen = getattr(window, "welcome_reopen_btn", None)
     mdi = getattr(window, "mdi", None)
     if card is None or mdi is None:
         return
@@ -307,17 +247,13 @@ def sync_welcome(window) -> None:
         card.move(x, y)
         card.show()
         card.raise_()
-    if reopen is not None:
-        if not has_windows and dismissed:
-            reopen.adjustSize()
-            area = mdi.viewport().rect()
-            x = area.x() + max(0, (area.width() - reopen.width()) // 2)
-            y = area.y() + max(0, (area.height() - reopen.height()) // 2)
-            reopen.move(x, y)
-            reopen.show()
-            reopen.raise_()
-        else:
-            reopen.hide()
+    # 底部横条与欢迎卡同一套“空工作区”逻辑（由 panel_layout 挂回调）
+    callback = getattr(window, "_sync_bottom_strip_cb", None)
+    if callable(callback):
+        try:
+            callback()
+        except RuntimeError:
+            pass
 
 
 class WelcomeCardFilter(QObject):

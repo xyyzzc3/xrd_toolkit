@@ -25,8 +25,8 @@ from PySide6.QtGui import (
     QColor, QFont, QIcon, QLinearGradient, QPainter, QPalette, QPen,
     QPixmap, QPolygonF)
 from PySide6.QtWidgets import (
-    QApplication, QFrame, QLabel, QMdiArea, QMdiSubWindow, QPushButton,
-    QVBoxLayout, QWidget)
+    QApplication, QDialog, QFrame, QLabel, QMdiArea, QMdiSubWindow,
+    QPushButton, QVBoxLayout, QWidget)
 
 # ── 令牌表 ────────────────────────────────────────────────────────
 LIGHT_TOKENS = {
@@ -722,6 +722,25 @@ QPushButton[role="primary"]:disabled {{
     border-color: {t['PRIMARY_DISABLED_BG']};
     color: {t['PRIMARY_DISABLED_TEXT']};
 }}
+QPushButton[role="secondary"] {{
+    background: {t['BTN_BG']};
+    color: {t['TEXT']};
+    border: 1px solid {t['BORDER_STRONG']};
+    border-radius: 6px;
+    padding: 5px 11px;
+}}
+QPushButton[role="secondary"]:hover {{
+    background: {t['BTN_HOVER']};
+    border-color: {t['BORDER_STRONG']};
+}}
+QPushButton[role="secondary"]:pressed {{
+    background: {t['BTN_PRESS']};
+}}
+QPushButton[role="secondary"]:disabled {{
+    background: {t['SURFACE_ALT']};
+    border-color: {t['BORDER']};
+    color: {t['MUTED']};
+}}
 QPushButton[role="danger"] {{
     color: {t['DANGER']};
     background: {t['SURFACE']};
@@ -1220,7 +1239,8 @@ def tinted_icon(path: str, color: str | None = None) -> QIcon:
 
 
 def set_role(button: QPushButton, role: str) -> None:
-    """按钮层级：primary（主操作）/ danger（删除类）/ subtle（低干扰次级按钮）。
+    """按钮层级：primary（主操作）/ secondary（标准次操作）/ danger（删除类）
+    / save（保存导出）/ subtle（卡片/工具条里的轻量次操作）。
 
     用动态属性而不是 objectName，避免影响现有测试/样式钩子。
     """
@@ -1229,6 +1249,29 @@ def set_role(button: QPushButton, role: str) -> None:
     if style_obj is not None:
         style_obj.unpolish(button)
         style_obj.polish(button)
+
+
+def normalize_workbench_buttons(root) -> None:
+    """统一工作台/绘图页里的次级按钮角色（2026-12-31 风格统一）。
+
+    规矩：主操作 primary、保存 save、删除类 danger 保持原角色；其余
+    未声明角色（或写了无效的 secondary）的普通按钮统一成轻量 subtle，
+    和批处理页卡片、悬浮工具条一致；弹窗里的按钮归对话框规范管理，
+    不在这里改。
+    """
+    for button in root.findChildren(QPushButton):
+        try:
+            if isinstance(button.window(), QDialog):
+                continue
+            role = str(button.property("role") or "").strip()
+            if role in ("", "secondary"):
+                text = str(button.text() or "")
+                if "删除" in text or "移除" in text:
+                    set_role(button, "danger")
+                else:
+                    set_role(button, "subtle")
+        except RuntimeError:
+            continue
 
 
 _SAVE_ICON_CACHE: dict = {}

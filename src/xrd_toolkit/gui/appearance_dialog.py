@@ -87,8 +87,9 @@ class AppearanceDialog(QDialog):
         pl = QVBoxLayout(photo_box)
         pl.setSpacing(6)
         photo_hint = QLabel(
-            "照片铺满整个窗口（工具栏、文件区、参数区、日志区等以毛玻璃"
-            "透出照片）；不会铺进图表画布，也不影响保存的图片和 HTML 报告。")
+            "照片铺满整个窗口作为统一的柔焦背景（工具栏、文件区、参数区、"
+            "日志区等以毛玻璃透出）；图表和工作台显示为浮在上面的纸面"
+            "卡片，不会铺进图表画布，也不影响保存的图片和 HTML 报告。")
         photo_hint.setWordWrap(True)
         theme.hint(photo_hint)
         pl.addWidget(photo_hint)
@@ -150,6 +151,9 @@ class AppearanceDialog(QDialog):
         self.dim_slider, self.dim_value = self._slider_row(
             pl, "压暗程度", int(round(settings["photo_dim"] * 100)),
             self._on_dim_changed)
+        self.blur_slider, self.blur_value = self._slider_row(
+            pl, "背景柔化", int(round(settings["photo_blur"] * 100)),
+            self._on_blur_changed)
         root.addWidget(photo_box)
         self._refresh_photo_status()
 
@@ -276,6 +280,11 @@ class AppearanceDialog(QDialog):
     def _on_dim_changed(self, value: int) -> None:
         self.dim_value.setText(f"{int(value)}%")
         backdrop.save_settings(dim=int(value) / 100.0)
+        backdrop.refresh_all()
+
+    def _on_blur_changed(self, value: int) -> None:
+        self.blur_value.setText(f"{int(value)}%")
+        backdrop.save_settings(blur=int(value) / 100.0)
         backdrop.refresh_all()
 
 

@@ -14,6 +14,7 @@
       photo         文件名（空 = 不启用；只允许纯文件名，防路径穿越）
       photo_opacity 0..1（默认 0.80）
       photo_dim     0..1（默认 0.35）
+      photo_blur    0..1（默认 0.55；0=最清晰，1=最朦胧）
   * 文件丢失 / 损坏 / 读不出来 → 自动回退纯色主题（MDI_BG），不抛错；
     外观对话框会提示失效原因；
   * `photo_theme`（默认 True）：界面配色跟随照片主色调——由
@@ -34,6 +35,7 @@ from xrd_toolkit.gui import theme
 
 _DEFAULT_OPACITY = 0.80
 _DEFAULT_DIM = 0.35
+_DEFAULT_BLUR = 0.55
 _ALLOWED_EXTS = {".png", ".jpg", ".jpeg", ".bmp", ".webp", ".tif", ".tiff"}
 _STORED_PREFIX = "theme_background"
 _MAX_SOURCE_SIDE = 4096   # 超大原图加载前限一下长边，防吃内存
@@ -92,6 +94,7 @@ def load_settings() -> dict:
         "photo_opacity": _clamp01(section.get("photo_opacity"),
                                   _DEFAULT_OPACITY),
         "photo_dim": _clamp01(section.get("photo_dim"), _DEFAULT_DIM),
+        "photo_blur": _clamp01(section.get("photo_blur"), _DEFAULT_BLUR),
         "photo_theme": photo_theme,
         "style": style,
     }
@@ -100,6 +103,7 @@ def load_settings() -> dict:
 def save_settings(*, photo: str | None = None,
                   opacity: float | None = None,
                   dim: float | None = None,
+                  blur: float | None = None,
                   photo_theme: bool | None = None,
                   style: str | None = None) -> None:
     """局部更新并写回 ui_state.json（失败静默，不挡界面）。"""
@@ -110,6 +114,8 @@ def save_settings(*, photo: str | None = None,
         update["photo_opacity"] = _clamp01(opacity, _DEFAULT_OPACITY)
     if dim is not None:
         update["photo_dim"] = _clamp01(dim, _DEFAULT_DIM)
+    if blur is not None:
+        update["photo_blur"] = _clamp01(blur, _DEFAULT_BLUR)
     if photo_theme is not None:
         update["photo_theme"] = bool(photo_theme)
     if style is not None:
@@ -271,17 +277,26 @@ def clear_photo() -> None:
 
 
 # ── 模糊助手 ────────────────────────────────────────────────────
-def _blur_pixmap(pixmap: QPixmap) -> QPixmap:
-    """把照片缩到小图做 3 轮均值模糊再放大：低成本毛玻璃底图。"""
+def _blur_pixmap(pixmap: QPixmap, strength: float = _DEFAULT_BLUR) -> QPixmap:
+    """把照片缩到小图做 3 轮均值模糊再放大：低成本毛玻璃底图。
+
+    strength 0..1：默认 0.55 对应原来的 96px 底图；0 = 原图（清晰），
+    1 = 更小底图（更朦胧）。全窗（窗口底 + 中央工作区 + 玻璃面板）都用
+    同一份模糊底图，避免清晰/模糊在框线处被切开。
+    """
     if pixmap.isNull() or pixmap.width() <= 0 or pixmap.height() <= 0:
         return QPixmap()
+    s = _clamp01(strength, _DEFAULT_BLUR)
+    if s <= 0.0:
+        return QPixmap(pixmap)
+    base = max(16, int(round(140 - 80 * s)))   # 0.55 -> 96
     w, h = pixmap.width(), pixmap.height()
     if w >= h:
-        sw = 96
-        sh = max(1, int(round(h * 96.0 / w)))
+        sw = base
+        sh = max(1, int(round(h * base / w)))
     else:
-        sh = 96
-        sw = max(1, int(round(w * 96.0 / h)))
+        sh = base
+        sw = max(1, int(round(w * base / h)))
     small = pixmap.scaled(sw, sh,
                           Qt.AspectRatioMode.KeepAspectRatio,
                           Qt.TransformationMode.SmoothTransformation)
@@ -325,6 +340,7 @@ class PhotoBackdrop(QObject):
         self._photo_failed_key = None
         self.opacity = _DEFAULT_OPACITY
         self.dim = _DEFAULT_DIM
+        self.blur = _DEFAULT_BLUR
         self.active = False
         self.filename = ""
         self.style = "default"
@@ -450,6 +466,7 @@ class PhotoBackdrop(QObject):
         self.style = st["style"]
         self.opacity = st["photo_opacity"]
         self.dim = st["photo_dim"]
+        self.blur = st["photo_blur"]
         path = stored_path(self.filename)
         photo_key = None
         if path is not None:
@@ -465,11 +482,11 @@ class PhotoBackdrop(QObject):
         key = None
         source = None
         if photo_key is not None:
-            key = photo_key
+            key = ("photo", photo_key, round(self.blur, 3))
             source = "photo"
         elif self.style != "default":
             mode = theme.effective_mode()
-            key = ("style", self.style, mode)
+            key = ("style", self.style, mode, round(self.blur, 3))
             source = "style"
         if key == self._image_key:
             return
@@ -506,7 +523,7 @@ class PhotoBackdrop(QObject):
                 pm = QPixmap()
         if not pm.isNull():
             self._pixmap = pm
-            self._blurred = _blur_pixmap(pm)
+            self._blurred = _blur_pixmap(pm, self.blur)
 
     def refresh(self) -> None:
         """重读设置/图片，重画工作区与窗口底图（换主题/改滑块时调用）。"""
@@ -547,10 +564,13 @@ class PhotoBackdrop(QObject):
             painter = QPainter(pm)
             try:
                 off = viewport.mapTo(self.window, QPoint(0, 0))
+                # 中央工作区与窗口底图用同一份柔焦壁纸（2026-12-31）：
+                # 不再在边框内放清晰照片、框外放模糊照片——那会让同
+                # 一张壁纸被框线割开。工作台/图面板用纸面卡片浮在上面。
                 self.paint_region(
                     painter, QRectF(0, 0, size.width(), size.height()),
                     window_rect=self.window.rect(), offset=off,
-                    blurred=False, base_color=tokens["MDI_BG"])
+                    blurred=True, base_color=tokens["MDI_BG"])
             finally:
                 painter.end()
             self.mdi.setBackground(QBrush(pm))

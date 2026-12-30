@@ -154,6 +154,29 @@ class TestDialogHelpers(unittest.TestCase):
         dialog_style.prepare_dialog(dlg, modal=False)
         self.assertFalse(dlg.isModal())
 
+    def test_prepare_before_layout_does_not_shrink_dialog(self):
+        """先 prepare 再搭布局：内容不会被锁在 100×30 小窗里裁掉。"""
+        from PySide6.QtWidgets import QLabel, QVBoxLayout
+        dlg = QDialog()
+        dialog_style.prepare_dialog(dlg, title="布局后置", modal=True,
+                                    min_width=320)
+        lay = QVBoxLayout(dlg)
+        label = QLabel("这是一段需要完整显示的说明文字，" * 3)
+        label.setWordWrap(True)
+        lay.addWidget(label)
+        dialog_style.close_footer(dlg, lay)
+        dlg.show()
+        _app().processEvents()
+        _app().processEvents()
+        try:
+            self.assertGreaterEqual(dlg.width(), 320)
+            self.assertGreater(dlg.height(), 80)
+            self.assertGreaterEqual(label.height(),
+                                    label.heightForWidth(label.width()))
+        finally:
+            dlg.close()
+            dlg.deleteLater()
+
 
 class TestDialogDirectoryMemory(unittest.TestCase):
     def test_last_dir_fallback_and_remember_file_parent(self):

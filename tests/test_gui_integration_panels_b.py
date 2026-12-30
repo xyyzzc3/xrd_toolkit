@@ -2115,6 +2115,10 @@ class TestPlotStripLayout(unittest.TestCase):
                 w.panel_toggles[n].click()
         w.show()
         w.resize(wide, 860)
+        # 底部横条只在有可见图面板时出现（2026-12-31）
+        sub = w.mdi.addSubWindow(QWidget())
+        sub.resize(200, 150)
+        sub.show()
         for _ in range(6):
             QApplication.processEvents()
 
@@ -2229,14 +2233,14 @@ class TestPopOut(unittest.TestCase):
             self.assertIsInstance(floated, gui_panels._FloatedWindow)
             self.assertIs(gui_panel_state._content(floated), content,
                           "弹出后内容应是同一个对象")
-            self.assertEqual(content.popout_btn.text(), "收回")
+            self.assertIn("收回", content.popout_btn.toolTip())
             self.assertEqual(len(content.axes_1d.lines), 1, "曲线应保留")
             gui_panels._toggle_pop_out(w, key)
             QApplication.processEvents()
             back = w.plot_docks[key]
             self.assertIsInstance(back, gui_app.QMdiSubWindow)
             self.assertIs(gui_panel_state._content(back), content)
-            self.assertEqual(content.popout_btn.text(), "弹出")
+            self.assertIn("弹出", content.popout_btn.toolTip())
             self.assertEqual(len(content.axes_1d.lines), 1)
         finally:
             w.hide()   # 见 TestPlotFixedSize：显示过的窗口关窗会弹模态框

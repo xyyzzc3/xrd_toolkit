@@ -257,6 +257,52 @@ class TestBackdrop(unittest.TestCase):
         shot = w.grab().toImage()
         self.assertEqual(self._mdi_pixel(w, shot, 8, 8).name(), "#ff00ff")
 
+    def test_workspace_is_uniform_blurred_backdrop_without_sharp_seam(self):
+        """中央工作区与窗口底图同一层柔焦壁纸：不再框内清晰/框外模糊。"""
+        # 左右黑白硬边照片：清晰时中线两侧是纯黑/纯白，柔焦后中线是灰
+        img = QImage(64, 16, QImage.Format.Format_RGB32)
+        for x in range(64):
+            c = QColor("#000000") if x < 32 else QColor("#ffffff")
+            for y in range(16):
+                img.setPixelColor(x, y, c)
+        split = self.tmpdir / "split.png"
+        self.assertTrue(img.save(str(split)))
+        ok, msg = backdrop.install_photo(split)
+        self.assertTrue(ok, msg)
+        backdrop.save_settings(opacity=1.0, dim=0.0)
+        w = self._window(show=True)
+        w.grab()
+        shot = w.grab().toImage()
+        vp = w.mdi.viewport()
+        c = self._mdi_pixel(w, shot, vp.width() // 2, vp.height() // 2)
+        self.assertGreater(c.red(), 30,
+                           "MDI 应显示柔焦底图，不能是清晰硬边照片")
+        self.assertLess(c.red(), 225)
+        self.assertTrue(w.mdi.mask().isEmpty(),
+                        "中央工作区不再用圆角遮罩切壁纸")
+        self.assertFalse(hasattr(w._workspace_card, "_card_rim"),
+                         "中央工作区不再挂一圈卡片描边框")
+
+    def test_blur_slider_persists_and_updates_backdrop(self):
+        backdrop.install_photo(self.photo)
+        w = self._window(show=True)
+        dlg = AppearanceDialog(w)
+        try:
+            self.assertAlmostEqual(
+                backdrop.load_settings()["photo_blur"], 0.55, places=2)
+            dlg.blur_slider.setValue(85)
+            QApplication.processEvents()
+            self.assertAlmostEqual(
+                backdrop.load_settings()["photo_blur"], 0.85, places=2)
+            self.assertAlmostEqual(w._photo_backdrop.blur, 0.85, places=2)
+            dlg.blur_slider.setValue(0)
+            QApplication.processEvents()
+            self.assertAlmostEqual(
+                backdrop.load_settings()["photo_blur"], 0.0, places=2)
+            self.assertAlmostEqual(w._photo_backdrop.blur, 0.0, places=2)
+        finally:
+            dlg.deleteLater()
+
     # ── 选图校验与外观对话框 ──────────────────────────────────
     def test_choose_photo_rejects_bad_files(self):
         bad = self.tmpdir / "fake.png"

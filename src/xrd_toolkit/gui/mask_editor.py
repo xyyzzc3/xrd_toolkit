@@ -213,6 +213,7 @@ class MaskWorkbench(QWidget):
         self._preview_timer.timeout.connect(self._refresh_preview)
 
         self._build()
+        theme.normalize_workbench_buttons(self)
         # 调整控件全部在参数坞「掩膜」页（2026-11-14）：懒创建、只在
         # 第一次打开掩膜工作台时挂进主窗口的页面栈
         self.param_page = self._build_param_page()
@@ -284,7 +285,7 @@ class MaskWorkbench(QWidget):
         compact_margins(self.fig, **_MASK_MARGINS)
         self.ax_img.set_axis_off()
         self.ax_prev.set_xlabel("2θ (°)", fontsize=8)
-        self.ax_prev.set_ylabel("counts", fontsize=9, color=TEXT)
+        self.ax_prev.set_ylabel("counts", fontsize=9, color=theme.tokens()["TEXT"])
         self.ax_prev.tick_params(labelsize=8)
         self.ax_prev.grid(alpha=0.25, linestyle=":")
         self.canvas = FigureCanvasQTAgg(self.fig)
@@ -1276,7 +1277,7 @@ class MaskWorkbench(QWidget):
         self._sync_overlay()
         self.ax_prev.clear()
         self.ax_prev.set_xlabel("2θ (°)", fontsize=8)
-        self.ax_prev.set_ylabel("counts", fontsize=9, color=TEXT)
+        self.ax_prev.set_ylabel("counts", fontsize=9, color=theme.tokens()["TEXT"])
         self.ax_prev.tick_params(labelsize=8)
         self.ax_prev.grid(alpha=0.25, linestyle=":")
         self.ax_prev.text(
@@ -2444,7 +2445,7 @@ class MaskWorkbench(QWidget):
                     transform=ax.transAxes, ha="center", va="center",
                     fontsize=9, color="#888888")
         ax.set_xlabel("2θ (°)", fontsize=8)
-        ax.set_ylabel("counts", fontsize=9, color=TEXT)
+        ax.set_ylabel("counts", fontsize=9, color=theme.tokens()["TEXT"])
         ax.tick_params(labelsize=8)
         ax.grid(alpha=0.25, linestyle=":")
         if t1 is not None:

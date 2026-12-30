@@ -17,8 +17,9 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "src"), str(ROOT), str(ROOT / "tests")]
 
+from PySide6.QtCore import QPoint, Qt  # noqa: E402
 from PySide6.QtWidgets import (  # noqa: E402
-    QApplication, QLabel, QPushButton, QToolButton, QWidget)
+    QApplication, QLabel, QMenu, QPushButton, QToolButton, QWidget)
 
 from tests import _gui_integration_support as _support  # noqa: E402
 
@@ -91,19 +92,28 @@ class TestWelcomeCard(unittest.TestCase):
         self.assertFalse(self.w.welcome_card.isHidden())
 
     def test_close_button_hides_and_entries_reopen_welcome(self):
+        from xrd_toolkit.gui.polish import ChromeButton
         card = self.w.welcome_card
-        close_btn = card.findChild(QPushButton, "welcomeCloseBtn")
-        self.assertIsNotNone(close_btn, "欢迎卡右上角应有 × 关闭按钮")
+        close_btn = card.findChild(ChromeButton, "welcomeCloseBtn")
+        self.assertIsNotNone(close_btn, "欢迎卡右上角应有统一关闭图标按钮")
         close_btn.click()
         self._settle()
         self.assertTrue(card.isHidden(), "点 × 后欢迎卡应隐藏")
-        reopen = self.w.welcome_reopen_btn
-        self.assertFalse(reopen.isHidden(),
-                         "关掉欢迎页后空工作区应留 [显示欢迎页] 入口")
-        reopen.click()
+        # 不在壁纸中央常驻 [显示欢迎页] 文字按钮
+        self.assertFalse(hasattr(self.w, "welcome_reopen_btn"))
+        centered = [b for b in self.w.mdi.viewport().findChildren(QPushButton)
+                    if b.text() == "显示欢迎页"]
+        self.assertEqual(centered, [])
+        # 空工作区右键菜单可以重新显示欢迎页（不弹真实菜单，直接测菜单项）
+        from xrd_toolkit.gui.panel_layout import _empty_workspace_menu
+        self.assertEqual(self.w.mdi.viewport().contextMenuPolicy(),
+                         Qt.ContextMenuPolicy.CustomContextMenu)
+        menu = _empty_workspace_menu(self.w)
+        acts = list(menu.actions())
+        self.assertEqual([a.text() for a in acts], ["显示欢迎页"])
+        acts[0].trigger()
         self._settle()
-        self.assertFalse(card.isHidden(), "点 [显示欢迎页] 应恢复卡片")
-        self.assertTrue(reopen.isHidden())
+        self.assertFalse(card.isHidden(), "右键 [显示欢迎页] 应恢复卡片")
         # 帮助菜单里也有同一个入口
         close_btn.click()
         self._settle()
@@ -113,27 +123,21 @@ class TestWelcomeCard(unittest.TestCase):
         self._settle()
         self.assertFalse(card.isHidden(),
                          "[帮助 → 显示欢迎页] 应恢复卡片")
-        self.assertTrue(reopen.isHidden())
 
     def test_dismissed_welcome_stays_hidden_across_plot_windows(self):
-        close_btn = self.w.welcome_card.findChild(
-            QPushButton, "welcomeCloseBtn")
-        close_btn.click()
+        self.w.welcome_card.close_button.click()
         self._settle()
         sub = self.w.mdi.addSubWindow(QWidget())
         sub.resize(200, 150)
         sub.show()
         self._settle()
         self.assertTrue(self.w.welcome_card.isHidden())
-        self.assertTrue(self.w.welcome_reopen_btn.isHidden(),
-                        "有图时不显示重开入口")
         sub.close()
         sub.deleteLater()
         self._settle()
         self.assertTrue(self.w.welcome_card.isHidden(),
                         "手动关掉后不再自动弹回欢迎页")
-        self.assertFalse(self.w.welcome_reopen_btn.isHidden(),
-                         "关完图后空工作区重新出现重开入口")
+        self.assertFalse(hasattr(self.w, "welcome_reopen_btn"))
 
     def test_closed_state_persists_across_restart(self):
         from xrd_toolkit.gui import ui_state
@@ -143,8 +147,7 @@ class TestWelcomeCard(unittest.TestCase):
         w2 = None
         try:
             self.w._session_enabled = True
-            self.w.welcome_card.findChild(
-                QPushButton, "welcomeCloseBtn").click()
+            self.w.welcome_card.close_button.click()
             self._settle()
             self.w._session_enabled = False
             saved = ui_state.load_state()["window"]
@@ -157,7 +160,7 @@ class TestWelcomeCard(unittest.TestCase):
             self.assertTrue(w2._welcome_dismissed)
             self.assertTrue(w2.welcome_card.isHidden(),
                             "重启后欢迎页保持关闭")
-            self.assertFalse(w2.welcome_reopen_btn.isHidden())
+            self.assertFalse(hasattr(w2, "welcome_reopen_btn"))
             w2._session_enabled = True
             w2.menu_actions["welcome"].trigger()
             self._settle()

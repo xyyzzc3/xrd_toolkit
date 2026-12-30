@@ -11,7 +11,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtCore import QPoint, Qt  # noqa: E402
 from PySide6.QtGui import QColor, QImage, QPalette  # noqa: E402
-from PySide6.QtWidgets import QApplication  # noqa: E402
+from PySide6.QtWidgets import QApplication, QWidget  # noqa: E402
 
 from xrd_toolkit.gui import (  # noqa: E402
     backdrop, photo_theme, theme, theme_styles, ui_state)
@@ -287,8 +287,8 @@ class TestThemeStyleIntegration(unittest.TestCase):
         self.assertIn("background: rgba(", coord_css)
         self.assertIn("Microsoft YaHei", coord_css)
 
-    def test_bottom_strip_aligns_with_log_and_is_fully_rounded(self):
-        """底栏横条与日志坞同宽、四角都圆角 8px（完整圆角条），并与日志留间距。"""
+    def test_bottom_strip_aligns_with_workspace_and_is_fully_rounded(self):
+        """底栏只在有图时出现，与画图卡片左右对齐、四角 8px、离日志留间距。"""
         backdrop.save_settings(style="forest")
         backdrop.notify_photo_changed()
         w = self._window(show=False)
@@ -298,11 +298,23 @@ class TestThemeStyleIntegration(unittest.TestCase):
         QApplication.processEvents()
         QApplication.processEvents()
         strip = w._bottom_strip
+        self.assertTrue(strip.isHidden(), "空工作区不显示底栏")
+        # 开一个假图面板：底栏才出现，用于检查与画图卡片/日志的几何关系
+        sub = w.mdi.addSubWindow(QWidget())
+        sub.resize(220, 160)
+        sub.show()
+        QApplication.processEvents()
+        QApplication.processEvents()
+        self.assertFalse(strip.isHidden())
+        card = w._workspace_card
         log = w.log_dock
         st = strip.mapTo(w, QPoint(0, 0))
+        ct = card.mapTo(w, QPoint(0, 0))
         lt = log.mapTo(w, QPoint(0, 0))
-        self.assertEqual(st.x(), lt.x())
-        self.assertEqual(strip.width(), log.width())
+        self.assertEqual(st.x(), ct.x(),
+                         "底栏应与中央画图卡片左边对齐")
+        self.assertEqual(strip.width(), card.width(),
+                         "底栏应与中央画图卡片等宽")
         gap = lt.y() - (st.y() + strip.height())
         self.assertGreaterEqual(gap, 6)
         self.assertLessEqual(gap, 12,

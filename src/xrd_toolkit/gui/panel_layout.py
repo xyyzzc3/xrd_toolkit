@@ -7,7 +7,8 @@ from PySide6.QtCore import QEvent, QObject, QRectF, Qt
 from PySide6.QtGui import (QBrush, QColor, QPainterPath, QRegion)
 from PySide6.QtWidgets import (
     QApplication, QFrame, QHBoxLayout, QLabel, QMainWindow, QMdiArea,
-    QMdiSubWindow, QPushButton, QStackedWidget, QVBoxLayout, QWidget)
+    QMdiSubWindow, QMenu, QPushButton, QStackedWidget, QVBoxLayout,
+    QWidget)
 
 from xrd_toolkit.gui.panel_state import _content, _log
 from xrd_toolkit.gui import theme
@@ -16,8 +17,11 @@ from xrd_toolkit.gui.panel_container import (
     _copy_panel_attrs)
 from xrd_toolkit.gui.panel_widgets import _CoordReadout
 from xrd_toolkit.gui.welcome_card import (
-    WelcomeCard, WelcomeCardFilter, WelcomeReopenButton, dismiss_welcome,
-    show_welcome, sync_welcome)
+    WelcomeCard, WelcomeCardFilter, dismiss_welcome, show_welcome,
+    sync_welcome, visible_subwindows)
+
+# 中央区/侧栏/日志/底部条共用同一档外边距与卡片间距（2026-12-31）
+GUTTER = 6
 
 
 class _CenterStack(QStackedWidget):
@@ -41,7 +45,7 @@ class _CenterStack(QStackedWidget):
 class _RoundedMdiArea(QMdiArea):
     """圆角工作区画布：用圆角遮罩裁掉四角，配合外层卡片边框。"""
 
-    def __init__(self, *args, radius: float = 7.0, **kwargs):
+    def __init__(self, *args, radius: float = 0.0, **kwargs):
         super().__init__(*args, **kwargs)
         self._mask_radius = radius
 
@@ -56,6 +60,9 @@ class _RoundedMdiArea(QMdiArea):
     def _update_round_mask(self) -> None:
         w, h = self.width(), self.height()
         if w <= 0 or h <= 0:
+            return
+        if self._mask_radius <= 0:
+            self.clearMask()
             return
         path = QPainterPath()
         path.addRoundedRect(QRectF(0, 0, w, h),
@@ -88,9 +95,18 @@ def _build_center(window: QMainWindow) -> None:
     close_btn = getattr(window.welcome_card, "close_button", None)
     if close_btn is not None:
         close_btn.clicked.connect(lambda: dismiss_welcome(window))
-    window.welcome_reopen_btn = WelcomeReopenButton(mdi.viewport())
-    window.welcome_reopen_btn.hide()
-    window.welcome_reopen_btn.clicked.connect(lambda: show_welcome(window))
+    # 空工作区右键 → [显示欢迎页]：不再在画面中央常驻文字按钮，
+    # 欣赏壁纸时保持干净；帮助菜单里同样保留入口。
+    mdi.viewport().setContextMenuPolicy(
+        Qt.ContextMenuPolicy.CustomContextMenu)
+
+    def _empty_menu(pos):
+        if visible_subwindows(mdi):
+            return
+        menu = _empty_workspace_menu(window)
+        menu.exec(mdi.viewport().mapToGlobal(pos))
+
+    mdi.viewport().customContextMenuRequested.connect(_empty_menu)
     window._welcome_filter = WelcomeCardFilter(window)
     mdi.viewport().installEventFilter(window._welcome_filter)
     # Ctrl+滚轮 = 总缩放（Excel 习惯）：过滤器装在视口上管灰底/
@@ -110,11 +126,11 @@ def _build_center(window: QMainWindow) -> None:
     # 工作表）；弹出去的独立窗口不参与
     window._area_zoom = 1.0
 
-    window.mode_label = QLabel("分析模式")   # 默认：分析工作台
+    # 保留 mode_label 对象供模式状态/测试读取，但不再占底部横条：
+    # 常驻的「分析模式」字样对用户没有操作价值，空工作区更不该出现。
+    window.mode_label = QLabel("分析模式")
     window.mode_label.setAlignment(Qt.AlignCenter)
-    theme.style(
-        window.mode_label,
-        "color: {SECTION_TEXT}; font-weight: 600; padding: 0 2px;")
+    window.mode_label.setVisible(False)
 
     arrange_box = QWidget()
     row = QHBoxLayout(arrange_box)
@@ -231,7 +247,6 @@ def _build_center(window: QMainWindow) -> None:
     # 横排/竖排 | 缩放 −100%+ | 最右：全部关闭
     # （2026-10-10：原来的"空白 + 固定 230 读数格"改成读数格占 stretch
     # ——读数多长都能显示全，见 _CoordReadout 的说明）
-    srow.addWidget(window.mode_label)
     srow.addWidget(window.coord_label, 1)
     srow.addWidget(arrange_box)
     srow.addWidget(zoom_box)
@@ -246,12 +261,14 @@ def _build_center(window: QMainWindow) -> None:
     # 呈完整圆角条状；底部保留 4px 内边距（与上方卡片间距一致，总间距
     # 10px），和日志坞顶边分开，避免圆角/边框在日志左右上角造成缺口或
     # 遮挡观感。画布卡片仍 6px 内缩。
-    lay.setContentsMargins(0, 6, 0, 4)
-    lay.setSpacing(4)
+    # 中央区与文件/参数/日志坞之间由 QMainWindow 统一留 6px；
+    # 中央区内部不再叠加外边距，画图卡片与底部条同宽、间隙也都是 6px。
+    lay.setContentsMargins(0, 0, 0, 0)
+    lay.setSpacing(GUTTER)
     card_holder = QWidget()
     card_holder.setObjectName("centerCardHolder")
     holder_lay = QVBoxLayout(card_holder)
-    holder_lay.setContentsMargins(6, 0, 6, 0)
+    holder_lay.setContentsMargins(0, 0, 0, 0)
     holder_lay.setSpacing(0)
     card = QFrame()
     card.setObjectName("workspaceCard")
@@ -276,21 +293,45 @@ def _build_center(window: QMainWindow) -> None:
     window.center_stack.setObjectName("centerStack")
     window.center_stack.addWidget(center)
     window.setCentralWidget(window.center_stack)
+    window._bottom_strip_allowed = True
+    window._sync_bottom_strip_cb = lambda: _sync_bottom_strip(window)
+    window.center_stack.currentChanged.connect(
+        lambda _index: _sync_bottom_strip(window))
     sync_welcome(window)
+    _sync_bottom_strip(window)
+
+
+def _sync_bottom_strip(window: QMainWindow) -> None:
+    """底部工具条只在“分析页 + 有可见图面板”时显示（2026-12-31）。
+
+    空工作区/欢迎页/壁纸时不显示（用户：不用它的时候就不显示）；
+    工作台页、校准等显式关闭时也不显示。
+    """
+    strip = getattr(window, "_bottom_strip", None)
+    if strip is None:
+        return
+    allowed = bool(getattr(window, "_bottom_strip_allowed", True))
+    stack = getattr(window, "center_stack", None)
+    page = getattr(window, "_center_workspace_page", None)
+    on_workspace = (stack is None or page is None
+                    or stack.currentWidget() is page)
+    mdi = getattr(window, "mdi", None)
+    has_panels = bool(mdi is not None and visible_subwindows(mdi))
+    strip.setVisible(bool(allowed and on_workspace and has_panels))
+
+
+def _empty_workspace_menu(window: QMainWindow) -> QMenu:
+    """空工作区右键菜单：不常驻按钮，只在需要时提供 [显示欢迎页]。"""
+    menu = QMenu(window.mdi)
+    act = menu.addAction("显示欢迎页")
+    act.triggered.connect(lambda: show_welcome(window))
+    return menu
 
 
 def _set_bottom_strip_visible(window: QMainWindow, visible: bool) -> None:
-    """分析页底部横带的显隐（2026-11-05）。
-
-    进五种工作台（校准 / 掩膜 / 物相 / 精修 / 原位）时整条隐藏：
-    坐标读数没有曲线可悬停，横排/缩放/全部关闭也只对普通图面板有
-    意义，留着只是占位（2026-11-03 记下的底栏占位问题）。退出工作
-    台回到分析页时恢复。测试里用 isHidden() 判定——窗口本身没
-    show() 时 isVisible() 也是 False，会把"隐藏"和"没显示"混在一起。
-    """
-    strip = getattr(window, "_bottom_strip", None)
-    if strip is not None:
-        strip.setVisible(bool(visible))
+    """工作台/校准显式开关底部条的“许可”；实际还要求有可见图面板。"""
+    window._bottom_strip_allowed = bool(visible)
+    _sync_bottom_strip(window)
 
 
 def _apply_area_zoom(window: QMainWindow, new: float) -> None:
@@ -474,7 +515,7 @@ def _toggle_pop_out(window: QMainWindow, key: str) -> None:
             floated._last_canvas = (canvas.width(), canvas.height())
         floated._settling = False
         if btn is not None:
-            btn.setText("收回")
+            btn.setToolTip("收回为图面板")
         _log(window, f"已弹出面板：{floated.windowTitle()}")
     else:
         # ── 收回：顶层窗口 → MDI 子窗口 ──
@@ -503,7 +544,7 @@ def _toggle_pop_out(window: QMainWindow, key: str) -> None:
             sub._last_canvas = (canvas.width(), canvas.height())
         sub._settling = False
         if btn is not None:
-            btn.setText("弹出")
+            btn.setToolTip("弹出为独立窗口")
         _log(window, f"已收回面板：{sub.windowTitle()}")
 
 

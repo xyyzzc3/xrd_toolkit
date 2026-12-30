@@ -188,8 +188,18 @@ class TestInSituWorkbench(unittest.TestCase):
         self.assertTrue(self.w.refine_dock.isMaximized())
         self.w.refine_btn.click()
         QApplication.processEvents()
+        self.assertTrue(self.w._bottom_strip.isHidden(),
+                        "没有打开图面板时底部横带不显示（不占壁纸）")
+        sub = self.w.mdi.addSubWindow(QWidget())
+        sub.resize(200, 150)
+        sub.show()
+        QApplication.processEvents()
         self.assertFalse(self.w._bottom_strip.isHidden(),
-                         "退出工作台应恢复底部横带")
+                         "打开图面板后底部横带才出现")
+        sub.close()
+        sub.deleteLater()
+        QApplication.processEvents()
+        self.assertTrue(self.w._bottom_strip.isHidden())
 
         self.w.insitu_btn.click()
         QApplication.processEvents()

@@ -747,8 +747,8 @@ class TestMaskEditor(unittest.TestCase):
                                msg="退出掩膜应还原参数坞宽度")
         self.assertEqual(w.mode_label.text(), "分析模式")
         self.assertEqual(w.mask_btn.text(), "掩膜")
-        self.assertFalse(w._bottom_strip.isHidden(),
-                         "退出工作台应恢复底部横带")
+        self.assertTrue(w._bottom_strip.isHidden(),
+                        "无图面板时空工作区不显示底部横带")
 
     def test_dock_exit_button_leaves_mask_mode(self):
         """参数坞顶的 [退出掩膜] 与工具栏那颗同源（2026-11-14）。"""

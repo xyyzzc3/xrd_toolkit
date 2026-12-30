@@ -1693,7 +1693,7 @@ class TestSlimPanelChrome(unittest.TestCase):
             fc = gui_panel_state._content(floated)
             self.assertFalse(fc.slim_bar.isHidden(),
                              "弹出窗口里栏继续提供按钮")
-            self.assertEqual(fc.popout_btn.text(), "收回")
+            self.assertIn("收回", fc.popout_btn.toolTip())
             fc.popout_btn.click()
             QApplication.processEvents()
             back = w.plot_docks["1D|" + self.PATH]

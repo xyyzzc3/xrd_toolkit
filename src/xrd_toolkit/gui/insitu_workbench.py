@@ -429,6 +429,7 @@ class InSituWorkbench(QWidget):
         self._appearances = [{}, {}, {}, {}, {}]   # 五视图各自的图外观
 
         self._build_ui()
+        theme.normalize_workbench_buttons(self)
         # 场景默认（实验室 5–90° / 同步辐射 1–8°、点数、背景/分数记忆）
         try:
             from xrd_toolkit.gui import ui_defaults

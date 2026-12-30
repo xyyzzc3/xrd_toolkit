@@ -33,6 +33,7 @@ from xrd_toolkit.gui.panels import (_apply_area_zoom, _apply_panel_chrome,
 from xrd_toolkit.gui.plot_export import (
     GO_EDIT, _ask_save_options, _resolution_note)
 from xrd_toolkit.gui import dialog_style, theme
+from xrd_toolkit.gui.polish import ChromeButton
 from xrd_toolkit.gui.theme import (
     ACCENT_SOFT, BORDER_STRONG, SURFACE, SURFACE_ALT, TEXT)
 # 画布辅助与交互层（2026-10-21 从本文件原样搬出；再导出，plot_views 与
@@ -59,13 +60,15 @@ PANEL_BAR_H = 26   # 自绘标题栏高度：标题 + 四个按钮 + [弹出][�
 # 面板去掉了原生标题栏后，顶端那条默认苍白底（Qt 窗口色 239）夹在
 # 工作区（159 灰）与画布（255 白）之间，只差 16 级、没有分界线，看着
 # 像条空槽。给一个真正的底色 + 一条与画布的分隔线 + 按钮悬停反馈。
-PANEL_BAR_BG = SURFACE_ALT      # 与工具栏/表头同一档浅灰
-PANEL_BAR_ACTIVE = ACCENT_SOFT  # 当前编辑对象：品牌浅蓝
-PANEL_BAR_LINE = BORDER_STRONG  # 标题栏与画布之间的分隔线
-PANEL_BAR_TEXT = TEXT           # 标题文字
-PANEL_BAR_HOVER = "#e6edf6"     # 按钮悬停底
-PANEL_BAR_PRESS = "#cfdff2"     # 按钮按下底
-PANEL_BAR_CLOSE_HOVER = "#d64545"   # 关闭按钮悬停（危险动作给危险色）
+# 兼容旧导入名（plot_panels 再导出）；实际绘制全部从 theme.tokens() 实时取色，
+# 深色/照片派生主题下不会再被写死的浅色盖住。
+PANEL_BAR_BG = theme.LIGHT_TOKENS["PANEL_BAR_BG"]
+PANEL_BAR_ACTIVE = theme.LIGHT_TOKENS["PANEL_BAR_ACTIVE"]
+PANEL_BAR_LINE = theme.LIGHT_TOKENS["PANEL_BAR_LINE"]
+PANEL_BAR_TEXT = theme.LIGHT_TOKENS["PANEL_BAR_TEXT"]
+PANEL_BAR_HOVER = theme.LIGHT_TOKENS["PANEL_BAR_HOVER"]
+PANEL_BAR_PRESS = theme.LIGHT_TOKENS["PANEL_BAR_PRESS"]
+PANEL_BAR_CLOSE_HOVER = theme.LIGHT_TOKENS["PANEL_BAR_CLOSE_HOVER"]
 
 class _SlimToolbar(QWidget):
     """面板的 [Home][Zoom][Customize][Save]：**自己拿四个 QAction**，
@@ -459,7 +462,7 @@ def _build_slim_bar(window: QMainWindow, key: str, content) -> QWidget:
             border: none;
         }}
         QWidget#panel_bar QLabel {{
-            color: {t['PANEL_BAR_TEXT']}; font-size: 11px;
+            color: {t['PANEL_BAR_TEXT']}; font-size: 12px;
         }}
         QWidget#panel_bar QToolButton {{
             border: none; border-radius: 5px; padding: 2px 4px;
@@ -510,17 +513,16 @@ def _build_slim_bar(window: QMainWindow, key: str, content) -> QWidget:
             btn.setIconSize(QSize(theme.NAV_ICON_PX, theme.NAV_ICON_PX))
             btn.setFocusPolicy(Qt.NoFocus)
             row.addWidget(btn)
-    popout = QPushButton("弹出")     # 文本随弹出/收回切换（见 _toggle_pop_out）
-    popout.setFocusPolicy(Qt.NoFocus)
+    # 与侧栏标题栏同一套 18px 浮动图标按钮（悬停提示说明当前动作）
+    popout = ChromeButton("float", size=18, tooltip="弹出为独立窗口")
+    popout.setObjectName("panel_bar_popout")
     popout.clicked.connect(lambda: _toggle_pop_out(window, key))
     row.addWidget(popout)
-    close = QToolButton()
+    close = ChromeButton(
+        "close", size=18,
+        tooltip="关闭这张图面板（关闭后显示设置不保留"
+                "——数据在文件栏里不受影响）")
     close.setObjectName("panel_bar_close")
-    close.setText("✕")
-    close.setToolTip("关闭这张图面板（关闭后显示设置不保留"
-                     "——数据在文件栏里不受影响）")
-    close.setAutoRaise(True)
-    close.setFocusPolicy(Qt.NoFocus)
     close.clicked.connect(lambda: _close_panel(window, key))
     row.addWidget(close)
     bar.installEventFilter(_PanelBarFilter(window, key, bar))

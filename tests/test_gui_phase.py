@@ -290,8 +290,8 @@ class TestPhaseWorkbench(unittest.TestCase):
         self.assertTrue(self.w._refine_active)
         self.w.refine_btn.click()
         QApplication.processEvents()
-        self.assertFalse(self.w._bottom_strip.isHidden(),
-                         "退出工作台应恢复底部横带")
+        self.assertTrue(self.w._bottom_strip.isHidden(),
+                        "无图面板时空工作区不显示底部横带")
 
         self.w.phase_btn.click()
         QApplication.processEvents()

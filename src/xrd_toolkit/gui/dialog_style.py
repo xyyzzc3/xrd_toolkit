@@ -38,7 +38,24 @@ def prepare_dialog(dialog, *, title=None, modal=None, min_width=None,
     if min_width is not None:
         dialog.setMinimumWidth(int(min_width))
     if clamp:
-        ui_state.clamp_dialog_to_screen(dialog)
+        lay = dialog.layout()
+        if lay is None or lay.isEmpty():
+            # 很多旧弹窗在搭布局之前就调用这里；当场夹屏会把窗口先缩成
+            # 100×30，后面再加内容就被裁。等事件循环跑起来、布局搭好后
+            # 再按内容 sizeHint 定尺寸并夹屏。
+            from PySide6.QtCore import QTimer
+
+            def _fit_later():
+                try:
+                    if dialog.layout() is not None:
+                        dialog.adjustSize()
+                    ui_state.clamp_dialog_to_screen(dialog)
+                except RuntimeError:
+                    pass
+
+            QTimer.singleShot(0, _fit_later)
+        else:
+            ui_state.clamp_dialog_to_screen(dialog)
     return dialog
 
 

@@ -461,7 +461,7 @@ class DockTitleBar(QWidget):
             Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
         theme.style(
             self._label,
-            "color: {SECTION_TEXT}; font-weight: 600;"
+            "color: {SECTION_TEXT}; font-weight: 600; font-size: 12px;"
             " background: transparent; border: none;")
         lay.addWidget(self._label, 1)
         self.float_btn = ChromeButton(

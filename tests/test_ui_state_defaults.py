@@ -23,7 +23,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "src"), str(ROOT), str(ROOT / "tests")]
 
 from PySide6.QtCore import QPoint, Qt  # noqa: E402
-from PySide6.QtWidgets import QApplication, QMessageBox  # noqa: E402
+from PySide6.QtWidgets import QApplication, QMessageBox, QWidget  # noqa: E402
 
 try:
     from tests import _gui_integration_support as _support
@@ -233,6 +233,14 @@ class TestSceneDefaultsWindow(unittest.TestCase):
         self.assertEqual(w.width(), 960)
         self.assertLessEqual(w.minimumSizeHint().width(), 960)
         strip = w._bottom_strip
+        self.assertTrue(strip.isHidden(),
+                        "空工作区不显示底部横带（不占壁纸/不顶最小宽）")
+        # 打开一个图面板后底条才出现，再检查按钮间距
+        sub = w.mdi.addSubWindow(QWidget())
+        sub.resize(220, 160)
+        sub.show()
+        app_events()
+        self.assertFalse(strip.isHidden())
         def x_of(widget):
             return widget.mapTo(strip, QPoint(0, 0)).x()
         # 宽窗下 [全部关闭] 仍与 [横排/竖排] 拉开防手滑距离

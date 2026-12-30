@@ -611,6 +611,7 @@ class PhaseWorkbench(QWidget):
         self._tolerance_setting = False
 
         self._build_ui()
+        theme.normalize_workbench_buttons(self)
         # 筛相进度：worker 只写这个 dict，GUI 用定时器读（后台线程不碰 Qt）
         self._screen_progress_state = {}
         self._screen_timer = QTimer(self)

@@ -447,8 +447,8 @@ class TestRefineWorkbench(unittest.TestCase):
     def test_enter_exit_restores_docks(self):
         self.assertFalse(self.w.param_dock.isVisible())
         self.assertTrue(self.w.log_dock.isVisible())
-        self.assertFalse(self.w._bottom_strip.isHidden(),
-                         "分析页底部横带应可见")
+        self.assertTrue(self.w._bottom_strip.isHidden(),
+                        "空工作区不显示底部横带")
 
         self._enter()
         self.assertEqual(self.w.refine_btn.text(), "退出精修")

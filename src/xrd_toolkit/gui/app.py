@@ -260,8 +260,14 @@ class _MainWindow(QMainWindow):
     def _card_shadow_targets(self):
         """真正可见的卡片/侧栏（isVisible 会看父级：堆叠页隐藏时不算）。"""
         targets = []
+        bd = getattr(self, "_photo_backdrop", None)
+        photo_on = bool(bd is not None and getattr(bd, "active", False))
         for attr in ("file_dock", "param_dock", "log_dock",
                      "_workspace_card"):
+            if attr == "_workspace_card" and photo_on:
+                # 有壁纸时中央空工作区与整窗底图同材质、无缝；不再给
+                # 这片透明区域画卡片阴影，免得又出现一条“框”。
+                continue
             w = getattr(self, attr, None)
             if w is None:
                 continue
@@ -2139,10 +2145,10 @@ def create_window() -> QMainWindow:
     from xrd_toolkit.gui import backdrop as gui_backdrop
     window._photo_backdrop = gui_backdrop.attach_backdrop(window)
     # 2026-12-18：用户澄清重点是文件/参数/日志三栏外轮廓——侧栏用加重
-    # 版双层玻璃边（emphasis=True），中央工作区保持轻量中性边；日志坞
-    # 只画上下边，左右由侧栏的右边/左边作为单条接缝线。
-    install_card_rim(window._workspace_card, radius=8.0,
-                     emphasis=False)
+    # 版双层玻璃边（emphasis=True）；日志坞只画上下边，左右由侧栏的
+    # 右边/左边作为单条接缝线。
+    # 2026-12-31：中央画图区不再单独挂圆角描边——有壁纸时它与整窗
+    # 柔焦壁纸连续，框线会像把壁纸割开；图面板/工作台本身就是纸面卡片。
     install_card_rim(window._bottom_strip, radius=8.0,
                      emphasis=False)
     install_card_rim(window.file_dock, radii=(0.0, 8.0, 0.0, 0.0),

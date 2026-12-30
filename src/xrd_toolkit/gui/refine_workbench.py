@@ -1557,6 +1557,7 @@ class RefineWorkbench(QWidget):
         self.lib_dir = paths.phase_library_dir()
 
         self._build_ui()
+        theme.normalize_workbench_buttons(self)
         self._refresh_baseline_combo()
         baseline_matches = False
         if self._instrument is not None:
