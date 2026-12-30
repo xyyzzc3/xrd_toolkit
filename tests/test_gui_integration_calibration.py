@@ -144,6 +144,46 @@ class TestCalibration(unittest.TestCase):
                                    return_value="discard"):
                 w.close()
 
+    def test_calib_draw_shortcut_opens_calibration_figure_in_draw_workbench(self):
+        """校准图右上角铅笔 / 顶部[画图]：退出校准后仍把校准图带进画图。"""
+        w = create_window()
+        try:
+            w.show()
+            with mock.patch.object(gui_calib_panel, "load_diffraction_image",
+                                   return_value=np.ones((256, 256)) * 10):
+                self._enter_with_fake_a(w)
+                QApplication.processEvents()
+                from xrd_toolkit.gui.panel_state import _content
+                btn = _content(w.calib_dock).findChild(
+                    QToolButton, "calib_draw_btn")
+                self.assertIsNotNone(btn, "校准图悬浮条应有小铅笔按钮")
+                btn.click()
+                QApplication.processEvents()
+            self.assertTrue(w._draw_active)
+            self.assertIsNone(w.calib_dock)
+            ed = w.draw_editor
+            self.assertEqual(ed._current_key, "external:calib")
+            self.assertIn("external:calib", [k for k, _ in ed._docs])
+            self.assertIsNotNone(ed.preview._pix)
+            self.assertFalse(ed.preview._pix.isNull(),
+                             "校准图应在画图工作台正常预览")
+            # 画图副本上改外观不报错
+            ed._fields["title_size"].setValue(14.0)
+            QApplication.processEvents()
+            self.assertEqual(ed.status_label.text(), "已应用外观修改")
+            ed.return_btn.click()
+            QApplication.processEvents()
+            # 再次进校准后从顶部 [画图] 打开，也应带上校准图
+            w.calib_btn.click()
+            QApplication.processEvents()
+            w.draw_btn.click()
+            QApplication.processEvents()
+            self.assertEqual(w.draw_editor._current_key, "external:calib")
+        finally:
+            with mock.patch.object(gui_app, "_confirm_close",
+                                   return_value="discard"):
+                w.close()
+
     def test_calib_hides_edit_target_row_and_restores_after_exit(self):
         """校准量标样图，不是给某个图面板改参数；坞顶编辑对象行要收起。"""
         w = create_window()

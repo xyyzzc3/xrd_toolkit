@@ -178,8 +178,34 @@ def _enter_calib(window: QMainWindow) -> None:
     finally:
         QApplication.restoreOverrideCursor()
 
+def _snapshot_calib_figure(window: QMainWindow) -> None:
+    """退出/关闭校准前留一份图的独立快照，供画图工作台继续编辑。
+
+    2026-12-31 用户："校准图导入画图报错"——点校准图右上角铅笔或顶部
+    [画图] 时会先退出校准；`_close_calib_panel` 关闭即遗忘，把 calib_dock
+    清空后画图工作台就找不到校准图（空图/报错）。这里在销毁前面深拷贝
+    一份 Figure + 当前外观，画图工作台从快照注册 external:calib，源校准
+    面板仍然正常关闭。
+    """
+    try:
+        from copy import deepcopy
+        from xrd_toolkit.gui.panel_state import _content
+        dock = getattr(window, "calib_dock", None)
+        if dock is None:
+            return
+        fig = getattr(_content(dock), "figure", None)
+        if fig is None:
+            return
+        window._calib_draw_fig = deepcopy(fig)
+        window._calib_draw_appearance = deepcopy(
+            getattr(window, "calib_appearance", {}) or {})
+    except Exception:                              # noqa: BLE001
+        pass
+
+
 def _exit_calib(window: QMainWindow) -> None:
     """退出校准模式：关校准面板（关闭即遗忘）+ 参数坞宽度还原。"""
+    _snapshot_calib_figure(window)
     window.calib_exit_btn.setVisible(False)
     focus_row = getattr(window, "focus_row", None)
     if focus_row is not None:

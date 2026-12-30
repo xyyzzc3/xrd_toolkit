@@ -1429,9 +1429,13 @@ class PlotWorkbench(QWidget):
         # 校准面板图（带 [保存图片…]，不进 plot_docks）
         try:
             calib_dock = getattr(self.window, "calib_dock", None)
-            if (calib_dock is not None
-                    and "external:calib" not in self._external):
-                fig = getattr(_content(calib_dock), "figure", None)
+            fig = (getattr(_content(calib_dock), "figure", None)
+                   if calib_dock is not None else None)
+            if fig is None:
+                # 进入画图会先退出校准并关闭面板（关闭即遗忘）；用退出前
+                # 留下的独立快照，保证从校准图铅笔/顶部[画图]进来有图可编。
+                fig = getattr(self.window, "_calib_draw_fig", None)
+            if fig is not None and "external:calib" not in self._external:
                 if _has_content(fig):
                     def _apply_calib(opts, w=self.window):
                         w.calib_appearance = dict(opts or {})
@@ -1448,14 +1452,24 @@ class PlotWorkbench(QWidget):
                             except Exception:      # noqa: BLE001
                                 pass
 
+                    def _calib_fig(w=self.window):
+                        cd = getattr(w, "calib_dock", None)
+                        if cd is not None:
+                            live = getattr(_content(cd), "figure", None)
+                            if live is not None:
+                                return live
+                        return getattr(w, "_calib_draw_fig", None)
+
+                    def _calib_opts(w=self.window):
+                        apps = getattr(w, "calib_appearance", None)
+                        if isinstance(apps, dict) and apps:
+                            return dict(apps)
+                        snap = getattr(w, "_calib_draw_appearance", None)
+                        return dict(snap or {})
+
                     self.register_external(
                         "external:calib", "校准图",
-                        lambda w=self.window: (
-                            getattr(_content(w.calib_dock), "figure", None)
-                            if getattr(w, "calib_dock", None) is not None
-                            else None),
-                        lambda w=self.window: dict(
-                            getattr(w, "calib_appearance", {}) or {}),
+                        _calib_fig, _calib_opts,
                         _apply_calib, "校准面板图")
                     self._external["external:calib"]["view"] = "2D"
         except Exception:                          # noqa: BLE001
