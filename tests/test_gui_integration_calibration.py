@@ -144,6 +144,29 @@ class TestCalibration(unittest.TestCase):
                                    return_value="discard"):
                 w.close()
 
+    def test_calib_hides_edit_target_row_and_restores_after_exit(self):
+        """校准量标样图，不是给某个图面板改参数；坞顶编辑对象行要收起。"""
+        w = create_window()
+        try:
+            w.show()
+            w.entrance_buttons["1D"].click()   # 先停在某个分析入口（参数坞展开）
+            QApplication.processEvents()
+            self.assertTrue(w.focus_row.isVisible())
+            with mock.patch.object(gui_calib_panel, "load_diffraction_image",
+                                   return_value=np.ones((256, 256)) * 10):
+                self._enter_with_fake_a(w)
+                QApplication.processEvents()
+                self.assertFalse(w.focus_row.isVisible(),
+                                 "校准页不应显示编辑对象/跟随当前图")
+            w.calib_exit_btn.click()
+            QApplication.processEvents()
+            self.assertTrue(w.focus_row.isVisible(),
+                            "退出校准回到分析页应恢复编辑对象行")
+        finally:
+            with mock.patch.object(gui_app, "_confirm_close",
+                                   return_value="discard"):
+                w.close()
+
     def test_enter_mode_maximizes_the_panel_subwindow(self):
         """进校准 = 工作区子窗口铺满；主窗口不被放大（2026-11-12）。"""
         w = create_window()

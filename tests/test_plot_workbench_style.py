@@ -595,6 +595,94 @@ class TestWorkbenchStyle(unittest.TestCase):
         self.assertEqual(fs.get_style(self._host(ed, dock))["peak_label_mode"], "off")
 
 
+    def test_imported_1d_strips_peak_fit_overlay_and_makes_peak_labels_editable(self):
+        """WH 拟合过的 1D 转入画图：不带烘死的拟合线和峰位字，改可编辑标注。"""
+        from xrd_toolkit.gui import fit_view
+        from xrd_toolkit.gui.peak_view import detect_peaks_for_dock
+        key = next(k for k in self.w.plot_docks if k.startswith("1D|"))
+        dock = self.w.plot_docks[key]
+        self.w.focus_panel = key
+        dock.params_snapshot = dict(dock.params_snapshot or {},
+                                    **{"显示峰位": True})
+        tth, y = fit_view._current_curve(self.w, dock)
+        peaks = detect_peaks_for_dock(self.w, dock, force=True)
+        self.assertTrue(peaks)
+        center = float(peaks[0].center)
+        entries, failures = fit_view.fit_series(
+            tth, y, [center], half_window=0.4)
+        self.assertEqual(failures, [])
+        self.assertEqual(len(entries), 1)
+        dock.fit_results = entries
+        dock.fit_sig = fit_view._curve_sig(tth, y)
+        fit_view.fill_fit_table(self.w, dock, select_center=center)
+        gui_plot_refresh._draw_1d(
+            self.w, dock, dock.last_tth, dock.last_intensity)
+        QApplication.processEvents()
+        src_ax = gui_state._content(dock).axes_1d
+        self.assertTrue(any(str(ln.get_gid() or "").endswith("fit_curve")
+                            for ln in src_ax.lines))
+        self.assertTrue(any(str(t.get_gid() or "").endswith("peak_label")
+                            for t in src_ax.texts))
+        # 转入画图
+        self.w.open_draw_workbench(key)
+        QApplication.processEvents()
+        ed = self.w.draw_editor
+        host = self._host(ed, dock)
+        hax = gui_state._content(host).axes_1d
+        self.assertFalse(any(str(ln.get_gid() or "").endswith("fit_curve")
+                             for ln in hax.lines),
+                         "画图副本不应带源面板的峰形拟合虚线")
+        self.assertFalse(any(str(t.get_gid() or "") ==
+                             _AUX_GID_PREFIX + "peak_label"
+                             for t in hax.texts),
+                         "源面板烘死的峰位数字应已移除")
+        self.assertEqual(fs.get_style(host)["peak_label_mode"], "theta")
+        labels = [t for t in hax.texts
+                  if str(t.get_gid() or "").endswith("style_peak_label")]
+        self.assertTrue(labels)
+        self.assertTrue(all(getattr(t, "_xrd_edit", None)
+                            and t._xrd_edit[0] == "peak" for t in labels))
+        regions = [r for r in ed._collect_text_regions(host)
+                   if r.get("kind") == "peak_label"]
+        self.assertTrue(regions, "峰位标签应可点选编辑")
+        # 标注列表取消勾选 → 该峰标签消失
+        plist = ed._fields["peak_label_list"]
+        self.assertGreaterEqual(plist.count(), 1)
+        before = len(labels)
+        item = plist.item(0)
+        item.setCheckState(Qt.CheckState.Unchecked)
+        QApplication.processEvents()
+        hax = gui_state._content(host).axes_1d
+        after = [t for t in hax.texts
+                 if str(t.get_gid() or "").endswith("style_peak_label")]
+        self.assertEqual(len(after), before - 1)
+        # 改文字走 override，源面板仍保留自己的拟合与标注
+        key0 = item.data(Qt.ItemDataRole.UserRole)
+        ed._apply_preview_edit(
+            host, {"kind": "peak_label", "peak_key": key0}, "2.71°")
+        QApplication.processEvents()
+        self.assertEqual(
+            fs.get_style(host)["peak_label_overrides"][key0]["text"],
+            "2.71°")
+        self.assertTrue(any(str(ln.get_gid() or "").endswith("fit_curve")
+                            for ln in src_ax.lines))
+        self.assertTrue(any(str(t.get_gid() or "").endswith("peak_label")
+                            for t in src_ax.texts))
+        # 曲线样式只调数据曲线：线宽/线型/颜色即时生效
+        ed._fields["series_target"].setCurrentIndex(1)
+        QApplication.processEvents()
+        ed._fields["series_lw"].setValue(2.5)
+        ls = ed._fields["series_ls"]
+        ls.setCurrentIndex(ls.findData("--"))
+        ed._set_series_color("#00aa00")
+        QApplication.processEvents()
+        hax = gui_state._content(host).axes_1d
+        data_line = next(ln for ln in hax.lines
+                         if not str(ln.get_gid() or ""))
+        self.assertAlmostEqual(data_line.get_linewidth(), 2.5)
+        self.assertEqual(data_line.get_linestyle(), "--")
+        self.assertEqual(data_line.get_color(), "#00aa00")
+
     def test_batch_edit_same_type_and_block_mixed_types(self):
         # setUp 已有 3 张 1D 图；再开对比/热图，验证只能同类型批量
         self._open_compare_heat()

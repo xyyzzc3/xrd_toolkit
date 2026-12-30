@@ -49,8 +49,8 @@ from xrd_toolkit.gui.plot.figure_style import (
     reset_style, restore_base_line_props)
 from xrd_toolkit.gui.panel_state import (
     PLOT_CMAP_CHOICES, _DISPLAY_DEFAULTS, _GRADIENT_FAMILY_ORDER,
-    _auto_y_range, _content, _family_label, _heat_shown, _log,
-    _normalize_palette, _panel_param)
+    _AUX_GID_PREFIX, _auto_y_range, _content, _family_label, _heat_shown,
+    _log, _normalize_palette, _panel_param)
 
 _PUBLICATION_TEMPLATES = {
     "内置 · 简洁无框风格": {
@@ -435,6 +435,44 @@ class _ColorbarCopy:
             self.ax.set_yticklabels([str(x) for x in labels])
 
 
+def _strip_analysis_overlays(base_figure, axes_indices) -> None:
+    """从画图副本里拿掉 1D 源面板的交互分析叠层。
+
+    2026-12-30 用户：WH 里拟合过一根峰后转入画图，选中那根峰的紫红虚线
+    拟合曲线还在图上；寻峰「显示峰位」的橙色 2θ 数字也被烘进底图，既不在
+    「峰位标注」列表里可删，也点不中改不了。画图工作台的峰位标注由样式
+    档案统一重画（可编辑/可隐藏），拟合叠层不属于成图数据——克隆时去掉，
+    只保留原始数据曲线与背景辅助线。
+    """
+    if not axes_indices:
+        return
+    fit_gids = {
+        _AUX_GID_PREFIX + "fit_curve",
+        _AUX_GID_PREFIX + "peak_marker",
+    }
+    label_gid = _AUX_GID_PREFIX + "peak_label"
+    remove_gids = set(fit_gids) | {label_gid}
+    for idx in set(axes_indices.values()):
+        if not (0 <= int(idx) < len(base_figure.axes)):
+            continue
+        ax = base_figure.axes[int(idx)]
+        # 深拷贝 Figure 后 Artist.remove() 的 _remove_method 还绑在原图的
+        # 列表上（ValueError: x not in list），直接从副本的 _children 过滤。
+        kept = []
+        for child in list(getattr(ax, "_children", [])):
+            try:
+                gid = str(child.get_gid() or "")
+            except Exception:                      # noqa: BLE001
+                gid = ""
+            if gid in remove_gids:
+                continue
+            kept.append(child)
+        try:
+            ax._children = kept
+        except Exception:                          # noqa: BLE001
+            pass
+
+
 def _clone_figure_bundle(source_dock, source_content):
     """深拷贝源 Figure，并记下 axes/colorbar 在副本里的对应下标。"""
     src_fig = getattr(source_content, "figure", None)
@@ -605,6 +643,16 @@ class _WorkPanelHost:
         self._cb_indices = {}
         self._colorbar_2d = None
         self._heat_colorbar = None
+        # 源面板开着「显示峰位」时，转入画图保留峰位标注但改由样式档案画
+        # （可点选编辑/拖动/在列表取消隐藏）；否则烘在底图里的橙字去不掉。
+        try:
+            if str(self.panel_key).startswith("1D|"):
+                mode = str(self._style.get("peak_label_mode") or "off")
+                if (mode not in ("theta", "d", "both")
+                        and _panel_param(window, dock, "显示峰位", False)):
+                    self._style["peak_label_mode"] = "theta"
+        except Exception:                          # noqa: BLE001
+            pass
         self.refresh_base()
         self.rebuild()
 
@@ -630,6 +678,7 @@ class _WorkPanelHost:
         need_redraw = force or (self.snapshot != (orig_snap or {}))
         if not need_redraw:
             base, idx, cbi = _clone_figure_bundle(dock, content)
+            _strip_analysis_overlays(base, idx)
             self.base_figure = base
             self._axes_indices = idx
             self._cb_indices = cbi
@@ -654,6 +703,7 @@ class _WorkPanelHost:
                 if new_fig is not None:
                     base, idx, cbi = _clone_figure_bundle(
                         dock, new_content)
+                    _strip_analysis_overlays(base, idx)
                     self.base_figure = base
                     self._axes_indices = idx
                     self._cb_indices = cbi
@@ -1606,6 +1656,12 @@ class PlotWorkbench(QWidget):
 
     def _show_empty_state(self) -> None:
         self._cancel_inline_edit()
+        # 刚改完样式排队的预览重绘要停掉：否则空态文案会被稍后的
+        # _render_preview（当前无图）覆写成「这张图还没有可预览的画布」。
+        for attr in ("_preview_timer", "_apply_timer"):
+            timer = getattr(self, attr, None)
+            if timer is not None:
+                timer.stop()
         self._style_undo = []
         self._style_redo = []
         self._style_baseline = None
@@ -3056,6 +3112,8 @@ class PlotWorkbench(QWidget):
             return
         style = get_style(dock)
         box = QGroupBox("曲线样式")
+        box.setToolTip("只作用于数据曲线：颜色、线宽、线型、标记点、图例名；"
+                       "背景/拟合辅助线不参与")
         form = QFormLayout(box)
         form.setLabelAlignment(Qt.AlignmentFlag.AlignLeft
                                | Qt.AlignmentFlag.AlignVCenter)
@@ -3079,6 +3137,7 @@ class PlotWorkbench(QWidget):
         form.addRow("应用到", target)
 
         color_btn = QPushButton("按配色")
+        color_btn.setToolTip("单条曲线的自定义颜色；选「全部曲线」时批量不改颜色")
         reset_color_btn = QPushButton("恢复配色")
         reset_color_btn.setToolTip("清除这条曲线的自定义颜色，跟随整体配色方案")
         color_row = QWidget()
@@ -3098,12 +3157,15 @@ class PlotWorkbench(QWidget):
         lw_spin.setSingleStep(0.1)
         lw_spin.setKeyboardTracking(False)
         lw_spin.setSuffix(" pt")
+        lw_spin.setToolTip("只作用于数据曲线；默认 = 1.25 pt")
         form.addRow("线宽", lw_spin)
         ls_combo = QComboBox()
+        ls_combo.setToolTip("只作用于数据曲线；默认 = 实线")
         for key, label in LINE_STYLES.items():
             ls_combo.addItem(label, key)
         form.addRow("线型", ls_combo)
         marker_combo = QComboBox()
+        marker_combo.setToolTip("只作用于数据曲线；默认 = 无标记")
         for key, label in MARKERS.items():
             marker_combo.addItem(label, key)
         form.addRow("标记点", marker_combo)
@@ -7845,6 +7907,11 @@ class PlotWorkbench(QWidget):
 
     def _render_preview(self) -> None:
         self._preview_timer.stop()
+        if (not getattr(self, "_docs", None)
+                and self._current_key is None
+                and hasattr(self, "preview_title")):
+            self._show_empty_state()
+            return
         pairs = self._batch_pairs()
         if len(pairs) > 1 and self._current_external() is None:
             self._render_batch_previews(pairs)

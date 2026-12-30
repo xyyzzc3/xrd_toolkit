@@ -126,6 +126,11 @@ def _enter_calib(window: QMainWindow) -> None:
     # 2026-11-12 起不再按内容拉宽坞（用户："开功能参数栏会拉伸"）——
     # 校准页的下拉允许压窄、长文件名省略，页面最小宽度落在普通坞宽内。
     window.param_dock.setVisible(True)
+    # 2026-12-30 用户："校准参数栏为什么显示编辑对象未选中"——校准量的是
+    # 标样图，不作用于某个图面板；坞顶「编辑对象 / 跟随当前图」那行收起。
+    focus_row = getattr(window, "focus_row", None)
+    if focus_row is not None:
+        focus_row.setVisible(False)
     # 校准也是工作台：底部坐标/横排/缩放/全部关闭对校准页没有意义，
     # 整条隐藏（2026-11-05，与四个中央工作台同一口径）。放在"没勾文件"
     # 提前返回之前——没文件也要能退出，退出时统一恢复。
@@ -176,6 +181,9 @@ def _enter_calib(window: QMainWindow) -> None:
 def _exit_calib(window: QMainWindow) -> None:
     """退出校准模式：关校准面板（关闭即遗忘）+ 参数坞宽度还原。"""
     window.calib_exit_btn.setVisible(False)
+    focus_row = getattr(window, "focus_row", None)
+    if focus_row is not None:
+        focus_row.setVisible(True)
     # 先关校准面板（子窗口），再还原坞宽；顺序反过来会被重新布局覆盖
     _close_calib_panel(window)
     # 要在坞还露着时还原：隐藏后 resizeDocks 不生效（2026-11-14 实测）
