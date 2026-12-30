@@ -17,6 +17,7 @@ from tests import _gui_integration_support as _support  # noqa: E402
 from tests._gui_integration_support import (  # noqa: E402
     _prime_1d, _wait_until, create_window)
 from xrd_toolkit.gui import panel_state as gui_state  # noqa: E402
+from xrd_toolkit.gui import theme  # noqa: E402
 
 
 def setUpModule():
@@ -101,7 +102,8 @@ class TestWorkbenchStackedPages(unittest.TestCase):
             if draw_btn is None:
                 draw_btn = (getattr(editor, "draw_btns", None) or [None])[0]
             self.assertIsNotNone(draw_btn, f"{name}缺少悬浮条画图按钮")
-            self.assertFalse(draw_btn.icon().isNull(), f"{name}画图图标为空")
+            self.assertEqual(draw_btn.icon().cacheKey(),
+                             theme.nav_icon("draw").cacheKey())
             panels = [gui_state._content(d).canvas for d in self.subs]
             mocks = [mock.patch.object(c, "draw") for c in panels]
             started = [m.start() for m in mocks]
@@ -116,6 +118,25 @@ class TestWorkbenchStackedPages(unittest.TestCase):
             self.assertEqual(self.w.center_stack.currentIndex(), 0)
             self.assertFalse(self.w._center_workspace_page.isHidden(), name)
             self.assertEqual(self._snap(), before, f"退出{name}后图变形")
+
+    def test_draw_entry_icons_are_unified_pencil(self):
+        def sig(icon):
+            img = icon.pixmap(16, 16).toImage()
+            return (img.width(), img.height(), bytes(img.constBits()))
+        exp = sig(theme.nav_icon("draw"))
+        self.assertEqual(sig(self.w.draw_btn.icon()), exp,
+                         "顶部工具栏 [画图] 应使用统一小铅笔")
+        dock = self.subs[0]
+        tb = dock.widget().toolbar
+        self.assertEqual(sig(tb._actions["plot_workbench"].icon()), exp,
+                         "图面板标题栏 [画图] 应使用统一小铅笔")
+        self.w.refine_btn.click()
+        QApplication.processEvents()
+        ed = self.w.refine_editor
+        self.assertEqual(sig(ed.appearance_btn.icon()), exp)
+        self.assertEqual(sig(ed.draw_btn.icon()), exp)
+        self.w.refine_btn.click()
+        QApplication.processEvents()
 
     def test_close_button_on_page_exits_mode(self):
         btn = self.w.refine_btn

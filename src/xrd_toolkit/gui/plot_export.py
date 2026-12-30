@@ -89,6 +89,7 @@ def _ask_save_options(window: QMainWindow, *, on_edit=None,
         edit_btn = QPushButton("去画图继续编辑")
         edit_btn.setObjectName("save_go_edit_btn")
         edit_btn.setToolTip("不在这里保存：打开画图工作台，继续修改外观后再导出")
+        theme.style_nav_button(edit_btn, "draw")
         edit_btn.setAutoDefault(False)
         edit_btn.setDefault(False)
 

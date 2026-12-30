@@ -49,35 +49,76 @@ _CLASSIC_DARK_FLOOR = 0.15     # 压暗到底线就不再深（再深全成黑�
 _CLASSIC_DARK_BRIGHT_FLOOR = 0.22   # 亮度低于它 = 压不动了（黑色那格）
 _CLASSIC_LIGHT_CAP = 0.5            # 压不动的改往白提亮，混白 50% 封顶
 
-# 第八个色系「浅色淡粉紫」（2026-12-27 用户确认）：淡粉紫 / 浅色柔和
-# 风。固定串色（8 色，序按相邻可辨性排过：深雾紫→淡薰衣草→雾湖蓝→蜜桃杏
-# →豆沙玫瑰→鼠尾草绿→蓝灰→珊瑚粉），单条曲线取第一档深雾紫；超过 8 条
-# 在柔和浅/深档位间小幅轮换（绝不压成黑色）。
-# 旧版存档里可能仍是旧名，读取时统一归一到新名。
+# 多套固定浅色色板（2026-12-30 用户："之前讨论子刊配色 是很多种配色
+# 方案，不是混合成一种"）：把五组参考配色分别做成独立可选色板；命名保持
+# 描述性通用名，不出现期刊/软件名。超过色板色数时仍在柔和浅/深档位间
+# 小幅轮换，绝不压成黑色。
+_FIXED_PALETTES = {
+    "柔雾六色": (
+        "#D88C9A", "#6BA7B7", "#B9A7D6", "#4C6C9A", "#A7C4A3", "#F2E1B6"),
+    "冰蓝薄荷": (
+        "#337BAC", "#90B4CF", "#A9D9BB", "#ABD7DF", "#CAEBE7", "#D5E8F1"),
+    "浅色淡粉紫": (
+        "#C7B8E6", "#D5697F", "#F8B89E", "#D7D0E3", "#F38A7E", "#F3D6D0",
+        "#E7DFD8"),
+    "浅蓝柔粉": (
+        "#6D8BC3", "#BBD1E7", "#E9B6BE", "#F3E19C", "#FDF2F2"),
+    "晴空淡紫": (
+        "#A7B8F3", "#CDA4E6", "#CFE7C1", "#E9DDF7", "#D6EAF8"),
+}
+_FIXED_PALETTE_ORDER = ("柔雾六色", "冰蓝薄荷", "浅色淡粉紫",
+                        "浅蓝柔粉", "晴空淡紫")
+
+# 兼容旧名/旧常量：主浅色色板仍是「浅色淡粉紫」
 _PASTEL_FAMILY = "浅色淡粉紫"
+_PASTEL_COLORS = _FIXED_PALETTES[_PASTEL_FAMILY]
 _LEGACY_PALETTE_ALIASES = {"子刊粉紫": _PASTEL_FAMILY}
-_PASTEL_COLORS = (
-    "#8866B8", "#C0A9E0", "#5E9FB0", "#E8A67E",
-    "#D5697F", "#8FB996", "#4C6C9A", "#F38A7E")
-# 2026-12-30 用户："浅色淡粉紫怎么大体都成黑色了"——之前超过 8 条每轮压暗
-# 一直压到 48%（52% 黑），81 条时大半条线接近黑色。改成在柔和的浅/深档位
-# 间小幅轮换：只做有限的提亮/微暗，绝不压成黑色。
-_PASTEL_LIGHT_STEP = 0.14
-_PASTEL_LIGHT_CAP = 0.50
+_PASTEL_LIGHT_STEP = 0.12
+_PASTEL_LIGHT_CAP = 0.32
 _PASTEL_DARK_STEP = 0.08
 _PASTEL_DARK_CAP = 0.20
 
-# 2D / 热图的连续色图选项（含新增「浅色淡粉紫」；默认仍 magma）
-_PASTEL_CMAP_NAME = "浅色淡粉紫"
-_PASTEL_CMAP_STOPS = (
-    "#FCF8F7", "#F5E9EE", "#E8DAF1", "#C7B8E6",
-    "#D08FAE", "#D5697F", "#984A6D", "#5A2B4D")
+# 2D / 热图的连续色图选项（固定浅色色板各自生成对应的浅→深连续色图）
+_PASTEL_CMAP_NAME = _PASTEL_FAMILY
+_PASTEL_CMAP_STOPS = ()
 PLOT_CMAP_CHOICES = ("magma", "viridis", "plasma", "inferno", "gray",
-                     _PASTEL_CMAP_NAME)
+                     *_FIXED_PALETTE_ORDER)
 
 # UI 下拉按这个顺序列色系（app.py 参数坞 / customize.py「外观」共用）
 _GRADIENT_FAMILY_ORDER = (*_GRADIENT_FAMILIES, _RAINBOW_FAMILY,
-                          _CLASSIC_FAMILY, _PASTEL_FAMILY)
+                          _CLASSIC_FAMILY, *_FIXED_PALETTE_ORDER)
+
+
+def _hex_brightness(hx: str) -> float:
+    vals = [int(hx[i:i + 2], 16) for i in (1, 3, 5)]
+    return (0.2126 * vals[0] + 0.7152 * vals[1] + 0.0722 * vals[2]) / 255.0
+
+
+def _fixed_round_color(color: str, rnd: int) -> str:
+    """固定浅色色板超过一轮后的柔和变体（不压黑）。"""
+    if rnd <= 0:
+        return color
+    if _hex_brightness(color) >= 0.86:
+        # 本来就很浅的颜色先轻压一点，避免往白混后看不见
+        t = min(_PASTEL_DARK_CAP, _PASTEL_DARK_STEP * rnd)
+        return _mix_hex(color, "#000000", t)
+    if rnd % 2:
+        k = (rnd + 1) // 2
+        t = min(_PASTEL_LIGHT_CAP, _PASTEL_LIGHT_STEP * k)
+        return _mix_hex(color, "#ffffff", t)
+    k = rnd // 2
+    t = min(_PASTEL_DARK_CAP, _PASTEL_DARK_STEP * k)
+    return _mix_hex(color, "#000000", t)
+
+
+def _fixed_cmap_stops(name: str):
+    """固定浅色色板 → 浅到深的连续色图 stops（低值浅、高值深）。"""
+    colors = _FIXED_PALETTES[name]
+    ordered = sorted(colors, key=_hex_brightness, reverse=True)
+    light = _mix_hex(ordered[0], "#ffffff", 0.62)
+    dark = _mix_hex(ordered[-1], "#000000", 0.35)
+    return (light, *ordered, dark)
+
 
 def _normalize_palette(name):
     """把旧版存档里的配色名归一成当前通用名。"""
@@ -86,19 +127,23 @@ def _normalize_palette(name):
 
 
 def _family_label(name: str) -> str:
-    """色系下拉的显示名。固定串色（经典色 / 浅色淡粉紫）直接用名字；
+    """色系下拉的显示名。固定串色（经典色/各套浅色色板）直接用名字；
     其余照旧"X色渐变"（含彩虹）。"""
     name = _normalize_palette(name)
-    return name if name in (_CLASSIC_FAMILY, _PASTEL_FAMILY) \
-        else f"{name}色渐变"
+    if name in (_CLASSIC_FAMILY, *_FIXED_PALETTE_ORDER):
+        return name
+    return f"{name}色渐变"
 
 def _resolve_cmap(name):
-    """色图下拉值 -> matplotlib 可用的色图（「浅色淡粉紫」现建渐变）。"""
+    """色图下拉值 -> matplotlib 可用的色图（各固定色板现建浅→深渐变）。"""
     name = _normalize_palette(name)
-    if name == _PASTEL_CMAP_NAME:
+    if name in _FIXED_PALETTES:
         from matplotlib.colors import LinearSegmentedColormap
+        cmap_name = ("soft_pink_purple" if name == _PASTEL_CMAP_NAME
+                     else "fixed_palette_"
+                     + str(_FIXED_PALETTE_ORDER.index(name)))
         return LinearSegmentedColormap.from_list(
-            "soft_pink_purple", _PASTEL_CMAP_STOPS)
+            cmap_name, _fixed_cmap_stops(name))
     return name
 
 def _mix_hex(a: str, b: str, t: float) -> str:
@@ -149,23 +194,14 @@ def _gradient_color(family: str, i: int, n: int) -> str:
             else:
                 color = _mix_hex(color, "#000000", 1.0 - factor)
         return color
-    if family == _PASTEL_FAMILY:
+    if family in _FIXED_PALETTES:
+        colors = _FIXED_PALETTES[family]
         if n <= 1:
-            return _PASTEL_COLORS[0]
+            return colors[0]
         i = min(max(i, 0), n - 1)
-        color = _PASTEL_COLORS[i % len(_PASTEL_COLORS)]
-        rnd = i // len(_PASTEL_COLORS)
-        if rnd:
-            # 奇数轮往白提亮，偶数轮轻压一点（都封顶，保持淡粉紫柔和观感）
-            if rnd % 2:
-                k = (rnd + 1) // 2
-                t = min(_PASTEL_LIGHT_CAP, _PASTEL_LIGHT_STEP * k)
-                color = _mix_hex(color, "#ffffff", t)
-            else:
-                k = rnd // 2
-                t = min(_PASTEL_DARK_CAP, _PASTEL_DARK_STEP * k)
-                color = _mix_hex(color, "#000000", t)
-        return color
+        color = colors[i % len(colors)]
+        rnd = i // len(colors)
+        return _fixed_round_color(color, rnd)
     base = _GRADIENT_FAMILIES.get(family) or _GRADIENT_FAMILIES["蓝"]
     if n <= 1:
         return base

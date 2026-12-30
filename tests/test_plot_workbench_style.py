@@ -695,6 +695,24 @@ class TestWorkbenchStyle(unittest.TestCase):
         self.assertEqual(data_line.get_linestyle(), "--")
         self.assertEqual(data_line.get_color(), "#00aa00")
 
+    def test_multiple_fixed_light_palettes_selectable(self):
+        from xrd_toolkit.gui.plot import colors as c
+        ed, dock, key = self._open()
+        host = ed._current_dock()
+        fam = ed._fields["family"]
+        names = [fam.itemData(i) for i in range(fam.count())]
+        for name in c._FIXED_PALETTE_ORDER:
+            self.assertIn(name, names, "固定浅色色板应各自出现在下拉里")
+        for name, first in (("柔雾六色", "#D88C9A"),
+                            ("冰蓝薄荷", "#337BAC"),
+                            ("浅蓝柔粉", "#6D8BC3"),
+                            ("晴空淡紫", "#A7B8F3")):
+            fam.setCurrentIndex(fam.findData(name))
+            QApplication.processEvents()
+            ax = gui_state._content(host).axes_1d
+            self.assertEqual(ax.lines[0].get_color(), first, name)
+            self.assertEqual(host.snapshot.get("渐变色系"), name)
+
     def test_batch_edit_same_type_and_block_mixed_types(self):
         # setUp 已有 3 张 1D 图；再开对比/热图，验证只能同类型批量
         self._open_compare_heat()
@@ -737,7 +755,7 @@ class TestWorkbenchStyle(unittest.TestCase):
             d = self._host_key(ed, f"1D|{f}")
             self.assertEqual(d.params_snapshot.get("渐变色系"), "浅色淡粉紫")
             ax = gui_state._content(d).axes_1d
-            self.assertEqual(ax.lines[0].get_color(), "#8866B8")
+            self.assertEqual(ax.lines[0].get_color(), "#C7B8E6")
         # 不同类型不能一起选：试图加选热图会被拒绝并退回原选择
         heat_item = ed._find_item("热图")
         self.assertIsNotNone(heat_item)

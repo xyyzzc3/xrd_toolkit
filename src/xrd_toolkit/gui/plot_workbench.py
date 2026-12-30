@@ -6040,8 +6040,9 @@ class PlotWorkbench(QWidget):
         idx = combo.findData(cur)
         combo.setCurrentIndex(idx if idx >= 0 else 0)
         combo.setToolTip(
-            "曲线配色；「浅色淡粉紫」使用柔和的 8 色淡粉紫配色"
-            "（超过 8 条在浅/深档位轮换，不会压成黑色）")
+            "曲线配色；固定浅色色板含 浅色淡粉紫 / 柔雾六色 / 冰蓝薄荷 /"
+            " 浅蓝柔粉 / 晴空淡紫 多套可选"
+            "（超过色数在浅/深档位轮换，不会压成黑色）")
         return combo
 
     def _build_family_group(self, lay, dock, title: str) -> None:

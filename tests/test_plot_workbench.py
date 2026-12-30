@@ -150,7 +150,7 @@ class TestPlotWorkbench(unittest.TestCase):
         self.assertEqual(ax.get_yscale(), "log")
         self.assertAlmostEqual(
             content.figure.subplotpars.left, 0.2, places=3)
-        self.assertEqual(ax.lines[0].get_color(), "#8866B8")
+        self.assertEqual(ax.lines[0].get_color(), "#C7B8E6")
         self.assertEqual(
             host.snapshot.get("渐变色系"), "浅色淡粉紫")
         # 源面板保持原样（画图是独立副本）
@@ -184,7 +184,7 @@ class TestPlotWorkbench(unittest.TestCase):
         self.assertEqual(host.snapshot.get("渐变色系"), "浅色淡粉紫")
         ax = gui_state._content(host).axes_1d
         colors = [ln.get_color() for ln in ax.lines]
-        self.assertIn("#8866B8", colors)
+        self.assertIn("#C7B8E6", colors)
         # 堆叠显示 checkbox
         checks = ed.findChildren(QCheckBox)
         stack_chk = next(c for c in checks if c.text() == "堆叠显示")

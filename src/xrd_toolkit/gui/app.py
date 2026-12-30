@@ -1539,6 +1539,8 @@ def _build_toolbar(window: QMainWindow) -> None:
     btn_draw.setObjectName("draw_btn")
     btn_draw.setCheckable(True)
     btn_draw.setToolTip(_DRAW_TIP)
+    # 所有「跳转画图工作台」入口统一用同一个小铅笔图标
+    gui_theme.style_nav_button(btn_draw, "draw")
     btn_draw.toggled.connect(lambda on: _on_draw_mode(window, on))
     tb.addWidget(btn_draw)
     window.draw_btn = btn_draw
