@@ -1528,6 +1528,46 @@ class PlotWorkbench(QWidget):
         except Exception:                          # noqa: BLE001
             pass
 
+        # 热图回放模式右侧的伴随 1D：作为独立可编辑条目收进画图工作台
+        try:
+            for pkey, dock in list(self.window.plot_docks.items()):
+                if not str(pkey).startswith("热图"):
+                    continue
+                content = _content(dock)
+                rows = getattr(dock, "heat_rows", None) or []
+                sel = getattr(dock, "heat_selected", None)
+                ax_curve = getattr(content, "axes_heat_curve", None)
+                if (ax_curve is None or sel is None
+                        or not (0 <= sel < len(rows))
+                        or not getattr(ax_curve, "lines", None)):
+                    continue
+                key = f"external:heatcurve:{pkey}"
+                row_name = (str(rows[sel][0])
+                            if isinstance(rows[sel], (tuple, list))
+                            and rows[sel] else "")
+                title = f"{dock.windowTitle() or pkey} · 伴随 1D"
+                if row_name:
+                    title += f"（{row_name}）"
+                from xrd_toolkit.gui.plot.heatmap import heat_companion_figure
+                self.register_external(
+                    key, title,
+                    lambda d=dock: heat_companion_figure(d),
+                    lambda: {}, lambda _opts: None, "热图伴随 1D")
+            # 退出回放/关掉热图后，清掉不再存在的伴随 1D 条目
+            active = {
+                f"external:heatcurve:{pkey}"
+                for pkey, dock in self.window.plot_docks.items()
+                if str(pkey).startswith("热图")
+                and getattr(_content(dock), "axes_heat_curve", None) is not None
+            }
+            for stale in [k for k in list(self._external)
+                          if k.startswith("external:heatcurve:")
+                          and k not in active]:
+                self._external.pop(stale, None)
+                self._work_hosts.pop(stale, None)
+        except Exception:                          # noqa: BLE001
+            pass
+
     def refresh_documents(self, select_key: str | None = None,
                           transfer_key: str | None = None) -> None:
         if transfer_key and transfer_key in self.window.plot_docks:

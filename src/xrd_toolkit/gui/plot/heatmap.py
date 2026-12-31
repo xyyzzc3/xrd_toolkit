@@ -274,6 +274,54 @@ def _heat_sync_heat_xlim(window: QMainWindow, dock) -> None:
         pass
 
 
+def heat_companion_figure(dock):
+    """把热图回放模式右侧的伴随 1D 复制成一张独立 Figure（供画图工作台编辑）。
+
+    不引用源坐标轴对象：只取当前选中行的 tth/强度、标题/轴标签/线样式与
+    范围，生成全新 Figure，画图工作台改它不会回写/扰动热图面板。
+    """
+    content = _content(dock)
+    src_ax = getattr(content, "axes_heat_curve", None)
+    rows = getattr(dock, "heat_rows", None) or []
+    sel = getattr(dock, "heat_selected", None)
+    if src_ax is None or sel is None or not (0 <= sel < len(rows)):
+        return None
+    if not getattr(src_ax, "lines", None):
+        return None
+    try:
+        from matplotlib.figure import Figure
+        src_fig = getattr(content, "figure", None)
+        size = (tuple(src_fig.get_size_inches())
+                if src_fig is not None else (5.0, 3.0))
+        fig = Figure(figsize=size,
+                     dpi=float(getattr(src_fig, "dpi", 100.0) or 100.0))
+        ax = fig.add_subplot(111)
+        line = src_ax.lines[0]
+        xd = np.asarray(line.get_xdata(), dtype=float)
+        yd = np.asarray(line.get_ydata(), dtype=float)
+        if xd.size < 2 or yd.size != xd.size:
+            stem, tth, y = rows[sel]
+            xd = np.asarray(tth, dtype=float)
+            yd = np.asarray(y, dtype=float)
+        ax.plot(xd, yd, "-",
+                lw=float(line.get_linewidth() or 1.2),
+                color=line.get_color() or "#2a78d6")
+        stem = str(rows[sel][0]) if isinstance(rows[sel], (tuple, list)) else ""
+        ax.set_title(src_ax.get_title() or f"{stem}  ·  {sel + 1}/{len(rows)}",
+                     fontsize=9.5)
+        ax.set_xlabel(src_ax.get_xlabel() or "2θ (°)")
+        ax.set_ylabel(src_ax.get_ylabel() or "Intensity (counts)")
+        try:
+            ax.set_xlim(src_ax.get_xlim())
+            ax.set_ylim(src_ax.get_ylim())
+        except Exception:                              # noqa: BLE001
+            pass
+        polish_axes(ax)
+        return fig
+    except Exception:                                  # noqa: BLE001
+        return None
+
+
 def _heat_curve_ylim(dock):
     """伴随 1D 的固定 y 范围（整份热图所有行共用一个）。
 

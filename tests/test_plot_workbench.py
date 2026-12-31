@@ -25,6 +25,7 @@ from tests import _gui_integration_support as _support  # noqa: E402
 from tests._gui_integration_support import (  # noqa: E402
     _prime_1d, _wait_until, create_window)
 from xrd_toolkit.gui import panel_state as gui_state  # noqa: E402
+from xrd_toolkit.gui import plot_compare as gui_plot_compare  # noqa: E402
 from xrd_toolkit.gui import plot_export  # noqa: E402
 
 
@@ -119,6 +120,50 @@ class TestPlotWorkbench(unittest.TestCase):
         QApplication.processEvents()
         self.assertTrue(self.w._draw_active)
         self.assertIn(key, self.w.plot_docks)
+
+    def test_heatmap_replay_companion_1d_is_editable_in_workbench(self):
+        """热图回放右侧的伴随 1D 作为独立可编辑条目进入画图工作台。"""
+        hkey = next(k for k in self.w.plot_docks if k.startswith("热图"))
+        ed = self._open_editor(hkey)
+        self.assertFalse(any("heatcurve" in k for k in ed._external),
+                         "普通热图模式没有伴随 1D 条目")
+        ed.return_btn.click()
+        QApplication.processEvents()
+        combo = self.w.params["热图模式"]
+        combo.setCurrentIndex(combo.findData("replay"))
+        QApplication.processEvents()
+        gui_plot_compare._heat_select_row(self.w, hkey, 1)
+        QApplication.processEvents()
+        ed = self._open_editor(hkey)
+        curve_keys = [k for k in ed._external if "heatcurve" in k]
+        self.assertEqual(len(curve_keys), 1, "回放模式应出现伴随 1D 条目")
+        ckey = curve_keys[0]
+        self.assertIn("伴随 1D", ed._external[ckey]["title"])
+        ed._select_key(ckey)
+        QApplication.processEvents()
+        host = ed._current_dock()
+        cax = gui_state._content(host).axes_1d
+        row = self.w.plot_docks[hkey].heat_rows[1]
+        np.testing.assert_allclose(cax.lines[0].get_ydata(), row[2])
+        self.assertIn("series_lw", ed._fields,
+                      "伴随 1D 应有普通 1D 的曲线样式可改")
+        ed._fields["title"].setText("Edited companion 1D")
+        ed._fields["xlabel"].setText("Two theta")
+        ed._apply_axis_fields()
+        QApplication.processEvents()
+        self.assertEqual(cax.get_title(), "Edited companion 1D")
+        self.assertEqual(cax.get_xlabel(), "Two theta")
+        # 只改画图副本，源热图面板里的伴随轴不变
+        src_ax = gui_state._content(
+            self.w.plot_docks[hkey]).axes_heat_curve
+        self.assertNotEqual(src_ax.get_title(), "Edited companion 1D")
+        # 切回普通热图后条目消失
+        ed.return_btn.click()
+        QApplication.processEvents()
+        combo.setCurrentIndex(combo.findData("normal"))
+        QApplication.processEvents()
+        ed = self._open_editor(hkey)
+        self.assertFalse(any("heatcurve" in k for k in ed._external))
 
     def test_title_axis_margins_apply_and_survive_redraw(self):
         key = next(k for k in self.w.plot_docks if k.startswith("1D"))
