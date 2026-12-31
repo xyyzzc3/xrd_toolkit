@@ -102,11 +102,12 @@ def _spawn(window: QMainWindow, path: Path, geom: dict, npt: int,
                 geom_["tth_min_deg"], geom_["tth_max_deg"] = batch_auto
             else:
                 # 单张：只有宽角几何才真的改范围；窄角（如 LMFP 1–8°）
-                # 保留原范围，缓存仍可复用。
+                # 保留原范围。范围由几何唯一决定，直接把同一对端点写进
+                # geom 并照常落盘（不再 cacheable=False），下次点开可命中。
                 ranged = auto_range_for_path(path_str, geom_)
                 if ranged:
+                    geom_["tth_min_deg"], geom_["tth_max_deg"] = ranged
                     geom_["_auto_range"] = True
-                    cacheable = False
         tth, intensity = compute(path_str, geom_, npt_)
         if cacheable:
             try:

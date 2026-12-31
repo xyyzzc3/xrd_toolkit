@@ -163,6 +163,77 @@ class TestViewButtonRuns(unittest.TestCase):
         finally:
             w.close()
 
+    def test_wide_angle_auto_range_batch_lists_1d_products(self):
+        """宽角 + 自动范围：超限只算不画也要把 1D 产物写盘并列进文件栏。
+
+        回归（2026-12-31 用户："出 1d 后文件栏没变化"）：原先只有 targets
+        非空才算批量自动范围；>25 张走 pending 时 auto_tth 为空，worker
+        当成单张自动范围并 cacheable=False，81 张全算完也没有产物。
+        """
+        w = create_window()
+        try:
+            w.show()
+            QApplication.processEvents()
+            w.params["自动范围（2D）"].setChecked(True)
+            n = gui_views.MAX_PANELS_PER_BATCH + 2
+            paths = _tmp_files(n, prefix="autorange_")
+            gen = lambda *_a, **_k: (0.5, 43.97)
+            with mock.patch.object(gui_plot_spawn, "_compute_integration",
+                                   side_effect=_fake_compute), \
+                    mock.patch.object(gui_plot_spawn, "auto_range_for_path",
+                                      side_effect=gen), \
+                    mock.patch.object(gui_plot_view_flow, "auto_range_for_path",
+                                      side_effect=gen), \
+                    mock.patch.object(gui_plot_runners, "auto_range_for_path",
+                                      side_effect=gen):
+                add_checked(w, [str(p) for p in paths])
+                _open_view(w, "1D")
+                self.assertTrue(_wait_until(
+                    lambda: "批完成" in w.log_text.toPlainText(), 60000))
+            log = w.log_text.toPlainText()
+            self.assertIn("批量自动范围", log)
+            self.assertIn("结果进文件栏", log)
+            group = _group_by_text(w, "1D 产物")
+            self.assertIsNotNone(group, "宽角自动范围批次完成后应长出 1D 产物组")
+            self.assertGreaterEqual(group.childCount(), n)
+        finally:
+            w.hide()
+            with mock.patch.object(gui_app, "_confirm_close",
+                                   return_value="discard"):
+                w.close()
+
+    def test_wide_angle_auto_range_single_product_reuses_cache(self):
+        """单张宽角自动范围也落盘进文件栏，第二次打开复用缓存。"""
+        w = create_window()
+        try:
+            w.show()
+            QApplication.processEvents()
+            w.params["自动范围（2D）"].setChecked(True)
+            path = _tmp_files(1, prefix="autorange1_")[0]
+            gen = lambda *_a, **_k: (0.5, 43.97)
+            with mock.patch.object(gui_plot_spawn, "_compute_integration",
+                                   side_effect=_fake_compute), \
+                    mock.patch.object(gui_plot_spawn, "auto_range_for_path",
+                                      side_effect=gen), \
+                    mock.patch.object(gui_plot_view_flow, "auto_range_for_path",
+                                      side_effect=gen), \
+                    mock.patch.object(gui_plot_runners, "auto_range_for_path",
+                                      side_effect=gen):
+                add_checked(w, [str(path)])
+                _open_view(w, "1D")
+                self.assertTrue(_wait_until(
+                    lambda: len(_axes(w, "1D", str(path)).lines) > 0))
+                self.assertIsNotNone(_group_by_text(w, "1D 产物"),
+                                     "单张宽角自动范围也应列出产物")
+                _open_view(w, "1D")
+                self.assertTrue(_wait_until(
+                    lambda: "复用缓存" in w.log_text.toPlainText()))
+        finally:
+            w.hide()
+            with mock.patch.object(gui_app, "_confirm_close",
+                                   return_value="discard"):
+                w.close()
+
     def test_double_click_on_raw_opens_the_2d_panel(self):
         """双击**原始条目** = 打开它本身的 2D 图；右键那条（显式）照旧开 1D。
 

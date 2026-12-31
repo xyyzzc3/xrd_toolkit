@@ -18,7 +18,7 @@ from xrd_toolkit.gui.plot.drawing import _draw_1d
 from xrd_toolkit.gui.plot.runners import _apply_range_memory, _run_view
 from xrd_toolkit.gui.plot.spawn import (
     BATCH_LOG_MERGE_AFTER, MAX_PANELS_PER_BATCH, _batch_step, _progress_show,
-    _spawn, show_placeholder)
+    _spawn, auto_range_for_path, show_placeholder)
 from xrd_toolkit.gui.plot_panels import _open_plot_panel
 from xrd_toolkit.gui.tasks import user_error_text
 from xrd_toolkit.services import stage_cache
@@ -67,6 +67,16 @@ def _pending_products(window: QMainWindow, name: str, rest: list,
     npt = int(window.params["输出点数"].value())
     kw = dict(config=window.config_name, npt=npt,
               tth_min=geom.get("tth_min_deg"), tth_max=geom.get("tth_max_deg"))
+    # 宽角 + 自动范围：实际积分范围由第一张图的探测器几何决定（固定），
+    # 查已有产物时要按同一对 2θ 端点查，否则永远匹配不上、每次都重算。
+    chk = getattr(window, "params", {}).get("自动范围（2D）")
+    if chk is not None and chk.isChecked():
+        try:
+            ranged = auto_range_for_path(Path(rest[0].path), geom)
+        except Exception:                              # noqa: BLE001
+            ranged = None
+        if ranged is not None:
+            kw["tth_min"], kw["tth_max"] = ranged
     _consume_data_params(window)   # 按这把范围取数：这组值用掉了
     todo = []
     done = set(seen or ())    # 已在面板那批开算的路径（重复条目被防爆线
@@ -310,28 +320,21 @@ def _plot_view(window: QMainWindow, name: str) -> None:
         # 计数一次（k/n 后缀与进度条都靠它，批走完自动清账）
         window._batch = {"view": name, "total": total_tasks, "done": 0,
                          "start": time.time(), "cached": 0, "dupe": n_dupe}
-        if name == "1D" and targets:
+        if name == "1D" and (targets or pending):
             # 批量 1D 的自动范围锁成一份：用第一张图的探测器尺寸算，
-            # 整批共用；失败就退回每张图各自算（_spawn 里的 _auto_range）。
+            # 整批共用（超限只算不画的 pending 批次同样要走这里——原先
+            # 只看 targets，26+ 张时 auto_tth 为空，后台 worker 视为
+            # 单张自动范围而跳过落盘 → 文件栏永远不出「1D 产物」，
+            # 2026-12-31 用户："出1d后文件栏没变化"）。
             chk = getattr(window, "params", {}).get("自动范围（2D）")
             if chk is not None and chk.isChecked():
                 try:
-                    from xrd_toolkit.services.data_loader import image_shape
-                    from xrd_toolkit.services.integrator import (
-                        geometry_tth_range)
-                    first = Path(targets[0].path)
-                    # 只读图像头拿 shape，不读像素——整批公共范围不该在
-                    # GUI 线程里解码第一张 16 MB 的图（2026-12-03 手测卡顿）。
-                    shape = image_shape(str(first))
+                    first = (Path(targets[0].path) if targets
+                             else Path(pending[0]))
                     geom = _collect_geometry(window)
-                    lo, hi = geometry_tth_range(
-                        shape, geom["pixel_size_m"],
-                        geom["wavelength_m"], geom["dist_m"],
-                        geom["poni1_m"], geom["poni2_m"],
-                        geom["rot1_deg"], geom["rot2_deg"])
-                    if hi > 20.0 and hi > lo:
-                        window._batch["auto_tth"] = (
-                            max(0.5, lo), min(180.0, hi))
+                    ranged = auto_range_for_path(first, geom)
+                    if ranged is not None:
+                        window._batch["auto_tth"] = ranged
                         _log(window,
                              f"批量自动范围：按第一张图锁 2θ "
                              f"{window._batch['auto_tth'][0]:.2f}–"

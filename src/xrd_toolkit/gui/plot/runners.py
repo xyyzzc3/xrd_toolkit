@@ -93,16 +93,17 @@ def _run_1d(window: QMainWindow, path: Path, key: str,
     batch_auto = (getattr(window, "_batch", None) or {}).get("auto_tth")
     cache_min = geom.get("tth_min_deg")
     cache_max = geom.get("tth_max_deg")
-    auto_applies = False
     if auto_on:
         if batch_auto:
             cache_min, cache_max = batch_auto
-            auto_applies = True
         else:
-            # 窄角几何即使勾了自动范围也不会改网格，缓存仍可命中。
-            auto_applies = auto_range_for_path(path, geom) is not None
+            # 宽角自动范围由几何唯一决定：按同一对端点查缓存（窄角/读不到
+            # 时 auto_range_for_path 返回 None，沿用参数范围）。
+            ranged = auto_range_for_path(path, geom)
+            if ranged is not None:
+                cache_min, cache_max = ranged
     try:
-        cached = None if auto_applies else stage_cache.load_1d(
+        cached = stage_cache.load_1d(
             path, config=window.config_name, npt=npt,
             tth_min=cache_min, tth_max=cache_max)
     except Exception:                                    # noqa: BLE001
