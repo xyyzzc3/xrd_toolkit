@@ -1678,6 +1678,27 @@ class TestSlimPanelChrome(unittest.TestCase):
             w.hide()
             w.close()
 
+    def test_close_maximized_panel_skips_redraw(self):
+        """关闭最大化 1D 面板不触发废弃画布的整图重画（卡顿修复）。"""
+        w = create_window()
+        try:
+            w.show()
+            w.resize(1400, 900)
+            dock = self._open_1d(w)
+            dock.showMaximized()
+            QApplication.processEvents()
+            content = gui_panel_state._content(dock)
+            calls = []
+            content.canvas.draw = lambda *a, **k: calls.append(1)
+            content.bar_close_btn.click()
+            QApplication.processEvents()
+            self.assertNotIn("1D|" + self.PATH, w.plot_docks)
+            self.assertEqual(calls, [],
+                             "关闭最大化面板时不应再重画即将销毁的画布")
+        finally:
+            w.hide()
+            w.close()
+
     def test_pop_out_keeps_native_frame_and_retract_restores(self):
         """弹出 = 系统窗口（保留原生边框管窗口管理），收回 = 再 frameless。"""
         w = create_window()

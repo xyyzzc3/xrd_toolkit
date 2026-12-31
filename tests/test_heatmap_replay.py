@@ -171,6 +171,30 @@ class TestHeatmapReplay(unittest.TestCase):
         self.assertAlmostEqual(self.content.axes_heat.get_xlim()[1], 6.0,
                                places=4)
 
+    def test_companion_axis_does_not_float_when_row_changes(self):
+        """换行/播放时伴随 1D 坐标轴与热图坐标轴位置保持固定，不随刻度浮动。"""
+        self._enter_replay()
+        self.content.canvas.draw()
+        cax = self.content.axes_heat_curve
+        h_ax = self.content.axes_heat
+        base_curve = tuple(cax.get_position().bounds)
+        base_heat = tuple(h_ax.get_position().bounds)
+        # 人为把一行放大 1e6 倍，强制 y 刻度位数大改（旧 tight_layout 会
+        # 因边距重算导致坐标轴左右浮动）
+        stem, tth, y = self.dock.heat_rows[1]
+        self.dock.heat_rows[1] = (stem, tth, y * 1e6)
+        for row in (1, 2, 0, 1):
+            gui_plot_compare._heat_select_row(self.w, self.key, row)
+            QApplication.processEvents()
+            self.content.canvas.draw()
+            cp = tuple(cax.get_position().bounds)
+            hp = tuple(h_ax.get_position().bounds)
+            for got, exp, label in ((cp, base_curve, "伴随 1D 轴"),
+                                    (hp, base_heat, "热图轴")):
+                for g, e in zip(got, exp):
+                    self.assertAlmostEqual(g, e, places=6,
+                                           msg=f"{label}位置不应浮动")
+
     def test_click_row_selects_curve_and_drag_does_not(self):
         self._enter_replay()
         ax = self.content.axes_heat

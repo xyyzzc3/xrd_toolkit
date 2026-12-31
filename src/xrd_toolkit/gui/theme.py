@@ -1250,12 +1250,13 @@ def set_role(button: QPushButton, role: str) -> None:
 
 
 def normalize_workbench_buttons(root) -> None:
-    """统一工作台/绘图页里的次级按钮角色（2026-12-31 风格统一）。
+    """统一工作台/绘图页里的次级按钮角色（2026-12-31 风格统一修正）。
 
     规矩：主操作 primary、保存 save、删除类 danger 保持原角色；其余
-    未声明角色（或写了无效的 secondary）的普通按钮统一成轻量 subtle，
-    和批处理页卡片、悬浮工具条一致；弹窗里的按钮归对话框规范管理，
-    不在这里改。
+    未声明角色（或写了无效的 secondary）的普通按钮统一成 **带边框的
+    标准次操作 secondary**（不是无框 subtle——2026-12-31 用户："按钮
+    没有框了都，让你统一风格，不是把它改丑"）；弹窗里的按钮归对话框
+    规范管理，不在这里改。
     """
     for button in root.findChildren(QPushButton):
         try:
@@ -1267,7 +1268,7 @@ def normalize_workbench_buttons(root) -> None:
                 if "删除" in text or "移除" in text:
                     set_role(button, "danger")
                 else:
-                    set_role(button, "subtle")
+                    set_role(button, "secondary")
         except RuntimeError:
             continue
 

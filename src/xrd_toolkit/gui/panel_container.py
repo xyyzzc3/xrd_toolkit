@@ -230,12 +230,36 @@ def _close_panel(window: QMainWindow, key: str, quiet: bool = False) -> None:
     grip_filter = getattr(_content(dock), "_grip_filter", None)
     if grip_filter is not None:
         grip_filter._release_cursor()
+    def _cancel_pending_draws() -> None:
+        # 取消即将销毁画布的待处理 idle 重画：关闭面板（尤其最大化还原
+        # 时触发的 resize→draw_idle）如果不取消，会在面板真正删除前把
+        # 整张图重新 Agg 画一遍（字体测量+曲线，实测约 100ms+，macOS
+        # 上更明显）。showNormal 之后会再次 schedule，所以还原前后都清。
+        for widget in (dock, *dock.findChildren(QWidget)):
+            if getattr(widget, "_draw_pending", False):
+                try:
+                    widget._draw_pending = False
+                except Exception:                  # noqa: BLE001
+                    pass
+
+    _cancel_pending_draws()
     if isinstance(dock, QMdiSubWindow):
         # 最大化状态下直接 removeSubWindow/deleteLater，在 macOS 上会把
         # 前台交回桌面（用户 2026-11-03 实测：1D 图双击占满中央区再关
-        # → 弹回 Mac 桌面）。先 showNormal 还原，再走原来的摘除路径。
+        # → 弹回 Mac 桌面）。先还原再摘除；但直接 showNormal 会把即将
+        # 销毁的面板重新排版/重画一遍（含 matplotlib 字体测量，约 100ms+
+        # ——2026-12-31 用户："关闭 1d 小窗口很卡顿"）。隐藏 + 暂停更新
+        # 后再还原状态，跳过这次无意义的绘制。
         if dock.isMaximized():
-            dock.showNormal()
+            was_updates = dock.updatesEnabled()
+            dock.setUpdatesEnabled(False)
+            dock.hide()
+            try:
+                dock.showNormal()
+            finally:
+                dock.hide()
+                dock.setUpdatesEnabled(was_updates)
+        _cancel_pending_draws()
         if dock in window.mdi.subWindowList():
             window.mdi.removeSubWindow(dock)
         dock.deleteLater()

@@ -542,7 +542,7 @@ class InSituWorkbench(QWidget):
         # 顶部工具区按组放进 FlowLayout：窗口缩窄或字体变大时整组换行。
         # 2026-12-30 用户："批处理的按钮太多太乱、还丑、不好找"——按
         # 数据 / 掩膜 / 批处理设置 三张小卡片分类，卡片有标题、底色
-        # 和圆角；次级按钮统一用低干扰的 subtle 样式，不再一排散按钮。
+        # 和圆角；次级按钮统一用带边框的 secondary 样式，和精修/物相/掩膜一致。
         def _top_card(title: str):
             card = QFrame()
             card.setObjectName("insituTopCard")
@@ -555,7 +555,7 @@ class InSituWorkbench(QWidget):
                     f" border: 1px solid {t['BORDER']};"
                     " border-radius: 8px; }"))
             v = QVBoxLayout(card)
-            v.setContentsMargins(8, 3, 8, 5)
+            v.setContentsMargins(5, 3, 5, 5)
             v.setSpacing(2)
             cap = QLabel(title)
             theme.style(
@@ -565,12 +565,13 @@ class InSituWorkbench(QWidget):
             v.addWidget(cap)
             row = QHBoxLayout()
             row.setContentsMargins(0, 0, 0, 0)
-            row.setSpacing(6)
+            row.setSpacing(4)
             v.addLayout(row)
             return card, row
 
         def _subtle(btn):
-            theme.set_role(btn, "subtle")
+            # 名字沿用旧内部叫法；统一风格后次级按钮是带边框的标准样式
+            theme.set_role(btn, "secondary")
             return btn
 
         top = QWidget()
@@ -714,7 +715,7 @@ class InSituWorkbench(QWidget):
         left_lay.setSpacing(6)
 
         # 2026-12-30：左栏按「运行 → 仪器 → 背景 → 参数 → 视图 → 导出」
-        # 重排，运行按钮固定在最上面一眼可见；次级按钮统一 subtle 样式。
+        # 重排，运行按钮固定在最上面一眼可见；次级按钮统一带边框样式。
         left_lay.addWidget(section_header("运行", first=True))
         self.out_label = QLabel(str(self.outdir))
         theme.hint(self.out_label)

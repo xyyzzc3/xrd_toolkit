@@ -69,6 +69,13 @@ def _heat_apply_layout(content, mode: str):
     """
     fig = content.figure
     fig.clear()
+    # 固定坐标轴几何：关闭 tight_layout 自动布局，否则回放/换行时伴随
+    # 1D 的 y 刻度位数变化会触发 tight_layout 重算边距，坐标轴跟着左右
+    # 浮动（2026-12-31 用户："热图动的时候 1d 的坐标轴不应该动"）。
+    try:
+        fig.set_layout_engine("none")
+    except Exception:                                  # noqa: BLE001
+        pass
     canvas = getattr(content, "canvas", None)
     if mode == "replay":
         gs = fig.add_gridspec(
@@ -79,10 +86,14 @@ def _heat_apply_layout(content, mode: str):
         ax_curve.set_xlabel("2θ (°)")
         ax_curve.set_ylabel("Intensity (counts)")
         polish_axes(ax_curve)
+        fig.subplots_adjust(left=0.11, right=0.91, bottom=0.17,
+                            top=0.86, wspace=0.0, hspace=0.0)
         attrs = {"axes_heat": ax, "axes_heat_cbar": cax,
                  "axes_heat_curve": ax_curve}
     else:
         ax = fig.add_subplot(111)
+        fig.subplots_adjust(left=0.14, right=0.95, bottom=0.16,
+                            top=0.86)
         attrs = {"axes_heat": ax}
     for obj in (content, canvas):
         if obj is None:
@@ -264,27 +275,56 @@ def _heat_sync_heat_xlim(window: QMainWindow, dock) -> None:
 
 
 def _heat_draw_companion(window: QMainWindow, dock) -> None:
-    """右侧伴随 1D 曲线：画当前选中行（与热图同一份处理后曲线）。"""
+    """右侧伴随 1D 曲线：原地更新当前选中行（不清空坐标轴）。
+
+    播放/换行只更新的 line 数据与标题，不 ax.clear()、不重算布局；
+    y 刻度位数变化不会让坐标轴位置左右浮动（见 _heat_apply_layout 的
+    固定布局）。
+    """
     content = _content(dock)
     ax = getattr(content, "axes_heat_curve", None)
     if ax is None:
         return
     rows = getattr(dock, "heat_rows", None) or []
     sel = getattr(dock, "heat_selected", None)
-    ax.clear()
-    polish_axes(ax)
-    ax.set_xlabel("2θ (°)")
-    ax.set_ylabel("Intensity (counts)")
-    try:
-        ax.callbacks.connect(
-            "xlim_changed",
-            lambda _ax, w=window, d=dock: _heat_sync_heat_xlim(w, d))
-    except Exception:                                  # noqa: BLE001
-        pass
+    if not getattr(ax, "_heat_companion_ready", False):
+        ax.clear()
+        polish_axes(ax)
+        ax.set_xlabel("2θ (°)")
+        ax.set_ylabel("Intensity (counts)")
+        try:
+            ax.callbacks.connect(
+                "xlim_changed",
+                lambda _ax, w=window, d=dock: _heat_sync_heat_xlim(w, d))
+        except Exception:                              # noqa: BLE001
+            pass
+        ax._heat_companion_ready = True
+        ax._heat_profile_line = None
+        ax._heat_placeholder = None
+    line = getattr(ax, "_heat_profile_line", None)
     if sel is not None and 0 <= sel < len(rows):
         stem, tth, y = rows[sel]
-        ax.plot(tth, y, "-", lw=1.2, color="#2a78d6")
+        if line is None:
+            text = getattr(ax, "_heat_placeholder", None)
+            if text is not None:
+                try:
+                    text.remove()
+                except Exception:                      # noqa: BLE001
+                    pass
+                ax._heat_placeholder = None
+            line, = ax.plot(tth, y, "-", lw=1.2, color="#2a78d6")
+            ax._heat_profile_line = line
+        else:
+            line.set_data(tth, y)
         ax.set_title(f"{stem}  ·  {sel + 1}/{len(rows)}", fontsize=9.5)
+        arr = np.asarray(y, dtype=float)
+        finite = arr[np.isfinite(arr)]
+        if finite.size:
+            lo, hi = float(finite.min()), float(finite.max())
+            if hi <= lo:
+                hi = lo + 1.0
+            pad = (hi - lo) * 0.06
+            ax.set_ylim(lo - pad, hi + pad)
         heat_ax = getattr(content, "axes_heat", None)
         if heat_ax is not None:
             try:
@@ -292,7 +332,11 @@ def _heat_draw_companion(window: QMainWindow, dock) -> None:
             except Exception:                          # noqa: BLE001
                 pass
     else:
-        ax.text(0.5, 0.5, "Click a heatmap row\nto view its 1D curve",
+        if line is not None:
+            line.set_data([], [])
+        if getattr(ax, "_heat_placeholder", None) is None:
+            ax._heat_placeholder = ax.text(
+                0.5, 0.5, "Click a heatmap row\nto view its 1D curve",
                 ha="center", va="center", transform=ax.transAxes,
                 color="#6b7280", fontsize=9.0)
         ax.set_xticks([])

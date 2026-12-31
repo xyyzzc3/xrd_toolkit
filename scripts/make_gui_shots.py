@@ -1106,6 +1106,10 @@ def main() -> int:
         # 菜单栏、不占窗口，Windows/Linux 上干脆是隐藏的——只有离屏渲染
         # 会把它画成窗口内一行。隐掉，截图才与用户看到的窗口一致。
         window.menuBar().setVisible(False)
+        # 离屏也 show 一下：不 show 的 QTabWidget 角标控件（原位「侧栏」）
+        # 不会按真实布局算几何，grab 时会被画成 640×480 的大块。
+        window.show()
+        QApplication.processEvents()
         try:
             SHOTS[name](window)
         finally:
