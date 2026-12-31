@@ -2,10 +2,10 @@
 """PyInstaller 打包配置（0.1 试用版，2026-10-03）。
 
 产物（onedir）：
-    macOS   → dist/XRD Toolkit.app（未签名：首次打开要"右键 → 打开"，
+    macOS   → dist/CXRD Kit.app（未签名：首次打开要"右键 → 打开"，
               写进试用指南；macOS 13 起，PySide6 6.11 的下限）
-    Windows → dist/XRD Toolkit/（整个文件夹压 zip 发，里面的
-              "XRD Toolkit.exe" 双击即用）
+    Windows → dist/CXRD Kit/（整个文件夹压 zip 发，里面的
+              "CXRD Kit.exe" 双击即用）
 
 为什么 onedir 不用 onefile：onefile 每次启动都要把 ~1 GB 解包到临时
 目录——启动慢十几秒、杀毒软件也更容易误报。"打不开"是试用版最怕的
@@ -60,13 +60,13 @@ if not MAC:
         "  kids=[\n"
         "    StringFileInfo([StringTable('040904B0', [\n"
         "      StringStruct('CompanyName', 'BIAN Chenze'),\n"
-        "      StringStruct('FileDescription', 'XRD Toolkit'),\n"
+        "      StringStruct('FileDescription', 'CXRD Kit'),\n"
         f"      StringStruct('FileVersion', '{VERSION}'),\n"
-        "      StringStruct('InternalName', 'XRD Toolkit'),\n"
+        "      StringStruct('InternalName', 'CXRD Kit'),\n"
         "      StringStruct('LegalCopyright', "
         "'MIT License (c) 2026 BIAN Chenze'),\n"
-        "      StringStruct('OriginalFilename', 'XRD Toolkit.exe'),\n"
-        "      StringStruct('ProductName', 'XRD Toolkit'),\n"
+        "      StringStruct('OriginalFilename', 'CXRD Kit.exe'),\n"
+        "      StringStruct('ProductName', 'CXRD Kit'),\n"
         f"      StringStruct('ProductVersion', '{VERSION}')])]),\n"
         "    VarFileInfo([VarStruct('Translation', [1033, 1200])])\n"
         "  ]\n"
@@ -222,7 +222,7 @@ icon = str(HERE / ("icon.icns" if MAC else "icon.ico"))
 exe = EXE(
     pyz, a.scripts, [],
     exclude_binaries=True,
-    name="XRD Toolkit",
+    name="CXRD Kit",
     debug=False,
     strip=False,
     upx=False,               # UPX 压出来的 exe 是杀毒误报重灾区，别开
@@ -233,18 +233,19 @@ exe = EXE(
 coll = COLLECT(
     exe, a.binaries, a.datas,
     strip=False, upx=False,
-    name="XRD Toolkit",
+    name="CXRD Kit",
 )
 
 if MAC:
     app = BUNDLE(
         coll,
-        name="XRD Toolkit.app",
+        name="CXRD Kit.app",
         icon=str(HERE / "icon.icns"),
-        bundle_identifier="io.github.xyyzzc3.xrd-toolkit",
+        bundle_identifier="io.github.xyyzzc3.cxrdkit",
         info_plist={
             "CFBundleShortVersionString": VERSION,
             "CFBundleVersion": VERSION,
+            "CFBundleDisplayName": "CXRD Kit",
             "NSHighResolutionCapable": True,
             # PySide6 6.11 的轮子下限就是 macOS 13（见 constraints）
             "LSMinimumSystemVersion": "13.0",

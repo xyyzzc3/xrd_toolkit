@@ -1,4 +1,4 @@
-# XRD Toolkit
+# CXRD Kit
 
 ![Python](https://img.shields.io/badge/Python-3.9+-3776AB?logo=python&logoColor=white)
 ![License](https://img.shields.io/badge/License-MIT-green)
@@ -79,9 +79,9 @@ so presets and caches are preserved (do not merge old and new `_internal`).
 
 | Your machine | Download |
 |---|---|
-| Windows 10/11 | [XRD-Toolkit-windows.zip](https://github.com/xyyzzc3/xrd_toolkit/releases/latest/download/XRD-Toolkit-windows.zip) |
-| Mac, Apple Silicon (M1…M4) | [XRD-Toolkit-macos-apple-silicon.zip](https://github.com/xyyzzc3/xrd_toolkit/releases/latest/download/XRD-Toolkit-macos-apple-silicon.zip) |
-| Mac, Intel | [XRD-Toolkit-macos-intel.zip](https://github.com/xyyzzc3/xrd_toolkit/releases/latest/download/XRD-Toolkit-macos-intel.zip) |
+| Windows 10/11 | [CXRD-Kit-windows.zip](https://github.com/xyyzzc3/xrd_toolkit/releases/latest/download/CXRD-Kit-windows.zip) |
+| Mac, Apple Silicon (M1…M4) | [CXRD-Kit-macos-apple-silicon.zip](https://github.com/xyyzzc3/xrd_toolkit/releases/latest/download/CXRD-Kit-macos-apple-silicon.zip) |
+| Mac, Intel | [CXRD-Kit-macos-intel.zip](https://github.com/xyyzzc3/xrd_toolkit/releases/latest/download/CXRD-Kit-macos-intel.zip) |
 
 Unzip → double-click. The builds are unsigned, so the system blocks the first
 launch once: Windows *More info → Run anyway*; macOS *right-click → Open*.

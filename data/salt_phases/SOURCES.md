@@ -46,7 +46,7 @@ Mg/Ca 氯化物、硫酸盐、碳酸盐与少量水合物，共 24 张 CIF。它
 
 ## 其他来源（非 COD）
 
-- `Halite_NaCl.cif`：内置精选相库 `NaCl.cif` 的副本（XRD Toolkit 用
+- `Halite_NaCl.cif`：内置精选相库 `NaCl.cif` 的副本（CXRD Kit 用
   pymatgen 标准原型生成，MIT）。
 - `Epsomite_MgSO4_7H2O.cif`：手工生成的峰位模板（不是实验 CIF）：坐标
   取自 MINCRYST（Fortes et al. 2006, Eur. J. Mineral. 18, 449–462，
@@ -62,4 +62,4 @@ Mg/Ca 氯化物、硫酸盐、碳酸盐与少量水合物，共 24 张 CIF。它
 ## 许可
 
 COD 数据为公有领域 / CC0 1.0，使用时请引用原始文献；手工模板与整理
-说明随 XRD Toolkit（MIT 许可）发布。逐文件引用见上表与 CIF 头部。
+说明随 CXRD Kit（MIT 许可）发布。逐文件引用见上表与 CIF 头部。

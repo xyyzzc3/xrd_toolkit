@@ -666,7 +666,7 @@ def _open_notices(window: QMainWindow) -> None:
         "第三方许可声明")
 
 def _show_about(window: QMainWindow) -> None:
-    """「关于 XRD Toolkit」：名称 / 版本 / 作者 / 许可 + 两个打开入口。
+    """「关于 CXRD Kit」：名称 / 版本 / 作者 / 许可 + 两个打开入口。
 
     2026-10-03 加（用户："按照行业规范、市场规范来做"）：桌面软件都有
     这个入口——版本号、许可、说明书从这找。macOS 上经 MenuRole 归入
@@ -674,8 +674,8 @@ def _show_about(window: QMainWindow) -> None:
     """
     from xrd_toolkit import __version__
     box = QMessageBox(window)
-    box.setWindowTitle("关于 XRD Toolkit")
-    box.setText(f"<b>XRD Toolkit</b> {__version__}")
+    box.setWindowTitle("关于 CXRD Kit")
+    box.setText(f"<b>CXRD Kit</b> {__version__}")
     box.setInformativeText(
         "2D / 1D XRD 数据处理：二维图像做标样几何校准与方位角积分，"
         "或直接分析现成 1D 曲线；背景扣除、峰形拟合、全谱精修、"
@@ -745,7 +745,7 @@ def _build_menu(window: QMainWindow) -> None:
     act_feedback = help_menu.addAction("问题反馈")
     act_feedback.setToolTip("用系统浏览器打开官网的问题反馈区")
     act_feedback.triggered.connect(lambda: _open_feedback(window))
-    act_about = help_menu.addAction("关于 XRD Toolkit")
+    act_about = help_menu.addAction("关于 CXRD Kit")
     # macOS：这句让系统把它挪进应用菜单的「关于」位（原生惯例）
     act_about.setMenuRole(QAction.AboutRole)
     act_about.triggered.connect(lambda: _show_about(window))
@@ -1969,7 +1969,7 @@ def _confirm_close(window: QMainWindow, n_unsaved: int) -> str:
     if not window.isVisible():
         return "discard"
     ans = QMessageBox.question(
-        window, "关闭 XRD Toolkit",
+        window, "关闭 CXRD Kit",
         f"有 {n_unsaved} 张图尚未保存，是否先保存再关闭？",
         QMessageBox.Save | QMessageBox.Discard | QMessageBox.Cancel,
         QMessageBox.Save)
@@ -2032,7 +2032,7 @@ def create_window() -> QMainWindow:
     # 只有真正的 main() 入口才写 session；测试/脚本 create_window 不碰
     # 用户文件（2026-12-02 工作区续接）。
     window._session_enabled = False
-    window.setWindowTitle("XRD Toolkit")
+    window.setWindowTitle("CXRD Kit")
     # 窗口化初始尺寸：按屏幕可用区留边（离屏测试保持旧 1200×800）；
     # 有保存的窗口几何且与当前屏幕有交集时恢复上次位置/大小。
     from xrd_toolkit.gui import ui_state
@@ -2342,6 +2342,8 @@ def main() -> int:
     不断接收鼠标/键盘/重绘事件并分发出去，直到窗口被关闭。
     """
     app = QApplication(sys.argv)
+    app.setApplicationName("CXRD Kit")
+    app.setApplicationDisplayName("CXRD Kit")
     apply_app_theme(app)
     _install_chinese_translations(app)
     window = create_window()

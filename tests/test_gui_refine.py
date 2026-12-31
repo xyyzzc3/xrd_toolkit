@@ -384,7 +384,7 @@ class TestRefineWorkbench(unittest.TestCase):
                 lines = saved[1].read_text(
                     encoding="utf-8-sig").splitlines()
                 self.assertTrue(lines[0].startswith(
-                    "# XRD Toolkit structure sites"))
+                    "# CXRD Kit structure sites"))
                 self.assertIn("result_applied: yes", "\n".join(lines))
                 body = [ln for ln in lines if not ln.startswith("#")]
                 rows = list(_csv.DictReader(body))

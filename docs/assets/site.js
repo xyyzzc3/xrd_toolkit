@@ -1,4 +1,4 @@
-/* XRD Toolkit 网站脚本：滚动效果、图片放大、语言切换与下载计数。 */
+/* CXRD Kit 网站脚本：滚动效果、图片放大、语言切换与下载计数。 */
   (function () {
     // 导航：页首透明融入 hero；一开始滚动就切实心，避免 hero 文字从下面穿到导航上
     var nav = document.getElementById('nav');
@@ -413,7 +413,7 @@
     var successText = form.getAttribute('data-success') || 'Sent.';
     var errorText = form.getAttribute('data-error') || 'Could not send.';
     var activationText = form.getAttribute('data-activation') || errorText;
-    var subjectBase = form.getAttribute('data-subject') || 'XRD Toolkit feedback';
+    var subjectBase = form.getAttribute('data-subject') || 'CXRD Kit feedback';
     var msgType = form.getAttribute('data-upload-type') || 'Unsupported file type.';
     var msgCount = form.getAttribute('data-upload-count') || 'Too many files.';
     var msgSize = form.getAttribute('data-upload-size') || 'Files are too large.';

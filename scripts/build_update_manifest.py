@@ -6,9 +6,9 @@
     python scripts/build_update_manifest.py \
         --version 0.2.6 \
         --notes-file /tmp/notes.md \
-        --asset windows=dist/XRD-Toolkit-windows.zip \
-        --asset macos-arm64=dist/XRD-Toolkit-macos-apple-silicon.zip \
-        --asset macos-x86_64=dist/XRD-Toolkit-macos-intel.zip
+        --asset windows=dist/CXRD-Kit-windows.zip \
+        --asset macos-arm64=dist/CXRD-Kit-macos-apple-silicon.zip \
+        --asset macos-x86_64=dist/CXRD-Kit-macos-intel.zip
 
 每个 `--asset 平台=文件` 会算 SHA256 与大小，URL 默认指向
 `https://github.com/xyyzzc3/xrd_toolkit/releases/download/v<version>/<文件名>`。

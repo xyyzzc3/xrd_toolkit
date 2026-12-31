@@ -53,13 +53,13 @@ MIT_REPOS = {
 def _file_source(name, generated):
     if name in generated:
         if name.startswith(("Ti3C2", "Ti3AlC2")):
-            return "XRD Toolkit Ti₃C₂Tₓ/Ti₃AlC₂ 峰位模板（本项目原创，MIT）"
-        return "XRD Toolkit 标准原型（pymatgen 生成，本项目原创，MIT）"
+            return "CXRD Kit Ti₃C₂Tₓ/Ti₃AlC₂ 峰位模板（本项目原创，MIT）"
+        return "CXRD Kit 标准原型（pymatgen 生成，本项目原创，MIT）"
     if name in COD_IDS:
         return "COD %s（CC0 1.0；引用见 CIF 头部原始文献）" % COD_IDS[name]
     if name in MIT_REPOS:
         return MIT_REPOS[name]
-    return "XRD Toolkit 标准原型（pymatgen 生成，本项目原创，MIT）"
+    return "CXRD Kit 标准原型（pymatgen 生成，本项目原创，MIT）"
 
 
 def _layered(alkali, tm, *, a=2.87, c=14.2):
@@ -225,14 +225,14 @@ PACKS = (
 
 def _sources_text(pack, generated_names):
     if pack["id"] == "mxene-2d":
-        origin = ("本库全部由 XRD Toolkit 按 **峰位模板**生成：Ti₃C₂Tₓ "
+        origin = ("本库全部由 CXRD Kit 按 **峰位模板**生成：Ti₃C₂Tₓ "
                   "c=20–35 Å 覆盖不同层间距，O/OH/F 端基；另含用户要求的 "
                   "Ti₃C₂Al 计算模型（Al 端基，非标准/非实验）和 Ti₃AlC₂ "
                   "MAX 相模板（MXene 前驱/残留）。它不是实验结构，"
                   "端基比例/层间水/堆垛无序都没有建模，**只用于峰位筛相，"
                   "不能用于定量或精修**。")
     else:
-        origin = ("来源：XRD Toolkit 内置精选相库（COD / 仓库参考 CIF / "
+        origin = ("来源：CXRD Kit 内置精选相库（COD / 仓库参考 CIF / "
                   "pymatgen 标准原型）。详细来源见软件内 "
                   "`data/phase_library/SOURCES.md`。")
     lines = [
@@ -274,7 +274,7 @@ def _sources_text(pack, generated_names):
         "  数据置于公有领域，以 CC0 1.0 发布；请引用各 CIF 头部对应的原始文献。",
         "- **MIT 仓库参考 CIF**：pymatgen-test-files（MIT © 2026 Materialyze.AI）、",
         "  AtomisticSkills（MIT © 2026 Bowen Deng）；声明随 THIRD_PARTY_NOTICES.txt 分发。",
-        "- **本项目原创原型/峰位模板**：随 XRD Toolkit（MIT 许可）发布，只用于峰位筛相。",
+        "- **本项目原创原型/峰位模板**：随 CXRD Kit（MIT 许可）发布，只用于峰位筛相。",
     ]
     return "\n".join(lines) + "\n"
 

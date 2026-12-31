@@ -362,7 +362,7 @@ class TestReportHtml(unittest.TestCase):
             got = ar.write_report(_snapshot(), target)
             self.assertEqual(got, target)
             text = target.read_text(encoding="utf-8")
-            self.assertIn("XRD Toolkit", text)
+            self.assertIn("CXRD Kit", text)
             self.assertIn("data:image/png;base64,", text)
 
     def test_wh_r2(self):

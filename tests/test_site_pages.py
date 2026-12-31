@@ -17,10 +17,10 @@ EN = DOCS / "index.en.html"
 ASSETS = DOCS / "assets"
 
 ASSET_NAMES = (
-    "XRD-Toolkit-windows.zip",
-    "XRD-Toolkit-macos-apple-silicon.zip",
-    "XRD-Toolkit-macos-intel.zip",
-    "XRD-Toolkit-manual-zh.html",
+    "CXRD-Kit-windows.zip",
+    "CXRD-Kit-macos-apple-silicon.zip",
+    "CXRD-Kit-macos-intel.zip",
+    "CXRD-Kit-manual-zh.html",
 )
 
 

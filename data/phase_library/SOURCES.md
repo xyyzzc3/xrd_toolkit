@@ -52,7 +52,7 @@
 - COD 数据：公有领域 / CC0 1.0；请引用上表及各 CIF 头部所列原始文献。
 - pymatgen-test-files：MIT（© 2026 Materialyze.AI）；AtomisticSkills：MIT
   （© 2026 Bowen Deng）。版权与许可声明随 `THIRD_PARTY_NOTICES.txt` 分发。
-- 原创原型结构与本文件：随 XRD Toolkit（MIT 许可）发布。
+- 原创原型结构与本文件：随 CXRD Kit（MIT 许可）发布。
 
 ## 维护
 

@@ -3422,7 +3422,7 @@ class RefineWorkbench(QWidget):
         cif_path = str(self.cif_combo.currentData() or self._site_cif or "")
         try:
             with open(tmp, "w", encoding="utf-8-sig", newline="") as fh:
-                fh.write("# XRD Toolkit structure sites\n")
+                fh.write("# CXRD Kit structure sites\n")
                 fh.write(f"# cif: {cif_path}\n")
                 fh.write(
                     f"# space_group: {self._site_model.space_group}\n")
@@ -3508,7 +3508,7 @@ class RefineWorkbench(QWidget):
         cif_path = str(self.cif_combo.currentData() or self._site_cif or "")
         try:
             with open(tmp, "w", encoding="utf-8-sig", newline="") as fh:
-                fh.write("# XRD Toolkit structure atom coordinates\n")
+                fh.write("# CXRD Kit structure atom coordinates\n")
                 fh.write(f"# cif: {cif_path}\n")
                 fh.write(
                     f"# space_group: {self._site_model.space_group}\n")

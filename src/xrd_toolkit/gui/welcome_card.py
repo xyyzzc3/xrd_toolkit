@@ -53,7 +53,7 @@ class WelcomeCard(QWidget):
         self.close_button = close_btn
         lay.addLayout(top)
 
-        title = QLabel("XRD Toolkit")
+        title = QLabel("CXRD Kit")
         title.setAlignment(Qt.AlignmentFlag.AlignHCenter)
         theme.style(
             title, "color: {TEXT}; font-size: 29px; font-weight: 600;")

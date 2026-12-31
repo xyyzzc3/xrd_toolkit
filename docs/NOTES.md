@@ -1,4 +1,4 @@
-# XRD Toolkit — the long version
+# CXRD Kit — the long version
 
 Everything that used to be in the README and made it unreadable: CLI flags, how the
 calibration numbers are judged, how background subtraction was chosen, how batches and
@@ -642,7 +642,7 @@ four-index `(h k i l)` form), `--wavelength` changes λ (default Cu Kα 1.5406 �
 `--two-theta` changes the range. Reference
 structures live in `data/structures/` (COD, public domain), example figures in
 `showcase/simulation/`. pymatgen is an **optional dependency**
-(`pip install 'xrd-toolkit[simulation]'`): only `--compare` / `--pymatgen` need it;
+(`pip install 'cxrd-kit[simulation]'`): only `--compare` / `--pymatgen` need it;
 the app and everything else are unaffected. 16 unit tests (peak positions /
 wavelength effect / extinction / scattering-factor self-check / multiplicity /
 index representatives and layout / the two implementations agreeing).

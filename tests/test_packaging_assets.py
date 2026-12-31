@@ -130,7 +130,7 @@ class TestDocsVersion(unittest.TestCase):
     def test_third_party_notices_carry_current_version(self):
         head = (ROOT / "packaging" / "THIRD_PARTY_NOTICES.txt").read_text(
             encoding="utf-8").splitlines()[:3]
-        self.assertTrue(any(f"XRD Toolkit {__version__}" in ln for ln in head),
+        self.assertTrue(any(f"CXRD Kit {__version__}" in ln for ln in head),
                         "随包许可声明的头部版本应跟 __version__"
                         "（改版本后要重跑 packaging/make_licenses.py）")
 

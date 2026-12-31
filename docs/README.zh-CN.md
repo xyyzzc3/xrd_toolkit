@@ -1,4 +1,4 @@
-# XRD Toolkit
+# CXRD Kit
 
 XRD 数据处理工具箱：既支持读取 `.tif` / `.edf` / `.cbf` / `.img` / `.sfrm`
 / `.mar3450` 等二维衍射数据，用标样做几何校准（默认 LaB₆，内置 CeO₂、Si
@@ -59,9 +59,9 @@ Release）。升级时关闭旧程序，下载新版后替换**整个应用/整�
 
 | 你的电脑 | 下载 |
 |---|---|
-| Windows 10/11 | [XRD-Toolkit-windows.zip](https://github.com/xyyzzc3/xrd_toolkit/releases/latest/download/XRD-Toolkit-windows.zip) |
-| Mac（苹果芯片 M1…M4） | [XRD-Toolkit-macos-apple-silicon.zip](https://github.com/xyyzzc3/xrd_toolkit/releases/latest/download/XRD-Toolkit-macos-apple-silicon.zip) |
-| Mac（Intel 处理器） | [XRD-Toolkit-macos-intel.zip](https://github.com/xyyzzc3/xrd_toolkit/releases/latest/download/XRD-Toolkit-macos-intel.zip) |
+| Windows 10/11 | [CXRD-Kit-windows.zip](https://github.com/xyyzzc3/xrd_toolkit/releases/latest/download/CXRD-Kit-windows.zip) |
+| Mac（苹果芯片 M1…M4） | [CXRD-Kit-macos-apple-silicon.zip](https://github.com/xyyzzc3/xrd_toolkit/releases/latest/download/CXRD-Kit-macos-apple-silicon.zip) |
+| Mac（Intel 处理器） | [CXRD-Kit-macos-intel.zip](https://github.com/xyyzzc3/xrd_toolkit/releases/latest/download/CXRD-Kit-macos-intel.zip) |
 
 解压 → 双击。应用没有系统签名，第一次打开会被拦一下（Windows：更多信息 →
 仍要运行；Mac：右键 → 打开）。图文步骤见 [《使用说明》](使用说明.html)

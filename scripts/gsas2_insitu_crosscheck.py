@@ -116,7 +116,7 @@ def symmetrize_cif(src, dst, symprec=0.01):
         from pymatgen.symmetry.analyzer import SpacegroupAnalyzer
     except ImportError as exc:  # pragma: no cover - 依赖缺失
         raise SystemExit(
-            "prepare 需要 pymatgen：pip install 'xrd-toolkit[simulation]'"
+            "prepare 需要 pymatgen：pip install 'cxrd-kit[simulation]'"
         ) from exc
 
     src_structure = Structure.from_file(str(src))

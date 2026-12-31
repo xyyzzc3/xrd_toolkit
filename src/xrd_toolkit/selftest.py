@@ -12,8 +12,8 @@ matplotlib 的 mpl-data（工具栏图标消失）。这些在开发机上永远
 的窗口版 exe 没有控制台，文件是唯一能看到的通道）。
 
 用法（打包后；CI 的冒烟步骤就是它）：
-    XRD_SELFTEST=1 "dist/XRD Toolkit.app/Contents/MacOS/XRD Toolkit"
-    set XRD_SELFTEST=1 && dist\XRD Toolkit\XRD Toolkit.exe
+    XRD_SELFTEST=1 "dist/CXRD Kit.app/Contents/MacOS/CXRD Kit"
+    set XRD_SELFTEST=1 && dist\CXRD Kit\CXRD Kit.exe
 """
 import os
 import sys

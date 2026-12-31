@@ -44,16 +44,16 @@ def _install_hint(path) -> str:
     path = Path(path)
     if sys.platform.startswith("win"):
         return (f"更新包已保存到：\n{path}\n\n"
-                "关闭 XRD Toolkit，解压这个 zip，用里面的「XRD Toolkit」"
+                "关闭 CXRD Kit，解压这个 zip，用里面的「CXRD Kit」"
                 "文件夹覆盖原来的程序文件夹。\n"
                 "用户数据在个人文件夹的 XRD_Toolkit 里，不受影响。")
     if sys.platform == "darwin":
         return (f"更新包已保存到：\n{path}\n\n"
-                "关闭 XRD Toolkit，解压这个 zip，把「XRD Toolkit.app」"
+                "关闭 CXRD Kit，解压这个 zip，把「CXRD Kit.app」"
                 "拖到「应用程序」替换旧版本。\n"
                 "用户数据在个人文件夹的 XRD_Toolkit 里，不受影响。")
     return (f"更新包已保存到：\n{path}\n\n"
-            "关闭 XRD Toolkit，解压并覆盖原程序目录。\n"
+            "关闭 CXRD Kit，解压并覆盖原程序目录。\n"
             "用户数据在个人文件夹的 XRD_Toolkit 里，不受影响。")
 
 
@@ -112,7 +112,7 @@ class UpdateDialog(QDialog):
                                     min_width=560)
         root = QVBoxLayout(self)
         head = QLabel(
-            f"<b>XRD Toolkit {info.latest}</b> "
+            f"<b>CXRD Kit {info.latest}</b> "
             f"<span style='color:gray'>当前 {info.current}</span>")
         root.addWidget(head)
         if info.released:

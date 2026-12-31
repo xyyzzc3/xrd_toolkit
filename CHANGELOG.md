@@ -32,6 +32,12 @@
 
 ### Changed
 
+- **软件更名为 CXRD Kit**：显示名/窗口标题/关于/欢迎页/报告/说明书统一改为
+  CXRD Kit；App 为 `CXRD Kit.app`、Windows 可执行文件为 `CXRD Kit.exe`，
+  发行包为 `CXRD-Kit-*.zip`；PyPI 发行名改为 `cxrd-kit`（内部 import 仍为
+  `xrd_toolkit`，`python -m xrd_toolkit.gui` 不变）；GitHub 仓库/Pages 地址
+  保持 `xyyzzc3/xrd_toolkit` 以兼容旧链接与更新清单；用户数据目录仍保留
+  `~/XRD_Toolkit`（Mac）/`Documents\XRD_Toolkit`（Windows）不迁移。
 - **工作台改为中央堆叠页**：画图、掩膜、精修、物相、序列批处理全部迁入
   `QStackedWidget`，进出只切页，不改变底层图子窗口尺寸/最大化状态，不重画
   底层图；共享纸面 `WorkbenchPage` 外壳与标题栏。
@@ -2578,7 +2584,7 @@
   新增 `--three-index` 把峰位标签切到三位指数（如 (104)），与卡片逐行互查更方便，
   默认仍是四位 `(h k i l)`；谱图左下角说明改为 "in-house simulation from CIF"（对外自足写法）
 - 参考结构入库 `data/structures/`（COD 公有领域）；展示图入库 `showcase/simulation/`
-- 依赖：模拟功能走可选依赖 `pip install 'xrd-toolkit[simulation]'`（pymatgen），
+- 依赖：模拟功能走可选依赖 `pip install 'cxrd-kit[simulation]'`（pymatgen），
   主程序不受影响
 - 单元测试 16 项：峰位 / 波长效应 / 消光 / 散射因子自检 / 多重性 / 指数代表与排版 /
   两版一致性

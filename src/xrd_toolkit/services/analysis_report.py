@@ -1154,7 +1154,7 @@ figcaption {
     size: A4;
     margin: 18mm 15mm 16mm;
     @top-right {
-      content: "XRD Toolkit · 分析报告";
+      content: "CXRD Kit · 分析报告";
       color: #98a2b3;
       font-size: 8.5pt;
       font-family: -apple-system, BlinkMacSystemFont, "PingFang SC",
@@ -1225,8 +1225,8 @@ def _cover(snapshot: ReportSnapshot) -> str:
     sample = snapshot.sample or "—"
     data_file = (curve.path if curve is not None and curve.path else "—")
     config = (curve.config if curve is not None and curve.config else "—")
-    version = (f"XRD Toolkit {snapshot.version}"
-               if snapshot.version else "XRD Toolkit")
+    version = (f"CXRD Kit {snapshot.version}"
+               if snapshot.version else "CXRD Kit")
     meta = [
         ("样品", sample),
         ("数据文件", data_file),
@@ -1242,7 +1242,7 @@ def _cover(snapshot: ReportSnapshot) -> str:
     return f"""
 <header class="cover" id="cover">
   <div class="cover-top">
-    <div class="brand">XRD Toolkit · Materials Diffraction Analysis</div>
+    <div class="brand">CXRD Kit · Materials Diffraction Analysis</div>
     <div class="cover-actions">
       <span class="report-id">报告编号　{_esc(_report_id(snapshot))}</span>
       <button class="print-btn" onclick="window.print()">打印 / 保存为 PDF</button>
@@ -1253,7 +1253,7 @@ def _cover(snapshot: ReportSnapshot) -> str:
   <div class="cover-rule"></div>
   <div class="meta-grid">{meta_html}</div>
   <div class="cover-foot">
-    <span>本报告由 XRD Toolkit 自动生成</span>
+    <span>本报告由 CXRD Kit 自动生成</span>
     <span>{_esc(generated)}</span>
   </div>
 </header>
@@ -2320,7 +2320,7 @@ def build_report_html(snapshot: ReportSnapshot) -> str:
     generated = snapshot.generated or datetime.now().strftime(
         "%Y-%m-%d %H:%M:%S")
     parts.append(
-        f"<div class=\"footer\"><span>XRD Toolkit "
+        f"<div class=\"footer\"><span>CXRD Kit "
         f"{_esc(snapshot.version or '')} · {_esc(_report_id(snapshot))}"
         f"</span><span>{_esc(generated)} · 本报告为当前会话快照</span></div>")
     parts.append("</main></body></html>")

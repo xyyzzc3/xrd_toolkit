@@ -23,8 +23,8 @@
 - [x] 公开仓库 + OSI 许可：<https://github.com/xyyzzc3/xrd_toolkit>，MIT。
 - [x] 已有正式 Release：<https://github.com/xyyzzc3/xrd_toolkit/releases>。
 - [x] 构建在 GitHub Actions 的 GitHub-hosted runner 上完成（OSS 要求）。
-- [x] 有 Windows 产物 `XRD-Toolkit-windows.zip`，里面是
-      `XRD Toolkit/XRD Toolkit.exe`。
+- [x] 有 Windows 产物 `CXRD-Kit-windows.zip`，里面是
+      `CXRD Kit/CXRD Kit.exe`。
 - [x] 仓库里有代码签名策略：[`docs/CODE_SIGNING_POLICY.md`](CODE_SIGNING_POLICY.md)，
       并在 README 首页挂了 “Code signing policy” 链接。
 - [x] 给 Windows exe 写 **ProductName / ProductVersion** 元数据
@@ -55,7 +55,7 @@ Foundation 首页：<https://signpath.org/>
 
 | 字段 | 建议填法 |
 |---|---|
-| Project name | `XRD Toolkit` |
+| Project name | `CXRD Kit` |
 | Project website | `https://github.com/xyyzzc3/xrd_toolkit` |
 | Download / releases URL | `https://github.com/xyyzzc3/xrd_toolkit/releases/latest` |
 | License | `MIT` |
@@ -69,7 +69,7 @@ Foundation 首页：<https://signpath.org/>
 | Build system | `GitHub Actions`（windows-latest，GitHub-hosted） |
 | Has signed releases today? | `No` |
 | Release cadence | `Periodic, tag-driven; no fixed schedule yet` |
-| Artifacts to sign | Windows release zip：`XRD-Toolkit-windows.zip`，签里面的 `XRD Toolkit.exe` |
+| Artifacts to sign | Windows release zip：`CXRD-Kit-windows.zip`，签里面的 `CXRD Kit.exe` |
 | Code signing policy URL | `https://github.com/xyyzzc3/xrd_toolkit/blob/main/docs/CODE_SIGNING_POLICY.md` |
 | Privacy policy URL | 同上文件（里面有隐私声明），或 README 的 Data/privacy 节 |
 | Description | 见下面一段 |
@@ -77,7 +77,7 @@ Foundation 首页：<https://signpath.org/>
 
 **Description 可直接用：**
 
-> XRD Toolkit is an open-source desktop application for 2D X-ray diffraction
+> CXRD Kit is an open-source desktop application for 2D X-ray diffraction
 > data analysis: detector calibration, azimuthal integration, background
 > subtraction, peak finding, phase screening, whole-pattern Le Bail/Rietveld
 > refinement, and generic multi-phase sequence batches (in-situ, heating,
@@ -98,8 +98,8 @@ Foundation 首页：<https://signpath.org/>
 3. 记下 **Organization ID**：浏览器地址里
    `app.signpath.io/Web/<organization-id>/...` 的那段 GUID。
 4. 新建 **Project**：
-   - Name：`XRD Toolkit`
-   - Slug：例如 `xrd-toolkit`
+   - Name：`CXRD Kit`
+   - Slug：例如 `cxrd-kit`
    - Repository URL：`https://github.com/xyyzzc3/xrd_toolkit`
 5. 添加 **Trusted Build System → GitHub.com**，并把项目链接到 GitHub：
    - 官方文档：<https://docs.signpath.io/trusted-build-systems/github>
@@ -119,14 +119,14 @@ Foundation 首页：<https://signpath.org/>
 
 ### Artifact configuration（关键）
 
-CI 里推荐**只上传 `XRD Toolkit.exe`** 给 SignPath，签完再放回程序文件夹。
+CI 里推荐**只上传 `CXRD Kit.exe`** 给 SignPath，签完再放回程序文件夹。
 `actions/upload-artifact` 默认会把文件包成 ZIP，所以配置根元素是
 `<zip-file>`：
 
 ```xml
 <artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
   <zip-file>
-    <pe-file path="XRD Toolkit.exe">
+    <pe-file path="CXRD Kit.exe">
       <authenticode-sign/>
     </pe-file>
   </zip-file>
@@ -134,7 +134,7 @@ CI 里推荐**只上传 `XRD Toolkit.exe`** 给 SignPath，签完再放回程序
 ```
 
 如果你上传的是整个发布 zip，路径要改成 zip 里面的实际相对路径（例如
-`XRD Toolkit/XRD Toolkit.exe`），并确认 root 的嵌套层级；最容易踩的坑
+`CXRD Kit/CXRD Kit.exe`），并确认 root 的嵌套层级；最容易踩的坑
 就是“路径对不上，签名请求找不到文件”。
 
 参考：
@@ -154,7 +154,7 @@ CI 里推荐**只上传 `XRD Toolkit.exe`** 给 SignPath，签完再放回程序
 **Variables**（也可以写死在 workflow，但变量更好改）
 
 - `SIGNPATH_ORGANIZATION_ID`：组织 GUID
-- `SIGNPATH_PROJECT_SLUG`：`xrd-toolkit`
+- `SIGNPATH_PROJECT_SLUG`：`cxrd-kit`
 - `SIGNPATH_SIGNING_POLICY_SLUG`：`release-signing`
 - `SIGNPATH_ARTIFACT_CONFIGURATION_SLUG`：`windows-exe`
 
@@ -170,15 +170,15 @@ permissions:
   shell: pwsh
   run: |
     New-Item -ItemType Directory -Force signing | Out-Null
-    Copy-Item "dist/XRD Toolkit/XRD Toolkit.exe" "signing/XRD Toolkit.exe"
+    Copy-Item "dist/CXRD Kit/CXRD Kit.exe" "signing/CXRD Kit.exe"
 
 # 2) 上传给 SignPath（v4+ 的 upload-artifact 会输出 artifact-id）
 - name: Upload unsigned exe
   id: upload-unsigned
   uses: actions/upload-artifact@v4
   with:
-    name: xrd-toolkit-unsigned-exe
-    path: signing/XRD Toolkit.exe
+    name: cxrd-kit-unsigned-exe
+    path: signing/CXRD Kit.exe
     if-no-files-found: error
 
 # 3) 提交签名请求；人工批准后等待返回
@@ -199,7 +199,7 @@ permissions:
 - name: Put signed exe back
   shell: pwsh
   run: |
-    Copy-Item "signed/XRD Toolkit.exe" "dist/XRD Toolkit/XRD Toolkit.exe" -Force
+    Copy-Item "signed/CXRD Kit.exe" "dist/CXRD Kit/CXRD Kit.exe" -Force
 ```
 
 注意：
@@ -210,7 +210,7 @@ permissions:
   如果负责人在睡觉，就等下一次。
 - 只使用 GitHub-hosted runner；不要用自建 runner 签 OSS。
 - 同一个 job 里“上传 → 提交签名”最省事，artifact-id 直接可用。
-- 签完再压 `XRD-Toolkit-windows.zip`，否则 zip 里的 exe 还是未签名的。
+- 签完再压 `CXRD-Kit-windows.zip`，否则 zip 里的 exe 还是未签名的。
 
 ---
 
@@ -219,9 +219,9 @@ permissions:
 在 Windows 上：
 
 ```powershell
-Get-AuthenticodeSignature "dist\XRD Toolkit\XRD Toolkit.exe" | Format-List
+Get-AuthenticodeSignature "dist\CXRD Kit\CXRD Kit.exe" | Format-List
 # 或
-signtool verify /pa /v "dist\XRD Toolkit\XRD Toolkit.exe"
+signtool verify /pa /v "dist\CXRD Kit\CXRD Kit.exe"
 ```
 
 应看到签名有效、发布者为 **SignPath Foundation**，并带时间戳。

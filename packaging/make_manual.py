@@ -148,7 +148,7 @@ TEMPLATE = """<!DOCTYPE html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>XRD Toolkit 使用说明</title>
+<title>CXRD Kit 使用说明</title>
 <style>
   body {{ max-width: 760px; margin: 1.2rem auto 2.2rem; padding: 0 1.1rem;
          font-family: -apple-system, "PingFang SC", "Microsoft YaHei",

@@ -1,4 +1,4 @@
-# XRD Toolkit — 详细说明
+# CXRD Kit — 详细说明
 
 原先塞在 README 里、把它撑得没人愿意读的那些内容：命令行参数、校准指标怎么判读、背景扣除为什么这么选、批量与产物缓存怎么工作、界面背后的工程细节。短版在 [README.zh-CN.md](README.zh-CN.md) · English: [NOTES.md](NOTES.md)
 
@@ -579,7 +579,7 @@ Rwp 只增加 0.04–0.10。
 才切四位 `(h k i l)`）、`--wavelength` 换波长（默认 Cu Kα 1.5406 Å）、
 `--two-theta` 改区间。
 参考结构在 `data/structures/`（COD 公有领域），展示图在 `showcase/simulation/`。
-pymatgen 是**可选依赖**（`pip install 'xrd-toolkit[simulation]'`）：只有 `--compare` /
+pymatgen 是**可选依赖**（`pip install 'cxrd-kit[simulation]'`）：只有 `--compare` /
 `--pymatgen` 两条路才需要它，主程序与其余功能不受影响。单元测试 16 项（峰位 / 波长
 效应 / 消光 / 散射因子自检 / 多重性 / 指数代表与排版 / 两版一致性）。
 

@@ -12,10 +12,10 @@
       "notes": "本次更新说明…",
       "assets": {
         "windows": {
-          "url": "https://github.com/.../XRD-Toolkit-windows.zip",
+          "url": "https://github.com/.../CXRD-Kit-windows.zip",
           "size": 123456789,
           "sha256": "…",
-          "name": "XRD-Toolkit-windows-0.2.6.zip"
+          "name": "CXRD-Kit-windows-0.2.6.zip"
         },
         "macos-arm64": {...},
         "macos-x86_64": {...}
@@ -94,7 +94,7 @@ def platform_key() -> str:
 def _load_json(source: str) -> dict:
     if source.startswith(("http://", "https://")):
         request = urllib.request.Request(
-            source, headers={"User-Agent": "XRD-Toolkit-updater"})
+            source, headers={"User-Agent": "CXRD-Kit-updater"})
         with urllib.request.urlopen(request, timeout=8) as resp:
             data = resp.read()
         return json.loads(data.decode("utf-8"))
@@ -225,7 +225,7 @@ def download_asset(asset: dict, dest_dir=None, progress=None) -> Path:
     done = 0
     try:
         request = urllib.request.Request(
-            url, headers={"User-Agent": "XRD-Toolkit-updater"})
+            url, headers={"User-Agent": "CXRD-Kit-updater"})
         with urllib.request.urlopen(request, timeout=30) as resp, \
                 open(tmp, "wb") as out:
             total = want_size

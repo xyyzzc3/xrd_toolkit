@@ -3175,7 +3175,7 @@ class PhaseWorkbench(QWidget):
         tmp = p.with_name(p.name + ".tmp")
         try:
             with open(tmp, "w", encoding="utf-8-sig", newline="") as fh:
-                fh.write("# XRD Toolkit phase screen\n")
+                fh.write("# CXRD Kit phase screen\n")
                 fh.write(f"# curve: {self.curve_combo.currentText()}\n")
                 fh.write(f"# library: {self.lib_dir}\n")
                 required, possible = self._element_texts()

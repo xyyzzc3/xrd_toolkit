@@ -600,7 +600,7 @@ class Structure3DView(QWidget):
             gen.setSize(QSize(width, height))
             gen.setViewBox(QRect(0, 0, width, height))
             gen.setTitle("3D structure")
-            gen.setDescription("XRD Toolkit 3D structure preview")
+            gen.setDescription("CXRD Kit 3D structure preview")
             painter = QPainter(gen)
             self._canvas._render_scene(
                 painter, width, height, scene=self.scene, zoom=self._zoom,

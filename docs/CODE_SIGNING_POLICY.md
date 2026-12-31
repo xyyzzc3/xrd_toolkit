@@ -7,14 +7,14 @@ signing process if a certificate becomes available.
 
 **Planned: free code signing via [SignPath.io](https://signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).**
 
-This policy covers the Windows release artifacts of **XRD Toolkit**.
+This policy covers the Windows release artifacts of **CXRD Kit**.
 
 ## Scope
 
 - If signing is enabled, only Windows binaries built from this repository by
   the project's GitHub Actions workflow are submitted for signing.
-- The artifact to be signed is `XRD Toolkit.exe` inside
-  `XRD-Toolkit-windows.zip`.
+- The artifact to be signed is `CXRD Kit.exe` inside
+  `CXRD-Kit-windows.zip`.
 - Third-party libraries bundled with the application (Qt/PySide6, pyFAI,
   NumPy, SciPy, Matplotlib, pymatgen, etc.) are not signed by this project;
   their respective licenses and notices are shipped in

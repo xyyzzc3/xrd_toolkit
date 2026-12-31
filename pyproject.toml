@@ -3,7 +3,7 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "xrd-toolkit"
+name = "cxrd-kit"
 # 版本号唯一出处 = src/xrd_toolkit/__init__.py 的 __version__（2026-10-03
 # 改成动态读：以前这里和「关于」对话框会各写一份，迟早对不上）
 dynamic = ["version"]

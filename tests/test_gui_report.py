@@ -245,7 +245,7 @@ class TestReportWindow(unittest.TestCase):
             QApplication.processEvents()
             self.assertTrue(target.is_file())
             text = target.read_text(encoding="utf-8")
-            self.assertIn("XRD Toolkit", text)
+            self.assertIn("CXRD Kit", text)
             self.assertIn("一维衍射曲线", text)
 
     def test_dialog_disables_generate_when_no_section(self):

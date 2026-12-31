@@ -39,7 +39,7 @@ class TestManifestAndDownload(unittest.TestCase):
         self.addCleanup(self._tmp.cleanup)
         self.dir = Path(self._tmp.name)
         self.payload = b"fake update zip bytes"
-        self.asset = self.dir / "XRD-Toolkit-test.zip"
+        self.asset = self.dir / "CXRD-Kit-test.zip"
         self.asset.write_bytes(self.payload)
         self.manifest = self.dir / "update.json"
         self.key = updates.platform_key()

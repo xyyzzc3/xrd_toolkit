@@ -1,9 +1,11 @@
-# XRD Toolkit v0.4.0 正式版
+# CXRD Kit v0.4.0 正式版
 
 不用装 Python、不用配环境：下载 → 解压 → 双击。
 
-> **0.4.0（本次）**：这一版把「画图」升级为完整的图表编辑工作台，并带来了
-> 热图行剖面回放、出版级图表外观、全界面/壁纸质感统一和问题反馈入口。
+> **0.4.0（本次）**：软件正式更名为 **CXRD Kit**；这一版把「画图」升级为完整的
+> 图表编辑工作台，并带来了热图行剖面回放、出版级图表外观、全界面/壁纸质感
+> 统一和问题反馈入口。旧版用户升级时配置/缓存都在原来的 `XRD_Toolkit` 数据
+> 目录，替换程序即可，不用迁移。
 >
 > - **画图工作台**：
 >   - 所有界面图都能一键送入：1D / 2D / 剖面 / 瀑布 / 对比 / 热图 / 物相 /
@@ -16,7 +18,9 @@
 >   - 多图拼图与批量导出 PNG/TIF/PDF/SVG；工作台只改副本，单向复制，不回写
 >     源图/源面板。
 > - **热图升级**：独立热图 + 等尺寸伴随 1D 行剖面，选中行高亮；支持播放/暂停、
->   上一帧/下一帧、三档速度和行计数；独立热图默认、回放模式可选。
+>   上一帧/下一帧、三档速度和行计数；独立热图默认、回放模式可选；回放模式的
+>   伴随 1D 作为独立可编辑条目进入画图工作台（可改标题/轴/曲线样式/标注并
+>   单独导出），回放时 1D 坐标轴和刻度保持固定不跳动。
 > - **图表出版级外观**：全图统一字体字号、细坐标轴、朝外刻度、无默认网格、
 >   紧凑图例与色标、线宽、Rietveld 观测点、wt% 条和英文标题/单位；PDF/PS
 >   嵌入 TrueType 字体；新增物相/精修出版风格模板与参考式堆叠图。
@@ -38,6 +42,9 @@
 >     物相备注悬停完整显示；精修仪器下拉记住上次选择，其他相选项文字完整。
 > - **问题反馈**：帮助菜单新增「问题反馈」；官网反馈表单支持附件、隐私说明和
 >   GitHub Issue 入口。
+> - **更名**：软件显示名统一为 **CXRD Kit**（App `CXRD Kit.app`、Windows
+>   `CXRD Kit.exe`、下载包 `CXRD-Kit-*.zip`、PyPI 包名 `cxrd-kit`）；仓库与
+>   官网地址保持不变，旧版更新器和旧链接继续有效。
 > - **修复**：宽角 Cu 几何勾选「自动范围（2D）」后出 1D，文件栏现在正常出现
 >   「1D 产物」组并可复用缓存（超限只算不画批次与单张都修好）。
 >
@@ -272,14 +279,14 @@
 
 | 你的电脑 | 下载这个 |
 |---|---|
-| Windows 10 / 11 | **[XRD-Toolkit-windows.zip](https://github.com/xyyzzc3/xrd_toolkit/releases/latest/download/XRD-Toolkit-windows.zip)** |
-| Mac（苹果芯片：M1/M2/M3/M4…） | **[XRD-Toolkit-macos-apple-silicon.zip](https://github.com/xyyzzc3/xrd_toolkit/releases/latest/download/XRD-Toolkit-macos-apple-silicon.zip)** |
-| Mac（Intel 处理器） | **[XRD-Toolkit-macos-intel.zip](https://github.com/xyyzzc3/xrd_toolkit/releases/latest/download/XRD-Toolkit-macos-intel.zip)** |
+| Windows 10 / 11 | **[CXRD-Kit-windows.zip](https://github.com/xyyzzc3/xrd_toolkit/releases/latest/download/CXRD-Kit-windows.zip)** |
+| Mac（苹果芯片：M1/M2/M3/M4…） | **[CXRD-Kit-macos-apple-silicon.zip](https://github.com/xyyzzc3/xrd_toolkit/releases/latest/download/CXRD-Kit-macos-apple-silicon.zip)** |
+| Mac（Intel 处理器） | **[CXRD-Kit-macos-intel.zip](https://github.com/xyyzzc3/xrd_toolkit/releases/latest/download/CXRD-Kit-macos-intel.zip)** |
 
 链接始终指向最新版本；需要旧版本到
 [Releases 页面](https://github.com/xyyzzc3/xrd_toolkit/releases)选择。
 
-**先看说明书（不用先下载软件）**：[《使用说明》图文步骤](https://github.com/xyyzzc3/xrd_toolkit/releases/latest/download/XRD-Toolkit-manual-zh.html)
+**先看说明书（不用先下载软件）**：[《使用说明》图文步骤](https://github.com/xyyzzc3/xrd_toolkit/releases/latest/download/CXRD-Kit-manual-zh.html)
 ——下载后在 zip 里也有一份，程序内是 帮助 → 使用说明（F1）。
 
 如不确定 Mac 的芯片类型：点左上角苹果菜单 →「关于本机」，看「芯片」或
@@ -290,7 +297,7 @@
 > （系统安全检查 + 首次建立字体缓存），之后恢复正常。
 
 **包内还附有一份《使用说明.html》**（与程序放在一起：macOS 上与
-`XRD Toolkit.app` 并列，Windows 下在程序文件夹中），双击用浏览器打开；
+`CXRD Kit.app` 并列，Windows 下在程序文件夹中），双击用浏览器打开；
 程序内 **帮助 → 使用说明**（快捷键 F1）打开的是同一份。完整的顺序是：
 **导入数据 → 确定几何配置 → 出 1D → 处理 → 对比 / 热图 → 导出**。
 
@@ -300,14 +307,14 @@
 这属于预期现象，按下面步骤操作一次即可，之后不再提示。
 
 **Windows**
-1. 把 `XRD-Toolkit-windows.zip` 解压到任意文件夹（建议解压到桌面或 D 盘）
-2. 进入解压出来的 `XRD Toolkit` 文件夹，双击 **`XRD Toolkit.exe`**
+1. 把 `CXRD-Kit-windows.zip` 解压到任意文件夹（建议解压到桌面或 D 盘）
+2. 进入解压出来的 `CXRD Kit` 文件夹，双击 **`CXRD Kit.exe`**
 3. 如果出现蓝色窗口"Windows 已保护你的电脑" → 点 **更多信息** → 点 **仍要运行**
-   （若没有"更多信息"按钮：右键 `XRD Toolkit.exe` → 属性 → 勾选底部的
+   （若没有"更多信息"按钮：右键 `CXRD Kit.exe` → 属性 → 勾选底部的
    「解除锁定」→ 确定 → 再运行）
 
 **Mac（Intel 或苹果芯片都一样）**
-1. 把 zip 解压，得到 **XRD Toolkit.app**（可以拖进"应用程序"文件夹）
+1. 把 zip 解压，得到 **CXRD Kit.app**（可以拖进"应用程序"文件夹）
 2. **第一次请勿直接双击**——要 **右键点它（或按住 Control 点）→ 选「打开」**
 3. 弹窗里再点一次 **打开**。此后即可正常双击
 
@@ -316,10 +323,10 @@
 **不用先删除旧版，也不用删除用户数据。** 关闭正在运行的旧程序 → 下载新版 →
 用新版**整个应用/整个文件夹**替换旧的：
 
-- **Mac**：用新的 `XRD Toolkit.app` 替换「应用程序」里的旧 app（旧的可先拖到
+- **Mac**：用新的 `CXRD Kit.app` 替换「应用程序」里的旧 app（旧的可先拖到
   废纸篓）。不要只替换 app 里的部分文件。
-- **Windows**：关闭程序，解压新 zip，用新的 `XRD Toolkit` 文件夹替换旧的
-  **整个文件夹**；不要只覆盖 `XRD Toolkit.exe`，也不要把新旧 `_internal`
+- **Windows**：关闭程序，解压新 zip，用新的 `CXRD Kit` 文件夹替换旧的
+  **整个文件夹**；不要只覆盖 `CXRD Kit.exe`，也不要把新旧 `_internal`
   目录混在一起。
 - **用户数据不会丢**：几何配置、方案、预设、缓存和导出都在
   `~/XRD_Toolkit`（Mac）或 `Documents\XRD_Toolkit`（Windows），不在程序

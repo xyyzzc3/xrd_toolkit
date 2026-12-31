@@ -11,7 +11,7 @@
 - 参考版：`pattern_from_structure_pymatgen` / `pattern_from_cif_pymatgen`，
   包装 pymatgen 的 XRDCalculator，用于对照与快速验证。
 
-pymatgen 属可选依赖：`pip install pymatgen`，或 `pip install 'xrd-toolkit[simulation]'`。
+pymatgen 属可选依赖：`pip install pymatgen`，或 `pip install 'cxrd-kit[simulation]'`。
 """
 import math
 import re
@@ -27,7 +27,7 @@ try:
 except ImportError as exc:  # pragma: no cover - 依赖缺失时的友好提示
     raise ImportError(
         "xrd_toolkit.simulation 需要 pymatgen：pip install pymatgen，"
-        "或 pip install 'xrd-toolkit[simulation]'"
+        "或 pip install 'cxrd-kit[simulation]'"
     ) from exc
 
 
