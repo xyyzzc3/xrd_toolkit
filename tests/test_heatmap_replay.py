@@ -179,8 +179,10 @@ class TestHeatmapReplay(unittest.TestCase):
         h_ax = self.content.axes_heat
         base_curve = tuple(cax.get_position().bounds)
         base_heat = tuple(h_ax.get_position().bounds)
+        base_ylim = tuple(cax.get_ylim())
+        base_xlim = tuple(cax.get_xlim())
         # 人为把一行放大 1e6 倍，强制 y 刻度位数大改（旧 tight_layout 会
-        # 因边距重算导致坐标轴左右浮动）
+        # 因边距重算导致坐标轴左右浮动；逐行 autoscale 会让 y 轴数字跳动）
         stem, tth, y = self.dock.heat_rows[1]
         self.dock.heat_rows[1] = (stem, tth, y * 1e6)
         for row in (1, 2, 0, 1):
@@ -194,6 +196,10 @@ class TestHeatmapReplay(unittest.TestCase):
                 for g, e in zip(got, exp):
                     self.assertAlmostEqual(g, e, places=6,
                                            msg=f"{label}位置不应浮动")
+            self.assertEqual(tuple(cax.get_ylim()), base_ylim,
+                             "回放/换行不应改变伴随 1D 的 y 轴范围（刻度不能跳）")
+            self.assertEqual(tuple(cax.get_xlim()), base_xlim,
+                             "回放/换行不应改变伴随 1D 的 x 轴范围")
 
     def test_click_row_selects_curve_and_drag_does_not(self):
         self._enter_replay()

@@ -274,6 +274,41 @@ def _heat_sync_heat_xlim(window: QMainWindow, dock) -> None:
         pass
 
 
+def _heat_curve_ylim(dock):
+    """伴随 1D 的固定 y 范围（整份热图所有行共用一个）。
+
+    回放/换行时若每行各自 autoscale，强度高的帧刻度位数变、强度低的帧又
+    缩回去，看起来就是"1D 的坐标轴一直在动"（2026-12-31 用户）。这里一次
+    算好整份数据的全局范围并缓存，播放全程 y 轴数字/刻度保持不动。
+    """
+    cached = getattr(dock, "_heat_curve_ylim", None)
+    if cached is not None:
+        return cached
+    rows = getattr(dock, "heat_rows", None) or []
+    lo = float("inf")
+    hi = float("-inf")
+    for row in rows:
+        try:
+            arr = np.asarray(row[2], dtype=float)
+        except (TypeError, ValueError, IndexError):
+            continue
+        finite = arr[np.isfinite(arr)]
+        if finite.size:
+            lo = min(lo, float(finite.min()))
+            hi = max(hi, float(finite.max()))
+    if not (np.isfinite(lo) and np.isfinite(hi)):
+        return None
+    if hi <= lo:
+        hi = lo + 1.0
+    pad = (hi - lo) * 0.06
+    cached = (lo - pad, hi + pad)
+    try:
+        dock._heat_curve_ylim = cached
+    except Exception:                                  # noqa: BLE001
+        pass
+    return cached
+
+
 def _heat_draw_companion(window: QMainWindow, dock) -> None:
     """右侧伴随 1D 曲线：原地更新当前选中行（不清空坐标轴）。
 
@@ -317,14 +352,9 @@ def _heat_draw_companion(window: QMainWindow, dock) -> None:
         else:
             line.set_data(tth, y)
         ax.set_title(f"{stem}  ·  {sel + 1}/{len(rows)}", fontsize=9.5)
-        arr = np.asarray(y, dtype=float)
-        finite = arr[np.isfinite(arr)]
-        if finite.size:
-            lo, hi = float(finite.min()), float(finite.max())
-            if hi <= lo:
-                hi = lo + 1.0
-            pad = (hi - lo) * 0.06
-            ax.set_ylim(lo - pad, hi + pad)
+        ylim = _heat_curve_ylim(dock)
+        if ylim is not None:
+            ax.set_ylim(*ylim)
         heat_ax = getattr(content, "axes_heat", None)
         if heat_ax is not None:
             try:
@@ -664,6 +694,7 @@ def _heat_data(window: QMainWindow, dock):
         dock.heat_rows = []
         return None
     dock.heat_rows = rows
+    dock._heat_curve_ylim = None      # 数据换了，固定 y 范围重新算
     return data
 
 def _finish_heatmap(window: QMainWindow, key: str) -> None:
