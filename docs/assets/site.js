@@ -91,8 +91,21 @@
     if (!els.length || !window.fetch || !window.Promise) { return; }
 
     var API = 'https://api.github.com/repos/xyyzzc3/xrd_toolkit/releases?per_page=100';
-    var CACHE_KEY = 'xrd_toolkit_dl_counts_v2';
+    var CACHE_KEY = 'xrd_toolkit_dl_counts_v3';
     var TTL = 30 * 60 * 1000;
+    // 改名兼容：旧版 XRD-Toolkit-* 资产的累计下载数继续计入对应的 CXRD-Kit-* 资产
+    var OLD_ASSET_ALIASES = {
+      'XRD-Toolkit-windows.zip': 'CXRD-Kit-windows.zip',
+      'XRD-Toolkit-macos-apple-silicon.zip': 'CXRD-Kit-macos-apple-silicon.zip',
+      'XRD-Toolkit-macos-intel.zip': 'CXRD-Kit-macos-intel.zip',
+      'XRD-Toolkit-manual-zh.html': 'CXRD-Kit-manual-zh.html'
+    };
+    var NEW_ASSET_ALIASES = {};
+    Object.keys(OLD_ASSET_ALIASES).forEach(function (oldName) {
+      var newName = OLD_ASSET_ALIASES[oldName];
+      if (!NEW_ASSET_ALIASES[newName]) { NEW_ASSET_ALIASES[newName] = []; }
+      NEW_ASSET_ALIASES[newName].push(oldName);
+    });
     var assets = [];
     Array.prototype.forEach.call(els, function (el) {
       assets.push(el.getAttribute('data-dl-asset'));
@@ -144,7 +157,8 @@
           return res.json().then(function (releases) {
             releases.forEach(function (release) {
               (release.assets || []).forEach(function (asset) {
-                counts[asset.name] = (counts[asset.name] || 0) + (asset.download_count || 0);
+                var name = OLD_ASSET_ALIASES[asset.name] || asset.name;
+                counts[name] = (counts[name] || 0) + (asset.download_count || 0);
               });
             });
             url = nextLink(link);
@@ -181,9 +195,25 @@
     }
 
     function shieldCount(asset) {
-      var url = 'https://img.shields.io/github/downloads/xyyzzc3/xrd_toolkit/' +
-        encodeURIComponent(asset) + '.json';
-      return shieldJson(url).then(parseShieldValue);
+      var names = [asset].concat(NEW_ASSET_ALIASES[asset] || []);
+      var jobs = names.map(function (name) {
+        var url = 'https://img.shields.io/github/downloads/xyyzzc3/xrd_toolkit/' +
+          encodeURIComponent(name) + '.json';
+        return shieldJson(url).then(parseShieldValue).then(function (n) {
+          return { ok: true, n: n };
+        }, function () {
+          return { ok: false, n: 0 };
+        });
+      });
+      return window.Promise.all(jobs).then(function (results) {
+        var ok = false;
+        var sum = 0;
+        results.forEach(function (r) {
+          if (r.ok) { ok = true; sum += r.n; }
+        });
+        if (!ok) { throw new Error('shields failed'); }
+        return sum;
+      });
     }
 
     function shieldTotal() {
