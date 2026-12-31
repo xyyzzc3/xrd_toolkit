@@ -32,7 +32,7 @@ body:
     id: version
     attributes:
       label: 软件版本 / Version
-      placeholder: "例如 v0.3.1（帮助 → 关于 XRD Toolkit 里查看）"
+      placeholder: "例如 v0.4.0（帮助 → 关于 XRD Toolkit 里查看）"
   - type: input
     id: os
     attributes:

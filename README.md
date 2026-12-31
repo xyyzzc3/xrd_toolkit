@@ -198,22 +198,33 @@ docs/              manual, long-form notes, Chinese README
 
 ## Status
 
-**v0.3.1** (2026-12-24) is the latest release, a follow-up focused on fixes
-and UI consistency after v0.3.0:
+**v0.4.0** (2026-12-31) is the latest release, centered on the figure
+workbench, publication-grade plots, wallpaper/UI polish and heatmap upgrades:
 
-- **Settings & geometry**: replaced the project-configuration layer and
-  one-click switching with per-page settings; geometry management lives in the
-  geometry row/dialog; legacy presets and sessions migrate; hardened geometry
-  management and session restore.
-- **In-situ batch**: unified folder vs checked-frame ordering and frame limits;
-  adjustable phase-presence threshold (default 20%); clearer V/Z error bars and
-  bands; layout no longer overlaps at small sizes/large fonts.
-- **Chart navigation**: 14 px magnifier/reset overlays docked to plot corners
-  across normal panels, phase/refine/insitu/W-H, calibration and mask views;
-  consistent pan gestures; 3D structure keeps reset.
-- **Manual & polish**: single-entry manual defaults to a concise quick-start
-  with a full-version switch; faster data evaluation; fixed periodic-table and
-  appearance dialog sizing; welcome page returns after leaving workbenches.
+- **Figure workbench**: every in-app figure (1D/2D/profile/waterfall/compare/
+  heatmap/phase/refine/insitu/W-H/calibration/mask) can be sent to a unified
+  draw workbench with categorized figure tree, same-type batch editing, style
+  templates, preview zoom, text/box/line/arrow/peak/hkl annotations, PPT-style
+  dragging of text/legend/peak labels, text direction/reverse, inline text
+  editing, click-to-focus property controls, undo/redo, collage and batch
+  export to PNG/TIF/PDF/SVG. Edits stay on workbench copies and never write
+  back to source figures. Five fixed light palettes replaced the old single
+  pastel mix.
+- **Heatmap & figure styling**: standalone heatmap with equal-size companion
+  1D row profile, row highlight and playback controls (play/pause, prev/next,
+  speed, row counter); optional replay mode. Publication-grade default plot
+  styling (fonts, axes, ticks, line widths, legend, colorbar, English titles/
+  units) and publication templates for phase/refine.
+- **UI & wallpaper**: stacked central pages for all workbenches (no exit
+  distortion/redraw), shared paper-card shell, unified buttons/close icons/
+  square corners/seamless glass gutters, parameter dock follows the current
+  figure page, Windows/macOS font metrics unified. Wallpaper now shows a crisp
+  hero photo in the empty workspace, auto-softens behind open figures/
+  workbenches, adds a blur slider and dark-photo initial tuning. The duplicate
+  top Help menu bar and idle bottom strip are hidden; welcome page reopens via
+  Help or empty-workspace right-click.
+- **Feedback & docs**: Help → Feedback, website feedback form with attachments,
+  privacy notes and GitHub issue entry; refreshed website/manual/notices.
 
 Website, manual, release notes and third-party notices were refreshed.
 Next: agent/MCP access and deeper structural options (ML-assisted phase/peak
